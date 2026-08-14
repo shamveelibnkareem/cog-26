@@ -1,9 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { IsolatedOfficialHeader } from "@/components/layout/IsolatedOfficialHeader";
 import { INITIAL_EVENTS, INITIAL_TEAMS, INITIAL_CANDIDATES, CompetitionEvent, Team } from "@/lib/mockData";
-import { Settings, Plus, Play, CheckCircle2, RotateCcw, ShieldCheck, Palette, Trophy, Users, Save, UploadCloud, Radio } from "lucide-react";
+import { Settings, Plus, Play, CheckCircle2, RotateCcw, ShieldCheck, Palette, Trophy, Users, Save, UploadCloud, Radio, Layers } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export default function AdminConsolePage() {
@@ -102,12 +103,21 @@ export default function AdminConsolePage() {
             </p>
           </div>
 
-          <button
-            onClick={handleRecalculateRanks}
-            className="inline-flex items-center gap-2 text-xs font-bold px-4 py-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 transition-all shadow-lg hover:scale-105"
-          >
-            <RotateCcw className="w-4 h-4" /> Recalculate All House Ranks
-          </button>
+          <div className="flex flex-wrap items-center gap-3">
+            <Link
+              href="/admin/zone-desk"
+              className="inline-flex items-center gap-2 text-xs font-bold px-4 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white transition-all shadow-lg hover:scale-105 border border-indigo-500/40"
+            >
+              <Layers className="w-4 h-4 text-indigo-300" /> Zone Desk Monitoring →
+            </Link>
+
+            <button
+              onClick={handleRecalculateRanks}
+              className="inline-flex items-center gap-2 text-xs font-bold px-4 py-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 transition-all shadow-lg hover:scale-105"
+            >
+              <RotateCcw className="w-4 h-4" /> Recalculate Ranks
+            </button>
+          </div>
         </div>
 
         {/* Tab Navigation */}

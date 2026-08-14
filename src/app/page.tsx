@@ -4,10 +4,10 @@ import { Sparkles, Trophy, User, ArrowRight, ShieldCheck, Activity, Radio } from
 
 export default function Home() {
   const marqueeItems = [
-    "🏆 RUBY LIONS MAINTAIN LEAD WITH 142 POINTS!",
-    "🎨 OIL PAINTING CHAMPIONSHIP RESULTS DECLARED",
-    "⚡ DIGITAL CHARACTER DESIGN IS NOW LIVE AT COMPUTER LAB 2",
-    "🥈 ANANYA IYER SECURES SILVER MEDAL FOR EMERALD DRAGONS",
+    "🏆 BAGDAD LEADS OVERALL CHAMPIONSHIP WITH 122 POINTS!",
+    "🎨 QURTHUBA & KHURASAN IN TIGHT RACE FOR CHAMPIONSHIP TITLE",
+    "⚡ DIMASHQ LEADS HI ZONE INTER CAMPUS LEADERBOARD",
+    "🌿 RAYY TOPS D ZONE CAMPUS STANDINGS",
     "🎟️ STUDENT DIGITAL ENTRY PASSES READY IN STUDENT PORTAL",
   ];
 
@@ -72,6 +72,22 @@ export default function Home() {
             >
               <User className="w-5 h-5 text-purple-400" /> Student Candidate Portal
             </Link>
+          </div>
+
+          {/* Quick Festival Metrics Banner */}
+          <div className="pt-6 grid grid-cols-3 gap-4 max-w-2xl mx-auto">
+            <div className="p-3.5 bg-slate-900/80 border border-slate-800 rounded-2xl text-center backdrop-blur-md">
+              <span className="text-2xl sm:text-3xl font-black text-amber-400 font-serif block">16</span>
+              <span className="text-[10px] sm:text-xs font-bold uppercase text-slate-400 tracking-wider">Championship Teams</span>
+            </div>
+            <div className="p-3.5 bg-slate-900/80 border border-slate-800 rounded-2xl text-center backdrop-blur-md">
+              <span className="text-2xl sm:text-3xl font-black text-indigo-400 font-serif block">3</span>
+              <span className="text-[10px] sm:text-xs font-bold uppercase text-slate-400 tracking-wider">Zones (Hi/D/P)</span>
+            </div>
+            <div className="p-3.5 bg-slate-900/80 border border-slate-800 rounded-2xl text-center backdrop-blur-md">
+              <span className="text-2xl sm:text-3xl font-black text-emerald-400 font-serif block">710</span>
+              <span className="text-[10px] sm:text-xs font-bold uppercase text-slate-400 tracking-wider">Enrolled Students</span>
+            </div>
           </div>
         </div>
 

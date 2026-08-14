@@ -1,59 +1,129 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Navbar } from "@/components/layout/Navbar";
-import { INITIAL_TEAMS, Team } from "@/lib/mockData";
-import { Trophy, Medal, Sparkles, RefreshCw, Flame, Award, TrendingUp, ShieldAlert } from "lucide-react";
+import { INITIAL_TEAMS, Team, ZoneTab, computeOverallPoints, getFilteredTeamsByTab, getTeamScoreForTab } from "@/lib/mockData";
+import { Trophy, RefreshCw, CheckCircle, Building2, Sparkles, MapPin, Award, ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
+
+interface TabConfig {
+  id: ZoneTab;
+  label: string;
+  shortLabel: string;
+  icon: typeof Trophy;
+}
+
+const TAB_CONFIGS: TabConfig[] = [
+  {
+    id: 'OVERALL',
+    label: 'Overall Championship Standings',
+    shortLabel: 'Overall',
+    icon: Trophy,
+  },
+  {
+    id: 'HI_ZONE_CAMPUS',
+    label: 'Hi Zone Campus Standings',
+    shortLabel: 'Hi Zone Campus',
+    icon: Building2,
+  },
+  {
+    id: 'HI_ZONE_INTER',
+    label: 'Hi Zone Inter Campus Standings',
+    shortLabel: 'Hi Zone Inter Campus',
+    icon: Sparkles,
+  },
+  {
+    id: 'D_ZONE',
+    label: 'D Zone Standings',
+    shortLabel: 'D Zone',
+    icon: MapPin,
+  },
+  {
+    id: 'P_ZONE',
+    label: 'P Zone Standings',
+    shortLabel: 'P Zone',
+    icon: Award,
+  },
+];
 
 export default function StandingsPage() {
   const [teams, setTeams] = useState<Team[]>(INITIAL_TEAMS);
+  const [activeTab, setActiveTab] = useState<ZoneTab>('OVERALL');
+  const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [lastUpdated, setLastUpdated] = useState<string>("");
+
+  const dropdownRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setLastUpdated(new Date().toLocaleTimeString());
   }, []);
 
+  // Close dropdown on click outside
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
+        setIsDropdownOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
   const handleRefresh = () => {
     setIsRefreshing(true);
     setTimeout(() => {
-      // Simulate real-time point update
       setTeams((prev) =>
-        [...prev].map((team) => ({
-          ...team,
-          total_points: team.total_points + Math.floor(Math.random() * 3),
-        })).sort((a, b) => b.total_points - a.total_points)
+        [...prev].map((team) => {
+          const zones: (keyof Team['zone_points'])[] = ['HI_ZONE_CAMPUS', 'HI_ZONE_INTER', 'D_ZONE', 'P_ZONE'];
+          const randomZone = zones[Math.floor(Math.random() * zones.length)];
+          const addedPts = Math.floor(Math.random() * 5) + 1;
+
+          const updatedZonePoints = {
+            ...team.zone_points,
+            [randomZone]: team.zone_points[randomZone] + addedPts,
+          };
+
+          const newTotal = computeOverallPoints(updatedZonePoints);
+
+          return {
+            ...team,
+            zone_points: updatedZonePoints,
+            total_points: newTotal,
+          };
+        })
       );
       setIsRefreshing(false);
       setLastUpdated(new Date().toLocaleTimeString());
     }, 600);
   };
 
-  const topTeam = teams[0];
-  const maxPoints = topTeam ? topTeam.total_points : 200;
+  // Strictly filter teams based on tab requirement
+  const categoryTeams = getFilteredTeamsByTab(teams, activeTab);
+
+  // Sort teams according to current tab score
+  const sortedTeams = [...categoryTeams].sort((a, b) => getTeamScoreForTab(b, activeTab) - getTeamScoreForTab(a, activeTab));
+  const currentTabConfig = TAB_CONFIGS.find((t) => t.id === activeTab) || TAB_CONFIGS[0];
+  const maxScore = getTeamScoreForTab(sortedTeams[0], activeTab) || 100;
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
       <Navbar />
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8 flex-1 w-full space-y-8">
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8 flex-1 w-full space-y-6">
         {/* Header Title Section */}
-        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 bg-gradient-to-r from-slate-900/90 via-slate-900/50 to-indigo-950/40 p-6 rounded-2xl border border-slate-800 backdrop-blur-md">
+        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 bg-slate-900/80 p-6 rounded-2xl border border-slate-800 backdrop-blur-md">
           <div>
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs font-bold uppercase tracking-wider mb-2">
-              <Flame className="w-3.5 h-3.5 text-amber-400" /> Live Championship Standings
-            </div>
-            <h1 className="text-3xl md:text-4xl font-extrabold font-serif bg-gradient-to-r from-white via-amber-100 to-amber-300 bg-clip-text text-transparent">
-              House Championship Points
+            <h1 className="text-3xl md:text-4xl font-extrabold font-serif text-white tracking-tight">
+              Championship Standings
             </h1>
-            <p className="text-sm text-slate-400 mt-1">
-              Real-time aggregated points from all completed and ongoing art festival events.
+            <p className="text-xs text-slate-400 mt-1">
+              Live aggregated points for Overall Championship and Category Zones
             </p>
           </div>
 
           <div className="flex items-center gap-3 w-full md:w-auto justify-between md:justify-end">
-            <span className="text-xs text-slate-400 flex items-center gap-1.5 bg-slate-900 px-3 py-1.5 rounded-lg border border-slate-800">
+            <span className="text-xs text-slate-400 flex items-center gap-1.5 bg-slate-950 px-3 py-1.5 rounded-lg border border-slate-800">
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
               Live Sync: {lastUpdated || "Connected"}
             </span>
@@ -69,12 +139,122 @@ export default function StandingsPage() {
           </div>
         </div>
 
-        {/* Podium Top 3 Highlights */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-4">
-          {teams.slice(0, 3).map((team, idx) => {
+        {/* Statistics Bar */}
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          <div className="p-4 rounded-xl bg-slate-900/80 border border-slate-800 backdrop-blur-md flex flex-col justify-between">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Overall Championship</span>
+            <div className="flex items-baseline justify-between mt-2">
+              <span className="text-2xl font-black text-amber-400 font-serif">3 Teams</span>
+              <span className="text-[10px] font-semibold text-slate-400 bg-slate-950 px-2 py-0.5 rounded border border-slate-800">Bagdad, Khurasan, Qurthuba</span>
+            </div>
+          </div>
+
+          <div className="p-4 rounded-xl bg-slate-900/80 border border-slate-800 backdrop-blur-md flex flex-col justify-between">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Hi Zone Campus</span>
+            <div className="flex items-baseline justify-between mt-2">
+              <span className="text-2xl font-black text-emerald-400 font-serif">3 Teams</span>
+              <span className="text-[10px] font-semibold text-slate-400 bg-slate-950 px-2 py-0.5 rounded border border-slate-800">Campus Category</span>
+            </div>
+          </div>
+
+          <div className="p-4 rounded-xl bg-slate-900/80 border border-slate-800 backdrop-blur-md flex flex-col justify-between">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Hi Zone Inter Campus</span>
+            <div className="flex items-baseline justify-between mt-2">
+              <span className="text-2xl font-black text-indigo-400 font-serif">7 Teams</span>
+              <span className="text-[10px] font-semibold text-slate-400 bg-slate-950 px-2 py-0.5 rounded border border-slate-800">Inter Campus</span>
+            </div>
+          </div>
+
+          <div className="p-4 rounded-xl bg-slate-900/80 border border-slate-800 backdrop-blur-md flex flex-col justify-between">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">D Zone & P Zone</span>
+            <div className="flex items-baseline justify-between mt-2">
+              <span className="text-2xl font-black text-purple-400 font-serif">6 & 3 Teams</span>
+              <span className="text-[10px] font-semibold text-slate-400 bg-slate-950 px-2 py-0.5 rounded border border-slate-800">Regional Zones</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Sub-Header Bar: Category Label & Top-Right Custom Dropdown */}
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pt-1">
+          <div className="flex items-center gap-2">
+            <span className="w-8 h-8 rounded-xl bg-indigo-500/20 border border-indigo-400/30 flex items-center justify-center text-indigo-300">
+              <currentTabConfig.icon className="w-4 h-4" />
+            </span>
+            <h2 className="text-xl font-bold text-white font-serif">{currentTabConfig.label}</h2>
+          </div>
+
+          {/* Top-Right Custom Dropdown */}
+          <div className="relative w-full sm:w-auto" ref={dropdownRef}>
+            <button
+              onClick={() => setIsDropdownOpen((prev) => !prev)}
+              className={cn(
+                "w-full sm:w-auto inline-flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl border backdrop-blur-md transition-all text-xs font-bold shadow-lg",
+                isDropdownOpen
+                  ? "bg-slate-900 border-amber-500 text-amber-300 ring-2 ring-amber-500/30"
+                  : "bg-slate-900/90 border-slate-700/80 hover:border-amber-500/50 text-slate-100 hover:text-white"
+              )}
+            >
+              <div className="flex items-center gap-2">
+                <span className="w-5 h-5 rounded bg-amber-500/20 border border-amber-400/40 flex items-center justify-center text-amber-300">
+                  <currentTabConfig.icon className="w-3 h-3" />
+                </span>
+                <span className="text-white font-extrabold">{currentTabConfig.shortLabel}</span>
+              </div>
+              <ChevronDown className={cn("w-4 h-4 text-amber-400 transition-transform duration-200", isDropdownOpen && "rotate-180")} />
+            </button>
+
+            {/* Custom Dropdown Popup Menu */}
+            {isDropdownOpen && (
+              <div className="absolute right-0 top-full mt-2 w-full sm:w-64 bg-slate-900/95 border border-slate-700/90 rounded-2xl shadow-2xl backdrop-blur-xl z-40 p-2 space-y-1">
+                {TAB_CONFIGS.map((tab) => {
+                  const Icon = tab.icon;
+                  const isActive = activeTab === tab.id;
+
+                  return (
+                    <button
+                      key={tab.id}
+                      onClick={() => {
+                        setActiveTab(tab.id);
+                        setIsDropdownOpen(false);
+                      }}
+                      className={cn(
+                        "w-full p-2.5 rounded-xl border text-left transition-all flex items-center justify-between group text-xs font-bold",
+                        isActive
+                          ? "border-amber-500/60 bg-amber-950/40 text-amber-200"
+                          : "border-transparent hover:border-slate-800 hover:bg-slate-850 text-slate-300 hover:text-white"
+                      )}
+                    >
+                      <div className="flex items-center space-x-2.5">
+                        <span
+                          className={cn(
+                            "w-6 h-6 rounded flex items-center justify-center border shrink-0",
+                            isActive
+                              ? "bg-amber-500/20 border-amber-400/50 text-amber-300"
+                              : "bg-slate-950 border-slate-800 text-slate-400"
+                          )}
+                        >
+                          <Icon className="w-3.5 h-3.5" />
+                        </span>
+                        <span>{tab.shortLabel}</span>
+                      </div>
+
+                      {isActive && (
+                        <CheckCircle className="w-4 h-4 text-amber-400 shrink-0 ml-2" />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Podium Top Highlights */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          {sortedTeams.slice(0, 3).map((team, idx) => {
             const isFirst = idx === 0;
             const isSecond = idx === 1;
-            const isThird = idx === 2;
+            const score = getTeamScoreForTab(team, activeTab);
 
             return (
               <div
@@ -88,7 +268,6 @@ export default function StandingsPage() {
                     : "border-amber-700/40 bg-gradient-to-b from-amber-700/10 via-slate-900/80 to-slate-950"
                 )}
               >
-                {/* Background Banner */}
                 <div
                   className="absolute top-0 right-0 w-32 h-32 opacity-10 rounded-full blur-2xl pointer-events-none"
                   style={{ backgroundColor: team.color_hex }}
@@ -97,10 +276,10 @@ export default function StandingsPage() {
                 <div>
                   <div className="flex items-center justify-between mb-4">
                     <span
-                      className="w-10 h-10 rounded-xl flex items-center justify-center text-xl font-bold border shadow-inner"
-                      style={{ backgroundColor: `${team.color_hex}20`, borderColor: team.color_hex }}
+                      className="w-10 h-10 rounded-xl flex items-center justify-center text-sm font-black border shadow-inner"
+                      style={{ backgroundColor: `${team.color_hex}20`, borderColor: team.color_hex, color: team.color_hex }}
                     >
-                      {team.logo_symbol}
+                      {team.code}
                     </span>
 
                     <span
@@ -113,39 +292,22 @@ export default function StandingsPage() {
                           : "bg-amber-700 text-amber-100 border-amber-600"
                       )}
                     >
-                      {idx === 0 ? "1st Place 🏆" : idx === 1 ? "2nd Place 🥈" : "3rd Place 🥉"}
+                      {idx === 0 ? "1st Place" : idx === 1 ? "2nd Place" : "3rd Place"}
                     </span>
                   </div>
 
                   <h3 className="text-2xl font-bold text-white tracking-tight">{team.name}</h3>
                   <span className="text-xs font-semibold text-slate-400 tracking-widest uppercase">
-                    House Code: {team.code}
+                    Code: {team.code}
                   </span>
                 </div>
 
-                {/* Score Counter */}
                 <div className="mt-6 pt-4 border-t border-slate-800/80">
-                  <div className="flex items-baseline justify-between mb-2">
-                    <span className="text-xs font-medium text-slate-400">Total Championship Points</span>
+                  <div className="flex items-baseline justify-between">
+                    <span className="text-xs font-medium text-slate-400">Total Score</span>
                     <span className="text-3xl font-black font-serif text-white tracking-tight" style={{ color: team.color_hex }}>
-                      {team.total_points} <span className="text-sm font-sans text-slate-400 font-normal">pts</span>
+                      {score} <span className="text-sm font-sans text-slate-400 font-normal">pts</span>
                     </span>
-                  </div>
-
-                  {/* Medal Counts */}
-                  <div className="grid grid-cols-3 gap-2 text-center text-xs mt-3 bg-slate-950/60 p-2.5 rounded-xl border border-slate-800">
-                    <div>
-                      <span className="text-amber-400 font-bold block">{team.gold_count}</span>
-                      <span className="text-[10px] text-slate-500 uppercase font-semibold">Gold</span>
-                    </div>
-                    <div>
-                      <span className="text-slate-300 font-bold block">{team.silver_count}</span>
-                      <span className="text-[10px] text-slate-500 uppercase font-semibold">Silver</span>
-                    </div>
-                    <div>
-                      <span className="text-amber-600 font-bold block">{team.bronze_count}</span>
-                      <span className="text-[10px] text-slate-500 uppercase font-semibold">Bronze</span>
-                    </div>
                   </div>
                 </div>
               </div>
@@ -153,41 +315,36 @@ export default function StandingsPage() {
           })}
         </div>
 
-        {/* Detailed Leaderboard Table & Progress Gauges */}
-        <div className="bg-slate-900/60 rounded-2xl border border-slate-800 overflow-hidden backdrop-blur-md">
-          <div className="p-5 border-b border-slate-800 flex items-center justify-between">
-            <h2 className="text-lg font-bold text-white flex items-center gap-2">
-              <TrendingUp className="w-5 h-5 text-amber-400" /> Overall House Standings Breakdown
-            </h2>
-            <span className="text-xs text-slate-400">Points auto-calculated from judged events</span>
-          </div>
+        {/* Clean Standings Table */}
+        <div className="bg-slate-900/60 rounded-2xl border border-slate-800 overflow-hidden backdrop-blur-md divide-y divide-slate-800/60">
+          {sortedTeams.map((team, rankIdx) => {
+            const tabScore = getTeamScoreForTab(team, activeTab);
+            const percentage = Math.round((tabScore / (maxScore || 1)) * 100);
 
-          <div className="divide-y divide-slate-800/60">
-            {teams.map((team, rankIdx) => {
-              const percentage = Math.round((team.total_points / maxPoints) * 100);
-
-              return (
-                <div key={team.id} className="p-4 sm:p-6 hover:bg-slate-850/50 transition-colors">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                    {/* Team Rank & Badge */}
-                    <div className="flex items-center space-x-4 min-w-[240px]">
-                      <span className="w-8 h-8 rounded-lg bg-slate-950 border border-slate-800 flex items-center justify-center text-sm font-black text-slate-300">
-                        #{rankIdx + 1}
-                      </span>
-                      <span className="text-2xl">{team.logo_symbol}</span>
-                      <div>
-                        <h4 className="font-bold text-white text-base">{team.name}</h4>
-                        <span className="text-xs text-slate-400">Code: {team.code}</span>
-                      </div>
+            return (
+              <div key={team.id} className="p-4 sm:p-5 hover:bg-slate-850/50 transition-colors">
+                <div className="flex flex-row items-center justify-between gap-4">
+                  {/* Team Rank & Name */}
+                  <div className="flex items-center space-x-4 min-w-[200px]">
+                    <span className="w-8 h-8 rounded-lg bg-slate-950 border border-slate-800 flex items-center justify-center text-sm font-black text-slate-300 shrink-0">
+                      #{rankIdx + 1}
+                    </span>
+                    <span
+                      className="w-7 h-7 rounded-md border flex items-center justify-center text-xs font-black shrink-0"
+                      style={{ backgroundColor: `${team.color_hex}20`, borderColor: team.color_hex, color: team.color_hex }}
+                    >
+                      {team.code.substring(0, 2)}
+                    </span>
+                    <div>
+                      <h4 className="font-bold text-white text-base leading-tight">{team.name}</h4>
+                      <span className="text-xs text-slate-400">Code: {team.code}</span>
                     </div>
+                  </div>
 
-                    {/* Progress Bar */}
-                    <div className="flex-1 max-w-md w-full">
-                      <div className="flex justify-between text-xs font-semibold mb-1">
-                        <span className="text-slate-400">Championship Share</span>
-                        <span className="text-slate-200">{percentage}%</span>
-                      </div>
-                      <div className="w-full h-3 bg-slate-950 rounded-full overflow-hidden border border-slate-800 p-0.5">
+                  {/* Progress Bar & Final Total Points */}
+                  <div className="flex items-center gap-6 justify-end">
+                    <div className="w-32 sm:w-48 hidden sm:block">
+                      <div className="h-2.5 bg-slate-950 rounded-full overflow-hidden border border-slate-800">
                         <div
                           className="h-full rounded-full transition-all duration-500"
                           style={{
@@ -198,10 +355,9 @@ export default function StandingsPage() {
                       </div>
                     </div>
 
-                    {/* Score Total */}
-                    <div className="text-right min-w-[120px]">
-                      <span className="text-2xl font-black font-serif text-white block">
-                        {team.total_points}
+                    <div className="text-right min-w-[80px]">
+                      <span className="text-2xl font-black font-serif text-white block leading-none" style={{ color: team.color_hex }}>
+                        {tabScore}
                       </span>
                       <span className="text-[10px] text-slate-400 uppercase font-semibold tracking-wider">
                         Total Points
@@ -209,9 +365,9 @@ export default function StandingsPage() {
                     </div>
                   </div>
                 </div>
-              );
-            })}
-          </div>
+              </div>
+            );
+          })}
         </div>
       </main>
     </div>
