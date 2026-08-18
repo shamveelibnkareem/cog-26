@@ -5,14 +5,18 @@ import {
   INITIAL_TEAMS,
   INITIAL_EVENTS,
   Team,
-  CompetitionEvent,
   EventCandidate,
-  generateGlobalChestNumber,
+  generateSmartChestNumber,
   getEventsBySection,
   checkDuplicateNameRegistration,
-  getStoredRegistrations,
-  saveStoredRegistrations,
 } from "@/lib/mockData";
+import {
+  fetchRegistrations,
+  insertRegistration,
+  deleteRegistration,
+  subscribeToRegistrations,
+  isSupabaseConfigured,
+} from "@/lib/supabaseData";
 import {
   Lock,
   LogOut,
@@ -24,7 +28,7 @@ import {
   ArrowRight,
   Trash2,
   User,
-  Tag,
+  Radio,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -42,6 +46,7 @@ export default function TeamLeaderPortalPage() {
 
   // Shared Registrations State
   const [registrations, setRegistrations] = useState<EventCandidate[]>([]);
+  const [isRealtimeActive, setIsRealtimeActive] = useState(false);
 
   // Registration Form State
   const [participantName, setParticipantName] = useState("");
@@ -50,35 +55,39 @@ export default function TeamLeaderPortalPage() {
 
   const [toastMessage, setToastMessage] = useState("");
   const [searchFilter, setSearchFilter] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Load session & registrations on mount
+  // Load session & registrations on mount + subscribe to Supabase Realtime
   useEffect(() => {
     if (typeof window !== "undefined") {
       const storedTeamId = sessionStorage.getItem(TL_SESSION_KEY);
       if (storedTeamId) {
         setActiveTeamId(storedTeamId);
       }
-      setRegistrations(getStoredRegistrations());
       setIsAuthLoaded(true);
 
-      const handleStorageChange = () => {
-        setRegistrations(getStoredRegistrations());
-      };
-      const handleCustomUpdate = (e: Event) => {
-        const customEvent = e as CustomEvent<EventCandidate[]>;
-        if (customEvent.detail) {
-          setRegistrations(customEvent.detail);
-        } else {
-          setRegistrations(getStoredRegistrations());
-        }
-      };
+      setIsRealtimeActive(isSupabaseConfigured());
 
-      window.addEventListener("storage", handleStorageChange);
-      window.addEventListener("zone_desk_update", handleCustomUpdate);
+      // Initial Fetch from Supabase / cache
+      fetchRegistrations().then((data) => {
+        setRegistrations(data);
+      });
+
+      // Subscribe to Realtime Postgres changes
+      const unsubscribe = subscribeToRegistrations(
+        (newReg) => {
+          setRegistrations((prev) => [newReg, ...prev.filter((r) => r.id !== newReg.id)]);
+        },
+        (deletedId) => {
+          setRegistrations((prev) => prev.filter((r) => r.id !== deletedId));
+        },
+        (updatedReg) => {
+          setRegistrations((prev) => prev.map((r) => (r.id === updatedReg.id ? updatedReg : r)));
+        }
+      );
 
       return () => {
-        window.removeEventListener("storage", handleStorageChange);
-        window.removeEventListener("zone_desk_update", handleCustomUpdate);
+        unsubscribe();
       };
     }
   }, []);
@@ -104,8 +113,10 @@ export default function TeamLeaderPortalPage() {
 
   const currentEvent = INITIAL_EVENTS.find((e) => e.id === selectedEventId) || availableEventsForSection[0];
 
-  // Global continuous chest number (COG-1001, COG-1002, etc.)
-  const previewChestNumber = generateGlobalChestNumber(registrations);
+  // Smart Encoded chest number (e.g., COG4032)
+  const previewChestNumber = currentTeam
+    ? generateSmartChestNumber(selectedSection, currentTeam, registrations)
+    : "COG4011";
 
   // Duplicate Name Check
   const duplicateStatus = participantName.trim() && selectedEventId
@@ -143,12 +154,13 @@ export default function TeamLeaderPortalPage() {
     setLoginError("");
   };
 
-  // Registration Submit Handler
-  const handleRegisterParticipant = (e: React.FormEvent) => {
+  // Registration Submit Handler (Pushes to Supabase Database)
+  const handleRegisterParticipant = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!currentTeam || !participantName.trim() || !currentEvent || duplicateStatus.isDuplicate) return;
+    if (!currentTeam || !participantName.trim() || !currentEvent || duplicateStatus.isDuplicate || isSubmitting) return;
 
-    const assignedChestNumber = generateGlobalChestNumber(registrations);
+    setIsSubmitting(true);
+    const assignedChestNumber = generateSmartChestNumber(selectedSection, currentTeam, registrations);
 
     const newRegistration: EventCandidate = {
       id: `ec-${Date.now()}`,
@@ -164,22 +176,22 @@ export default function TeamLeaderPortalPage() {
       section: selectedSection,
     };
 
-    const updated = [newRegistration, ...registrations];
-    setRegistrations(updated);
-    saveStoredRegistrations(updated);
+    // Push to Supabase database (and local cache fallback)
+    const result = await insertRegistration(newRegistration);
+    setRegistrations((prev) => [result, ...prev.filter((r) => r.id !== result.id)]);
 
-    showToast(`✓ Registered ${participantName.trim()} for ${currentEvent.name} [Chest No: ${assignedChestNumber}]!`);
+    showToast(`✓ Registered ${participantName.trim()} in Supabase DB [Chest No: ${assignedChestNumber}]!`);
 
-    // Reset name input
+    // Reset form
     setParticipantName("");
+    setIsSubmitting(false);
   };
 
-  // Remove Registration Handler
-  const handleRemoveRegistration = (id: string, name: string) => {
-    const updated = registrations.filter((r) => r.id !== id);
-    setRegistrations(updated);
-    saveStoredRegistrations(updated);
-    showToast(`Removed registration for ${name}`);
+  // Remove Registration Handler (Deletes from Supabase Database)
+  const handleRemoveRegistration = async (id: string, name: string) => {
+    setRegistrations((prev) => prev.filter((r) => r.id !== id));
+    await deleteRegistration(id);
+    showToast(`✓ Removed registration for ${name} from Supabase DB`);
   };
 
   if (!isAuthLoaded) {
@@ -330,10 +342,17 @@ export default function TeamLeaderPortalPage() {
           </div>
 
           <div className="flex items-center space-x-3">
-            <span className="text-xs text-emerald-400 font-mono hidden sm:flex items-center gap-1.5 bg-emerald-500/10 px-3 py-1.5 rounded-xl border border-emerald-500/20">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              Session Active
-            </span>
+            {isRealtimeActive ? (
+              <span className="text-xs text-emerald-400 font-mono hidden sm:flex items-center gap-1.5 bg-emerald-500/10 px-3 py-1.5 rounded-xl border border-emerald-500/20">
+                <Radio className="w-3.5 h-3.5 text-emerald-400 animate-pulse" />
+                Supabase Realtime Live
+              </span>
+            ) : (
+              <span className="text-xs text-amber-400 font-mono hidden sm:flex items-center gap-1.5 bg-amber-500/10 px-3 py-1.5 rounded-xl border border-amber-500/20">
+                <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
+                Local Mode (No Supabase Env)
+              </span>
+            )}
             <button
               onClick={handleLogout}
               className="flex items-center gap-1.5 text-xs text-rose-400 bg-rose-500/10 hover:bg-rose-500/20 hover:text-rose-300 px-3 py-1.5 rounded-xl border border-rose-500/30 transition-all font-semibold"
@@ -397,7 +416,7 @@ export default function TeamLeaderPortalPage() {
             </div>
             <h2 className="text-2xl font-bold font-serif text-white">Register Team Participant</h2>
             <p className="text-xs text-slate-400 mt-1">
-              Enter participant name, choose Section (Hizone, Pzone, Dzone), and select event to issue a global chest number (<span className="font-mono text-amber-400 font-bold">COG-100x</span>).
+              Enter participant name, choose Section (Hizone, Pzone, Dzone), and select event to issue a smart chest number (<span className="font-mono text-amber-400 font-bold">COG4032 format</span>).
             </p>
           </div>
 
@@ -466,13 +485,13 @@ export default function TeamLeaderPortalPage() {
             <div className="space-y-3 flex flex-col justify-between">
               <div className="p-4 bg-slate-950 rounded-xl border border-amber-500/30 space-y-2">
                 <span className="text-[10px] font-black uppercase text-amber-400 tracking-wider block">
-                  ⚡ Auto-Generated Global Chest Number
+                  ⚡ Auto-Generated Smart Encoded Chest Number
                 </span>
                 <div className="text-3xl font-black font-mono text-white tracking-widest bg-amber-500/10 p-2.5 rounded-lg border border-amber-500/40 text-center">
                   {previewChestNumber}
                 </div>
                 <span className="text-[10px] text-slate-400 block text-center">
-                  Format: COG-1001, COG-1002, COG-1003...
+                  Encoded: COG + Zone (40/50/60) + Team Index + Member Seq (e.g. COG4032)
                 </span>
               </div>
 
@@ -485,21 +504,21 @@ export default function TeamLeaderPortalPage() {
               ) : (
                 <div className="p-2.5 bg-emerald-500/10 border border-emerald-500/30 rounded-xl text-xs text-emerald-300 flex items-center gap-2">
                   <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <span>Ready to register. Global chest number ready.</span>
+                  <span>Ready to register. Smart chest number ready.</span>
                 </div>
               )}
 
               <button
                 type="submit"
-                disabled={duplicateStatus.isDuplicate || !participantName.trim() || !selectedEventId}
+                disabled={duplicateStatus.isDuplicate || !participantName.trim() || !selectedEventId || isSubmitting}
                 className={cn(
                   "w-full py-3.5 rounded-xl font-bold text-sm transition-all shadow-xl flex items-center justify-center gap-2",
-                  duplicateStatus.isDuplicate || !participantName.trim() || !selectedEventId
+                  duplicateStatus.isDuplicate || !participantName.trim() || !selectedEventId || isSubmitting
                     ? "bg-slate-800 text-slate-500 cursor-not-allowed border border-slate-700"
                     : "bg-gradient-to-r from-amber-500 to-indigo-600 hover:from-amber-600 hover:to-indigo-700 text-slate-950 hover:scale-[1.01]"
                 )}
               >
-                Register & Issue Chest Number ({previewChestNumber})
+                {isSubmitting ? "Registering in Supabase DB..." : `Register & Issue Chest Number (${previewChestNumber})`}
               </button>
             </div>
           </form>
@@ -513,7 +532,7 @@ export default function TeamLeaderPortalPage() {
                 {currentTeam.name} Lineup Registrations ({myTeamRegistrations.length})
               </h3>
               <p className="text-xs text-slate-400 mt-0.5">
-                Submitted participants and assigned global chest numbers for {currentTeam.name}.
+                Submitted participants and assigned smart chest numbers for {currentTeam.name}.
               </p>
             </div>
 
@@ -556,7 +575,7 @@ export default function TeamLeaderPortalPage() {
                       <tr key={item.id} className="hover:bg-slate-800/30 transition-colors">
                         <td className="py-3.5 px-4 font-mono font-bold text-amber-400">
                           <span className="bg-amber-500/10 border border-amber-500/30 px-2.5 py-1 rounded-lg">
-                            {item.chest_number || "COG-1001"}
+                            {item.chest_number || "COG4011"}
                           </span>
                         </td>
                         <td className="py-3.5 px-4 font-bold text-white">{item.candidate_name}</td>

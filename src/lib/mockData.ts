@@ -14,6 +14,7 @@ export interface Team {
   code: string;
   houseCode: string;
   passcode: string;
+  team_index: number;
   color_hex: string;
   logo_symbol: string;
   zone: string;
@@ -149,6 +150,7 @@ export const INITIAL_TEAMS: Team[] = [
     code: "BAG",
     houseCode: "BAG",
     passcode: "BAG001",
+    team_index: 1,
     color_hex: "#3B82F6",
     logo_symbol: "🦅",
     zone: "HI_ZONE",
@@ -165,6 +167,7 @@ export const INITIAL_TEAMS: Team[] = [
     code: "KHU",
     houseCode: "KHU",
     passcode: "KHU001",
+    team_index: 2,
     color_hex: "#10B981",
     logo_symbol: "🐉",
     zone: "HI_ZONE",
@@ -181,6 +184,7 @@ export const INITIAL_TEAMS: Team[] = [
     code: "QUR",
     houseCode: "QUR",
     passcode: "QUR001",
+    team_index: 3,
     color_hex: "#EF4444",
     logo_symbol: "🦁",
     zone: "HI_ZONE",
@@ -199,6 +203,7 @@ export const INITIAL_TEAMS: Team[] = [
     code: "DIM",
     houseCode: "DIM",
     passcode: "DIM001",
+    team_index: 4,
     color_hex: "#EC4899",
     logo_symbol: "🌸",
     zone: "HI_ZONE",
@@ -215,6 +220,7 @@ export const INITIAL_TEAMS: Team[] = [
     code: "MIS",
     houseCode: "MIS",
     passcode: "MIS001",
+    team_index: 5,
     color_hex: "#F59E0B",
     logo_symbol: "☀️",
     zone: "HI_ZONE",
@@ -231,6 +237,7 @@ export const INITIAL_TEAMS: Team[] = [
     code: "AND",
     houseCode: "AND",
     passcode: "AND001",
+    team_index: 6,
     color_hex: "#8B5CF6",
     logo_symbol: "🔮",
     zone: "HI_ZONE",
@@ -247,6 +254,7 @@ export const INITIAL_TEAMS: Team[] = [
     code: "IFR",
     houseCode: "IFR",
     passcode: "IFR001",
+    team_index: 7,
     color_hex: "#06B6D4",
     logo_symbol: "💎",
     zone: "HI_ZONE",
@@ -263,6 +271,7 @@ export const INITIAL_TEAMS: Team[] = [
     code: "MAW",
     houseCode: "MAW",
     passcode: "MAW001",
+    team_index: 8,
     color_hex: "#14B8A6",
     logo_symbol: "🌊",
     zone: "HI_ZONE",
@@ -279,6 +288,7 @@ export const INITIAL_TEAMS: Team[] = [
     code: "BUK",
     houseCode: "BUK",
     passcode: "BUK001",
+    team_index: 9,
     color_hex: "#6366F1",
     logo_symbol: "✨",
     zone: "HI_ZONE",
@@ -295,6 +305,7 @@ export const INITIAL_TEAMS: Team[] = [
     code: "SIN",
     houseCode: "SIN",
     passcode: "SIN001",
+    team_index: 10,
     color_hex: "#F43F5E",
     logo_symbol: "🔥",
     zone: "HI_ZONE",
@@ -313,6 +324,7 @@ export const INITIAL_TEAMS: Team[] = [
     code: "RAY",
     houseCode: "RAY",
     passcode: "RAY001",
+    team_index: 1,
     color_hex: "#34D399",
     logo_symbol: "🌲",
     zone: "D_ZONE",
@@ -329,6 +341,7 @@ export const INITIAL_TEAMS: Team[] = [
     code: "FUS",
     houseCode: "FUS",
     passcode: "FUS001",
+    team_index: 2,
     color_hex: "#FBBF24",
     logo_symbol: "⚡",
     zone: "D_ZONE",
@@ -345,6 +358,7 @@ export const INITIAL_TEAMS: Team[] = [
     code: "SAM",
     houseCode: "SAM",
     passcode: "SAM001",
+    team_index: 3,
     color_hex: "#A78BFA",
     logo_symbol: "🌌",
     zone: "D_ZONE",
@@ -451,7 +465,7 @@ export const INITIAL_EVENT_CANDIDATES: EventCandidate[] = [
     rank: 1,
     points_awarded: 10,
     avg_score: 9.8,
-    chest_number: "COG-1001",
+    chest_number: "COG4011",
     section: "Hizone",
   },
   {
@@ -466,7 +480,7 @@ export const INITIAL_EVENT_CANDIDATES: EventCandidate[] = [
     rank: 2,
     points_awarded: 7,
     avg_score: 9.2,
-    chest_number: "COG-1002",
+    chest_number: "COG4021",
     section: "Hizone",
   },
   {
@@ -481,7 +495,7 @@ export const INITIAL_EVENT_CANDIDATES: EventCandidate[] = [
     rank: 3,
     points_awarded: 5,
     avg_score: 8.7,
-    chest_number: "COG-1003",
+    chest_number: "COG4031",
     section: "Hizone",
   },
   {
@@ -496,7 +510,7 @@ export const INITIAL_EVENT_CANDIDATES: EventCandidate[] = [
     rank: 1,
     points_awarded: 10,
     avg_score: 9.5,
-    chest_number: "COG-1004",
+    chest_number: "COG4041",
     section: "Hizone",
   },
   {
@@ -509,7 +523,7 @@ export const INITIAL_EVENT_CANDIDATES: EventCandidate[] = [
     team_color: "#34D399",
     checkin_status: "pending",
     points_awarded: 0,
-    chest_number: "COG-1005",
+    chest_number: "COG5011",
     section: "Dzone",
   },
 ];
@@ -648,6 +662,39 @@ export const MOCK_USER_CREDENTIALS: Record<string, MockUserCredential> = {
 };
 
 export const STORAGE_KEY_REGISTRATIONS = "zone_desk_registrations_v1";
+
+export function getZoneCode(zone: string): string {
+  const z = (zone || "").toUpperCase();
+  if (z.includes("HI") || z.includes("40")) return "40";
+  if (z.includes("D") || z.includes("50")) return "50";
+  if (z.includes("P") || z.includes("60")) return "60";
+  return "40";
+}
+
+export function generateSmartChestNumber(
+  zone: string,
+  team: Team | string,
+  existingRegistrations: EventCandidate[]
+): string {
+  const zoneCode = getZoneCode(zone);
+
+  let teamObj: Team | undefined;
+  if (typeof team === "string") {
+    teamObj = INITIAL_TEAMS.find((t) => t.id === team || t.name === team);
+  } else {
+    teamObj = team;
+  }
+
+  const teamIndex = teamObj?.team_index ?? 1;
+  const teamName = teamObj?.name;
+
+  const teamRegistrations = existingRegistrations.filter((r) =>
+    teamName ? r.team_name === teamName : true
+  );
+
+  const memberSeq = teamRegistrations.length + 1;
+  return `COG${zoneCode}${teamIndex}${memberSeq}`;
+}
 
 export function generateGlobalChestNumber(existingRegistrations: EventCandidate[]): string {
   let maxSeq = 1000;

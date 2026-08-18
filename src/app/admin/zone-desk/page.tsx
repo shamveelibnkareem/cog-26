@@ -12,6 +12,12 @@ import {
   saveStoredRegistrations,
 } from "@/lib/mockData";
 import {
+  fetchRegistrations,
+  deleteRegistration,
+  subscribeToRegistrations,
+  isSupabaseConfigured,
+} from "@/lib/supabaseData";
+import {
   Users,
   Search,
   CheckCircle2,
@@ -19,13 +25,14 @@ import {
   ArrowLeft,
   Layers,
   RefreshCw,
-  Tag,
+  Radio,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export default function AdminZoneDeskPage() {
   const [registrations, setRegistrations] = useState<EventCandidate[]>([]);
   const [isLoaded, setIsLoaded] = useState(false);
+  const [isRealtimeActive, setIsRealtimeActive] = useState(false);
 
   // Filters
   const [searchQuery, setSearchQuery] = useState("");
@@ -35,30 +42,32 @@ export default function AdminZoneDeskPage() {
 
   const [toastMessage, setToastMessage] = useState("");
 
-  // Load and listen to registrations
+  // Load initial data & subscribe to Supabase Realtime changes
   useEffect(() => {
     if (typeof window !== "undefined") {
-      setRegistrations(getStoredRegistrations());
-      setIsLoaded(true);
+      setIsRealtimeActive(isSupabaseConfigured());
 
-      const handleStorageChange = () => {
-        setRegistrations(getStoredRegistrations());
-      };
-      const handleCustomUpdate = (e: Event) => {
-        const customEvent = e as CustomEvent<EventCandidate[]>;
-        if (customEvent.detail) {
-          setRegistrations(customEvent.detail);
-        } else {
-          setRegistrations(getStoredRegistrations());
+      // Fetch from Supabase / cache
+      fetchRegistrations().then((data) => {
+        setRegistrations(data);
+        setIsLoaded(true);
+      });
+
+      // Subscribe to Realtime Postgres changes
+      const unsubscribe = subscribeToRegistrations(
+        (newReg) => {
+          setRegistrations((prev) => [newReg, ...prev.filter((r) => r.id !== newReg.id)]);
+        },
+        (deletedId) => {
+          setRegistrations((prev) => prev.filter((r) => r.id !== deletedId));
+        },
+        (updatedReg) => {
+          setRegistrations((prev) => prev.map((r) => (r.id === updatedReg.id ? updatedReg : r)));
         }
-      };
-
-      window.addEventListener("storage", handleStorageChange);
-      window.addEventListener("zone_desk_update", handleCustomUpdate);
+      );
 
       return () => {
-        window.removeEventListener("storage", handleStorageChange);
-        window.removeEventListener("zone_desk_update", handleCustomUpdate);
+        unsubscribe();
       };
     }
   }, []);
@@ -68,14 +77,13 @@ export default function AdminZoneDeskPage() {
     setTimeout(() => setToastMessage(""), 3500);
   };
 
-  const handleAdminRemoveRegistration = (id: string, candidateName: string, chestNo?: string) => {
-    const updated = registrations.filter((r) => r.id !== id);
-    setRegistrations(updated);
-    saveStoredRegistrations(updated);
-    showToast(`✓ Removed registration for ${candidateName} [Chest No: ${chestNo || "N/A"}]`);
+  const handleAdminRemoveRegistration = async (id: string, candidateName: string, chestNo?: string) => {
+    setRegistrations((prev) => prev.filter((r) => r.id !== id));
+    await deleteRegistration(id);
+    showToast(`✓ Removed registration for ${candidateName} [Chest No: ${chestNo || "N/A"}] from Supabase DB`);
   };
 
-  const handleResetToDefaults = () => {
+  const handleResetToDefaults = async () => {
     if (confirm("Reset all registrations to initial default mock data?")) {
       localStorage.removeItem("zone_desk_registrations_v1");
       const defaultData = getStoredRegistrations();
@@ -134,7 +142,7 @@ export default function AdminZoneDeskPage() {
   if (!isLoaded) {
     return (
       <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center">
-        <div className="text-slate-400 text-xs animate-pulse">Loading Zone Desk Monitoring Dashboard...</div>
+        <div className="text-slate-400 text-xs animate-pulse">Loading Zone Desk Monitoring Dashboard from Supabase...</div>
       </div>
     );
   }
@@ -167,7 +175,7 @@ export default function AdminZoneDeskPage() {
               Zone Desk Monitoring Console
             </h1>
             <p className="text-sm text-slate-400 mt-1">
-              Live incoming participant registrations & global chest number allocations (<span className="font-mono text-amber-400 font-bold">COG-100x</span>).
+              Live incoming participant registrations & smart encoded chest numbers (<span className="font-mono text-amber-400 font-bold">COG4032 format</span>).
             </p>
           </div>
 
@@ -238,17 +246,28 @@ export default function AdminZoneDeskPage() {
         <div className="bg-slate-900/80 rounded-2xl border border-slate-800 p-6 space-y-6 backdrop-blur-md">
           <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 pb-4 border-b border-slate-800">
             <div>
-              <h2 className="text-xl font-bold font-serif text-white">Global Lineup & Chest Number Directory</h2>
+              <h2 className="text-xl font-bold font-serif text-white">Global Lineup & Smart Chest Number Directory</h2>
               <p className="text-xs text-slate-400 mt-0.5">
                 Filter and audit registrations across sections, events, and house lineups in real-time.
               </p>
             </div>
 
             <div className="flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
-              <span className="text-xs text-emerald-300 font-mono font-semibold">
-                Live Sync: Listening to Team Leader Submissions
-              </span>
+              {isRealtimeActive ? (
+                <>
+                  <Radio className="w-4 h-4 text-emerald-400 animate-pulse" />
+                  <span className="text-xs text-emerald-300 font-mono font-semibold">
+                    Live Sync: Listening to Supabase Realtime Submissions
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span className="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse" />
+                  <span className="text-xs text-amber-300 font-mono font-semibold">
+                    Local Cache Mode (No Supabase Env)
+                  </span>
+                </>
+              )}
             </div>
           </div>
 
@@ -261,7 +280,7 @@ export default function AdminZoneDeskPage() {
                 <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
                 <input
                   type="text"
-                  placeholder="Participant, COG- chest no, team..."
+                  placeholder="Participant, COG4032 chest no, team..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   className="w-full bg-slate-950 border border-slate-800 text-white rounded-xl pl-9 pr-4 py-2.5 text-xs font-semibold focus:outline-none focus:border-amber-500"
@@ -350,7 +369,7 @@ export default function AdminZoneDeskPage() {
                       <tr key={item.id} className="hover:bg-slate-800/40 transition-colors">
                         <td className="py-4 px-4 font-mono font-bold">
                           <span className="bg-amber-500/10 border border-amber-500/30 text-amber-300 px-3 py-1 rounded-xl text-xs shadow-inner">
-                            {item.chest_number || "COG-1001"}
+                            {item.chest_number || "COG4011"}
                           </span>
                         </td>
                         <td className="py-4 px-4">
@@ -410,7 +429,7 @@ export default function AdminZoneDeskPage() {
                               handleAdminRemoveRegistration(item.id, item.candidate_name, item.chest_number)
                             }
                             className="p-2 rounded-xl bg-rose-500/10 text-rose-400 hover:bg-rose-500/20 hover:text-rose-300 border border-rose-500/30 transition-all text-xs font-semibold inline-flex items-center gap-1.5"
-                            title="Remove Registration from Lineup"
+                            title="Remove Registration from Supabase DB"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                             <span>Remove</span>
