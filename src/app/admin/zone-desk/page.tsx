@@ -80,7 +80,7 @@ export default function AdminZoneDeskPage() {
   const handleAdminRemoveRegistration = async (id: string, candidateName: string, chestNo?: string) => {
     setRegistrations((prev) => prev.filter((r) => r.id !== id));
     await deleteRegistration(id);
-    showToast(`✓ Removed registration for ${candidateName} [Chest No: ${chestNo || "N/A"}] from Supabase DB`);
+    showToast(`Removed registration for ${candidateName} [Chest No: ${chestNo || "N/A"}] from Supabase DB`);
   };
 
   const handleResetToDefaults = async () => {
@@ -89,7 +89,7 @@ export default function AdminZoneDeskPage() {
       const defaultData = getStoredRegistrations();
       setRegistrations(defaultData);
       saveStoredRegistrations(defaultData);
-      showToast("✓ Reset registrations to initial defaults.");
+      showToast("Reset registrations to initial defaults.");
     }
   };
 
@@ -374,7 +374,6 @@ export default function AdminZoneDeskPage() {
                         </td>
                         <td className="py-4 px-4">
                           <span className="font-bold text-white text-sm block">{item.candidate_name}</span>
-                          <span className="font-mono text-[11px] text-slate-400">{item.registration_no}</span>
                         </td>
                         <td className="py-4 px-4">
                           <span

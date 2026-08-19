@@ -29,6 +29,7 @@ export interface Team {
 export interface Candidate {
   id: string;
   registration_no: string;
+  chest_number?: string;
   name: string;
   team_id: string;
   team_name: string;
@@ -87,6 +88,7 @@ export interface Certificate {
   candidate_id: string;
   candidate_name: string;
   registration_no: string;
+  chest_number?: string;
   team_name: string;
   event_id: string;
   event_name: string;
@@ -152,7 +154,7 @@ export const INITIAL_TEAMS: Team[] = [
     passcode: "BAG001",
     team_index: 1,
     color_hex: "#3B82F6",
-    logo_symbol: "🦅",
+    logo_symbol: "BAG",
     zone: "HI_ZONE",
     participating_zones: ["HI_ZONE_CAMPUS", "D_ZONE", "P_ZONE"],
     zone_points: { HI_ZONE_CAMPUS: 45, HI_ZONE_INTER: 0, D_ZONE: 42, P_ZONE: 35 },
@@ -169,7 +171,7 @@ export const INITIAL_TEAMS: Team[] = [
     passcode: "KHU001",
     team_index: 2,
     color_hex: "#10B981",
-    logo_symbol: "🐉",
+    logo_symbol: "KHU",
     zone: "HI_ZONE",
     participating_zones: ["HI_ZONE_CAMPUS", "D_ZONE", "P_ZONE"],
     zone_points: { HI_ZONE_CAMPUS: 40, HI_ZONE_INTER: 0, D_ZONE: 38, P_ZONE: 38 },
@@ -186,7 +188,7 @@ export const INITIAL_TEAMS: Team[] = [
     passcode: "QUR001",
     team_index: 3,
     color_hex: "#EF4444",
-    logo_symbol: "🦁",
+    logo_symbol: "QUR",
     zone: "HI_ZONE",
     participating_zones: ["HI_ZONE_CAMPUS", "D_ZONE", "P_ZONE"],
     zone_points: { HI_ZONE_CAMPUS: 42, HI_ZONE_INTER: 0, D_ZONE: 35, P_ZONE: 40 },
@@ -205,7 +207,7 @@ export const INITIAL_TEAMS: Team[] = [
     passcode: "DIM001",
     team_index: 4,
     color_hex: "#EC4899",
-    logo_symbol: "🌸",
+    logo_symbol: "DIM",
     zone: "HI_ZONE",
     participating_zones: ["HI_ZONE_INTER"],
     zone_points: { HI_ZONE_CAMPUS: 0, HI_ZONE_INTER: 48, D_ZONE: 0, P_ZONE: 0 },
@@ -222,7 +224,7 @@ export const INITIAL_TEAMS: Team[] = [
     passcode: "MIS001",
     team_index: 5,
     color_hex: "#F59E0B",
-    logo_symbol: "☀️",
+    logo_symbol: "MIS",
     zone: "HI_ZONE",
     participating_zones: ["HI_ZONE_INTER"],
     zone_points: { HI_ZONE_CAMPUS: 0, HI_ZONE_INTER: 44, D_ZONE: 0, P_ZONE: 0 },
@@ -239,7 +241,7 @@ export const INITIAL_TEAMS: Team[] = [
     passcode: "AND001",
     team_index: 6,
     color_hex: "#8B5CF6",
-    logo_symbol: "🔮",
+    logo_symbol: "AND",
     zone: "HI_ZONE",
     participating_zones: ["HI_ZONE_INTER"],
     zone_points: { HI_ZONE_CAMPUS: 0, HI_ZONE_INTER: 40, D_ZONE: 0, P_ZONE: 0 },
@@ -256,7 +258,7 @@ export const INITIAL_TEAMS: Team[] = [
     passcode: "IFR001",
     team_index: 7,
     color_hex: "#06B6D4",
-    logo_symbol: "💎",
+    logo_symbol: "IFR",
     zone: "HI_ZONE",
     participating_zones: ["HI_ZONE_INTER"],
     zone_points: { HI_ZONE_CAMPUS: 0, HI_ZONE_INTER: 36, D_ZONE: 0, P_ZONE: 0 },
@@ -273,7 +275,7 @@ export const INITIAL_TEAMS: Team[] = [
     passcode: "MAW001",
     team_index: 8,
     color_hex: "#14B8A6",
-    logo_symbol: "🌊",
+    logo_symbol: "MAW",
     zone: "HI_ZONE",
     participating_zones: ["HI_ZONE_INTER"],
     zone_points: { HI_ZONE_CAMPUS: 0, HI_ZONE_INTER: 32, D_ZONE: 0, P_ZONE: 0 },
@@ -290,7 +292,7 @@ export const INITIAL_TEAMS: Team[] = [
     passcode: "BUK001",
     team_index: 9,
     color_hex: "#6366F1",
-    logo_symbol: "✨",
+    logo_symbol: "BUK",
     zone: "HI_ZONE",
     participating_zones: ["HI_ZONE_INTER"],
     zone_points: { HI_ZONE_CAMPUS: 0, HI_ZONE_INTER: 28, D_ZONE: 0, P_ZONE: 0 },
@@ -307,7 +309,7 @@ export const INITIAL_TEAMS: Team[] = [
     passcode: "SIN001",
     team_index: 10,
     color_hex: "#F43F5E",
-    logo_symbol: "🔥",
+    logo_symbol: "SIN",
     zone: "HI_ZONE",
     participating_zones: ["HI_ZONE_INTER"],
     zone_points: { HI_ZONE_CAMPUS: 0, HI_ZONE_INTER: 24, D_ZONE: 0, P_ZONE: 0 },
@@ -326,7 +328,7 @@ export const INITIAL_TEAMS: Team[] = [
     passcode: "RAY001",
     team_index: 1,
     color_hex: "#34D399",
-    logo_symbol: "🌲",
+    logo_symbol: "RAY",
     zone: "D_ZONE",
     participating_zones: ["D_ZONE"],
     zone_points: { HI_ZONE_CAMPUS: 0, HI_ZONE_INTER: 0, D_ZONE: 36, P_ZONE: 0 },
@@ -343,7 +345,7 @@ export const INITIAL_TEAMS: Team[] = [
     passcode: "FUS001",
     team_index: 2,
     color_hex: "#FBBF24",
-    logo_symbol: "⚡",
+    logo_symbol: "FUS",
     zone: "D_ZONE",
     participating_zones: ["D_ZONE"],
     zone_points: { HI_ZONE_CAMPUS: 0, HI_ZONE_INTER: 0, D_ZONE: 30, P_ZONE: 0 },
@@ -360,7 +362,7 @@ export const INITIAL_TEAMS: Team[] = [
     passcode: "SAM001",
     team_index: 3,
     color_hex: "#A78BFA",
-    logo_symbol: "🌌",
+    logo_symbol: "SAM",
     zone: "D_ZONE",
     participating_zones: ["D_ZONE"],
     zone_points: { HI_ZONE_CAMPUS: 0, HI_ZONE_INTER: 0, D_ZONE: 26, P_ZONE: 0 },
@@ -429,17 +431,22 @@ export const INITIAL_EVENTS: CompetitionEvent[] = [
   },
 ];
 
-// Dynamically generate candidate records for each team
+// Dynamically generate candidate records for each team with smart chest numbers
 export const INITIAL_CANDIDATES: Candidate[] = [];
 
 let studentCounter = 1;
 INITIAL_TEAMS.forEach((team) => {
   const memberCount = team.participating_zones.includes("HI_ZONE_CAMPUS") ? 40 : 25;
+  const zoneCode = team.zone === "HI_ZONE" ? "40" : team.zone === "D_ZONE" ? "50" : "60";
+
   for (let i = 1; i <= memberCount; i++) {
     const regNo = `ART-2026-${String(studentCounter).padStart(3, "0")}`;
+    const chestNo = `COG${zoneCode}${team.team_index}${i}`;
+
     INITIAL_CANDIDATES.push({
       id: `cand-${studentCounter}`,
       registration_no: regNo,
+      chest_number: chestNo,
       name: `Student ${studentCounter}`,
       team_id: team.id,
       team_name: team.name,
@@ -534,6 +541,7 @@ export const INITIAL_CERTIFICATES: Certificate[] = [
     candidate_id: "cand-1",
     candidate_name: "Student 1",
     registration_no: "ART-2026-001",
+    chest_number: "COG4011",
     team_name: "Bagdad",
     event_id: "evt-01",
     event_name: "Oil Painting Championship",
@@ -547,6 +555,7 @@ export const INITIAL_CERTIFICATES: Certificate[] = [
     candidate_id: "cand-41",
     candidate_name: "Student 41",
     registration_no: "ART-2026-041",
+    chest_number: "COG4021",
     team_name: "Khurasan",
     event_id: "evt-01",
     event_name: "Oil Painting Championship",
@@ -560,6 +569,7 @@ export const INITIAL_CERTIFICATES: Certificate[] = [
     candidate_id: "cand-81",
     candidate_name: "Student 81",
     registration_no: "ART-2026-081",
+    chest_number: "COG4031",
     team_name: "Qurthuba",
     event_id: "evt-01",
     event_name: "Oil Painting Championship",
@@ -575,6 +585,7 @@ export interface PrizeClaim {
   candidate_id: string;
   candidate_name: string;
   registration_no: string;
+  chest_number?: string;
   team_name: string;
   team_color: string;
   total_points: number;
@@ -589,6 +600,7 @@ export const INITIAL_PRIZE_CLAIMS: PrizeClaim[] = [
     candidate_id: "cand-1",
     candidate_name: "Student 1",
     registration_no: "ART-2026-001",
+    chest_number: "COG4011",
     team_name: "Bagdad",
     team_color: "#3B82F6",
     total_points: 27,
@@ -601,6 +613,7 @@ export const INITIAL_PRIZE_CLAIMS: PrizeClaim[] = [
     candidate_id: "cand-41",
     candidate_name: "Student 41",
     registration_no: "ART-2026-041",
+    chest_number: "COG4021",
     team_name: "Khurasan",
     team_color: "#10B981",
     total_points: 24,
@@ -613,6 +626,7 @@ export const INITIAL_PRIZE_CLAIMS: PrizeClaim[] = [
     candidate_id: "cand-81",
     candidate_name: "Student 81",
     registration_no: "ART-2026-081",
+    chest_number: "COG4031",
     team_name: "Qurthuba",
     team_color: "#EF4444",
     total_points: 20,

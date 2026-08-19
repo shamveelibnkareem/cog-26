@@ -202,7 +202,7 @@ function LoginForm() {
           onClick={() => handleAutoFill(selectedRole)}
           className="w-full text-center text-[11px] font-bold text-amber-400 hover:text-amber-300 py-1 rounded bg-slate-900 border border-slate-800/80 hover:border-amber-500/30 transition-all"
         >
-          ⚡ Auto-Fill Demo Password ({currentRoleInfo.password})
+          Auto-Fill Demo Password ({currentRoleInfo.password})
         </button>
       </div>
 

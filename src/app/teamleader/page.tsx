@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import {
   INITIAL_TEAMS,
   INITIAL_EVENTS,
@@ -29,6 +29,7 @@ import {
   Trash2,
   User,
   Radio,
+  X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -48,10 +49,10 @@ export default function TeamLeaderPortalPage() {
   const [registrations, setRegistrations] = useState<EventCandidate[]>([]);
   const [isRealtimeActive, setIsRealtimeActive] = useState(false);
 
-  // Registration Form State
   const [participantName, setParticipantName] = useState("");
   const [selectedSection, setSelectedSection] = useState<"Hizone" | "Pzone" | "Dzone">("Hizone");
   const [selectedEventId, setSelectedEventId] = useState<string>("");
+  const [eventSearchQuery, setEventSearchQuery] = useState("");
 
   const [toastMessage, setToastMessage] = useState("");
   const [searchFilter, setSearchFilter] = useState("");
@@ -99,19 +100,34 @@ export default function TeamLeaderPortalPage() {
   // Available events based strictly on selected Section
   const availableEventsForSection = getEventsBySection(selectedSection, INITIAL_EVENTS);
 
-  // Auto-select first available event when Section changes
+  // Dynamically filter events by search query (name, category, venue)
+  const filteredEventsForSection = useMemo(() => {
+    if (!eventSearchQuery.trim()) return availableEventsForSection;
+    const q = eventSearchQuery.toLowerCase().trim();
+    return availableEventsForSection.filter(
+      (e) =>
+        e.name.toLowerCase().includes(q) ||
+        e.category.toLowerCase().includes(q) ||
+        e.venue.toLowerCase().includes(q)
+    );
+  }, [availableEventsForSection, eventSearchQuery]);
+
+  // Auto-select first available event when Section or Event Search Query changes
   useEffect(() => {
-    if (availableEventsForSection.length > 0) {
-      const isCurrentValid = availableEventsForSection.some((e) => e.id === selectedEventId);
+    if (filteredEventsForSection.length > 0) {
+      const isCurrentValid = filteredEventsForSection.some((e) => e.id === selectedEventId);
       if (!isCurrentValid) {
-        setSelectedEventId(availableEventsForSection[0].id);
+        setSelectedEventId(filteredEventsForSection[0].id);
       }
     } else {
       setSelectedEventId("");
     }
-  }, [selectedSection, availableEventsForSection, selectedEventId]);
+  }, [selectedSection, filteredEventsForSection, selectedEventId]);
 
-  const currentEvent = INITIAL_EVENTS.find((e) => e.id === selectedEventId) || availableEventsForSection[0];
+  const currentEvent =
+    INITIAL_EVENTS.find((e) => e.id === selectedEventId) ||
+    filteredEventsForSection[0] ||
+    availableEventsForSection[0];
 
   // Smart Encoded chest number (e.g., COG4032)
   const previewChestNumber = currentTeam
@@ -143,7 +159,7 @@ export default function TeamLeaderPortalPage() {
     sessionStorage.setItem(TL_SESSION_KEY, selectedTeamIdForLogin);
     setActiveTeamId(selectedTeamIdForLogin);
     setPasscodeInput("");
-    showToast(`✓ Welcome ${selectedTeamForLogin.name} Leader! Session started.`);
+    showToast(`Welcome ${selectedTeamForLogin.name} Leader! Session started.`);
   };
 
   // Logout Handler
@@ -180,7 +196,7 @@ export default function TeamLeaderPortalPage() {
     const result = await insertRegistration(newRegistration);
     setRegistrations((prev) => [result, ...prev.filter((r) => r.id !== result.id)]);
 
-    showToast(`✓ Registered ${participantName.trim()} in Supabase DB [Chest No: ${assignedChestNumber}]!`);
+    showToast(`Registered ${participantName.trim()} in Supabase DB [Chest No: ${assignedChestNumber}]!`);
 
     // Reset form
     setParticipantName("");
@@ -191,7 +207,7 @@ export default function TeamLeaderPortalPage() {
   const handleRemoveRegistration = async (id: string, name: string) => {
     setRegistrations((prev) => prev.filter((r) => r.id !== id));
     await deleteRegistration(id);
-    showToast(`✓ Removed registration for ${name} from Supabase DB`);
+    showToast(`Removed registration for ${name} from Supabase DB`);
   };
 
   if (!isAuthLoaded) {
@@ -459,19 +475,54 @@ export default function TeamLeaderPortalPage() {
                 </select>
               </div>
 
-              <div>
-                <label className="text-xs font-bold text-slate-400 block mb-1">
-                  3. Select Event (Filtered by {selectedSection}) <span className="text-rose-400">*</span>
-                </label>
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-bold text-slate-400 block">
+                    3. Select Event (Filtered by {selectedSection}) <span className="text-rose-400">*</span>
+                  </label>
+                  {eventSearchQuery && (
+                    <span className="text-[10px] font-bold text-amber-400">
+                      {filteredEventsForSection.length} of {availableEventsForSection.length} events
+                    </span>
+                  )}
+                </div>
+
+                {/* Event Search Bar */}
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+                  <input
+                    type="text"
+                    placeholder={`Search ${selectedSection} events by name, category, venue...`}
+                    value={eventSearchQuery}
+                    onChange={(e) => setEventSearchQuery(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-700 text-white text-xs rounded-xl pl-9 pr-8 py-2 focus:outline-none focus:border-amber-500 transition-colors"
+                  />
+                  {eventSearchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setEventSearchQuery("")}
+                      className="absolute right-2.5 top-2 text-slate-400 hover:text-white transition-colors"
+                      title="Clear search"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                {/* Event Selection Dropdown */}
                 <select
                   value={selectedEventId}
                   onChange={(e) => setSelectedEventId(e.target.value)}
                   className="w-full bg-slate-950 border border-slate-700 text-white rounded-xl px-4 py-2.5 text-sm font-semibold focus:border-amber-500 focus:outline-none"
                 >
-                  {availableEventsForSection.length === 0 ? (
-                    <option value="">No events available for {selectedSection}</option>
+                  {filteredEventsForSection.length === 0 ? (
+                    <option value="">
+                      {eventSearchQuery
+                        ? `No events match "${eventSearchQuery}"`
+                        : `No events available for ${selectedSection}`}
+                    </option>
                   ) : (
-                    availableEventsForSection.map((evt) => (
+                    filteredEventsForSection.map((evt) => (
                       <option key={evt.id} value={evt.id}>
                         {evt.name} ({evt.category}) - Venue: {evt.venue}
                       </option>
@@ -485,7 +536,7 @@ export default function TeamLeaderPortalPage() {
             <div className="space-y-3 flex flex-col justify-between">
               <div className="p-4 bg-slate-950 rounded-xl border border-amber-500/30 space-y-2">
                 <span className="text-[10px] font-black uppercase text-amber-400 tracking-wider block">
-                  ⚡ Auto-Generated Smart Encoded Chest Number
+                  Auto-Generated Smart Encoded Chest Number
                 </span>
                 <div className="text-3xl font-black font-mono text-white tracking-widest bg-amber-500/10 p-2.5 rounded-lg border border-amber-500/40 text-center">
                   {previewChestNumber}

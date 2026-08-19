@@ -58,7 +58,7 @@ export default function AdminConsolePage() {
       })
     );
 
-    showToast("✓ Official Event Results Published & House Leaderboard Updated!");
+    showToast("Official Event Results Published & House Leaderboard Updated!");
   };
 
   const handleRecalculateRanks = () => {
@@ -181,17 +181,20 @@ export default function AdminConsolePage() {
               </p>
             </div>
 
-            <div className="space-y-4">
-              <div>
-                <label className="text-xs font-bold text-slate-400 block mb-1">Select Event</label>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              {/* Event Select */}
+              <div className="space-y-2">
+                <label className="text-xs font-bold uppercase tracking-wider text-slate-300">
+                  Select Competition Event
+                </label>
                 <select
                   value={selectedEventId}
                   onChange={(e) => setSelectedEventId(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-700 text-white rounded-xl px-4 py-2.5 text-sm font-semibold"
+                  className="w-full bg-slate-950 border border-slate-800 text-white rounded-xl px-4 py-3 text-sm font-semibold focus:outline-none focus:border-amber-500"
                 >
-                  {events.map((evt) => (
-                    <option key={evt.id} value={evt.id}>
-                      {evt.name} ({evt.category}) - Status: {evt.status.toUpperCase()}
+                  {events.map((e) => (
+                    <option key={e.id} value={e.id}>
+                      {e.name} ({e.category}) - Status: {e.status.toUpperCase()}
                     </option>
                   ))}
                 </select>
@@ -199,7 +202,7 @@ export default function AdminConsolePage() {
 
               {/* 1st Place Selection */}
               <div className="p-4 bg-amber-500/10 border border-amber-500/30 rounded-xl space-y-2">
-                <span className="text-xs font-black uppercase text-amber-400 block">🏆 1st Place (Gold Winner - +10 House Pts)</span>
+                <span className="text-xs font-black uppercase text-amber-400 block">1st Place (Gold Winner - +10 House Pts)</span>
                 <select
                   value={goldCandidateId}
                   onChange={(e) => setGoldCandidateId(e.target.value)}
@@ -207,7 +210,7 @@ export default function AdminConsolePage() {
                 >
                   {INITIAL_CANDIDATES.map((c) => (
                     <option key={c.id} value={c.id}>
-                      {c.name} ({c.registration_no}) - House: {c.team_name}
+                      {c.name} (Chest No: {c.chest_number || "COG4011"}) - House: {c.team_name}
                     </option>
                   ))}
                 </select>
@@ -215,7 +218,7 @@ export default function AdminConsolePage() {
 
               {/* 2nd Place Selection */}
               <div className="p-4 bg-slate-400/10 border border-slate-400/30 rounded-xl space-y-2">
-                <span className="text-xs font-black uppercase text-slate-300 block">🥈 2nd Place (Silver Winner - +7 House Pts)</span>
+                <span className="text-xs font-black uppercase text-slate-300 block">2nd Place (Silver Winner - +7 House Pts)</span>
                 <select
                   value={silverCandidateId}
                   onChange={(e) => setSilverCandidateId(e.target.value)}
@@ -223,7 +226,7 @@ export default function AdminConsolePage() {
                 >
                   {INITIAL_CANDIDATES.map((c) => (
                     <option key={c.id} value={c.id}>
-                      {c.name} ({c.registration_no}) - House: {c.team_name}
+                      {c.name} (Chest No: {c.chest_number || "COG4011"}) - House: {c.team_name}
                     </option>
                   ))}
                 </select>
@@ -231,7 +234,7 @@ export default function AdminConsolePage() {
 
               {/* 3rd Place Selection */}
               <div className="p-4 bg-amber-800/10 border border-amber-700/30 rounded-xl space-y-2">
-                <span className="text-xs font-black uppercase text-amber-500 block">🥉 3rd Place (Bronze Winner - +5 House Pts)</span>
+                <span className="text-xs font-black uppercase text-amber-500 block">3rd Place (Bronze Winner - +5 House Pts)</span>
                 <select
                   value={bronzeCandidateId}
                   onChange={(e) => setBronzeCandidateId(e.target.value)}
@@ -239,7 +242,7 @@ export default function AdminConsolePage() {
                 >
                   {INITIAL_CANDIDATES.map((c) => (
                     <option key={c.id} value={c.id}>
-                      {c.name} ({c.registration_no}) - House: {c.team_name}
+                      {c.name} (Chest No: {c.chest_number || "COG4011"}) - House: {c.team_name}
                     </option>
                   ))}
                 </select>

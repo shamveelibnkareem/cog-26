@@ -16,6 +16,7 @@ export default function PrizeTeamPortalPage() {
     const matchesFilter = statusFilter === "All" || item.status === statusFilter;
     const matchesSearch =
       item.candidate_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (item.chest_number && item.chest_number.toLowerCase().includes(searchQuery.toLowerCase())) ||
       item.registration_no.toLowerCase().includes(searchQuery.toLowerCase());
     return matchesFilter && matchesSearch;
   });
@@ -132,7 +133,7 @@ export default function PrizeTeamPortalPage() {
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
             <input
               type="text"
-              placeholder="Search candidate or Reg No..."
+              placeholder="Search candidate or Chest No..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full bg-slate-950 border border-slate-800 text-white text-xs rounded-xl pl-9 pr-4 py-2.5 focus:outline-none focus:border-amber-500"
@@ -166,7 +167,7 @@ export default function PrizeTeamPortalPage() {
                     </div>
 
                     <div className="text-xs text-slate-400 flex items-center gap-3">
-                      <span>Reg No: <strong className="text-slate-200">{item.registration_no}</strong></span>
+                      <span>Chest No: <strong className="text-slate-200 font-mono">{item.chest_number || item.registration_no}</strong></span>
                       <span>•</span>
                       <span>Total Pts: <strong className="text-amber-400 font-bold">{item.total_points} Pts</strong></span>
                     </div>
@@ -208,7 +209,7 @@ export default function PrizeTeamPortalPage() {
                           onClick={() => handleUpdateStatus(item.id, "Claimed")}
                           className="px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-500 hover:bg-emerald-600 text-slate-950 transition-all shadow-md"
                         >
-                          Mark Claimed ✓
+                          Mark Claimed
                         </button>
                       )}
 

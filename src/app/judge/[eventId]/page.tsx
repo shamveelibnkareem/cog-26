@@ -130,7 +130,7 @@ export default function EventScoringPage({ params }: { params: Promise<{ eventId
                         )}
                       </div>
                       <div className="text-xs text-slate-400 mt-1 flex items-center gap-2">
-                        <span>{cand.registration_no}</span>
+                        <span className="font-mono text-amber-300 font-bold">{cand.chest_number || cand.registration_no}</span>
                         <span>•</span>
                         <span style={{ color: cand.team_color }} className="font-semibold">
                           {cand.team_name}
@@ -159,7 +159,7 @@ export default function EventScoringPage({ params }: { params: Promise<{ eventId
                   {selectedCandidate.candidate_name}
                 </h2>
                 <div className="flex items-center gap-3 text-xs text-slate-400 mt-1">
-                  <span>Reg No: <strong className="text-slate-200">{selectedCandidate.registration_no}</strong></span>
+                  <span>Chest No: <strong className="text-slate-200 font-mono">{selectedCandidate.chest_number || selectedCandidate.registration_no}</strong></span>
                   <span>•</span>
                   <span>House: <strong style={{ color: selectedCandidate.team_color }}>{selectedCandidate.team_name}</strong></span>
                 </div>

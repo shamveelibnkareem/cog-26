@@ -53,12 +53,13 @@ export default function StudentPortalPage() {
         const parsed = JSON.parse(savedSession);
         const found = INITIAL_CANDIDATES.find(
           (c) =>
+            (c.chest_number && c.chest_number.toLowerCase() === parsed.chest_number?.toLowerCase()) ||
             c.registration_no.toLowerCase() === parsed.registration_no?.toLowerCase() ||
             c.id === parsed.candidate_id
         );
         if (found) {
           setActiveStudent(found);
-          setSearchRegNo(found.registration_no);
+          setSearchRegNo(found.chest_number || found.registration_no);
           setIsAuthenticated(true);
           const firstCert = INITIAL_CERTIFICATES.find((c) => c.candidate_id === found.id) || null;
           setSelectedCert(firstCert);
@@ -83,30 +84,33 @@ export default function StudentPortalPage() {
     setLoginError("");
     const trimmed = regNo.trim();
     if (!trimmed) {
-      setLoginError("Please enter a valid Registration Number or Student ID.");
+      setLoginError("Please enter a valid Student Chest Number.");
       return;
     }
 
     const found = INITIAL_CANDIDATES.find(
-      (c) => c.registration_no.toLowerCase() === trimmed.toLowerCase()
+      (c) =>
+        (c.chest_number && c.chest_number.toLowerCase() === trimmed.toLowerCase()) ||
+        c.registration_no.toLowerCase() === trimmed.toLowerCase()
     );
 
     if (found) {
       const sessionData = {
         registration_no: found.registration_no,
+        chest_number: found.chest_number,
         candidate_id: found.id,
         candidate_name: found.name,
         login_at: new Date().toISOString(),
       };
       sessionStorage.setItem("student_auth_session", JSON.stringify(sessionData));
       setActiveStudent(found);
-      setSearchRegNo(found.registration_no);
+      setSearchRegNo(found.chest_number || found.registration_no);
       setIsAuthenticated(true);
       const firstCert = INITIAL_CERTIFICATES.find((c) => c.candidate_id === found.id) || null;
       setSelectedCert(firstCert);
     } else {
       setLoginError(
-        `No student found matching "${trimmed}". Please use a valid ID like ART-2026-001 or select a demo profile below.`
+        `No student found matching "${trimmed}". Please use a valid Chest No like COG4011 or select a demo profile below.`
       );
     }
   };
@@ -122,7 +126,9 @@ export default function StudentPortalPage() {
   const handleSearch = () => {
     if (!activeStudent) return;
     const found = INITIAL_CANDIDATES.find(
-      (c) => c.registration_no.toLowerCase() === searchRegNo.trim().toLowerCase()
+      (c) =>
+        (c.chest_number && c.chest_number.toLowerCase() === searchRegNo.trim().toLowerCase()) ||
+        c.registration_no.toLowerCase() === searchRegNo.trim().toLowerCase()
     );
     if (found) {
       setActiveStudent(found);
@@ -175,7 +181,7 @@ export default function StudentPortalPage() {
                 Candidate Access
               </h1>
               <p className="text-xs text-slate-400">
-                Enter your Registration Number to view your digital QR entry pass, results, schedule, and certificates.
+                Enter your Chest Number to view your digital QR entry pass, results, schedule, and certificates.
               </p>
             </div>
 
@@ -183,14 +189,14 @@ export default function StudentPortalPage() {
             <form onSubmit={handleLoginSubmit} className="space-y-4">
               <div className="space-y-1.5">
                 <label className="text-xs font-bold text-slate-300 uppercase tracking-wider block">
-                  Student Registration No / ID
+                  Student Chest No / ID
                 </label>
                 <div className="relative">
                   <KeyRound className="w-4 h-4 text-slate-500 absolute left-3.5 top-3.5" />
                   <input
                     type="text"
                     required
-                    placeholder="e.g. ART-2026-001"
+                    placeholder="e.g. COG4011"
                     value={inputRegNo}
                     onChange={(e) => setInputRegNo(e.target.value)}
                     className="w-full bg-slate-950 border border-slate-800 focus:border-amber-500 text-white text-sm rounded-xl pl-10 pr-4 py-3 focus:outline-none transition-colors"
@@ -232,8 +238,9 @@ export default function StudentPortalPage() {
                       key={cand.id}
                       type="button"
                       onClick={() => {
-                        setInputRegNo(cand.registration_no);
-                        executeLogin(cand.registration_no);
+                        const targetNo = cand.chest_number || cand.registration_no;
+                        setInputRegNo(targetNo);
+                        executeLogin(targetNo);
                       }}
                       className="p-3 bg-slate-950 hover:bg-slate-800/80 border border-slate-800 rounded-xl flex justify-between items-center text-left transition-all text-xs group"
                     >
@@ -241,8 +248,8 @@ export default function StudentPortalPage() {
                         <span className="font-bold text-white group-hover:text-amber-300 transition-colors block">
                           {cand.name}
                         </span>
-                        <span className="text-[10px] text-slate-400">
-                          {cand.registration_no} • {cand.team_name}
+                        <span className="text-[10px] text-slate-400 font-mono">
+                          {cand.chest_number || cand.registration_no} • {cand.team_name}
                         </span>
                       </div>
                       <span className="text-[10px] font-bold px-2 py-1 rounded bg-slate-800 text-slate-300 group-hover:bg-amber-500 group-hover:text-slate-950 transition-colors">
@@ -328,7 +335,7 @@ export default function StudentPortalPage() {
                   </span>
                 </div>
                 <p className="text-xs text-slate-400 mt-1">
-                  Registration No: <strong className="text-slate-200">{activeStudent.registration_no}</strong> • Grade: <strong className="text-slate-200">{activeStudent.class_grade}</strong>
+                  Chest No: <strong className="text-slate-200 font-mono">{activeStudent.chest_number || activeStudent.registration_no}</strong> • Grade: <strong className="text-slate-200">{activeStudent.class_grade}</strong>
                 </p>
               </div>
             </div>
@@ -479,7 +486,7 @@ export default function StudentPortalPage() {
                           {selectedCert.candidate_name}
                         </h1>
                         <p className="text-xs font-semibold text-slate-400 mt-2">
-                          representing <strong className="text-amber-300">{selectedCert.team_name}</strong> (Reg No: {selectedCert.registration_no})
+                          representing <strong className="text-amber-300">{selectedCert.team_name}</strong> (Chest No: {selectedCert.chest_number || selectedCert.registration_no})
                         </p>
                       </div>
 

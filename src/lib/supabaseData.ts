@@ -171,7 +171,7 @@ export async function fetchTeams(): Promise<Team[]> {
       passcode: t.passcode,
       team_index: t.team_index || 1,
       color_hex: t.color_hex,
-      logo_symbol: t.logo_symbol || "🦅",
+      logo_symbol: t.logo_symbol || t.code || "TEAM",
       zone: t.zone,
       participating_zones: t.participating_zones || [],
       zone_points: t.zone_points || { HI_ZONE_CAMPUS: 0, HI_ZONE_INTER: 0, D_ZONE: 0, P_ZONE: 0 },
