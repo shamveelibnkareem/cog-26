@@ -67,6 +67,9 @@ export default function TeamLeaderPortalPage() {
 
   // Load session & registrations on mount + subscribe to Supabase Realtime
   useEffect(() => {
+    let unsubscribe: (() => void) | undefined;
+    let isMounted = true;
+
     async function loadData() {
       setIsLoading(true);
       if (typeof window !== "undefined") {
@@ -82,6 +85,9 @@ export default function TeamLeaderPortalPage() {
           fetchEvents(),
           fetchRegistrations(),
         ]);
+
+        if (!isMounted) return;
+
         setTeams(tms);
         setEvents(evts);
         setRegistrations(regs);
@@ -89,7 +95,7 @@ export default function TeamLeaderPortalPage() {
         setIsLoading(false);
 
         // Subscribe to Realtime Postgres changes
-        const unsubscribe = subscribeToRegistrations(
+        unsubscribe = subscribeToRegistrations(
           (newReg) => {
             setRegistrations((prev) => [newReg, ...prev.filter((r) => r.id !== newReg.id)]);
           },
@@ -100,13 +106,17 @@ export default function TeamLeaderPortalPage() {
             setRegistrations((prev) => prev.map((r) => (r.id === updatedReg.id ? updatedReg : r)));
           }
         );
-
-        return () => {
-          unsubscribe();
-        };
       }
     }
+
     loadData();
+
+    return () => {
+      isMounted = false;
+      if (unsubscribe) {
+        unsubscribe();
+      }
+    };
   }, []);
 
   const currentTeam: Team | undefined = teams.find((t) => t.id === activeTeamId);
@@ -194,10 +204,20 @@ export default function TeamLeaderPortalPage() {
     setIsSubmitting(true);
     const assignedChestNumber = generateSmartChestNumber(selectedSection, currentTeam, registrations, teams);
 
+    const newId =
+      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : `ec-${Date.now()}`;
+
+    const candId =
+      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : `cand-manual-${Date.now()}`;
+
     const newRegistration: EventCandidate = {
-      id: `ec-${Date.now()}`,
+      id: newId,
       event_id: currentEvent.id,
-      candidate_id: `cand-manual-${Date.now()}`,
+      candidate_id: candId,
       candidate_name: participantName.trim(),
       team_name: currentTeam.name,
       team_color: currentTeam.color_hex,
@@ -219,9 +239,9 @@ export default function TeamLeaderPortalPage() {
   };
 
   // Remove Registration Handler (Deletes from Supabase Database)
-  const handleRemoveRegistration = async (id: string, name: string) => {
+  const handleRemoveRegistration = async (id: string, name: string, chestNo?: string) => {
     setRegistrations((prev) => prev.filter((r) => r.id !== id));
-    await deleteRegistration(id);
+    await deleteRegistration(id, chestNo);
     showToast(`Removed registration for ${name} from Supabase DB`);
   };
 
@@ -673,7 +693,7 @@ export default function TeamLeaderPortalPage() {
                         </td>
                         <td className="py-3.5 px-4 text-right">
                           <button
-                            onClick={() => handleRemoveRegistration(item.id, item.candidate_name)}
+                            onClick={() => handleRemoveRegistration(item.id, item.candidate_name, item.chest_number)}
                             className="p-1.5 rounded-lg bg-rose-500/10 text-rose-400 hover:bg-rose-500/20 border border-rose-500/30 transition-all"
                             title="Cancel Registration"
                           >

@@ -23,7 +23,6 @@ import {
   Trash2,
   ArrowLeft,
   Layers,
-  RefreshCw,
   Radio,
   Loader2,
 } from "lucide-react";
@@ -46,6 +45,9 @@ export default function AdminZoneDeskPage() {
 
   // Load initial data & subscribe to Supabase Realtime changes
   useEffect(() => {
+    let unsubscribe: (() => void) | undefined;
+    let isMounted = true;
+
     async function loadData() {
       if (typeof window !== "undefined") {
         setIsRealtimeActive(isSupabaseConfigured());
@@ -55,13 +57,16 @@ export default function AdminZoneDeskPage() {
           fetchEvents(),
           fetchRegistrations(),
         ]);
+
+        if (!isMounted) return;
+
         setTeams(tmData);
         setEvents(evtData);
         setRegistrations(regData);
         setIsLoaded(true);
 
         // Subscribe to Realtime Postgres changes
-        const unsubscribe = subscribeToRegistrations(
+        unsubscribe = subscribeToRegistrations(
           (newReg) => {
             setRegistrations((prev) => [newReg, ...prev.filter((r) => r.id !== newReg.id)]);
           },
@@ -72,13 +77,17 @@ export default function AdminZoneDeskPage() {
             setRegistrations((prev) => prev.map((r) => (r.id === updatedReg.id ? updatedReg : r)));
           }
         );
-
-        return () => {
-          unsubscribe();
-        };
       }
     }
+
     loadData();
+
+    return () => {
+      isMounted = false;
+      if (unsubscribe) {
+        unsubscribe();
+      }
+    };
   }, []);
 
   const showToast = (msg: string) => {
@@ -88,16 +97,8 @@ export default function AdminZoneDeskPage() {
 
   const handleAdminRemoveRegistration = async (id: string, candidateName: string, chestNo?: string) => {
     setRegistrations((prev) => prev.filter((r) => r.id !== id));
-    await deleteRegistration(id);
+    await deleteRegistration(id, chestNo);
     showToast(`Removed registration for ${candidateName} [Chest No: ${chestNo || "N/A"}] from Supabase DB`);
-  };
-
-  const handleResetToDefaults = async () => {
-    if (confirm("Reset all registrations from Supabase DB?")) {
-      const regData = await fetchRegistrations();
-      setRegistrations(regData);
-      showToast("Refetched registrations from Supabase DB.");
-    }
   };
 
   // Helper map team name -> team details
@@ -192,14 +193,6 @@ export default function AdminZoneDeskPage() {
             >
               <ArrowLeft className="w-4 h-4 text-amber-400" /> Return to Director Console
             </Link>
-
-            <button
-              onClick={handleResetToDefaults}
-              className="inline-flex items-center gap-2 text-xs font-bold px-3.5 py-2.5 rounded-xl bg-indigo-500/20 text-indigo-300 hover:bg-indigo-500/30 border border-indigo-500/30 transition-all"
-              title="Reset registrations data"
-            >
-              <RefreshCw className="w-3.5 h-3.5 text-indigo-400" /> Reset Demo
-            </button>
           </div>
         </div>
 
@@ -362,7 +355,15 @@ export default function AdminZoneDeskPage() {
                 {filteredRegistrations.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="py-12 text-center text-slate-500">
-                      No registrations found matching the selected filter criteria.
+                      <div className="flex flex-col items-center justify-center gap-2 py-4">
+                        <Users className="w-8 h-8 text-slate-600 mb-1" />
+                        <span className="font-semibold text-slate-400 text-sm">No registrations found</span>
+                        <span className="text-xs text-slate-600">
+                          {registrations.length === 0
+                            ? "No participant registrations currently exist in the database."
+                            : "No registrations match your current filter parameters."}
+                        </span>
+                      </div>
                     </td>
                   </tr>
                 ) : (

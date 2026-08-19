@@ -42,85 +42,19 @@ const INITIAL_SEED_EVENTS: CompetitionEvent[] = [
 ];
 
 const INITIAL_SEED_REGISTRATIONS: EventCandidate[] = [
-  { id: "ec-101", event_id: "evt-01", candidate_id: "cand-1", candidate_name: "Student 1", chest_number: "COG4011", team_name: "Bagdad", team_color: "#3B82F6", checkin_status: "checked_in", rank: 1, points_awarded: 10, avg_score: 9.8, section: "Hizone" },
-  { id: "ec-102", event_id: "evt-01", candidate_id: "cand-41", candidate_name: "Student 41", chest_number: "COG4021", team_name: "Khurasan", team_color: "#10B981", checkin_status: "checked_in", rank: 2, points_awarded: 7, avg_score: 9.2, section: "Hizone" },
-  { id: "ec-103", event_id: "evt-01", candidate_id: "cand-81", candidate_name: "Student 81", chest_number: "COG4031", team_name: "Qurthuba", team_color: "#EF4444", checkin_status: "checked_in", rank: 3, points_awarded: 5, avg_score: 8.7, section: "Hizone" },
-  { id: "ec-104", event_id: "evt-02", candidate_id: "cand-121", candidate_name: "Student 121", chest_number: "COG4041", team_name: "Dimashq", team_color: "#EC4899", checkin_status: "checked_in", rank: 1, points_awarded: 10, avg_score: 9.5, section: "Hizone" },
+  { id: "ec-101", event_id: "evt-01", candidate_id: "cand-1", candidate_name: "Student 1", chest_number: "COG4011", team_name: "Bagdad", team_color: "#3B82F6", checkin_status: "checked_in", points_awarded: 0, section: "Hizone" },
+  { id: "ec-102", event_id: "evt-01", candidate_id: "cand-41", candidate_name: "Student 41", chest_number: "COG4021", team_name: "Khurasan", team_color: "#10B981", checkin_status: "checked_in", points_awarded: 0, section: "Hizone" },
+  { id: "ec-103", event_id: "evt-01", candidate_id: "cand-81", candidate_name: "Student 81", chest_number: "COG4031", team_name: "Qurthuba", team_color: "#EF4444", checkin_status: "checked_in", points_awarded: 0, section: "Hizone" },
+  { id: "ec-104", event_id: "evt-02", candidate_id: "cand-121", candidate_name: "Student 121", chest_number: "COG4041", team_name: "Dimashq", team_color: "#EC4899", checkin_status: "checked_in", points_awarded: 0, section: "Hizone" },
   { id: "ec-105", event_id: "evt-03", candidate_id: "cand-296", candidate_name: "Student 296", chest_number: "COG5011", team_name: "Rayy", team_color: "#34D399", checkin_status: "pending", points_awarded: 0, section: "Dzone" }
 ];
 
 /**
- * Automatically seed initial data into Supabase if empty.
+ * Automatically seed initial data into Supabase if empty (DISABLED).
  */
 export async function seedInitialSupabaseData(): Promise<void> {
-  if (!isSupabaseConfigured()) return;
-
-  try {
-    const supabase = createClient();
-
-    // Check if teams exist
-    const { data: existingTeams } = await supabase.from("teams").select("id").limit(1);
-    if (!existingTeams || existingTeams.length === 0) {
-      console.log("Seeding initial teams into Supabase...");
-      const teamsPayload = INITIAL_SEED_TEAMS.map((t) => ({
-        name: t.name,
-        code: t.code,
-        house_code: t.houseCode,
-        passcode: t.passcode,
-        team_index: t.team_index,
-        color_hex: t.color_hex,
-        logo_symbol: t.logo_symbol,
-        zone: t.zone,
-        participating_zones: t.participating_zones,
-        zone_points: t.zone_points,
-        total_points: t.total_points,
-        gold_count: t.gold_count,
-        silver_count: t.silver_count,
-        bronze_count: t.bronze_count,
-      }));
-      await supabase.from("teams").insert(teamsPayload);
-    }
-
-    // Check if events exist
-    const { data: existingEvents } = await supabase.from("events").select("id").limit(1);
-    if (!existingEvents || existingEvents.length === 0) {
-      console.log("Seeding initial events into Supabase...");
-      const eventsPayload = INITIAL_SEED_EVENTS.map((e) => ({
-        name: e.name,
-        category: e.category,
-        bucket: e.bucket,
-        venue: e.venue,
-        scheduled_time: e.scheduled_time,
-        max_judges: e.max_judges,
-        status: e.status,
-        enrolled_count: e.enrolled_count,
-      }));
-      await supabase.from("events").insert(eventsPayload);
-    }
-
-    // Check if event_candidates exist
-    const { data: existingRegs } = await supabase.from("event_candidates").select("id").limit(1);
-    if (!existingRegs || existingRegs.length === 0) {
-      console.log("Seeding initial event candidates into Supabase...");
-      const regsPayload = INITIAL_SEED_REGISTRATIONS.map((r) => ({
-        event_id: r.event_id,
-        candidate_id: r.candidate_id,
-        candidate_name: r.candidate_name,
-        team_name: r.team_name,
-        team_color: r.team_color,
-        checkin_status: r.checkin_status,
-        checked_in_at: r.checked_in_at || null,
-        rank: r.rank || null,
-        points_awarded: r.points_awarded || 0,
-        avg_score: r.avg_score || null,
-        chest_number: r.chest_number || "COG4011",
-        section: r.section || "Hizone",
-      }));
-      await supabase.from("event_candidates").insert(regsPayload);
-    }
-  } catch (err) {
-    console.error("Error seeding initial data into Supabase:", err);
-  }
+  // Disabled: Automatic fallback seeding is disabled to prevent deleted candidates from re-appearing.
+  return;
 }
 
 /**
@@ -133,19 +67,19 @@ export async function fetchRegistrations(): Promise<EventCandidate[]> {
 
   try {
     const supabase = createClient();
-    await seedInitialSupabaseData();
 
     const { data, error } = await supabase
       .from("event_candidates")
       .select("*")
       .order("created_at", { ascending: false });
 
-    if (error || !data || data.length === 0) {
-      return INITIAL_SEED_REGISTRATIONS;
+    if (error || !data) {
+      if (error) console.error("Error fetching registrations:", error);
+      return [];
     }
 
     return data.map((item: any) => ({
-      id: item.id,
+      id: String(item.id),
       event_id: item.event_id,
       candidate_id: item.candidate_id || `cand-${item.id}`,
       candidate_name: item.candidate_name,
@@ -161,7 +95,7 @@ export async function fetchRegistrations(): Promise<EventCandidate[]> {
     }));
   } catch (err) {
     console.error("Unexpected error fetching registrations:", err);
-    return INITIAL_SEED_REGISTRATIONS;
+    return [];
   }
 }
 
@@ -173,7 +107,6 @@ export async function fetchTeams(): Promise<Team[]> {
 
   try {
     const supabase = createClient();
-    await seedInitialSupabaseData();
 
     const { data, error } = await supabase.from("teams").select("*");
     if (error || !data || data.length === 0) return INITIAL_SEED_TEAMS;
@@ -209,7 +142,6 @@ export async function fetchEvents(): Promise<CompetitionEvent[]> {
 
   try {
     const supabase = createClient();
-    await seedInitialSupabaseData();
 
     const { data, error } = await supabase.from("events").select("*");
     if (error || !data || data.length === 0) return INITIAL_SEED_EVENTS;
@@ -375,14 +307,58 @@ export async function insertPrizeClaim(claim: PrizeClaim): Promise<boolean> {
     const { error } = await supabase.from("prize_claims").upsert([payload]);
 
     if (error) {
-      const errorDetails = error.message || error.details || error.hint || JSON.stringify(error, null, 2);
-      console.error("Failed to insert prize claim into Supabase:", errorDetails, error);
+      const errorDetails = error.message || error.details || error.hint || error.code || JSON.stringify(error, null, 2);
+      console.error("Failed to insert prize claim into Supabase:", errorDetails, {
+        message: error.message,
+        details: error.details,
+        hint: error.hint,
+        code: error.code,
+      });
       return false;
     }
     return true;
   } catch (err: any) {
     const errMessage = err?.message || JSON.stringify(err);
     console.error("Error inserting prize claim:", errMessage, err);
+    return false;
+  }
+}
+
+/**
+ * Delete prize claims for candidates of a specific event from Supabase `prize_claims` table.
+ */
+export async function deletePrizeClaimsByEvent(eventId: string, candidateIds?: string[]): Promise<boolean> {
+  if (!isSupabaseConfigured()) return true;
+
+  try {
+    const supabase = createClient();
+
+    if (candidateIds && candidateIds.length > 0) {
+      const { error } = await supabase
+        .from("prize_claims")
+        .delete()
+        .in("candidate_id", candidateIds);
+
+      if (error) {
+        console.error("Failed to delete prize claims by candidate IDs:", error);
+      }
+    } else {
+      // Fetch candidates for this event first
+      const { data: candidates } = await supabase
+        .from("event_candidates")
+        .select("candidate_id")
+        .eq("event_id", eventId);
+
+      if (candidates && candidates.length > 0) {
+        const ids = candidates.map((c) => c.candidate_id).filter(Boolean);
+        if (ids.length > 0) {
+          await supabase.from("prize_claims").delete().in("candidate_id", ids);
+        }
+      }
+    }
+    return true;
+  } catch (err: any) {
+    console.error("Error deleting prize claims by event:", err);
     return false;
   }
 }
@@ -395,13 +371,28 @@ export async function insertRegistration(reg: EventCandidate): Promise<EventCand
 
   try {
     const supabase = createClient();
-    const payload = {
+    
+    // Check if reg.id is a valid UUID
+    const isUuid = reg.id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(reg.id);
+    const generatedId = isUuid
+      ? reg.id
+      : (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+          ? crypto.randomUUID()
+          : undefined);
+
+    const generatedCandId = reg.candidate_id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(reg.candidate_id)
+      ? reg.candidate_id
+      : (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+          ? crypto.randomUUID()
+          : `cand-${Date.now()}`);
+
+    const payload: Record<string, any> = {
       event_id: reg.event_id,
-      candidate_id: reg.candidate_id || null,
+      candidate_id: generatedCandId,
       candidate_name: reg.candidate_name,
       team_name: reg.team_name,
-      team_color: reg.team_color,
-      checkin_status: reg.checkin_status,
+      team_color: reg.team_color || "#3B82F6",
+      checkin_status: reg.checkin_status || "pending",
       checked_in_at: reg.checked_in_at || null,
       rank: reg.rank || null,
       points_awarded: reg.points_awarded || 0,
@@ -410,6 +401,13 @@ export async function insertRegistration(reg: EventCandidate): Promise<EventCand
       section: reg.section || "Hizone",
     };
 
+    if (generatedId) {
+      payload.id = generatedId;
+    }
+
+    // Explicitly omit registration_no to match updated schema
+    delete payload.registration_no;
+
     const { data, error } = await supabase
       .from("event_candidates")
       .insert([payload])
@@ -417,7 +415,13 @@ export async function insertRegistration(reg: EventCandidate): Promise<EventCand
       .single();
 
     if (error) {
-      console.error("Supabase insert error:", error);
+      const errorDetails = error.message || error.details || error.hint || error.code || JSON.stringify(error, null, 2);
+      console.error("Supabase insert error:", errorDetails, {
+        message: error.message,
+        details: error.details,
+        hint: error.hint,
+        code: error.code,
+      });
       return reg;
     }
 
@@ -427,8 +431,9 @@ export async function insertRegistration(reg: EventCandidate): Promise<EventCand
         id: data.id,
       };
     }
-  } catch (err) {
-    console.error("Failed to insert registration into Supabase:", err);
+  } catch (err: any) {
+    const errMessage = err?.message || JSON.stringify(err);
+    console.error("Failed to insert registration into Supabase:", errMessage, err);
   }
 
   return reg;
@@ -437,23 +442,65 @@ export async function insertRegistration(reg: EventCandidate): Promise<EventCand
 /**
  * Delete a registration from Supabase `event_candidates` table.
  */
-export async function deleteRegistration(id: string): Promise<boolean> {
+export async function deleteRegistration(id: string, chestNumber?: string): Promise<boolean> {
   if (!isSupabaseConfigured()) return true;
 
   try {
     const supabase = createClient();
-    const { error } = await supabase
-      .from("event_candidates")
-      .delete()
-      .eq("id", id);
+    let error: any = null;
+
+    const isIntegerId = /^\d+$/.test(String(id));
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(id));
+
+    if (isIntegerId) {
+      const { error: err } = await supabase
+        .from("event_candidates")
+        .delete()
+        .eq("id", Number(id));
+      error = err;
+    } else if (isUuid) {
+      const { error: err } = await supabase
+        .from("event_candidates")
+        .delete()
+        .eq("id", String(id));
+      error = err;
+    } else if (chestNumber) {
+      const { error: err } = await supabase
+        .from("event_candidates")
+        .delete()
+        .eq("chest_number", chestNumber);
+      error = err;
+    } else {
+      const { error: err } = await supabase
+        .from("event_candidates")
+        .delete()
+        .eq("id", String(id));
+      error = err;
+    }
+
+    if (error && chestNumber) {
+      const { error: fallbackErr } = await supabase
+        .from("event_candidates")
+        .delete()
+        .eq("chest_number", chestNumber);
+      if (!fallbackErr) return true;
+    }
 
     if (error) {
-      console.error("Supabase delete error:", error);
+      const errorMsg =
+        error.message || error.details || error.hint || error.code || JSON.stringify(error, null, 2);
+      console.error("Supabase delete error:", errorMsg, {
+        code: error.code,
+        message: error.message,
+        details: error.details,
+        hint: error.hint,
+      });
       return false;
     }
     return true;
-  } catch (err) {
-    console.error("Failed to delete registration from Supabase:", err);
+  } catch (err: any) {
+    const errMessage = err?.message || JSON.stringify(err);
+    console.error("Failed to delete registration from Supabase:", errMessage, err);
     return false;
   }
 }
@@ -565,6 +612,9 @@ export async function updateCandidateScore(
 /**
  * Update team points and medal counts in Supabase `teams` table.
  */
+/**
+ * Update team points and medal counts in Supabase `teams` table.
+ */
 export async function updateTeamPoints(
   teamId: string,
   total_points: number,
@@ -578,27 +628,64 @@ export async function updateTeamPoints(
   try {
     const supabase = createClient();
     const updatePayload: any = {
-      total_points,
-      gold_count,
-      silver_count,
-      bronze_count,
+      total_points: Number(total_points) || 0,
+      gold_count: Number(gold_count) || 0,
+      silver_count: Number(silver_count) || 0,
+      bronze_count: Number(bronze_count) || 0,
     };
     if (zone_points) {
       updatePayload.zone_points = zone_points;
     }
 
-    const { error } = await supabase
-      .from("teams")
-      .update(updatePayload)
-      .eq("id", teamId);
+    const isIntegerId = /^\d+$/.test(String(teamId));
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(teamId));
+
+    let error: any = null;
+
+    if (isIntegerId) {
+      const { error: err } = await supabase
+        .from("teams")
+        .update(updatePayload)
+        .eq("id", Number(teamId));
+      error = err;
+    } else if (isUuid) {
+      const { error: err } = await supabase
+        .from("teams")
+        .update(updatePayload)
+        .eq("id", String(teamId));
+      error = err;
+    } else {
+      const { error: err } = await supabase
+        .from("teams")
+        .update(updatePayload)
+        .eq("id", String(teamId));
+
+      if (err) {
+        const cleanName = String(teamId).replace("team-", "").toLowerCase();
+        const { error: nameErr } = await supabase
+          .from("teams")
+          .update(updatePayload)
+          .ilike("name", cleanName);
+        error = nameErr;
+      } else {
+        error = err;
+      }
+    }
 
     if (error) {
-      console.error("Failed to update team points in Supabase:", error);
+      const errorMsg = error.message || error.details || error.hint || error.code || JSON.stringify(error, null, 2);
+      console.error("Failed to update team points in Supabase:", errorMsg, {
+        code: error.code,
+        message: error.message,
+        details: error.details,
+        hint: error.hint,
+      });
       return false;
     }
     return true;
-  } catch (err) {
-    console.error("Error updating team points:", err);
+  } catch (err: any) {
+    const errMessage = err?.message || JSON.stringify(err);
+    console.error("Error updating team points:", errMessage, err);
     return false;
   }
 }
@@ -616,13 +703,20 @@ export function subscribeToRegistrations(
   }
 
   const supabase = createClient();
+  const channelId =
+    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
+  const channelName = `realtime-event-candidates-${channelId}`;
+
   const channel = supabase
-    .channel("realtime-event-candidates")
+    .channel(channelName)
     .on(
       "postgres_changes",
       { event: "INSERT", schema: "public", table: "event_candidates" },
       (payload) => {
         const item = payload.new;
+        if (!item) return;
         const reg: EventCandidate = {
           id: item.id,
           event_id: item.event_id,
@@ -655,6 +749,7 @@ export function subscribeToRegistrations(
       { event: "UPDATE", schema: "public", table: "event_candidates" },
       (payload) => {
         const item = payload.new;
+        if (!item) return;
         const reg: EventCandidate = {
           id: item.id,
           event_id: item.event_id,
