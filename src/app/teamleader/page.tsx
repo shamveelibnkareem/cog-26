@@ -2,15 +2,16 @@
 
 import { useState, useEffect, useMemo } from "react";
 import {
-  INITIAL_TEAMS,
-  INITIAL_EVENTS,
   Team,
+  CompetitionEvent,
   EventCandidate,
   generateSmartChestNumber,
   getEventsBySection,
   checkDuplicateNameRegistration,
-} from "@/lib/mockData";
+} from "@/lib/types";
 import {
+  fetchTeams,
+  fetchEvents,
   fetchRegistrations,
   insertRegistration,
   deleteRegistration,
@@ -30,18 +31,24 @@ import {
   User,
   Radio,
   X,
+  Loader2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const TL_SESSION_KEY = "tl_active_team_id";
 
 export default function TeamLeaderPortalPage() {
+  // Supabase Live Data State
+  const [teams, setTeams] = useState<Team[]>([]);
+  const [events, setEvents] = useState<CompetitionEvent[]>([]);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+
   // Session authentication state (sessionStorage for auto-logout security)
   const [activeTeamId, setActiveTeamId] = useState<string | null>(null);
   const [isAuthLoaded, setIsAuthLoaded] = useState(false);
 
   // Login Form State
-  const [selectedTeamIdForLogin, setSelectedTeamIdForLogin] = useState(INITIAL_TEAMS[0].id);
+  const [selectedTeamIdForLogin, setSelectedTeamIdForLogin] = useState<string>("");
   const [passcodeInput, setPasscodeInput] = useState("");
   const [loginError, setLoginError] = useState("");
 
@@ -60,45 +67,54 @@ export default function TeamLeaderPortalPage() {
 
   // Load session & registrations on mount + subscribe to Supabase Realtime
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      const storedTeamId = sessionStorage.getItem(TL_SESSION_KEY);
-      if (storedTeamId) {
-        setActiveTeamId(storedTeamId);
-      }
-      setIsAuthLoaded(true);
-
-      setIsRealtimeActive(isSupabaseConfigured());
-
-      // Initial Fetch from Supabase / cache
-      fetchRegistrations().then((data) => {
-        setRegistrations(data);
-      });
-
-      // Subscribe to Realtime Postgres changes
-      const unsubscribe = subscribeToRegistrations(
-        (newReg) => {
-          setRegistrations((prev) => [newReg, ...prev.filter((r) => r.id !== newReg.id)]);
-        },
-        (deletedId) => {
-          setRegistrations((prev) => prev.filter((r) => r.id !== deletedId));
-        },
-        (updatedReg) => {
-          setRegistrations((prev) => prev.map((r) => (r.id === updatedReg.id ? updatedReg : r)));
+    async function loadData() {
+      setIsLoading(true);
+      if (typeof window !== "undefined") {
+        const storedTeamId = sessionStorage.getItem(TL_SESSION_KEY);
+        if (storedTeamId) {
+          setActiveTeamId(storedTeamId);
         }
-      );
+        setIsAuthLoaded(true);
+        setIsRealtimeActive(isSupabaseConfigured());
 
-      return () => {
-        unsubscribe();
-      };
+        const [tms, evts, regs] = await Promise.all([
+          fetchTeams(),
+          fetchEvents(),
+          fetchRegistrations(),
+        ]);
+        setTeams(tms);
+        setEvents(evts);
+        setRegistrations(regs);
+        if (tms.length > 0) setSelectedTeamIdForLogin(tms[0].id);
+        setIsLoading(false);
+
+        // Subscribe to Realtime Postgres changes
+        const unsubscribe = subscribeToRegistrations(
+          (newReg) => {
+            setRegistrations((prev) => [newReg, ...prev.filter((r) => r.id !== newReg.id)]);
+          },
+          (deletedId) => {
+            setRegistrations((prev) => prev.filter((r) => r.id !== deletedId));
+          },
+          (updatedReg) => {
+            setRegistrations((prev) => prev.map((r) => (r.id === updatedReg.id ? updatedReg : r)));
+          }
+        );
+
+        return () => {
+          unsubscribe();
+        };
+      }
     }
+    loadData();
   }, []);
 
-  const currentTeam: Team | undefined = INITIAL_TEAMS.find((t) => t.id === activeTeamId);
-  const selectedTeamForLogin: Team =
-    INITIAL_TEAMS.find((t) => t.id === selectedTeamIdForLogin) || INITIAL_TEAMS[0];
+  const currentTeam: Team | undefined = teams.find((t) => t.id === activeTeamId);
+  const selectedTeamForLogin: Team | undefined =
+    teams.find((t) => t.id === selectedTeamIdForLogin) || teams[0];
 
   // Available events based strictly on selected Section
-  const availableEventsForSection = getEventsBySection(selectedSection, INITIAL_EVENTS);
+  const availableEventsForSection = getEventsBySection(selectedSection, events);
 
   // Dynamically filter events by search query (name, category, venue)
   const filteredEventsForSection = useMemo(() => {
@@ -125,13 +141,13 @@ export default function TeamLeaderPortalPage() {
   }, [selectedSection, filteredEventsForSection, selectedEventId]);
 
   const currentEvent =
-    INITIAL_EVENTS.find((e) => e.id === selectedEventId) ||
+    events.find((e) => e.id === selectedEventId) ||
     filteredEventsForSection[0] ||
     availableEventsForSection[0];
 
   // Smart Encoded chest number (e.g., COG4032)
   const previewChestNumber = currentTeam
-    ? generateSmartChestNumber(selectedSection, currentTeam, registrations)
+    ? generateSmartChestNumber(selectedSection, currentTeam, registrations, teams)
     : "COG4011";
 
   // Duplicate Name Check
@@ -149,9 +165,9 @@ export default function TeamLeaderPortalPage() {
     e.preventDefault();
     setLoginError("");
 
-    if (passcodeInput.trim() !== selectedTeamForLogin.passcode) {
+    if (!selectedTeamForLogin || passcodeInput.trim() !== selectedTeamForLogin.passcode) {
       setLoginError(
-        `Invalid passcode for ${selectedTeamForLogin.name} (${selectedTeamForLogin.houseCode})! Use house passcode "${selectedTeamForLogin.passcode}".`
+        `Invalid passcode for ${selectedTeamForLogin?.name || 'selected team'}! Use house passcode "${selectedTeamForLogin?.passcode}".`
       );
       return;
     }
@@ -176,14 +192,13 @@ export default function TeamLeaderPortalPage() {
     if (!currentTeam || !participantName.trim() || !currentEvent || duplicateStatus.isDuplicate || isSubmitting) return;
 
     setIsSubmitting(true);
-    const assignedChestNumber = generateSmartChestNumber(selectedSection, currentTeam, registrations);
+    const assignedChestNumber = generateSmartChestNumber(selectedSection, currentTeam, registrations, teams);
 
     const newRegistration: EventCandidate = {
       id: `ec-${Date.now()}`,
       event_id: currentEvent.id,
       candidate_id: `cand-manual-${Date.now()}`,
       candidate_name: participantName.trim(),
-      registration_no: `ART-2026-${String(Math.floor(Math.random() * 900) + 100)}`,
       team_name: currentTeam.name,
       team_color: currentTeam.color_hex,
       checkin_status: "pending",
@@ -210,16 +225,19 @@ export default function TeamLeaderPortalPage() {
     showToast(`Removed registration for ${name} from Supabase DB`);
   };
 
-  if (!isAuthLoaded) {
+  if (!isAuthLoaded || isLoading) {
     return (
       <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center">
-        <div className="text-slate-400 text-xs animate-pulse">Initializing Team Leader Security Console...</div>
+        <div className="flex flex-col items-center gap-3">
+          <Loader2 className="w-10 h-10 text-amber-500 animate-spin" />
+          <span className="text-xs text-slate-400 font-mono">Loading Supabase Team Leader Console...</span>
+        </div>
       </div>
     );
   }
 
   // --- UNAUTHENTICATED STATE: STRICT LOGIN SCREEN ---
-  if (!activeTeamId || !currentTeam) {
+  if (!activeTeamId || !currentTeam || !selectedTeamForLogin) {
     return (
       <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col justify-center items-center p-4">
         {toastMessage && (
@@ -261,7 +279,7 @@ export default function TeamLeaderPortalPage() {
                 }}
                 className="w-full bg-slate-950 border border-slate-700 text-white rounded-xl px-4 py-2.5 text-sm font-semibold focus:border-amber-500 focus:outline-none"
               >
-                {INITIAL_TEAMS.map((t) => (
+                {teams.map((t) => (
                   <option key={t.id} value={t.id}>
                     {t.logo_symbol} {t.name} ({t.houseCode}) - Passcode: {t.passcode}
                   </option>
@@ -621,7 +639,7 @@ export default function TeamLeaderPortalPage() {
                   </tr>
                 ) : (
                   filteredMyRegistrations.map((item) => {
-                    const evt = INITIAL_EVENTS.find((e) => e.id === item.event_id);
+                    const evt = events.find((e) => e.id === item.event_id);
                     return (
                       <tr key={item.id} className="hover:bg-slate-800/30 transition-colors">
                         <td className="py-3.5 px-4 font-mono font-bold text-amber-400">

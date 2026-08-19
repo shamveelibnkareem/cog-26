@@ -1,0 +1,268 @@
+export type EventBucket = 'HI_ZONE_CAMPUS' | 'HI_ZONE_INTER' | 'D_ZONE' | 'P_ZONE' | 'GENERAL';
+export type ZoneTab = 'OVERALL' | 'HI_ZONE_CAMPUS' | 'HI_ZONE_INTER' | 'D_ZONE' | 'P_ZONE';
+
+export interface ZonePoints {
+  HI_ZONE_CAMPUS: number;
+  HI_ZONE_INTER: number;
+  D_ZONE: number;
+  P_ZONE: number;
+}
+
+export interface Team {
+  id: string;
+  name: string;
+  code: string;
+  houseCode: string;
+  passcode: string;
+  team_index: number;
+  color_hex: string;
+  logo_symbol: string;
+  zone: string;
+  participating_zones: ZoneTab[];
+  zone_points: ZonePoints;
+  total_points: number;
+  gold_count: number;
+  silver_count: number;
+  bronze_count: number;
+}
+
+export interface Candidate {
+  id: string;
+  chest_number: string;
+  name: string;
+  team_id: string;
+  team_name: string;
+  team_color: string;
+  class_grade: string;
+  qr_hash: string;
+  total_points: number;
+}
+
+export interface CompetitionEvent {
+  id: string;
+  name: string;
+  category: string;
+  bucket: EventBucket;
+  venue: string;
+  scheduled_time: string;
+  max_judges: number;
+  status: 'pending' | 'live' | 'completed';
+  enrolled_count: number;
+}
+
+export interface EventCandidate {
+  id: string;
+  event_id: string;
+  candidate_id: string;
+  candidate_name: string;
+  chest_number: string;
+  team_name: string;
+  team_color: string;
+  checkin_status: 'pending' | 'checked_in';
+  checked_in_at?: string;
+  rank?: 1 | 2 | 3 | null;
+  points_awarded: number;
+  avg_score?: number;
+  section?: 'Hizone' | 'Pzone' | 'Dzone';
+}
+
+export interface JudgeScore {
+  id: string;
+  event_id: string;
+  candidate_id: string;
+  judge_name: string;
+  points_awarded: number;
+  criteria: {
+    creativity: number;
+    technique: number;
+    presentation: number;
+  };
+  feedback?: string;
+  created_at: string;
+}
+
+export interface Certificate {
+  id: string;
+  candidate_id: string;
+  candidate_name: string;
+  chest_number: string;
+  team_name: string;
+  event_id: string;
+  event_name: string;
+  category: string;
+  certificate_type: 'first_place' | 'second_place' | 'third_place' | 'participation';
+  certificate_number: string;
+  issued_at: string;
+}
+
+export interface PrizeClaim {
+  id: string;
+  candidate_id: string;
+  candidate_name: string;
+  chest_number: string;
+  team_name: string;
+  team_color: string;
+  total_points: number;
+  prize_tier: 'Bronze Medalist (15+ Pts)' | 'Silver Star (20+ Pts)' | 'Gold Champion Cup (25+ Pts)';
+  status: 'Pending' | 'Achieved' | 'Claimed';
+  updated_at?: string;
+}
+
+export interface MockUserCredential {
+  role: 'admin' | 'judge' | 'invigilator' | 'prize-team';
+  roleName: string;
+  password: string;
+  portalPath: string;
+  description: string;
+}
+
+export const MOCK_USER_CREDENTIALS: Record<string, MockUserCredential> = {
+  admin: {
+    role: "admin",
+    roleName: "Festival Admin",
+    password: "admin123",
+    portalPath: "/admin",
+    description: "Director controls & manual publishing",
+  },
+  judge: {
+    role: "judge",
+    roleName: "Digital Judge",
+    password: "judge123",
+    portalPath: "/judge",
+    description: "Tablet score entry & evaluation",
+  },
+  invigilator: {
+    role: "invigilator",
+    roleName: "Venue Invigilator",
+    password: "invigilator123",
+    portalPath: "/invigilator",
+    description: "Desk check-in & QR pass scanner",
+  },
+  "prize-team": {
+    role: "prize-team",
+    roleName: "Prize & Ceremonies Team",
+    password: "prize123",
+    portalPath: "/prize-team",
+    description: "Medal claims & winner logistics",
+  },
+};
+
+export const OVERALL_TEAM_IDS = ["team-bagdad", "team-khurasan", "team-qurthuba"];
+
+export function computeOverallPoints(zp: ZonePoints): number {
+  return (zp?.HI_ZONE_CAMPUS || 0) + (zp?.D_ZONE || 0) + (zp?.P_ZONE || 0);
+}
+
+export function isOverallTeam(team: Team): boolean {
+  return OVERALL_TEAM_IDS.includes(team.id);
+}
+
+export function getFilteredTeamsByTab(teams: Team[], tab: ZoneTab): Team[] {
+  switch (tab) {
+    case 'OVERALL':
+      return teams.filter((t) => OVERALL_TEAM_IDS.includes(t.id));
+    case 'HI_ZONE_CAMPUS':
+      return teams.filter((t) => t.participating_zones?.includes('HI_ZONE_CAMPUS'));
+    case 'HI_ZONE_INTER':
+      return teams.filter((t) => t.participating_zones?.includes('HI_ZONE_INTER'));
+    case 'D_ZONE':
+      return teams.filter((t) => t.participating_zones?.includes('D_ZONE'));
+    case 'P_ZONE':
+      return teams.filter((t) => t.participating_zones?.includes('P_ZONE'));
+    default:
+      return teams;
+  }
+}
+
+export function getTeamScoreForTab(team: Team, tab: ZoneTab): number {
+  if (!team || !team.zone_points) return 0;
+  switch (tab) {
+    case 'HI_ZONE_CAMPUS':
+      return team.zone_points.HI_ZONE_CAMPUS || 0;
+    case 'HI_ZONE_INTER':
+      return team.zone_points.HI_ZONE_INTER || 0;
+    case 'D_ZONE':
+      return team.zone_points.D_ZONE || 0;
+    case 'P_ZONE':
+      return team.zone_points.P_ZONE || 0;
+    case 'OVERALL':
+    default:
+      return computeOverallPoints(team.zone_points);
+  }
+}
+
+export function getZoneCode(zone: string): string {
+  const z = (zone || "").toUpperCase();
+  if (z.includes("HI") || z.includes("40")) return "40";
+  if (z.includes("D") || z.includes("50")) return "50";
+  if (z.includes("P") || z.includes("60")) return "60";
+  return "40";
+}
+
+export function generateSmartChestNumber(
+  zone: string,
+  team: Team | string,
+  existingRegistrations: EventCandidate[],
+  allTeams: Team[] = []
+): string {
+  const zoneCode = getZoneCode(zone);
+
+  let teamObj: Team | undefined;
+  if (typeof team === "string") {
+    teamObj = allTeams.find((t) => t.id === team || t.name === team);
+  } else {
+    teamObj = team;
+  }
+
+  const teamIndex = teamObj?.team_index ?? 1;
+  const teamName = teamObj?.name;
+
+  const teamRegistrations = existingRegistrations.filter((r) =>
+    teamName ? r.team_name === teamName : true
+  );
+
+  const memberSeq = teamRegistrations.length + 1;
+  return `COG${zoneCode}${teamIndex}${memberSeq}`;
+}
+
+export function getEventsBySection(
+  section: "Hizone" | "Pzone" | "Dzone",
+  events: CompetitionEvent[]
+): CompetitionEvent[] {
+  switch (section) {
+    case "Hizone":
+      return events.filter(
+        (e) => e.bucket === "HI_ZONE_CAMPUS" || e.bucket === "HI_ZONE_INTER" || e.bucket === "GENERAL"
+      );
+    case "Pzone":
+      return events.filter((e) => e.bucket === "P_ZONE");
+    case "Dzone":
+      return events.filter((e) => e.bucket === "D_ZONE");
+    default:
+      return events;
+  }
+}
+
+export function checkDuplicateNameRegistration(
+  participantName: string,
+  eventId: string,
+  registrations: EventCandidate[]
+): { isDuplicate: boolean; reason?: string } {
+  const normalizedName = participantName.trim().toLowerCase();
+  if (!normalizedName) return { isDuplicate: false };
+
+  const duplicate = registrations.find(
+    (r) => r.candidate_name.trim().toLowerCase() === normalizedName && r.event_id === eventId
+  );
+
+  if (duplicate) {
+    return {
+      isDuplicate: true,
+      reason: `Participant "${duplicate.candidate_name}" is already registered for this event (Chest No: ${
+        duplicate.chest_number || "assigned"
+      }).`,
+    };
+  }
+
+  return { isDuplicate: false };
+}

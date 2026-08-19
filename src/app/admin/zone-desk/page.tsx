@@ -4,14 +4,13 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { IsolatedOfficialHeader } from "@/components/layout/IsolatedOfficialHeader";
 import {
-  INITIAL_EVENTS,
-  INITIAL_TEAMS,
   EventCandidate,
   Team,
-  getStoredRegistrations,
-  saveStoredRegistrations,
-} from "@/lib/mockData";
+  CompetitionEvent,
+} from "@/lib/types";
 import {
+  fetchTeams,
+  fetchEvents,
   fetchRegistrations,
   deleteRegistration,
   subscribeToRegistrations,
@@ -26,11 +25,14 @@ import {
   Layers,
   RefreshCw,
   Radio,
+  Loader2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export default function AdminZoneDeskPage() {
   const [registrations, setRegistrations] = useState<EventCandidate[]>([]);
+  const [teams, setTeams] = useState<Team[]>([]);
+  const [events, setEvents] = useState<CompetitionEvent[]>([]);
   const [isLoaded, setIsLoaded] = useState(false);
   const [isRealtimeActive, setIsRealtimeActive] = useState(false);
 
@@ -44,32 +46,39 @@ export default function AdminZoneDeskPage() {
 
   // Load initial data & subscribe to Supabase Realtime changes
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      setIsRealtimeActive(isSupabaseConfigured());
+    async function loadData() {
+      if (typeof window !== "undefined") {
+        setIsRealtimeActive(isSupabaseConfigured());
 
-      // Fetch from Supabase / cache
-      fetchRegistrations().then((data) => {
-        setRegistrations(data);
+        const [tmData, evtData, regData] = await Promise.all([
+          fetchTeams(),
+          fetchEvents(),
+          fetchRegistrations(),
+        ]);
+        setTeams(tmData);
+        setEvents(evtData);
+        setRegistrations(regData);
         setIsLoaded(true);
-      });
 
-      // Subscribe to Realtime Postgres changes
-      const unsubscribe = subscribeToRegistrations(
-        (newReg) => {
-          setRegistrations((prev) => [newReg, ...prev.filter((r) => r.id !== newReg.id)]);
-        },
-        (deletedId) => {
-          setRegistrations((prev) => prev.filter((r) => r.id !== deletedId));
-        },
-        (updatedReg) => {
-          setRegistrations((prev) => prev.map((r) => (r.id === updatedReg.id ? updatedReg : r)));
-        }
-      );
+        // Subscribe to Realtime Postgres changes
+        const unsubscribe = subscribeToRegistrations(
+          (newReg) => {
+            setRegistrations((prev) => [newReg, ...prev.filter((r) => r.id !== newReg.id)]);
+          },
+          (deletedId) => {
+            setRegistrations((prev) => prev.filter((r) => r.id !== deletedId));
+          },
+          (updatedReg) => {
+            setRegistrations((prev) => prev.map((r) => (r.id === updatedReg.id ? updatedReg : r)));
+          }
+        );
 
-      return () => {
-        unsubscribe();
-      };
+        return () => {
+          unsubscribe();
+        };
+      }
     }
+    loadData();
   }, []);
 
   const showToast = (msg: string) => {
@@ -84,18 +93,16 @@ export default function AdminZoneDeskPage() {
   };
 
   const handleResetToDefaults = async () => {
-    if (confirm("Reset all registrations to initial default mock data?")) {
-      localStorage.removeItem("zone_desk_registrations_v1");
-      const defaultData = getStoredRegistrations();
-      setRegistrations(defaultData);
-      saveStoredRegistrations(defaultData);
-      showToast("Reset registrations to initial defaults.");
+    if (confirm("Reset all registrations from Supabase DB?")) {
+      const regData = await fetchRegistrations();
+      setRegistrations(regData);
+      showToast("Refetched registrations from Supabase DB.");
     }
   };
 
   // Helper map team name -> team details
   const teamMap = new Map<string, Team>();
-  INITIAL_TEAMS.forEach((t) => teamMap.set(t.name, t));
+  teams.forEach((t) => teamMap.set(t.name, t));
 
   // Compute Metrics
   const totalRegistrations = registrations.length;
@@ -111,10 +118,9 @@ export default function AdminZoneDeskPage() {
     if (searchQuery) {
       const q = searchQuery.toLowerCase();
       const matchName = item.candidate_name.toLowerCase().includes(q);
-      const matchReg = item.registration_no.toLowerCase().includes(q);
       const matchChest = item.chest_number ? item.chest_number.toLowerCase().includes(q) : false;
       const matchTeam = item.team_name.toLowerCase().includes(q);
-      if (!matchName && !matchReg && !matchChest && !matchTeam) return false;
+      if (!matchName && !matchChest && !matchTeam) return false;
     }
 
     // Section filter
@@ -311,8 +317,8 @@ export default function AdminZoneDeskPage() {
                 onChange={(e) => setSelectedEventFilter(e.target.value)}
                 className="w-full bg-slate-950 border border-slate-800 text-white rounded-xl px-3 py-2.5 text-xs font-semibold focus:outline-none focus:border-amber-500"
               >
-                <option value="ALL">All Events ({INITIAL_EVENTS.length})</option>
-                {INITIAL_EVENTS.map((evt) => (
+                <option value="ALL">All Events ({events.length})</option>
+                {events.map((evt) => (
                   <option key={evt.id} value={evt.id}>
                     {evt.name} ({evt.category})
                   </option>
@@ -328,8 +334,8 @@ export default function AdminZoneDeskPage() {
                 onChange={(e) => setSelectedTeamFilter(e.target.value)}
                 className="w-full bg-slate-950 border border-slate-800 text-white rounded-xl px-3 py-2.5 text-xs font-semibold focus:outline-none focus:border-amber-500"
               >
-                <option value="ALL">All 16 Teams</option>
-                {INITIAL_TEAMS.map((t) => (
+                <option value="ALL">All Teams ({teams.length})</option>
+                {teams.map((t) => (
                   <option key={t.id} value={t.id}>
                     {t.logo_symbol} {t.name} ({t.zone.replace("_", " ")})
                   </option>
@@ -361,7 +367,7 @@ export default function AdminZoneDeskPage() {
                   </tr>
                 ) : (
                   filteredRegistrations.map((item) => {
-                    const evt = INITIAL_EVENTS.find((e) => e.id === item.event_id);
+                    const evt = events.find((e) => e.id === item.event_id);
                     const team = teamMap.get(item.team_name);
                     const sectionLabel = item.section || (team?.zone === "HI_ZONE" ? "Hizone" : team?.zone === "P_ZONE" ? "Pzone" : "Dzone");
 

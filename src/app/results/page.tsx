@@ -1,20 +1,38 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { Navbar } from "@/components/layout/Navbar";
-import { INITIAL_EVENTS, INITIAL_EVENT_CANDIDATES, CompetitionEvent } from "@/lib/mockData";
-import { Activity, Trophy, Medal, Search, Sparkles, Filter, CheckCircle2, ArrowRight, Download, Printer, X, Image as ImageIcon, MapPin } from "lucide-react";
+import { CompetitionEvent, EventCandidate } from "@/lib/types";
+import { fetchEvents, fetchRegistrations } from "@/lib/supabaseData";
+import { Activity, Trophy, Medal, Search, Sparkles, Filter, CheckCircle2, ArrowRight, Download, Printer, X, Image as ImageIcon, MapPin, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export default function ResultsPage() {
+  const [events, setEvents] = useState<CompetitionEvent[]>([]);
+  const [candidates, setCandidates] = useState<EventCandidate[]>([]);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
   const [selectedCategory, setSelectedCategory] = useState<string>("All");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [posterEvent, setPosterEvent] = useState<CompetitionEvent | null>(null);
 
   const categories = ["All", "Fine Arts", "Digital Media", "Sculpture & Craft", "Sketching"];
 
-  const filteredEvents = INITIAL_EVENTS.filter((evt) => {
+  useEffect(() => {
+    async function loadData() {
+      setIsLoading(true);
+      const [evtData, candData] = await Promise.all([
+        fetchEvents(),
+        fetchRegistrations(),
+      ]);
+      setEvents(evtData);
+      setCandidates(candData);
+      setIsLoading(false);
+    }
+    loadData();
+  }, []);
+
+  const filteredEvents = events.filter((evt) => {
     const matchesCategory = selectedCategory === "All" || evt.category === selectedCategory;
     const matchesSearch = evt.name.toLowerCase().includes(searchQuery.toLowerCase());
     return matchesCategory && matchesSearch;
@@ -23,6 +41,20 @@ export default function ResultsPage() {
   const handlePrintPoster = () => {
     window.print();
   };
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col justify-between">
+        <Navbar />
+        <div className="flex-1 flex items-center justify-center">
+          <div className="flex flex-col items-center gap-3">
+            <Loader2 className="w-10 h-10 text-amber-500 animate-spin" />
+            <span className="text-xs text-slate-400 font-mono">Loading Competition Results...</span>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
@@ -75,7 +107,7 @@ export default function ResultsPage() {
 
               {/* Winners Grid */}
               <div className="grid grid-cols-3 gap-3 pt-2">
-                {INITIAL_EVENT_CANDIDATES.filter((ec) => ec.event_id === posterEvent.id && ec.rank !== null)
+                {candidates.filter((ec) => ec.event_id === posterEvent.id && ec.rank !== null)
                   .sort((a, b) => (a.rank || 0) - (b.rank || 0))
                   .map((w) => (
                     <div
@@ -161,7 +193,7 @@ export default function ResultsPage() {
         {/* Event Scorecards List */}
         <div className="space-y-6">
           {filteredEvents.map((evt) => {
-            const winners = INITIAL_EVENT_CANDIDATES.filter((ec) => ec.event_id === evt.id && ec.rank !== null)
+            const winners = candidates.filter((ec) => ec.event_id === evt.id && ec.rank !== null)
               .sort((a, b) => (a.rank || 0) - (b.rank || 0));
 
             return (

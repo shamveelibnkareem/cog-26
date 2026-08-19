@@ -1,64 +1,208 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { IsolatedOfficialHeader } from "@/components/layout/IsolatedOfficialHeader";
-import { INITIAL_EVENTS, INITIAL_TEAMS, INITIAL_CANDIDATES, CompetitionEvent, Team } from "@/lib/mockData";
-import { Settings, Plus, Play, CheckCircle2, RotateCcw, ShieldCheck, Palette, Trophy, Users, Save, UploadCloud, Radio, Layers } from "lucide-react";
+import { CompetitionEvent, Team, Candidate } from "@/lib/types";
+import {
+  fetchEvents,
+  fetchTeams,
+  fetchCandidates,
+  updateEventStatus,
+  updateCandidateScore,
+  updateTeamPoints,
+  insertPrizeClaim,
+} from "@/lib/supabaseData";
+import { Settings, Plus, Play, CheckCircle2, RotateCcw, ShieldCheck, Palette, Trophy, Users, Save, UploadCloud, Radio, Layers, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export default function AdminConsolePage() {
-  const [events, setEvents] = useState<CompetitionEvent[]>(INITIAL_EVENTS);
-  const [teams, setTeams] = useState<Team[]>(INITIAL_TEAMS);
+  const [events, setEvents] = useState<CompetitionEvent[]>([]);
+  const [teams, setTeams] = useState<Team[]>([]);
+  const [candidates, setCandidates] = useState<Candidate[]>([]);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
   const [activeTab, setActiveTab] = useState<"events" | "publish" | "teams" | "branding">("publish");
 
   // Publish manual result state
-  const [selectedEventId, setSelectedEventId] = useState(INITIAL_EVENTS[3].id); // Charcoal Expressive Portrait
-  const [goldCandidateId, setGoldCandidateId] = useState(INITIAL_CANDIDATES[0].id);
-  const [silverCandidateId, setSilverCandidateId] = useState(INITIAL_CANDIDATES[1].id);
-  const [bronzeCandidateId, setBronzeCandidateId] = useState(INITIAL_CANDIDATES[2].id);
+  const [selectedEventId, setSelectedEventId] = useState("");
+  const [goldCandidateId, setGoldCandidateId] = useState("");
+  const [silverCandidateId, setSilverCandidateId] = useState("");
+  const [bronzeCandidateId, setBronzeCandidateId] = useState("");
 
   // Branding settings state
   const [festivalName, setFestivalName] = useState("Inter-College Art Festival 2026");
   const [primaryColor, setPrimaryColor] = useState("#F59E0B");
   const [toastMessage, setToastMessage] = useState("");
 
-  const handleToggleEventStatus = (eventId: string) => {
+  useEffect(() => {
+    async function loadData() {
+      setIsLoading(true);
+      const [evtData, teamData, candData] = await Promise.all([
+        fetchEvents(),
+        fetchTeams(),
+        fetchCandidates(),
+      ]);
+      setEvents(evtData);
+      setTeams(teamData);
+      setCandidates(candData);
+      if (evtData.length > 0) setSelectedEventId(evtData[0].id);
+      if (candData.length > 0) {
+        setGoldCandidateId(candData[0]?.id || "");
+        setSilverCandidateId(candData[1]?.id || candData[0]?.id || "");
+        setBronzeCandidateId(candData[2]?.id || candData[0]?.id || "");
+      }
+      setIsLoading(false);
+    }
+    loadData();
+  }, []);
+
+  const handleToggleEventStatus = async (eventId: string) => {
+    const targetEvt = events.find((e) => e.id === eventId);
+    if (!targetEvt) return;
+    const nextStatus = targetEvt.status === "pending" ? "live" : targetEvt.status === "live" ? "completed" : "pending";
+
     setEvents((prev) =>
       prev.map((e) => {
         if (e.id === eventId) {
-          const nextStatus = e.status === "pending" ? "live" : e.status === "live" ? "completed" : "pending";
           return { ...e, status: nextStatus };
         }
         return e;
       })
     );
-    showToast("Event status updated!");
+    await updateEventStatus(eventId, nextStatus);
+    showToast("Event status updated in Supabase!");
   };
 
-  const handlePublishResults = () => {
-    // Mark event as completed and update team points
-    setEvents((prev) =>
-      prev.map((e) => (e.id === selectedEventId ? { ...e, status: "completed" } : e))
-    );
-    
-    // Add points to winner teams
-    setTeams((prev) =>
-      prev.map((t) => {
-        if (t.id === INITIAL_CANDIDATES.find(c => c.id === goldCandidateId)?.team_id) {
-          return { ...t, total_points: t.total_points + 10, gold_count: t.gold_count + 1 };
-        }
-        if (t.id === INITIAL_CANDIDATES.find(c => c.id === silverCandidateId)?.team_id) {
-          return { ...t, total_points: t.total_points + 7, silver_count: t.silver_count + 1 };
-        }
-        if (t.id === INITIAL_CANDIDATES.find(c => c.id === bronzeCandidateId)?.team_id) {
-          return { ...t, total_points: t.total_points + 5, bronze_count: t.bronze_count + 1 };
-        }
-        return t;
-      })
-    );
+  const handlePublishResults = async () => {
+    if (!selectedEventId) return;
 
-    showToast("Official Event Results Published & House Leaderboard Updated!");
+    // 1. Mark event status completed in Supabase
+    await updateEventStatus(selectedEventId, "completed");
+
+    // 2. Add scores & ranks to winner candidates in event_candidates
+    const goldCand = candidates.find((c) => c.id === goldCandidateId);
+    const silverCand = candidates.find((c) => c.id === silverCandidateId);
+    const bronzeCand = candidates.find((c) => c.id === bronzeCandidateId);
+
+    if (goldCand) await updateCandidateScore(selectedEventId, goldCand.id, 1, 10, 95);
+    if (silverCand) await updateCandidateScore(selectedEventId, silverCand.id, 2, 7, 90);
+    if (bronzeCand) await updateCandidateScore(selectedEventId, bronzeCand.id, 3, 5, 85);
+
+    // 3. Update Teams table in Supabase (total_points, medal counts)
+    const activeEvt = events.find((e) => e.id === selectedEventId);
+    const validBucket: keyof Team['zone_points'] =
+      activeEvt?.bucket === "HI_ZONE_INTER"
+        ? "HI_ZONE_INTER"
+        : activeEvt?.bucket === "D_ZONE"
+        ? "D_ZONE"
+        : activeEvt?.bucket === "P_ZONE"
+        ? "P_ZONE"
+        : "HI_ZONE_CAMPUS";
+
+    if (goldCand) {
+      const gTeam = teams.find((t) => t.id === goldCand.team_id || t.name.toLowerCase() === goldCand.team_name.toLowerCase());
+      if (gTeam) {
+        const newTotal = gTeam.total_points + 10;
+        const newGold = gTeam.gold_count + 1;
+        const updatedZonePoints = {
+          ...gTeam.zone_points,
+          [validBucket]: (gTeam.zone_points?.[validBucket] || 0) + 10,
+        };
+        await updateTeamPoints(gTeam.id, newTotal, newGold, gTeam.silver_count, gTeam.bronze_count, updatedZonePoints);
+      }
+    }
+
+    if (silverCand) {
+      const sTeam = teams.find((t) => t.id === silverCand.team_id || t.name.toLowerCase() === silverCand.team_name.toLowerCase());
+      if (sTeam) {
+        const newTotal = sTeam.total_points + 7;
+        const newSilver = sTeam.silver_count + 1;
+        const updatedZonePoints = {
+          ...sTeam.zone_points,
+          [validBucket]: (sTeam.zone_points?.[validBucket] || 0) + 7,
+        };
+        await updateTeamPoints(sTeam.id, newTotal, sTeam.gold_count, newSilver, sTeam.bronze_count, updatedZonePoints);
+      }
+    }
+
+    if (bronzeCand) {
+      const bTeam = teams.find((t) => t.id === bronzeCand.team_id || t.name.toLowerCase() === bronzeCand.team_name.toLowerCase());
+      if (bTeam) {
+        const newTotal = bTeam.total_points + 5;
+        const newBronze = bTeam.bronze_count + 1;
+        const updatedZonePoints = {
+          ...bTeam.zone_points,
+          [validBucket]: (bTeam.zone_points?.[validBucket] || 0) + 5,
+        };
+        await updateTeamPoints(bTeam.id, newTotal, bTeam.gold_count, bTeam.silver_count, newBronze, updatedZonePoints);
+      }
+    }
+
+    // Helper to generate UUID or fallback unique ID
+    const generateClaimId = () => {
+      if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+        return crypto.randomUUID();
+      }
+      return `claim-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
+    };
+
+    // 4. Insert records into prize_claims table in Supabase
+    if (goldCand) {
+      await insertPrizeClaim({
+        id: generateClaimId(),
+        candidate_id: goldCand.id || "cand-gold",
+        candidate_name: goldCand.name || "Gold Winner",
+        chest_number: goldCand.chest_number || "COG4011",
+        team_name: goldCand.team_name || "Bagdad",
+        team_color: goldCand.team_color || "#3B82F6",
+        total_points: 10,
+        prize_tier: "Gold Champion Cup (25+ Pts)",
+        status: "Achieved",
+        updated_at: new Date().toISOString(),
+      });
+    }
+
+    if (silverCand) {
+      await insertPrizeClaim({
+        id: generateClaimId(),
+        candidate_id: silverCand.id || "cand-silver",
+        candidate_name: silverCand.name || "Silver Winner",
+        chest_number: silverCand.chest_number || "COG4011",
+        team_name: silverCand.team_name || "Khurasan",
+        team_color: silverCand.team_color || "#10B981",
+        total_points: 7,
+        prize_tier: "Silver Star (20+ Pts)",
+        status: "Achieved",
+        updated_at: new Date().toISOString(),
+      });
+    }
+
+    if (bronzeCand) {
+      await insertPrizeClaim({
+        id: generateClaimId(),
+        candidate_id: bronzeCand.id || "cand-bronze",
+        candidate_name: bronzeCand.name || "Bronze Winner",
+        chest_number: bronzeCand.chest_number || "COG4011",
+        team_name: bronzeCand.team_name || "Qurthuba",
+        team_color: bronzeCand.team_color || "#EF4444",
+        total_points: 5,
+        prize_tier: "Bronze Medalist (15+ Pts)",
+        status: "Achieved",
+        updated_at: new Date().toISOString(),
+      });
+    }
+
+    // 5. Reload fresh Supabase data into local state
+    const [freshEvents, freshTeams, freshCands] = await Promise.all([
+      fetchEvents(),
+      fetchTeams(),
+      fetchCandidates(),
+    ]);
+    setEvents(freshEvents);
+    setTeams(freshTeams);
+    setCandidates(freshCands);
+
+    showToast("Official Event Results Published, House Leaderboard & Prize Claims Updated in Supabase!");
   };
 
   const handleRecalculateRanks = () => {
@@ -69,6 +213,25 @@ export default function AdminConsolePage() {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(""), 3500);
   };
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
+        <IsolatedOfficialHeader
+          portalTitle="Official Director Operations"
+          roleBadge="Admin Console"
+          badgeColor="amber"
+          icon={Settings}
+        />
+        <div className="flex-1 flex items-center justify-center">
+          <div className="flex flex-col items-center gap-3">
+            <Loader2 className="w-10 h-10 text-amber-500 animate-spin" />
+            <span className="text-xs text-slate-400 font-mono">Loading Supabase Admin Operations...</span>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
@@ -208,7 +371,7 @@ export default function AdminConsolePage() {
                   onChange={(e) => setGoldCandidateId(e.target.value)}
                   className="w-full bg-slate-950 border border-slate-800 text-white rounded-xl px-3 py-2 text-xs font-semibold"
                 >
-                  {INITIAL_CANDIDATES.map((c) => (
+                  {candidates.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name} (Chest No: {c.chest_number || "COG4011"}) - House: {c.team_name}
                     </option>
@@ -224,7 +387,7 @@ export default function AdminConsolePage() {
                   onChange={(e) => setSilverCandidateId(e.target.value)}
                   className="w-full bg-slate-950 border border-slate-800 text-white rounded-xl px-3 py-2 text-xs font-semibold"
                 >
-                  {INITIAL_CANDIDATES.map((c) => (
+                  {candidates.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name} (Chest No: {c.chest_number || "COG4011"}) - House: {c.team_name}
                     </option>
@@ -240,7 +403,7 @@ export default function AdminConsolePage() {
                   onChange={(e) => setBronzeCandidateId(e.target.value)}
                   className="w-full bg-slate-950 border border-slate-800 text-white rounded-xl px-3 py-2 text-xs font-semibold"
                 >
-                  {INITIAL_CANDIDATES.map((c) => (
+                  {candidates.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name} (Chest No: {c.chest_number || "COG4011"}) - House: {c.team_name}
                     </option>

@@ -105,7 +105,7 @@ export interface Database {
       candidates: {
         Row: {
           id: string
-          registration_no: string
+          chest_number: string
           name: string
           team_id: string | null
           team_name: string | null
@@ -117,7 +117,7 @@ export interface Database {
         }
         Insert: {
           id?: string
-          registration_no: string
+          chest_number: string
           name: string
           team_id?: string | null
           team_name?: string | null
@@ -129,7 +129,7 @@ export interface Database {
         }
         Update: {
           id?: string
-          registration_no?: string
+          chest_number?: string
           name?: string
           team_id?: string | null
           team_name?: string | null
@@ -184,7 +184,6 @@ export interface Database {
           event_id: string
           candidate_id: string | null
           candidate_name: string
-          registration_no: string
           team_name: string
           team_color: string
           checkin_status: CheckinStatus
@@ -201,7 +200,6 @@ export interface Database {
           event_id: string
           candidate_id?: string | null
           candidate_name: string
-          registration_no: string
           team_name: string
           team_color?: string
           checkin_status?: CheckinStatus
@@ -218,7 +216,6 @@ export interface Database {
           event_id?: string
           candidate_id?: string | null
           candidate_name?: string
-          registration_no?: string
           team_name?: string
           team_color?: string
           checkin_status?: CheckinStatus
@@ -236,7 +233,6 @@ export interface Database {
           id: string
           candidate_id: string | null
           candidate_name: string
-          registration_no: string
           team_name: string
           team_color: string
           total_points: number
@@ -248,7 +244,6 @@ export interface Database {
           id?: string
           candidate_id?: string | null
           candidate_name: string
-          registration_no: string
           team_name: string
           team_color?: string
           total_points?: number
@@ -260,7 +255,6 @@ export interface Database {
           id?: string
           candidate_id?: string | null
           candidate_name?: string
-          registration_no?: string
           team_name?: string
           team_color?: string
           total_points?: number

@@ -1,27 +1,38 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { IsolatedOfficialHeader } from "@/components/layout/IsolatedOfficialHeader";
-import { INITIAL_PRIZE_CLAIMS, PrizeClaim } from "@/lib/mockData";
-import { Gift, Award, CheckCircle2, Search, Filter, Clock, ShieldCheck, Trophy, Sparkles } from "lucide-react";
+import { PrizeClaim } from "@/lib/types";
+import { fetchPrizeClaims, updatePrizeStatus } from "@/lib/supabaseData";
+import { Gift, Award, CheckCircle2, Search, Filter, Clock, ShieldCheck, Trophy, Sparkles, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export default function PrizeTeamPortalPage() {
-  const [claims, setClaims] = useState<PrizeClaim[]>(INITIAL_PRIZE_CLAIMS);
+  const [claims, setClaims] = useState<PrizeClaim[]>([]);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
   const [statusFilter, setStatusFilter] = useState<"All" | "Pending" | "Achieved" | "Claimed">("All");
   const [searchQuery, setSearchQuery] = useState("");
   const [toastMessage, setToastMessage] = useState("");
+
+  useEffect(() => {
+    async function loadData() {
+      setIsLoading(true);
+      const data = await fetchPrizeClaims();
+      setClaims(data);
+      setIsLoading(false);
+    }
+    loadData();
+  }, []);
 
   const filteredClaims = claims.filter((item) => {
     const matchesFilter = statusFilter === "All" || item.status === statusFilter;
     const matchesSearch =
       item.candidate_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (item.chest_number && item.chest_number.toLowerCase().includes(searchQuery.toLowerCase())) ||
-      item.registration_no.toLowerCase().includes(searchQuery.toLowerCase());
+      (item.chest_number && item.chest_number.toLowerCase().includes(searchQuery.toLowerCase()));
     return matchesFilter && matchesSearch;
   });
 
-  const handleUpdateStatus = (claimId: string, newStatus: "Achieved" | "Claimed") => {
+  const handleUpdateStatus = async (claimId: string, newStatus: "Achieved" | "Claimed") => {
     setClaims((prev) =>
       prev.map((item) =>
         item.id === claimId
@@ -29,6 +40,7 @@ export default function PrizeTeamPortalPage() {
           : item
       )
     );
+    await updatePrizeStatus(claimId, newStatus);
     showToast(`Prize status updated to ${newStatus}!`);
   };
 
@@ -40,6 +52,25 @@ export default function PrizeTeamPortalPage() {
   const totalAchieved = claims.filter((c) => c.status === "Achieved").length;
   const totalClaimed = claims.filter((c) => c.status === "Claimed").length;
   const totalPending = claims.filter((c) => c.status === "Pending").length;
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
+        <IsolatedOfficialHeader
+          portalTitle="Prize Distribution Operations"
+          roleBadge="Prize Team Portal"
+          badgeColor="amber"
+          icon={Gift}
+        />
+        <div className="flex-1 flex items-center justify-center">
+          <div className="flex flex-col items-center gap-3">
+            <Loader2 className="w-10 h-10 text-amber-500 animate-spin" />
+            <span className="text-xs text-slate-400 font-mono">Loading Supabase Prize Tracker...</span>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
@@ -167,7 +198,7 @@ export default function PrizeTeamPortalPage() {
                     </div>
 
                     <div className="text-xs text-slate-400 flex items-center gap-3">
-                      <span>Chest No: <strong className="text-slate-200 font-mono">{item.chest_number || item.registration_no}</strong></span>
+                      <span>Chest No: <strong className="text-slate-200 font-mono">{item.chest_number}</strong></span>
                       <span>•</span>
                       <span>Total Pts: <strong className="text-amber-400 font-bold">{item.total_points} Pts</strong></span>
                     </div>

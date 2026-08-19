@@ -2,8 +2,9 @@
 
 import { useState, useEffect, useRef } from "react";
 import { Navbar } from "@/components/layout/Navbar";
-import { INITIAL_TEAMS, Team, ZoneTab, computeOverallPoints, getFilteredTeamsByTab, getTeamScoreForTab } from "@/lib/mockData";
-import { Trophy, RefreshCw, CheckCircle, Building2, Sparkles, MapPin, Award, ChevronDown } from "lucide-react";
+import { Team, ZoneTab, computeOverallPoints, getFilteredTeamsByTab, getTeamScoreForTab } from "@/lib/types";
+import { fetchTeams } from "@/lib/supabaseData";
+import { Trophy, RefreshCw, CheckCircle, Building2, Sparkles, MapPin, Award, ChevronDown, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface TabConfig {
@@ -47,7 +48,8 @@ const TAB_CONFIGS: TabConfig[] = [
 ];
 
 export default function StandingsPage() {
-  const [teams, setTeams] = useState<Team[]>(INITIAL_TEAMS);
+  const [teams, setTeams] = useState<Team[]>([]);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
   const [activeTab, setActiveTab] = useState<ZoneTab>('OVERALL');
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -56,7 +58,14 @@ export default function StandingsPage() {
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    setLastUpdated(new Date().toLocaleTimeString());
+    async function loadData() {
+      setIsLoading(true);
+      const data = await fetchTeams();
+      setTeams(data);
+      setIsLoading(false);
+      setLastUpdated(new Date().toLocaleTimeString());
+    }
+    loadData();
   }, []);
 
   // Close dropdown on click outside
@@ -70,32 +79,12 @@ export default function StandingsPage() {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  const handleRefresh = () => {
+  const handleRefresh = async () => {
     setIsRefreshing(true);
-    setTimeout(() => {
-      setTeams((prev) =>
-        [...prev].map((team) => {
-          const zones: (keyof Team['zone_points'])[] = ['HI_ZONE_CAMPUS', 'HI_ZONE_INTER', 'D_ZONE', 'P_ZONE'];
-          const randomZone = zones[Math.floor(Math.random() * zones.length)];
-          const addedPts = Math.floor(Math.random() * 5) + 1;
-
-          const updatedZonePoints = {
-            ...team.zone_points,
-            [randomZone]: team.zone_points[randomZone] + addedPts,
-          };
-
-          const newTotal = computeOverallPoints(updatedZonePoints);
-
-          return {
-            ...team,
-            zone_points: updatedZonePoints,
-            total_points: newTotal,
-          };
-        })
-      );
-      setIsRefreshing(false);
-      setLastUpdated(new Date().toLocaleTimeString());
-    }, 600);
+    const data = await fetchTeams();
+    setTeams(data);
+    setIsRefreshing(false);
+    setLastUpdated(new Date().toLocaleTimeString());
   };
 
   // Strictly filter teams based on tab requirement
@@ -105,6 +94,20 @@ export default function StandingsPage() {
   const sortedTeams = [...categoryTeams].sort((a, b) => getTeamScoreForTab(b, activeTab) - getTeamScoreForTab(a, activeTab));
   const currentTabConfig = TAB_CONFIGS.find((t) => t.id === activeTab) || TAB_CONFIGS[0];
   const maxScore = getTeamScoreForTab(sortedTeams[0], activeTab) || 100;
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col justify-between">
+        <Navbar />
+        <div className="flex-1 flex items-center justify-center">
+          <div className="flex flex-col items-center gap-3">
+            <Loader2 className="w-10 h-10 text-amber-500 animate-spin" />
+            <span className="text-xs text-slate-400 font-mono">Loading Supabase Standings...</span>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">

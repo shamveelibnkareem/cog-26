@@ -19,7 +19,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { MOCK_USER_CREDENTIALS, MockUserCredential } from "@/lib/mockData";
+import { MOCK_USER_CREDENTIALS, MockUserCredential } from "@/lib/types";
 
 function LoginForm() {
   const searchParams = useSearchParams();

@@ -1,41 +1,70 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { IsolatedOfficialHeader } from "@/components/layout/IsolatedOfficialHeader";
-import { INITIAL_CANDIDATES, INITIAL_EVENT_CANDIDATES, INITIAL_EVENTS, CompetitionEvent, EventCandidate } from "@/lib/mockData";
-import { QrCode, Camera, CheckCircle2, UserCheck, ShieldCheck, AlertCircle, Search, Sparkles, MapPin, Radio, Clock } from "lucide-react";
+import { CompetitionEvent, EventCandidate, Candidate } from "@/lib/types";
+import {
+  fetchEvents,
+  fetchRegistrations,
+  fetchCandidates,
+  updateEventStatus,
+  updateCheckinStatus,
+} from "@/lib/supabaseData";
+import { QrCode, Camera, CheckCircle2, UserCheck, ShieldCheck, AlertCircle, Search, Sparkles, MapPin, Radio, Clock, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export default function InvigilatorPortalPage() {
-  const [events, setEvents] = useState<CompetitionEvent[]>(INITIAL_EVENTS);
-  const [selectedEventId, setSelectedEventId] = useState(INITIAL_EVENTS[1].id); // Digital Character Design (Lab 2)
-  const [candidateList, setCandidateList] = useState<EventCandidate[]>(INITIAL_EVENT_CANDIDATES);
+  const [events, setEvents] = useState<CompetitionEvent[]>([]);
+  const [selectedEventId, setSelectedEventId] = useState<string>("");
+  const [candidateList, setCandidateList] = useState<EventCandidate[]>([]);
+  const [allCandidates, setAllCandidates] = useState<Candidate[]>([]);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+
   const [activeTab, setActiveTab] = useState<"camera" | "manual">("camera");
   const [scannerActive, setScannerActive] = useState(false);
   const [scannedHash, setScannedHash] = useState("");
   const [toastMessage, setToastMessage] = useState("");
 
+  useEffect(() => {
+    async function loadData() {
+      setIsLoading(true);
+      const [evts, regs, cands] = await Promise.all([
+        fetchEvents(),
+        fetchRegistrations(),
+        fetchCandidates(),
+      ]);
+      setEvents(evts);
+      setCandidateList(regs);
+      setAllCandidates(cands);
+      if (evts.length > 0) setSelectedEventId(evts[0].id);
+      setIsLoading(false);
+    }
+    loadData();
+  }, []);
+
   const currentEvent = events.find((e) => e.id === selectedEventId) || events[0];
   const enrolledForEvent = candidateList.filter((ec) => ec.event_id === selectedEventId);
 
-  const handleToggleEventStatus = () => {
+  const handleToggleEventStatus = async () => {
+    if (!currentEvent) return;
+    const nextStatus = currentEvent.status === "pending" ? "live" : currentEvent.status === "live" ? "completed" : "pending";
+
     setEvents((prev) =>
       prev.map((e) => {
         if (e.id === selectedEventId) {
-          const nextStatus = e.status === "pending" ? "live" : e.status === "live" ? "completed" : "pending";
           return { ...e, status: nextStatus };
         }
         return e;
       })
     );
-    showToast(`Hall Event status updated to ${currentEvent.status === "pending" ? "LIVE" : currentEvent.status === "live" ? "COMPLETED" : "PENDING"}`);
+    await updateEventStatus(selectedEventId, nextStatus);
+    showToast(`Hall Event status updated to ${nextStatus.toUpperCase()}`);
   };
 
-  const handleSimulateScan = (hash: string) => {
-    const matched = INITIAL_CANDIDATES.find(
+  const handleSimulateScan = async (hash: string) => {
+    const matched = allCandidates.find(
       (c) =>
         c.qr_hash === hash ||
-        c.registration_no === hash ||
         (c.chest_number && c.chest_number.toLowerCase() === hash.trim().toLowerCase())
     );
 
@@ -51,6 +80,7 @@ export default function InvigilatorPortalPage() {
             : item
         )
       );
+      await updateCheckinStatus(matched.id, selectedEventId);
       setScannedHash("");
       showToast(`Verified & Checked In ${matched.name}!`);
     } else {
@@ -58,8 +88,8 @@ export default function InvigilatorPortalPage() {
     }
   };
 
-  const handleCheckInCandidate = (candidateId: string) => {
-    const cand = INITIAL_CANDIDATES.find(c => c.id === candidateId);
+  const handleCheckInCandidate = async (candidateId: string) => {
+    const cand = allCandidates.find(c => c.id === candidateId);
     setCandidateList((prev) =>
       prev.map((item) =>
         item.candidate_id === candidateId && item.event_id === selectedEventId
@@ -71,6 +101,7 @@ export default function InvigilatorPortalPage() {
           : item
       )
     );
+    await updateCheckinStatus(candidateId, selectedEventId);
     if (cand) showToast(`Checked in ${cand.name}!`);
   };
 
@@ -80,6 +111,25 @@ export default function InvigilatorPortalPage() {
   };
 
   const checkedInCount = enrolledForEvent.filter((c) => c.checkin_status === "checked_in").length;
+
+  if (isLoading || !currentEvent) {
+    return (
+      <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
+        <IsolatedOfficialHeader
+          portalTitle="Venue Invigilator & QR Pass Desk"
+          roleBadge="Invigilator Portal"
+          badgeColor="emerald"
+          icon={QrCode}
+        />
+        <div className="flex-1 flex items-center justify-center">
+          <div className="flex flex-col items-center gap-3">
+            <Loader2 className="w-10 h-10 text-emerald-500 animate-spin" />
+            <span className="text-xs text-slate-400 font-mono">Loading Hall Entry Desk...</span>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
@@ -262,18 +312,18 @@ export default function InvigilatorPortalPage() {
               </span>
               <div className="grid grid-cols-2 gap-2">
                 <button
-                  onClick={() => handleSimulateScan("ART-2026-001")}
+                  onClick={() => handleSimulateScan(allCandidates[0]?.chest_number || "COG4011")}
                   className="p-2 bg-slate-950 hover:bg-slate-800 border border-slate-800 rounded-xl text-left text-xs transition-all"
                 >
                   <span className="font-bold text-white block">Student 1 (Valid)</span>
-                  <span className="text-[10px] text-slate-400">ART-2026-001</span>
+                  <span className="text-[10px] text-slate-400 font-mono">{allCandidates[0]?.chest_number || "COG4011"}</span>
                 </button>
                 <button
-                  onClick={() => handleSimulateScan("ART-2026-999")}
+                  onClick={() => handleSimulateScan("INVALID-PASS")}
                   className="p-2 bg-slate-950 hover:bg-slate-800 border border-slate-800 rounded-xl text-left text-xs transition-all"
                 >
                   <span className="font-bold text-red-400 block">Invalid Pass</span>
-                  <span className="text-[10px] text-slate-400">ART-2026-999</span>
+                  <span className="text-[10px] text-slate-400">INVALID-PASS</span>
                 </button>
               </div>
             </div>
@@ -292,7 +342,7 @@ export default function InvigilatorPortalPage() {
 
             <div className="space-y-3 max-h-[480px] overflow-y-auto pr-1">
               {enrolledForEvent.map((ec) => {
-                const cand = INITIAL_CANDIDATES.find((c) => c.id === ec.candidate_id) || INITIAL_CANDIDATES[0];
+                const cand = allCandidates.find((c) => c.id === ec.candidate_id);
                 const isCheckedIn = ec.checkin_status === "checked_in";
 
                 return (
@@ -307,16 +357,16 @@ export default function InvigilatorPortalPage() {
                   >
                     <div>
                       <div className="flex items-center gap-2">
-                        <h4 className="font-bold text-white text-sm">{cand.name}</h4>
+                        <h4 className="font-bold text-white text-sm">{cand?.name || ec.candidate_name}</h4>
                         <span
                           className="px-2 py-0.5 rounded text-[10px] font-bold text-white"
-                          style={{ backgroundColor: cand.team_color }}
+                          style={{ backgroundColor: cand?.team_color || ec.team_color || '#F59E0B' }}
                         >
-                          {cand.team_name}
+                          {cand?.team_name || ec.team_name}
                         </span>
                       </div>
                       <div className="text-xs text-slate-400 mt-1">
-                        Chest No: <strong className="text-slate-200 font-mono">{cand.chest_number || cand.registration_no}</strong>
+                        Chest No: <strong className="text-slate-200 font-mono">{cand?.chest_number || ec.chest_number}</strong>
                         {isCheckedIn && (
                           <span className="ml-3 text-emerald-400 font-semibold">
                             Checked in at {new Date(ec.checked_in_at || Date.now()).toLocaleTimeString()}

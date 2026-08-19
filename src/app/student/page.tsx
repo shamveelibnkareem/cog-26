@@ -3,15 +3,19 @@
 import { useState, useEffect } from "react";
 import { Navbar } from "@/components/layout/Navbar";
 import {
-  INITIAL_CANDIDATES,
-  INITIAL_CERTIFICATES,
-  INITIAL_EVENT_CANDIDATES,
-  INITIAL_EVENTS,
-  INITIAL_TEAMS,
   Candidate,
   Certificate,
   CompetitionEvent,
-} from "@/lib/mockData";
+  Team,
+  EventCandidate,
+} from "@/lib/types";
+import {
+  fetchCandidates,
+  fetchCertificates,
+  fetchEvents,
+  fetchTeams,
+  fetchRegistrations,
+} from "@/lib/supabaseData";
 import {
   User,
   Award,
@@ -27,12 +31,20 @@ import {
   KeyRound,
   AlertCircle,
   ArrowRight,
+  Loader2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export default function StudentPortalPage() {
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+
+  // Supabase live states
+  const [allCandidates, setAllCandidates] = useState<Candidate[]>([]);
+  const [allCertificates, setAllCertificates] = useState<Certificate[]>([]);
+  const [allEvents, setAllEvents] = useState<CompetitionEvent[]>([]);
+  const [allTeams, setAllTeams] = useState<Team[]>([]);
+  const [allEventCandidates, setAllEventCandidates] = useState<EventCandidate[]>([]);
 
   // Form states for login
   const [inputRegNo, setInputRegNo] = useState<string>("");
@@ -43,36 +55,52 @@ export default function StudentPortalPage() {
   const [searchRegNo, setSearchRegNo] = useState<string>("");
   const [activeTab, setActiveTab] = useState<"certificates" | "posters" | "standings">("certificates");
   const [selectedCert, setSelectedCert] = useState<Certificate | null>(null);
-  const [selectedPosterEvent, setSelectedPosterEvent] = useState<CompetitionEvent | null>(INITIAL_EVENTS[0]);
+  const [selectedPosterEvent, setSelectedPosterEvent] = useState<CompetitionEvent | null>(null);
 
-  // Read authentication state from sessionStorage on mount
+  // Read authentication state & fetch Supabase data on mount
   useEffect(() => {
-    try {
-      const savedSession = sessionStorage.getItem("student_auth_session");
-      if (savedSession) {
-        const parsed = JSON.parse(savedSession);
-        const found = INITIAL_CANDIDATES.find(
-          (c) =>
-            (c.chest_number && c.chest_number.toLowerCase() === parsed.chest_number?.toLowerCase()) ||
-            c.registration_no.toLowerCase() === parsed.registration_no?.toLowerCase() ||
-            c.id === parsed.candidate_id
-        );
-        if (found) {
-          setActiveStudent(found);
-          setSearchRegNo(found.chest_number || found.registration_no);
-          setIsAuthenticated(true);
-          const firstCert = INITIAL_CERTIFICATES.find((c) => c.candidate_id === found.id) || null;
-          setSelectedCert(firstCert);
-        } else {
-          sessionStorage.removeItem("student_auth_session");
+    async function loadData() {
+      setIsLoading(true);
+      try {
+        const [cands, certs, evts, tms, eCands] = await Promise.all([
+          fetchCandidates(),
+          fetchCertificates(),
+          fetchEvents(),
+          fetchTeams(),
+          fetchRegistrations(),
+        ]);
+        setAllCandidates(cands);
+        setAllCertificates(certs);
+        setAllEvents(evts);
+        setAllTeams(tms);
+        setAllEventCandidates(eCands);
+        if (evts.length > 0) setSelectedPosterEvent(evts[0]);
+
+        const savedSession = sessionStorage.getItem("student_auth_session");
+        if (savedSession) {
+          const parsed = JSON.parse(savedSession);
+          const found = cands.find(
+            (c) =>
+              (c.chest_number && c.chest_number.toLowerCase() === parsed.chest_number?.toLowerCase()) ||
+              c.id === parsed.candidate_id
+          );
+          if (found) {
+            setActiveStudent(found);
+            setSearchRegNo(found.chest_number);
+            setIsAuthenticated(true);
+            const firstCert = certs.find((c) => c.candidate_id === found.id) || null;
+            setSelectedCert(firstCert);
+          } else {
+            sessionStorage.removeItem("student_auth_session");
+          }
         }
+      } catch (err) {
+        console.error("Failed to load student portal data", err);
+      } finally {
+        setIsLoading(false);
       }
-    } catch (err) {
-      console.error("Failed to parse student session", err);
-      sessionStorage.removeItem("student_auth_session");
-    } finally {
-      setIsLoading(false);
     }
+    loadData();
   }, []);
 
   const handleLoginSubmit = (e: React.FormEvent) => {
@@ -88,15 +116,12 @@ export default function StudentPortalPage() {
       return;
     }
 
-    const found = INITIAL_CANDIDATES.find(
-      (c) =>
-        (c.chest_number && c.chest_number.toLowerCase() === trimmed.toLowerCase()) ||
-        c.registration_no.toLowerCase() === trimmed.toLowerCase()
+    const found = allCandidates.find(
+      (c) => c.chest_number && c.chest_number.toLowerCase() === trimmed.toLowerCase()
     );
 
     if (found) {
       const sessionData = {
-        registration_no: found.registration_no,
         chest_number: found.chest_number,
         candidate_id: found.id,
         candidate_name: found.name,
@@ -104,9 +129,9 @@ export default function StudentPortalPage() {
       };
       sessionStorage.setItem("student_auth_session", JSON.stringify(sessionData));
       setActiveStudent(found);
-      setSearchRegNo(found.chest_number || found.registration_no);
+      setSearchRegNo(found.chest_number);
       setIsAuthenticated(true);
-      const firstCert = INITIAL_CERTIFICATES.find((c) => c.candidate_id === found.id) || null;
+      const firstCert = allCertificates.find((c) => c.candidate_id === found.id) || null;
       setSelectedCert(firstCert);
     } else {
       setLoginError(
@@ -125,14 +150,12 @@ export default function StudentPortalPage() {
 
   const handleSearch = () => {
     if (!activeStudent) return;
-    const found = INITIAL_CANDIDATES.find(
-      (c) =>
-        (c.chest_number && c.chest_number.toLowerCase() === searchRegNo.trim().toLowerCase()) ||
-        c.registration_no.toLowerCase() === searchRegNo.trim().toLowerCase()
+    const found = allCandidates.find(
+      (c) => c.chest_number && c.chest_number.toLowerCase() === searchRegNo.trim().toLowerCase()
     );
     if (found) {
       setActiveStudent(found);
-      const firstCert = INITIAL_CERTIFICATES.find((c) => c.candidate_id === found.id) || null;
+      const firstCert = allCertificates.find((c) => c.candidate_id === found.id) || null;
       setSelectedCert(firstCert);
     }
   };
@@ -142,11 +165,11 @@ export default function StudentPortalPage() {
   };
 
   const studentCertificates = activeStudent
-    ? INITIAL_CERTIFICATES.filter((c) => c.candidate_id === activeStudent.id)
+    ? allCertificates.filter((c) => c.candidate_id === activeStudent.id)
     : [];
 
   const studentEvents = activeStudent
-    ? INITIAL_EVENT_CANDIDATES.filter((ec) => ec.candidate_id === activeStudent.id)
+    ? allEventCandidates.filter((ec) => ec.candidate_id === activeStudent.id)
     : [];
 
   if (isLoading) {
@@ -155,8 +178,8 @@ export default function StudentPortalPage() {
         <Navbar />
         <div className="flex-1 flex items-center justify-center">
           <div className="flex flex-col items-center gap-3">
-            <div className="w-10 h-10 border-4 border-amber-500 border-t-transparent rounded-full animate-spin" />
-            <span className="text-xs text-slate-400 font-mono">Verifying student session...</span>
+            <Loader2 className="w-10 h-10 text-amber-500 animate-spin" />
+            <span className="text-xs text-slate-400 font-mono">Loading Supabase Student Portal...</span>
           </div>
         </div>
       </div>
@@ -225,20 +248,14 @@ export default function StudentPortalPage() {
                 Demo Student Profiles (Click to Auto-fill & Login):
               </span>
               <div className="grid grid-cols-1 gap-2">
-                {[
-                  INITIAL_CANDIDATES[0], // Student 1 (Bagdad)
-                  INITIAL_CANDIDATES[40], // Student 41 (Khurasan)
-                  INITIAL_CANDIDATES[80], // Student 81 (Qurthuba)
-                  INITIAL_CANDIDATES[120], // Student 121 (Dimashq)
-                  INITIAL_CANDIDATES[295], // Student 296 (Rayy)
-                ]
+                {allCandidates.slice(0, 5)
                   .filter(Boolean)
                   .map((cand) => (
                     <button
                       key={cand.id}
                       type="button"
                       onClick={() => {
-                        const targetNo = cand.chest_number || cand.registration_no;
+                        const targetNo = cand.chest_number;
                         setInputRegNo(targetNo);
                         executeLogin(targetNo);
                       }}
@@ -249,7 +266,7 @@ export default function StudentPortalPage() {
                           {cand.name}
                         </span>
                         <span className="text-[10px] text-slate-400 font-mono">
-                          {cand.chest_number || cand.registration_no} • {cand.team_name}
+                          {cand.chest_number} • {cand.team_name}
                         </span>
                       </div>
                       <span className="text-[10px] font-bold px-2 py-1 rounded bg-slate-800 text-slate-300 group-hover:bg-amber-500 group-hover:text-slate-950 transition-colors">
@@ -335,7 +352,7 @@ export default function StudentPortalPage() {
                   </span>
                 </div>
                 <p className="text-xs text-slate-400 mt-1">
-                  Chest No: <strong className="text-slate-200 font-mono">{activeStudent.chest_number || activeStudent.registration_no}</strong> • Grade: <strong className="text-slate-200">{activeStudent.class_grade}</strong>
+                  Chest No: <strong className="text-slate-200 font-mono">{activeStudent.chest_number}</strong> • Grade: <strong className="text-slate-200">{activeStudent.class_grade}</strong>
                 </p>
               </div>
             </div>
@@ -381,7 +398,7 @@ export default function StudentPortalPage() {
 
                 <div className="space-y-3">
                   {studentEvents.map((se) => {
-                    const eventInfo = INITIAL_EVENTS.find((e) => e.id === se.event_id) || INITIAL_EVENTS[0];
+                    const eventInfo = allEvents.find((e) => e.id === se.event_id) || { name: "Competition Event", venue: "Main Hall", scheduled_time: new Date().toISOString() };
 
                     return (
                       <div key={se.id} className="p-4 bg-slate-950/60 rounded-xl border border-slate-800 space-y-2">
@@ -486,7 +503,7 @@ export default function StudentPortalPage() {
                           {selectedCert.candidate_name}
                         </h1>
                         <p className="text-xs font-semibold text-slate-400 mt-2">
-                          representing <strong className="text-amber-300">{selectedCert.team_name}</strong> (Chest No: {selectedCert.chest_number || selectedCert.registration_no})
+                          representing <strong className="text-amber-300">{selectedCert.team_name}</strong> (Chest No: {selectedCert.chest_number})
                         </p>
                       </div>
 
@@ -535,7 +552,7 @@ export default function StudentPortalPage() {
                   </div>
 
                   <div className="grid grid-cols-3 gap-3 pt-2">
-                    {INITIAL_EVENT_CANDIDATES.filter((ec) => ec.event_id === selectedPosterEvent.id && ec.rank !== null)
+                    {allEventCandidates.filter((ec) => ec.event_id === selectedPosterEvent.id && ec.rank !== null)
                       .sort((a, b) => (a.rank || 0) - (b.rank || 0))
                       .map((w) => (
                         <div
@@ -561,7 +578,7 @@ export default function StudentPortalPage() {
                 <div className="space-y-4">
                   <h4 className="text-sm font-bold text-white">Current Championship House Points</h4>
                   <div className="space-y-3">
-                    {INITIAL_TEAMS.map((t, idx) => (
+                    {allTeams.map((t, idx) => (
                       <div key={t.id} className="p-4 bg-slate-950 rounded-xl border border-slate-800 flex justify-between items-center">
                         <div className="flex items-center space-x-3">
                           <span className="w-7 h-7 rounded bg-slate-900 flex items-center justify-center text-xs font-bold text-slate-300">

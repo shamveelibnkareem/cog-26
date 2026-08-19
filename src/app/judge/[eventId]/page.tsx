@@ -1,22 +1,21 @@
 "use client";
 
-import { useState, use } from "react";
+import { useState, useEffect, use } from "react";
 import Link from "next/link";
 import { IsolatedOfficialHeader } from "@/components/layout/IsolatedOfficialHeader";
-import { INITIAL_EVENTS, INITIAL_EVENT_CANDIDATES, EventCandidate } from "@/lib/mockData";
-import { ArrowLeft, CheckCircle2, Plus, Minus, Send, Sparkles, UserCheck, ShieldCheck, Award, ClipboardCheck } from "lucide-react";
+import { CompetitionEvent, EventCandidate } from "@/lib/types";
+import { fetchEvents, fetchRegistrations, updateCandidateScore, updateEventStatus } from "@/lib/supabaseData";
+import { ArrowLeft, CheckCircle2, Plus, Minus, Send, Sparkles, UserCheck, ShieldCheck, Award, ClipboardCheck, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export default function EventScoringPage({ params }: { params: Promise<{ eventId: string }> }) {
   const resolvedParams = use(params);
   const eventId = resolvedParams.eventId;
 
-  const event = INITIAL_EVENTS.find((e) => e.id === eventId) || INITIAL_EVENTS[0];
-  const eventCandidates = INITIAL_EVENT_CANDIDATES.filter((ec) => ec.event_id === eventId);
-
-  const [selectedCandidate, setSelectedCandidate] = useState<EventCandidate>(
-    eventCandidates[0] || INITIAL_EVENT_CANDIDATES[0]
-  );
+  const [event, setEvent] = useState<CompetitionEvent | null>(null);
+  const [eventCandidates, setEventCandidates] = useState<EventCandidate[]>([]);
+  const [selectedCandidate, setSelectedCandidate] = useState<EventCandidate | null>(null);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
 
   // Criteria scoring state (0 - 35/40 max)
   const [creativity, setCreativity] = useState(30);
@@ -24,6 +23,25 @@ export default function EventScoringPage({ params }: { params: Promise<{ eventId
   const [presentation, setPresentation] = useState(25);
   const [submittedCandidates, setSubmittedCandidates] = useState<string[]>([]);
   const [showSuccessToast, setShowSuccessToast] = useState(false);
+
+  useEffect(() => {
+    async function loadData() {
+      setIsLoading(true);
+      const [evts, regs] = await Promise.all([
+        fetchEvents(),
+        fetchRegistrations(),
+      ]);
+      const foundEvt = evts.find((e) => e.id === eventId) || evts[0] || null;
+      const foundCands = regs.filter((ec) => ec.event_id === eventId);
+      setEvent(foundEvt);
+      setEventCandidates(foundCands);
+      if (foundCands.length > 0) {
+        setSelectedCandidate(foundCands[0]);
+      }
+      setIsLoading(false);
+    }
+    loadData();
+  }, [eventId]);
 
   const totalScore = creativity + technique + presentation; // Max 100
 
@@ -33,13 +51,42 @@ export default function EventScoringPage({ params }: { params: Promise<{ eventId
     if (type === "presentation") setPresentation((prev) => Math.min(30, Math.max(0, prev + delta)));
   };
 
-  const handleSubmitScore = () => {
+  const handleSubmitScore = async () => {
+    if (!selectedCandidate || !event) return;
     if (!submittedCandidates.includes(selectedCandidate.candidate_id)) {
       setSubmittedCandidates((prev) => [...prev, selectedCandidate.candidate_id]);
     }
+    await updateCandidateScore(event.id, selectedCandidate.candidate_id, 1, Math.round(totalScore / 10), totalScore);
     setShowSuccessToast(true);
     setTimeout(() => setShowSuccessToast(false), 3000);
   };
+
+  const handleFinalizeEvent = async () => {
+    if (!event) return;
+    await updateEventStatus(event.id, "completed");
+    setEvent((prev) => (prev ? { ...prev, status: "completed" } : null));
+    setShowSuccessToast(true);
+    setTimeout(() => setShowSuccessToast(false), 3000);
+  };
+
+  if (isLoading || !event || !selectedCandidate) {
+    return (
+      <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
+        <IsolatedOfficialHeader
+          portalTitle="Judging Console"
+          roleBadge="Judge Portal"
+          badgeColor="indigo"
+          icon={ClipboardCheck}
+        />
+        <div className="flex-1 flex items-center justify-center">
+          <div className="flex flex-col items-center gap-3">
+            <Loader2 className="w-10 h-10 text-indigo-500 animate-spin" />
+            <span className="text-xs text-slate-400 font-mono">Loading Candidate Scoring Console...</span>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
@@ -90,6 +137,12 @@ export default function EventScoringPage({ params }: { params: Promise<{ eventId
             <span className="text-xs text-slate-400 font-semibold bg-slate-950 px-3 py-1.5 rounded-lg border border-slate-800">
               Judged: {submittedCandidates.length} / {eventCandidates.length} Candidates
             </span>
+            <button
+              onClick={handleFinalizeEvent}
+              className="px-4 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white transition-all shadow-md"
+            >
+              {event.status === "completed" ? "Event Completed" : "Mark Event Completed"}
+            </button>
           </div>
         </div>
 
@@ -130,7 +183,7 @@ export default function EventScoringPage({ params }: { params: Promise<{ eventId
                         )}
                       </div>
                       <div className="text-xs text-slate-400 mt-1 flex items-center gap-2">
-                        <span className="font-mono text-amber-300 font-bold">{cand.chest_number || cand.registration_no}</span>
+                        <span className="font-mono text-amber-300 font-bold">{cand.chest_number}</span>
                         <span>•</span>
                         <span style={{ color: cand.team_color }} className="font-semibold">
                           {cand.team_name}
@@ -159,7 +212,7 @@ export default function EventScoringPage({ params }: { params: Promise<{ eventId
                   {selectedCandidate.candidate_name}
                 </h2>
                 <div className="flex items-center gap-3 text-xs text-slate-400 mt-1">
-                  <span>Chest No: <strong className="text-slate-200 font-mono">{selectedCandidate.chest_number || selectedCandidate.registration_no}</strong></span>
+                  <span>Chest No: <strong className="text-slate-200 font-mono">{selectedCandidate.chest_number}</strong></span>
                   <span>•</span>
                   <span>House: <strong style={{ color: selectedCandidate.team_color }}>{selectedCandidate.team_name}</strong></span>
                 </div>

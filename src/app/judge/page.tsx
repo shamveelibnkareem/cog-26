@@ -1,12 +1,46 @@
 "use client";
 
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { IsolatedOfficialHeader } from "@/components/layout/IsolatedOfficialHeader";
-import { INITIAL_EVENTS } from "@/lib/mockData";
-import { ClipboardCheck, MapPin, Clock, Users, ArrowRight, ShieldCheck, CheckCircle2 } from "lucide-react";
+import { CompetitionEvent } from "@/lib/types";
+import { fetchEvents } from "@/lib/supabaseData";
+import { ClipboardCheck, MapPin, Clock, Users, ArrowRight, ShieldCheck, CheckCircle2, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export default function JudgePortalPage() {
+  const [events, setEvents] = useState<CompetitionEvent[]>([]);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+
+  useEffect(() => {
+    async function loadData() {
+      setIsLoading(true);
+      const data = await fetchEvents();
+      setEvents(data);
+      setIsLoading(false);
+    }
+    loadData();
+  }, []);
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
+        <IsolatedOfficialHeader
+          portalTitle="Judges Scoring Console"
+          roleBadge="Judge Portal"
+          badgeColor="indigo"
+          icon={ClipboardCheck}
+        />
+        <div className="flex-1 flex items-center justify-center">
+          <div className="flex flex-col items-center gap-3">
+            <Loader2 className="w-10 h-10 text-indigo-500 animate-spin" />
+            <span className="text-xs text-slate-400 font-mono">Loading Assigned Events...</span>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
       <IsolatedOfficialHeader
@@ -37,7 +71,7 @@ export default function JudgePortalPage() {
           </h2>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {INITIAL_EVENTS.map((evt) => {
+            {events.map((evt) => {
               const isLive = evt.status === "live";
               const isCompleted = evt.status === "completed";
 
