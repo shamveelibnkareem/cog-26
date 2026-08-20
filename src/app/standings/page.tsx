@@ -87,13 +87,20 @@ export default function StandingsPage() {
     setLastUpdated(new Date().toLocaleTimeString());
   };
 
+  // Dynamic team lists per zone category for statistics cards
+  const overallTeamsList = getFilteredTeamsByTab(teams, 'OVERALL');
+  const campusTeamsList = getFilteredTeamsByTab(teams, 'HI_ZONE_CAMPUS');
+  const interTeamsList = getFilteredTeamsByTab(teams, 'HI_ZONE_INTER');
+  const dZoneTeamsList = getFilteredTeamsByTab(teams, 'D_ZONE');
+  const pZoneTeamsList = getFilteredTeamsByTab(teams, 'P_ZONE');
+
   // Strictly filter teams based on tab requirement
   const categoryTeams = getFilteredTeamsByTab(teams, activeTab);
 
   // Sort teams according to current tab score
   const sortedTeams = [...categoryTeams].sort((a, b) => getTeamScoreForTab(b, activeTab) - getTeamScoreForTab(a, activeTab));
   const currentTabConfig = TAB_CONFIGS.find((t) => t.id === activeTab) || TAB_CONFIGS[0];
-  const maxScore = getTeamScoreForTab(sortedTeams[0], activeTab) || 100;
+  const maxScore = sortedTeams.length > 0 ? getTeamScoreForTab(sortedTeams[0], activeTab) : 100;
 
   if (isLoading) {
     return (
@@ -147,15 +154,17 @@ export default function StandingsPage() {
           <div className="p-4 rounded-xl bg-slate-900/80 border border-slate-800 backdrop-blur-md flex flex-col justify-between">
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Overall Championship</span>
             <div className="flex items-baseline justify-between mt-2">
-              <span className="text-2xl font-black text-amber-400 font-serif">3 Teams</span>
-              <span className="text-[10px] font-semibold text-slate-400 bg-slate-950 px-2 py-0.5 rounded border border-slate-800">Bagdad, Khurasan, Qurthuba</span>
+              <span className="text-2xl font-black text-amber-400 font-serif">{overallTeamsList.length} Teams</span>
+              <span className="text-[10px] font-semibold text-slate-400 bg-slate-950 px-2 py-0.5 rounded border border-slate-800 truncate max-w-[140px]">
+                {overallTeamsList.map((t) => t.name).join(", ") || "Bagdad, Khurasan, Qurthuba"}
+              </span>
             </div>
           </div>
 
           <div className="p-4 rounded-xl bg-slate-900/80 border border-slate-800 backdrop-blur-md flex flex-col justify-between">
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Hi Zone Campus</span>
             <div className="flex items-baseline justify-between mt-2">
-              <span className="text-2xl font-black text-emerald-400 font-serif">3 Teams</span>
+              <span className="text-2xl font-black text-emerald-400 font-serif">{campusTeamsList.length} Teams</span>
               <span className="text-[10px] font-semibold text-slate-400 bg-slate-950 px-2 py-0.5 rounded border border-slate-800">Campus Category</span>
             </div>
           </div>
@@ -163,7 +172,7 @@ export default function StandingsPage() {
           <div className="p-4 rounded-xl bg-slate-900/80 border border-slate-800 backdrop-blur-md flex flex-col justify-between">
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Hi Zone Inter Campus</span>
             <div className="flex items-baseline justify-between mt-2">
-              <span className="text-2xl font-black text-indigo-400 font-serif">7 Teams</span>
+              <span className="text-2xl font-black text-indigo-400 font-serif">{interTeamsList.length} Teams</span>
               <span className="text-[10px] font-semibold text-slate-400 bg-slate-950 px-2 py-0.5 rounded border border-slate-800">Inter Campus</span>
             </div>
           </div>
@@ -171,7 +180,7 @@ export default function StandingsPage() {
           <div className="p-4 rounded-xl bg-slate-900/80 border border-slate-800 backdrop-blur-md flex flex-col justify-between">
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">D Zone & P Zone</span>
             <div className="flex items-baseline justify-between mt-2">
-              <span className="text-2xl font-black text-purple-400 font-serif">6 & 3 Teams</span>
+              <span className="text-2xl font-black text-purple-400 font-serif">{dZoneTeamsList.length} & {pZoneTeamsList.length} Teams</span>
               <span className="text-[10px] font-semibold text-slate-400 bg-slate-950 px-2 py-0.5 rounded border border-slate-800">Regional Zones</span>
             </div>
           </div>
@@ -253,124 +262,138 @@ export default function StandingsPage() {
         </div>
 
         {/* Podium Top Highlights */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {sortedTeams.slice(0, 3).map((team, idx) => {
-            const isFirst = idx === 0;
-            const isSecond = idx === 1;
-            const score = getTeamScoreForTab(team, activeTab);
+        {sortedTeams.length > 0 && (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {sortedTeams.slice(0, 3).map((team, idx) => {
+              const isFirst = idx === 0;
+              const isSecond = idx === 1;
+              const score = getTeamScoreForTab(team, activeTab);
+              const teamColor = team.color_hex || "#3B82F6";
+              const teamCode = team.code || team.houseCode || "TM";
 
-            return (
-              <div
-                key={team.id}
-                className={cn(
-                  "relative p-6 rounded-2xl border transition-all duration-300 flex flex-col justify-between overflow-hidden",
-                  isFirst
-                    ? "border-amber-500/60 bg-gradient-to-b from-amber-500/10 via-slate-900/90 to-slate-950 shadow-2xl shadow-amber-500/10 md:-translate-y-2"
-                    : isSecond
-                    ? "border-slate-400/40 bg-gradient-to-b from-slate-400/10 via-slate-900/80 to-slate-950"
-                    : "border-amber-700/40 bg-gradient-to-b from-amber-700/10 via-slate-900/80 to-slate-950"
-                )}
-              >
+              return (
                 <div
-                  className="absolute top-0 right-0 w-32 h-32 opacity-10 rounded-full blur-2xl pointer-events-none"
-                  style={{ backgroundColor: team.color_hex }}
-                />
+                  key={team.id}
+                  className={cn(
+                    "relative p-6 rounded-2xl border transition-all duration-300 flex flex-col justify-between overflow-hidden",
+                    isFirst
+                      ? "border-amber-500/60 bg-gradient-to-b from-amber-500/10 via-slate-900/90 to-slate-950 shadow-2xl shadow-amber-500/10 md:-translate-y-2"
+                      : isSecond
+                      ? "border-slate-400/40 bg-gradient-to-b from-slate-400/10 via-slate-900/80 to-slate-950"
+                      : "border-amber-700/40 bg-gradient-to-b from-amber-700/10 via-slate-900/80 to-slate-950"
+                  )}
+                >
+                  <div
+                    className="absolute top-0 right-0 w-32 h-32 opacity-10 rounded-full blur-2xl pointer-events-none"
+                    style={{ backgroundColor: teamColor }}
+                  />
 
-                <div>
-                  <div className="flex items-center justify-between mb-4">
-                    <span
-                      className="w-10 h-10 rounded-xl flex items-center justify-center text-sm font-black border shadow-inner"
-                      style={{ backgroundColor: `${team.color_hex}20`, borderColor: team.color_hex, color: team.color_hex }}
-                    >
-                      {team.code}
-                    </span>
+                  <div>
+                    <div className="flex items-center justify-between mb-4">
+                      <span
+                        className="w-10 h-10 rounded-xl flex items-center justify-center text-sm font-black border shadow-inner"
+                        style={{ backgroundColor: `${teamColor}20`, borderColor: teamColor, color: teamColor }}
+                      >
+                        {teamCode.substring(0, 3)}
+                      </span>
 
-                    <span
-                      className={cn(
-                        "px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider border",
-                        isFirst
-                          ? "bg-amber-400 text-slate-950 border-amber-300"
-                          : isSecond
-                          ? "bg-slate-300 text-slate-950 border-slate-200"
-                          : "bg-amber-700 text-amber-100 border-amber-600"
-                      )}
-                    >
-                      {idx === 0 ? "1st Place" : idx === 1 ? "2nd Place" : "3rd Place"}
+                      <span
+                        className={cn(
+                          "px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider border",
+                          isFirst
+                            ? "bg-amber-400 text-slate-950 border-amber-300"
+                            : isSecond
+                            ? "bg-slate-300 text-slate-950 border-slate-200"
+                            : "bg-amber-700 text-amber-100 border-amber-600"
+                        )}
+                      >
+                        {idx === 0 ? "1st Place" : idx === 1 ? "2nd Place" : "3rd Place"}
+                      </span>
+                    </div>
+
+                    <h3 className="text-2xl font-bold text-white tracking-tight">{team.name}</h3>
+                    <span className="text-xs font-semibold text-slate-400 tracking-widest uppercase">
+                      Code: {teamCode}
                     </span>
                   </div>
 
-                  <h3 className="text-2xl font-bold text-white tracking-tight">{team.name}</h3>
-                  <span className="text-xs font-semibold text-slate-400 tracking-widest uppercase">
-                    Code: {team.code}
-                  </span>
-                </div>
-
-                <div className="mt-6 pt-4 border-t border-slate-800/80">
-                  <div className="flex items-baseline justify-between">
-                    <span className="text-xs font-medium text-slate-400">Total Score</span>
-                    <span className="text-3xl font-black font-serif text-white tracking-tight" style={{ color: team.color_hex }}>
-                      {score} <span className="text-sm font-sans text-slate-400 font-normal">pts</span>
-                    </span>
+                  <div className="mt-6 pt-4 border-t border-slate-800/80">
+                    <div className="flex items-baseline justify-between">
+                      <span className="text-xs font-medium text-slate-400">Total Score</span>
+                      <span className="text-3xl font-black font-serif text-white tracking-tight" style={{ color: teamColor }}>
+                        {score} <span className="text-sm font-sans text-slate-400 font-normal">pts</span>
+                      </span>
+                    </div>
                   </div>
                 </div>
-              </div>
-            );
-          })}
-        </div>
+              );
+            })}
+          </div>
+        )}
 
         {/* Clean Standings Table */}
         <div className="bg-slate-900/60 rounded-2xl border border-slate-800 overflow-hidden backdrop-blur-md divide-y divide-slate-800/60">
-          {sortedTeams.map((team, rankIdx) => {
-            const tabScore = getTeamScoreForTab(team, activeTab);
-            const percentage = Math.round((tabScore / (maxScore || 1)) * 100);
+          {sortedTeams.length === 0 ? (
+            <div className="p-12 text-center text-slate-400 flex flex-col items-center justify-center gap-3">
+              <Trophy className="w-10 h-10 text-slate-600 mb-1" />
+              <p className="text-sm font-semibold text-slate-300">No teams found for {currentTabConfig.label}</p>
+              <p className="text-xs text-slate-500 font-mono">Try selecting a different standings zone from the dropdown menu.</p>
+            </div>
+          ) : (
+            sortedTeams.map((team, rankIdx) => {
+              const tabScore = getTeamScoreForTab(team, activeTab);
+              const percentage = Math.round((tabScore / (maxScore || 1)) * 100);
+              const teamColor = team.color_hex || "#3B82F6";
+              const teamCode = team.code || team.houseCode || "TM";
 
-            return (
-              <div key={team.id} className="p-4 sm:p-5 hover:bg-slate-850/50 transition-colors">
-                <div className="flex flex-row items-center justify-between gap-4">
-                  {/* Team Rank & Name */}
-                  <div className="flex items-center space-x-4 min-w-[200px]">
-                    <span className="w-8 h-8 rounded-lg bg-slate-950 border border-slate-800 flex items-center justify-center text-sm font-black text-slate-300 shrink-0">
-                      #{rankIdx + 1}
-                    </span>
-                    <span
-                      className="w-7 h-7 rounded-md border flex items-center justify-center text-xs font-black shrink-0"
-                      style={{ backgroundColor: `${team.color_hex}20`, borderColor: team.color_hex, color: team.color_hex }}
-                    >
-                      {team.code.substring(0, 2)}
-                    </span>
-                    <div>
-                      <h4 className="font-bold text-white text-base leading-tight">{team.name}</h4>
-                      <span className="text-xs text-slate-400">Code: {team.code}</span>
-                    </div>
-                  </div>
-
-                  {/* Progress Bar & Final Total Points */}
-                  <div className="flex items-center gap-6 justify-end">
-                    <div className="w-32 sm:w-48 hidden sm:block">
-                      <div className="h-2.5 bg-slate-950 rounded-full overflow-hidden border border-slate-800">
-                        <div
-                          className="h-full rounded-full transition-all duration-500"
-                          style={{
-                            width: `${percentage}%`,
-                            backgroundColor: team.color_hex,
-                          }}
-                        />
+              return (
+                <div key={team.id || rankIdx} className="p-4 sm:p-5 hover:bg-slate-850/50 transition-colors">
+                  <div className="flex flex-row items-center justify-between gap-4">
+                    {/* Team Rank & Name */}
+                    <div className="flex items-center space-x-4 min-w-[200px]">
+                      <span className="w-8 h-8 rounded-lg bg-slate-950 border border-slate-800 flex items-center justify-center text-sm font-black text-slate-300 shrink-0">
+                        #{rankIdx + 1}
+                      </span>
+                      <span
+                        className="w-7 h-7 rounded-md border flex items-center justify-center text-xs font-black shrink-0"
+                        style={{ backgroundColor: `${teamColor}20`, borderColor: teamColor, color: teamColor }}
+                      >
+                        {teamCode.substring(0, 2).toUpperCase()}
+                      </span>
+                      <div>
+                        <h4 className="font-bold text-white text-base leading-tight">{team.name}</h4>
+                        <span className="text-xs text-slate-400">Code: {teamCode}</span>
                       </div>
                     </div>
 
-                    <div className="text-right min-w-[80px]">
-                      <span className="text-2xl font-black font-serif text-white block leading-none" style={{ color: team.color_hex }}>
-                        {tabScore}
-                      </span>
-                      <span className="text-[10px] text-slate-400 uppercase font-semibold tracking-wider">
-                        Total Points
-                      </span>
+                    {/* Progress Bar & Final Total Points */}
+                    <div className="flex items-center gap-6 justify-end">
+                      <div className="w-32 sm:w-48 hidden sm:block">
+                        <div className="h-2.5 bg-slate-950 rounded-full overflow-hidden border border-slate-800">
+                          <div
+                            className="h-full rounded-full transition-all duration-500"
+                            style={{
+                              width: `${percentage}%`,
+                              backgroundColor: teamColor,
+                            }}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="text-right min-w-[80px]">
+                        <span className="text-2xl font-black font-serif text-white block leading-none" style={{ color: teamColor }}>
+                          {tabScore}
+                        </span>
+                        <span className="text-[10px] text-slate-400 uppercase font-semibold tracking-wider">
+                          Total Points
+                        </span>
+                      </div>
                     </div>
                   </div>
                 </div>
-              </div>
-            );
-          })}
+              );
+            })
+          )}
         </div>
       </main>
     </div>

@@ -150,45 +150,111 @@ export const MOCK_USER_CREDENTIALS: Record<string, MockUserCredential> = {
 export const OVERALL_TEAM_IDS = ["team-bagdad", "team-khurasan", "team-qurthuba"];
 
 export function computeOverallPoints(zp: ZonePoints): number {
+  if (!zp) return 0;
   return (zp?.HI_ZONE_CAMPUS || 0) + (zp?.D_ZONE || 0) + (zp?.P_ZONE || 0);
 }
 
 export function isOverallTeam(team: Team): boolean {
-  return OVERALL_TEAM_IDS.includes(team.id);
+  if (!team) return false;
+  const idStr = String(team.id || "").toLowerCase();
+  const nameStr = String(team.name || "").toLowerCase();
+  const codeStr = String(team.code || "").toLowerCase();
+  const houseCodeStr = String(team.houseCode || "").toLowerCase();
+
+  if (OVERALL_TEAM_IDS.includes(team.id)) return true;
+
+  const overallNames = ["bagdad", "khurasan", "qurthuba"];
+  if (overallNames.some((n) => nameStr.includes(n) || idStr.includes(n))) {
+    return true;
+  }
+
+  const overallCodes = ["bag", "khu", "qur"];
+  if (overallCodes.some((c) => codeStr === c || houseCodeStr === c)) {
+    return true;
+  }
+
+  if (
+    Array.isArray(team.participating_zones) &&
+    team.participating_zones.includes("HI_ZONE_CAMPUS") &&
+    !team.participating_zones.includes("HI_ZONE_INTER")
+  ) {
+    return true;
+  }
+
+  return false;
 }
 
 export function getFilteredTeamsByTab(teams: Team[], tab: ZoneTab): Team[] {
+  if (!teams || teams.length === 0) return [];
+
+  let filtered: Team[] = [];
+
   switch (tab) {
     case 'OVERALL':
-      return teams.filter((t) => OVERALL_TEAM_IDS.includes(t.id));
+      filtered = teams.filter((t) => isOverallTeam(t));
+      if (filtered.length === 0) {
+        filtered = teams;
+      }
+      break;
     case 'HI_ZONE_CAMPUS':
-      return teams.filter((t) => t.participating_zones?.includes('HI_ZONE_CAMPUS'));
+      filtered = teams.filter(
+        (t) =>
+          t.participating_zones?.includes('HI_ZONE_CAMPUS') ||
+          isOverallTeam(t) ||
+          t.zone === 'HI_ZONE_CAMPUS' ||
+          t.zone === 'HI_ZONE'
+      );
+      break;
     case 'HI_ZONE_INTER':
-      return teams.filter((t) => t.participating_zones?.includes('HI_ZONE_INTER'));
+      filtered = teams.filter(
+        (t) =>
+          t.participating_zones?.includes('HI_ZONE_INTER') ||
+          t.zone === 'HI_ZONE_INTER' ||
+          (t.zone === 'HI_ZONE' && !isOverallTeam(t))
+      );
+      break;
     case 'D_ZONE':
-      return teams.filter((t) => t.participating_zones?.includes('D_ZONE'));
+      filtered = teams.filter(
+        (t) =>
+          t.participating_zones?.includes('D_ZONE') ||
+          t.zone === 'D_ZONE'
+      );
+      break;
     case 'P_ZONE':
-      return teams.filter((t) => t.participating_zones?.includes('P_ZONE'));
+      filtered = teams.filter(
+        (t) =>
+          t.participating_zones?.includes('P_ZONE') ||
+          t.zone === 'P_ZONE'
+      );
+      break;
     default:
-      return teams;
+      filtered = teams;
   }
+
+  return filtered;
 }
 
 export function getTeamScoreForTab(team: Team, tab: ZoneTab): number {
-  if (!team || !team.zone_points) return 0;
-  switch (tab) {
-    case 'HI_ZONE_CAMPUS':
-      return team.zone_points.HI_ZONE_CAMPUS || 0;
-    case 'HI_ZONE_INTER':
-      return team.zone_points.HI_ZONE_INTER || 0;
-    case 'D_ZONE':
-      return team.zone_points.D_ZONE || 0;
-    case 'P_ZONE':
-      return team.zone_points.P_ZONE || 0;
-    case 'OVERALL':
-    default:
-      return computeOverallPoints(team.zone_points);
+  if (!team) return 0;
+
+  if (tab === 'OVERALL') {
+    const calcPoints = computeOverallPoints(team.zone_points);
+    const totalPoints = team.total_points || 0;
+    return Math.max(calcPoints, totalPoints);
   }
+
+  if (team.zone_points) {
+    const zp = team.zone_points;
+    let val = 0;
+    if (tab === 'HI_ZONE_CAMPUS') val = zp.HI_ZONE_CAMPUS ?? 0;
+    else if (tab === 'HI_ZONE_INTER') val = zp.HI_ZONE_INTER ?? 0;
+    else if (tab === 'D_ZONE') val = zp.D_ZONE ?? 0;
+    else if (tab === 'P_ZONE') val = zp.P_ZONE ?? 0;
+
+    if (val > 0) return val;
+  }
+
+  return team.total_points || 0;
 }
 
 export function getZoneCode(zone: string): string {

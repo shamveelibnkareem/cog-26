@@ -111,23 +111,46 @@ export async function fetchTeams(): Promise<Team[]> {
     const { data, error } = await supabase.from("teams").select("*");
     if (error || !data || data.length === 0) return INITIAL_SEED_TEAMS;
 
-    return data.map((t: any) => ({
-      id: t.id,
-      name: t.name,
-      code: t.code,
-      houseCode: t.house_code || t.code,
-      passcode: t.passcode,
-      team_index: t.team_index || 1,
-      color_hex: t.color_hex,
-      logo_symbol: t.logo_symbol || t.code || "TEAM",
-      zone: t.zone,
-      participating_zones: t.participating_zones || [],
-      zone_points: t.zone_points || { HI_ZONE_CAMPUS: 0, HI_ZONE_INTER: 0, D_ZONE: 0, P_ZONE: 0 },
-      total_points: t.total_points || 0,
-      gold_count: t.gold_count || 0,
-      silver_count: t.silver_count || 0,
-      bronze_count: t.bronze_count || 0,
-    }));
+    return data.map((t: any) => {
+      let pZones: any[] = [];
+      if (Array.isArray(t.participating_zones)) {
+        pZones = t.participating_zones;
+      } else if (typeof t.participating_zones === "string") {
+        try {
+          pZones = JSON.parse(t.participating_zones);
+        } catch {
+          pZones = t.participating_zones.replace(/[{}]/g, "").split(",").map((s: string) => s.trim());
+        }
+      }
+
+      let zPoints = { HI_ZONE_CAMPUS: 0, HI_ZONE_INTER: 0, D_ZONE: 0, P_ZONE: 0 };
+      if (typeof t.zone_points === "object" && t.zone_points !== null) {
+        zPoints = {
+          HI_ZONE_CAMPUS: Number(t.zone_points.HI_ZONE_CAMPUS) || 0,
+          HI_ZONE_INTER: Number(t.zone_points.HI_ZONE_INTER) || 0,
+          D_ZONE: Number(t.zone_points.D_ZONE) || 0,
+          P_ZONE: Number(t.zone_points.P_ZONE) || 0,
+        };
+      }
+
+      return {
+        id: String(t.id),
+        name: t.name || "",
+        code: t.code || "",
+        houseCode: t.house_code || t.code || "",
+        passcode: t.passcode || "",
+        team_index: Number(t.team_index) || 1,
+        color_hex: t.color_hex || "#3B82F6",
+        logo_symbol: t.logo_symbol || t.code || "TEAM",
+        zone: t.zone || "",
+        participating_zones: pZones,
+        zone_points: zPoints,
+        total_points: Number(t.total_points) || 0,
+        gold_count: Number(t.gold_count) || 0,
+        silver_count: Number(t.silver_count) || 0,
+        bronze_count: Number(t.bronze_count) || 0,
+      };
+    });
   } catch (err) {
     console.error("Error fetching teams from Supabase:", err);
     return INITIAL_SEED_TEAMS;
@@ -552,6 +575,227 @@ export async function updateCheckinStatus(candidateId: string, eventId: string, 
     console.error("Error updating checkin status:", err);
     return false;
   }
+}
+
+export interface CheckinVerificationResult {
+  success: boolean;
+  message: string;
+  code: 'SUCCESS' | 'NOT_FOUND' | 'NOT_REGISTERED' | 'ALREADY_CHECKED_IN' | 'SERVER_ERROR';
+  candidate?: {
+    id: string;
+    name: string;
+    chest_number: string;
+    team_name: string;
+    team_color?: string;
+    qr_hash?: string;
+  };
+  registration?: EventCandidate;
+}
+
+/**
+ * Verify scanned candidate QR hash / ID against Supabase candidates & event_candidates.
+ */
+export async function verifyAndCheckinCandidate(
+  qrHash: string,
+  eventId?: string
+): Promise<CheckinVerificationResult> {
+  const cleanHash = (qrHash || "").trim();
+  if (!cleanHash) {
+    return {
+      success: false,
+      code: "NOT_FOUND",
+      message: "Invalid QR - Code input is empty",
+    };
+  }
+
+  if (isSupabaseConfigured()) {
+    try {
+      const supabase = createClient();
+
+      let candidateData: any = null;
+      const { data: candRes } = await supabase
+        .from("candidates")
+        .select("*")
+        .or(`qr_hash.eq.${cleanHash},chest_number.eq.${cleanHash},id.eq.${cleanHash}`)
+        .maybeSingle();
+
+      if (candRes) {
+        candidateData = candRes;
+      } else {
+        const { data: regRes } = await supabase
+          .from("event_candidates")
+          .select("*")
+          .or(`chest_number.eq.${cleanHash},candidate_id.eq.${cleanHash},id.eq.${cleanHash}`)
+          .limit(1);
+
+        if (regRes && regRes.length > 0) {
+          const item = regRes[0];
+          candidateData = {
+            id: item.candidate_id || item.id,
+            name: item.candidate_name,
+            chest_number: item.chest_number,
+            team_name: item.team_name,
+            team_color: item.team_color,
+            qr_hash: cleanHash,
+          };
+        }
+      }
+
+      if (!candidateData) {
+        return {
+          success: false,
+          code: "NOT_FOUND",
+          message: `Invalid QR Pass - Candidate not found ("${cleanHash}")`,
+        };
+      }
+
+      const candidateObj = {
+        id: String(candidateData.id),
+        name: candidateData.name || candidateData.candidate_name,
+        chest_number: candidateData.chest_number || "COG4011",
+        team_name: candidateData.team_name || "House",
+        team_color: candidateData.team_color || "#3B82F6",
+        qr_hash: candidateData.qr_hash || cleanHash,
+      };
+
+      let regQuery = supabase.from("event_candidates").select("*");
+      if (eventId) {
+        regQuery = regQuery.eq("event_id", eventId);
+      }
+      
+      const { data: regsData } = await regQuery.or(
+        `candidate_id.eq.${candidateObj.id},chest_number.eq.${candidateObj.chest_number}`
+      );
+
+      if (!regsData || regsData.length === 0) {
+        return {
+          success: false,
+          code: "NOT_REGISTERED",
+          message: `${candidateObj.name} (Chest: ${candidateObj.chest_number}) is not registered for this hall event`,
+          candidate: candidateObj,
+        };
+      }
+
+      const matchingReg = regsData[0];
+
+      if (matchingReg.checkin_status === "checked_in") {
+        return {
+          success: false,
+          code: "ALREADY_CHECKED_IN",
+          message: `${candidateObj.name} (Chest: ${candidateObj.chest_number}) is Already Checked In!`,
+          candidate: candidateObj,
+          registration: {
+            id: matchingReg.id,
+            event_id: matchingReg.event_id,
+            candidate_id: matchingReg.candidate_id,
+            candidate_name: matchingReg.candidate_name,
+            chest_number: matchingReg.chest_number,
+            team_name: matchingReg.team_name,
+            team_color: matchingReg.team_color,
+            checkin_status: "checked_in",
+            checked_in_at: matchingReg.checked_in_at,
+            points_awarded: matchingReg.points_awarded || 0,
+            section: matchingReg.section,
+          },
+        };
+      }
+
+      const checkinTime = new Date().toISOString();
+      const { error: updateErr } = await supabase
+        .from("event_candidates")
+        .update({
+          checkin_status: "checked_in",
+          checked_in_at: checkinTime,
+        })
+        .eq("id", matchingReg.id);
+
+      if (updateErr) {
+        console.error("Error updating checkin status in Supabase:", updateErr);
+        return {
+          success: false,
+          code: "SERVER_ERROR",
+          message: "Failed to update check-in status in database",
+          candidate: candidateObj,
+        };
+      }
+
+      return {
+        success: true,
+        code: "SUCCESS",
+        message: `Successfully Verified & Checked In ${candidateObj.name}!`,
+        candidate: candidateObj,
+        registration: {
+          id: matchingReg.id,
+          event_id: matchingReg.event_id,
+          candidate_id: matchingReg.candidate_id,
+          candidate_name: matchingReg.candidate_name,
+          chest_number: matchingReg.chest_number,
+          team_name: matchingReg.team_name,
+          team_color: matchingReg.team_color,
+          checkin_status: "checked_in",
+          checked_in_at: checkinTime,
+          points_awarded: matchingReg.points_awarded || 0,
+          section: matchingReg.section,
+        },
+      };
+    } catch (err: any) {
+      console.error("Error verifying candidate in Supabase:", err);
+    }
+  }
+
+  const candidates = await fetchCandidates();
+  const matchedCand = candidates.find(
+    (c) =>
+      c.qr_hash === cleanHash ||
+      c.chest_number.toLowerCase() === cleanHash.toLowerCase() ||
+      c.id === cleanHash ||
+      `qr_hash_${c.id}` === cleanHash
+  );
+
+  if (!matchedCand) {
+    return {
+      success: false,
+      code: "NOT_FOUND",
+      message: `Invalid QR Pass - Candidate not found ("${cleanHash}")`,
+    };
+  }
+
+  const registrations = await fetchRegistrations();
+  const matchingReg = registrations.find(
+    (r) =>
+      (r.candidate_id === matchedCand.id || r.chest_number === matchedCand.chest_number) &&
+      (!eventId || r.event_id === eventId)
+  );
+
+  if (!matchingReg) {
+    return {
+      success: false,
+      code: "NOT_REGISTERED",
+      message: `${matchedCand.name} (${matchedCand.chest_number}) is not registered for this hall event`,
+      candidate: matchedCand,
+    };
+  }
+
+  if (matchingReg.checkin_status === "checked_in") {
+    return {
+      success: false,
+      code: "ALREADY_CHECKED_IN",
+      message: `${matchedCand.name} (${matchedCand.chest_number}) is Already Checked In!`,
+      candidate: matchedCand,
+      registration: matchingReg,
+    };
+  }
+
+  matchingReg.checkin_status = "checked_in";
+  matchingReg.checked_in_at = new Date().toISOString();
+
+  return {
+    success: true,
+    code: "SUCCESS",
+    message: `Successfully Verified & Checked In ${matchedCand.name}!`,
+    candidate: matchedCand,
+    registration: matchingReg,
+  };
 }
 
 /**
