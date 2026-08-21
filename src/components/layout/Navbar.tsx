@@ -35,7 +35,7 @@ export function Navbar() {
           </div>
         </Link>
 
-        {/* Public Nav Links (Desktop) */}
+        {/* Public Nav Links (Desktop strictly hidden md:flex) */}
         <nav className="hidden md:flex items-center space-x-1 bg-zinc-950 p-1.5 rounded-xl border border-[#86f5f6]/20">
           {navItems.map((item) => {
             const Icon = item.icon;
@@ -77,7 +77,7 @@ export function Navbar() {
             <User className="w-3.5 h-3.5 text-black" /> Student Portal
           </Link>
 
-          {/* Mobile Hamburger Button */}
+          {/* Mobile Hamburger Button (strictly md:hidden) */}
           <button
             onClick={() => setIsMobileMenuOpen(true)}
             className="md:hidden p-2.5 rounded-xl bg-zinc-950 border border-[#86f5f6]/30 text-[#86f5f6] hover:bg-zinc-900 transition-colors"
@@ -88,27 +88,29 @@ export function Navbar() {
         </div>
       </div>
 
-      {/* Mobile Menu Overlay */}
+      {/* Mobile Menu Overlay (strictly md:hidden, perfectly centered full-screen) */}
       {isMobileMenuOpen && (
-        <div className="fixed inset-0 z-[9999] bg-black/25 backdrop-blur-sm md:hidden flex flex-col justify-center px-4">
-          <div className="bg-zinc-950 border border-[#86f5f6]/30 p-6 rounded-2xl max-w-sm w-full mx-auto space-y-4 shadow-2xl relative">
-            <div className="flex items-center justify-between pb-3 border-b border-zinc-800">
-              <div className="flex items-center gap-2">
-                <div className="p-1.5 bg-gradient-to-tr from-[#86f5f6] to-[#f5f8a9] rounded-lg">
-                  <Trophy className="w-4 h-4 text-black" />
-                </div>
-                <span className="font-bold text-white text-sm">Navigation Menu</span>
+        <div className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-md flex flex-col items-center justify-center md:hidden p-6">
+          {/* Top Right Absolute Close Button */}
+          <button
+            onClick={() => setIsMobileMenuOpen(false)}
+            className="absolute top-6 right-6 p-2 text-zinc-400 hover:text-white transition-colors"
+            aria-label="Close Menu"
+          >
+            <X className="w-7 h-7" />
+          </button>
+
+          {/* Centered Navigation Card */}
+          <div className="bg-zinc-950 border border-[#86f5f6]/30 p-8 rounded-3xl max-w-xs w-full space-y-6 flex flex-col items-center justify-center shadow-2xl relative">
+            <div className="flex flex-col items-center gap-2 text-center pb-2 border-b border-zinc-800 w-full">
+              <div className="p-2.5 bg-gradient-to-tr from-[#86f5f6] to-[#f5f8a9] rounded-xl">
+                <Trophy className="w-6 h-6 text-black" />
               </div>
-              <button
-                onClick={() => setIsMobileMenuOpen(false)}
-                className="p-1.5 rounded-lg bg-zinc-900 text-zinc-400 hover:text-white"
-              >
-                <X className="w-4 h-4" />
-              </button>
+              <span className="font-bold text-white text-base">Navigation</span>
             </div>
 
-            {/* Navigation List */}
-            <nav className="flex flex-col space-y-2 pt-1">
+            {/* Centered Navigation Links */}
+            <nav className="flex flex-col space-y-3 w-full items-center">
               {navItems.map((item) => {
                 const Icon = item.icon;
                 const isActive =
@@ -121,25 +123,23 @@ export function Navbar() {
                     href={item.href}
                     onClick={() => setIsMobileMenuOpen(false)}
                     className={cn(
-                      "flex items-center justify-between p-3.5 rounded-xl text-xs font-bold transition-all",
+                      "flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-xl text-sm font-bold transition-all w-full text-center relative",
                       isActive
                         ? "bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black"
                         : "bg-black text-zinc-300 border border-zinc-800 hover:border-[#86f5f6]/40 hover:text-white"
                     )}
                   >
-                    <div className="flex items-center gap-2.5">
-                      <Icon
-                        className={cn(
-                          "w-4 h-4",
-                          isActive ? "text-black" : "text-[#86f5f6]"
-                        )}
-                      />
-                      <span>{item.label}</span>
-                    </div>
+                    <Icon
+                      className={cn(
+                        "w-4 h-4",
+                        isActive ? "text-black" : "text-[#86f5f6]"
+                      )}
+                    />
+                    <span>{item.label}</span>
                     {item.badge && (
                       <span
                         className={cn(
-                          "text-[9px] font-black px-2 py-0.5 rounded-full uppercase tracking-wider",
+                          "text-[9px] font-black px-2 py-0.5 rounded-full uppercase tracking-wider ml-1",
                           isActive
                             ? "bg-black text-[#f5f8a9]"
                             : "bg-[#f5f8a9]/20 text-[#f5f8a9] border border-[#f5f8a9]/30"
@@ -152,14 +152,6 @@ export function Navbar() {
                 );
               })}
             </nav>
-
-            {/* Close Button */}
-            <button
-              onClick={() => setIsMobileMenuOpen(false)}
-              className="mt-4 w-full p-4 rounded-xl bg-red-500/10 text-red-500 font-medium flex items-center justify-center gap-2 hover:bg-red-500/20 transition-colors text-xs"
-            >
-              <X className="w-4 h-4" /> Close Menu
-            </button>
           </div>
         </div>
       )}
