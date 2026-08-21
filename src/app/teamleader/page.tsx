@@ -24,7 +24,6 @@ import {
   CheckCircle2,
   AlertCircle,
   Search,
-  Sparkles,
   KeyRound,
   ArrowRight,
   Trash2,
@@ -32,6 +31,7 @@ import {
   Radio,
   X,
   Loader2,
+  Sparkles,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -43,7 +43,7 @@ export default function TeamLeaderPortalPage() {
   const [events, setEvents] = useState<CompetitionEvent[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
-  // Session authentication state (sessionStorage for auto-logout security)
+  // Session authentication state
   const [activeTeamId, setActiveTeamId] = useState<string | null>(null);
   const [isAuthLoaded, setIsAuthLoaded] = useState(false);
 
@@ -227,30 +227,28 @@ export default function TeamLeaderPortalPage() {
       section: selectedSection,
     };
 
-    // Push to Supabase database (and local cache fallback)
     const result = await insertRegistration(newRegistration);
     setRegistrations((prev) => [result, ...prev.filter((r) => r.id !== result.id)]);
 
-    showToast(`Registered ${participantName.trim()} in Supabase DB [Chest No: ${assignedChestNumber}]!`);
+    showToast(`Registered ${participantName.trim()} [Chest No: ${assignedChestNumber}]!`);
 
-    // Reset form
     setParticipantName("");
     setIsSubmitting(false);
   };
 
-  // Remove Registration Handler (Deletes from Supabase Database)
+  // Remove Registration Handler
   const handleRemoveRegistration = async (id: string, name: string, chestNo?: string) => {
     setRegistrations((prev) => prev.filter((r) => r.id !== id));
     await deleteRegistration(id, chestNo);
-    showToast(`Removed registration for ${name} from Supabase DB`);
+    showToast(`Removed registration for ${name}`);
   };
 
   if (!isAuthLoaded || isLoading) {
     return (
-      <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center">
+      <div className="min-h-screen bg-black text-white flex items-center justify-center">
         <div className="flex flex-col items-center gap-3">
-          <Loader2 className="w-10 h-10 text-amber-500 animate-spin" />
-          <span className="text-xs text-slate-400 font-mono">Loading Supabase Team Leader Console...</span>
+          <Loader2 className="w-10 h-10 text-[#86f5f6] animate-spin" />
+          <span className="text-xs text-zinc-400 font-mono">Loading Team Leader Console...</span>
         </div>
       </div>
     );
@@ -259,35 +257,37 @@ export default function TeamLeaderPortalPage() {
   // --- UNAUTHENTICATED STATE: STRICT LOGIN SCREEN ---
   if (!activeTeamId || !currentTeam || !selectedTeamForLogin) {
     return (
-      <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col justify-center items-center p-4">
+      <div className="min-h-screen bg-black text-white flex flex-col justify-center items-center p-4">
         {toastMessage && (
-          <div className="fixed top-6 right-6 z-50 bg-emerald-500 text-slate-950 font-bold px-6 py-3 rounded-2xl shadow-2xl flex items-center gap-3 animate-slide-up">
-            <CheckCircle2 className="w-5 h-5 text-slate-950" />
+          <div className="fixed top-6 right-6 z-50 bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold px-6 py-3 rounded-2xl flex items-center gap-3">
+            <CheckCircle2 className="w-5 h-5 text-black" />
             {toastMessage}
           </div>
         )}
 
-        <div className="w-full max-w-md bg-slate-900/90 p-6 sm:p-8 rounded-3xl border border-slate-800 backdrop-blur-xl shadow-2xl space-y-6">
+        <div className="w-full max-w-md bg-zinc-950 p-6 sm:p-8 rounded-3xl border border-[#86f5f6]/20 space-y-6">
           <div className="text-center space-y-2">
-            <div className="w-12 h-12 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400 mx-auto">
+            <div className="w-12 h-12 rounded-2xl bg-[#86f5f6]/10 border border-[#86f5f6]/30 flex items-center justify-center text-[#86f5f6] mx-auto">
               <Lock className="w-6 h-6" />
             </div>
-            <h1 className="text-2xl font-bold font-serif text-white">Team Leader Security Gate</h1>
-            <p className="text-xs text-slate-400">
+            <h1 className="text-2xl font-bold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9]">
+              Team Leader Security Gate
+            </h1>
+            <p className="text-xs text-zinc-400">
               Select your team and enter your team&apos;s house-code passcode to access portal
             </p>
           </div>
 
           {loginError && (
-            <div className="p-3 bg-red-500/10 border border-red-500/30 rounded-2xl text-xs text-red-300 flex items-center gap-2 animate-shake">
-              <AlertCircle className="w-4 h-4 shrink-0 text-red-400" />
+            <div className="p-3 bg-rose-500/10 border border-rose-500/30 rounded-2xl text-xs text-rose-300 flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
               <span>{loginError}</span>
             </div>
           )}
 
           <form onSubmit={handleLoginSubmit} className="space-y-4">
             <div>
-              <label className="text-xs font-bold text-slate-400 block mb-1">
+              <label className="text-xs font-bold text-zinc-400 block mb-1 font-mono">
                 Select Your House / Team
               </label>
               <select
@@ -297,38 +297,38 @@ export default function TeamLeaderPortalPage() {
                   setPasscodeInput("");
                   setLoginError("");
                 }}
-                className="w-full bg-slate-950 border border-slate-700 text-white rounded-xl px-4 py-2.5 text-sm font-semibold focus:border-amber-500 focus:outline-none"
+                className="w-full bg-black border border-zinc-800 text-white rounded-xl px-4 py-2.5 text-sm font-semibold focus:border-[#86f5f6]/50 focus:outline-none"
               >
                 {teams.map((t) => (
                   <option key={t.id} value={t.id}>
-                    {t.logo_symbol} {t.name} ({t.houseCode}) - Passcode: {t.passcode}
+                    {t.name} ({t.houseCode}) - Passcode: {t.passcode}
                   </option>
                 ))}
               </select>
             </div>
 
             <div>
-              <label className="text-xs font-bold text-slate-400 block mb-1">
+              <label className="text-xs font-bold text-zinc-400 block mb-1 font-mono">
                 Unique Passcode for {selectedTeamForLogin.name} ({selectedTeamForLogin.houseCode})
               </label>
               <input
                 type="password"
-                placeholder={`Enter passcode for ${selectedTeamForLogin.name} (e.g. ${selectedTeamForLogin.passcode})`}
+                placeholder={`Enter passcode (e.g. ${selectedTeamForLogin.passcode})`}
                 value={passcodeInput}
                 onChange={(e) => setPasscodeInput(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-700 text-white rounded-xl px-4 py-2.5 text-sm font-mono focus:border-amber-500 focus:outline-none"
+                className="w-full bg-black border border-zinc-800 text-white rounded-xl px-4 py-2.5 text-sm font-mono focus:border-[#86f5f6]/50 focus:outline-none"
                 required
               />
             </div>
 
-            <div className="p-3 bg-slate-950 rounded-2xl border border-slate-800 flex items-center justify-between text-xs">
-              <span className="text-slate-400 flex items-center gap-1.5">
-                <KeyRound className="w-3.5 h-3.5 text-amber-400" /> Passcode for <strong>{selectedTeamForLogin.name} ({selectedTeamForLogin.houseCode})</strong>:
+            <div className="p-3 bg-black rounded-2xl border border-zinc-800 flex items-center justify-between text-xs font-mono">
+              <span className="text-zinc-400 flex items-center gap-1.5">
+                <KeyRound className="w-3.5 h-3.5 text-[#86f5f6]" /> Passcode for <strong>{selectedTeamForLogin.name}</strong>:
               </span>
               <button
                 type="button"
                 onClick={() => setPasscodeInput(selectedTeamForLogin.passcode)}
-                className="font-mono text-amber-400 bg-amber-500/10 hover:bg-amber-500/20 px-2.5 py-1 rounded-lg border border-amber-500/30 transition-all font-bold"
+                className="font-mono text-[#86f5f6] bg-[#86f5f6]/10 hover:bg-[#86f5f6]/20 px-2.5 py-1 rounded-lg border border-[#86f5f6]/30 transition-all font-bold"
               >
                 Auto-Fill ({selectedTeamForLogin.passcode})
               </button>
@@ -336,9 +336,9 @@ export default function TeamLeaderPortalPage() {
 
             <button
               type="submit"
-              className="w-full py-3.5 rounded-xl font-bold text-sm bg-gradient-to-r from-amber-500 to-indigo-600 hover:from-amber-600 hover:to-indigo-700 text-slate-950 shadow-xl transition-all flex items-center justify-center gap-2"
+              className="w-full py-3.5 rounded-xl font-extrabold text-sm bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black transition-all flex items-center justify-center gap-2 hover:scale-[1.01]"
             >
-              Authenticate & Open Portal <ArrowRight className="w-4 h-4 text-slate-950" />
+              Authenticate & Open Portal <ArrowRight className="w-4 h-4 text-black" />
             </button>
           </form>
         </div>
@@ -359,27 +359,29 @@ export default function TeamLeaderPortalPage() {
   });
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
+    <div className="min-h-screen bg-black text-white flex flex-col">
       {/* Toast Notification */}
       {toastMessage && (
-        <div className="fixed top-20 right-6 z-50 bg-amber-500 text-slate-950 font-bold px-6 py-3 rounded-2xl shadow-2xl flex items-center gap-3 animate-slide-up">
-          <CheckCircle2 className="w-5 h-5 text-slate-950" />
+        <div className="fixed top-20 right-6 z-50 bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold px-6 py-3 rounded-2xl flex items-center gap-3">
+          <CheckCircle2 className="w-5 h-5 text-black" />
           {toastMessage}
         </div>
       )}
 
       {/* Header Bar */}
-      <header className="sticky top-0 z-40 border-b border-slate-800 bg-slate-950/95 backdrop-blur-xl">
+      <header className="sticky top-0 z-40 border-b border-[#86f5f6]/20 bg-black/95 backdrop-blur-xl">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex items-center justify-between gap-4">
           <div className="flex items-center space-x-3">
-            <span className="text-3xl">{currentTeam.logo_symbol}</span>
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] flex items-center justify-center text-black font-mono font-black text-sm">
+              {currentTeam.houseCode}
+            </div>
             <div>
               <div className="flex items-center gap-2">
-                <h1 className="text-lg font-bold font-serif text-white tracking-tight">
+                <h1 className="text-lg font-bold text-white tracking-tight">
                   {currentTeam.name} Leader Desk
                 </h1>
                 <span
-                  className="text-[10px] font-black px-2 py-0.5 rounded-full uppercase tracking-wider border"
+                  className="text-[10px] font-black px-2 py-0.5 rounded-full uppercase tracking-wider border font-mono"
                   style={{
                     backgroundColor: `${currentTeam.color_hex}20`,
                     borderColor: `${currentTeam.color_hex}40`,
@@ -389,22 +391,22 @@ export default function TeamLeaderPortalPage() {
                   {currentTeam.zone.replace("_", " ")}
                 </span>
               </div>
-              <span className="text-[10px] text-slate-400 font-semibold tracking-wider block">
-                TEAM CODE: {currentTeam.code} • PASSCODE: {currentTeam.passcode}
+              <span className="text-[10px] text-zinc-400 font-semibold tracking-wider block font-mono">
+                HOUSE CODE: {currentTeam.houseCode} • PASSCODE: {currentTeam.passcode}
               </span>
             </div>
           </div>
 
           <div className="flex items-center space-x-3">
             {isRealtimeActive ? (
-              <span className="text-xs text-emerald-400 font-mono hidden sm:flex items-center gap-1.5 bg-emerald-500/10 px-3 py-1.5 rounded-xl border border-emerald-500/20">
-                <Radio className="w-3.5 h-3.5 text-emerald-400 animate-pulse" />
-                Supabase Realtime Live
+              <span className="text-xs text-[#86f5f6] font-mono hidden sm:flex items-center gap-1.5 bg-[#86f5f6]/10 px-3 py-1.5 rounded-xl border border-[#86f5f6]/30">
+                <Radio className="w-3.5 h-3.5 text-[#86f5f6] animate-pulse" />
+                Realtime Sync Live
               </span>
             ) : (
-              <span className="text-xs text-amber-400 font-mono hidden sm:flex items-center gap-1.5 bg-amber-500/10 px-3 py-1.5 rounded-xl border border-amber-500/20">
-                <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
-                Local Mode (No Supabase Env)
+              <span className="text-xs text-[#f5f8a9] font-mono hidden sm:flex items-center gap-1.5 bg-[#f5f8a9]/10 px-3 py-1.5 rounded-xl border border-[#f5f8a9]/30">
+                <span className="w-2 h-2 rounded-full bg-[#f5f8a9] animate-pulse" />
+                Local Mode
               </span>
             )}
             <button
@@ -421,91 +423,93 @@ export default function TeamLeaderPortalPage() {
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8 flex-1 w-full space-y-8">
         {/* Overview Stats */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          <div className="p-4 bg-slate-900/80 rounded-2xl border border-slate-800 backdrop-blur-md">
-            <span className="text-[10px] font-bold text-amber-400 uppercase tracking-wider block mb-1">
+          <div className="p-4 bg-zinc-950 rounded-2xl border border-[#86f5f6]/20">
+            <span className="text-[10px] font-mono font-bold text-[#86f5f6] uppercase tracking-wider block mb-1">
               Team Submissions
             </span>
-            <span className="text-2xl font-black font-serif text-amber-400">
+            <span className="text-2xl font-black font-mono text-[#86f5f6]">
               {myTeamRegistrations.length}
             </span>
-            <span className="text-xs text-slate-500 block mt-0.5">Participants Registered</span>
+            <span className="text-xs text-zinc-500 block mt-0.5">Participants Registered</span>
           </div>
 
-          <div className="p-4 bg-slate-900/80 rounded-2xl border border-slate-800 backdrop-blur-md">
-            <span className="text-[10px] font-bold text-emerald-400 uppercase tracking-wider block mb-1">
+          <div className="p-4 bg-zinc-950 rounded-2xl border border-[#f5f8a9]/20">
+            <span className="text-[10px] font-mono font-bold text-[#f5f8a9] uppercase tracking-wider block mb-1">
               Hizone Registrations
             </span>
-            <span className="text-2xl font-black font-serif text-emerald-400">
+            <span className="text-2xl font-black font-mono text-[#f5f8a9]">
               {myTeamRegistrations.filter((r) => r.section === "Hizone").length}
             </span>
-            <span className="text-xs text-slate-500 block mt-0.5">Campus & Inter Events</span>
+            <span className="text-xs text-zinc-500 block mt-0.5">Campus & Inter Events</span>
           </div>
 
-          <div className="p-4 bg-slate-900/80 rounded-2xl border border-slate-800 backdrop-blur-md">
-            <span className="text-[10px] font-bold text-purple-400 uppercase tracking-wider block mb-1">
+          <div className="p-4 bg-zinc-950 rounded-2xl border border-[#86f5f6]/20">
+            <span className="text-[10px] font-mono font-bold text-[#86f5f6] uppercase tracking-wider block mb-1">
               Pzone Registrations
             </span>
-            <span className="text-2xl font-black font-serif text-purple-400">
+            <span className="text-2xl font-black font-mono text-[#86f5f6]">
               {myTeamRegistrations.filter((r) => r.section === "Pzone").length}
             </span>
-            <span className="text-xs text-slate-500 block mt-0.5">Primary Events</span>
+            <span className="text-xs text-zinc-500 block mt-0.5">Primary Events</span>
           </div>
 
-          <div className="p-4 bg-slate-900/80 rounded-2xl border border-slate-800 backdrop-blur-md">
-            <span className="text-[10px] font-bold text-cyan-400 uppercase tracking-wider block mb-1">
+          <div className="p-4 bg-zinc-950 rounded-2xl border border-[#f5f8a9]/20">
+            <span className="text-[10px] font-mono font-bold text-[#f5f8a9] uppercase tracking-wider block mb-1">
               Dzone Registrations
             </span>
-            <span className="text-2xl font-black font-serif text-cyan-400">
+            <span className="text-2xl font-black font-mono text-[#f5f8a9]">
               {myTeamRegistrations.filter((r) => r.section === "Dzone").length}
             </span>
-            <span className="text-xs text-slate-500 block mt-0.5">District Events</span>
+            <span className="text-xs text-zinc-500 block mt-0.5">District Events</span>
           </div>
         </div>
 
         {/* Data Entry Form */}
-        <div className="bg-slate-900/80 rounded-2xl border border-slate-800 p-6 md:p-8 backdrop-blur-md space-y-6">
+        <div className="bg-zinc-950 rounded-2xl border border-zinc-800 p-6 md:p-8 space-y-6">
           <div>
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slate-800 border border-slate-700 text-slate-300 text-xs font-bold uppercase tracking-wider mb-2">
-              <Sparkles className="w-3.5 h-3.5 text-amber-400" /> Participant Entry & Global Chest Number Allocation
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-[#86f5f6] text-xs font-mono uppercase tracking-wider mb-2">
+              <Sparkles className="w-3.5 h-3.5 text-[#86f5f6]" /> Participant Entry & Smart Chest Number Allocation
             </div>
-            <h2 className="text-2xl font-bold font-serif text-white">Register Team Participant</h2>
-            <p className="text-xs text-slate-400 mt-1">
-              Enter participant name, choose Section (Hizone, Pzone, Dzone), and select event to issue a smart chest number (<span className="font-mono text-amber-400 font-bold">COG4032 format</span>).
+            <h2 className="text-2xl font-bold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9]">
+              Register Team Participant
+            </h2>
+            <p className="text-xs text-zinc-400 mt-1">
+              Enter participant name, choose Section (Hizone, Pzone, Dzone), and select event to issue a smart chest number (<span className="font-mono text-[#86f5f6] font-bold">COG4032 format</span>).
             </p>
           </div>
 
           <form onSubmit={handleRegisterParticipant} className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            {/* Step 1: Manual Participant Name Input */}
+            {/* Step 1: Participant Name Input */}
             <div className="space-y-2">
-              <label className="text-xs font-bold text-slate-400 block">
+              <label className="text-xs font-bold text-zinc-400 block font-mono">
                 1. Participant Full Name <span className="text-rose-400">*</span>
               </label>
               <div className="relative">
-                <User className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                <User className="w-4 h-4 text-zinc-400 absolute left-3 top-3" />
                 <input
                   type="text"
                   placeholder="Type participant's full name..."
                   value={participantName}
                   onChange={(e) => setParticipantName(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-700 text-white rounded-xl pl-9 pr-4 py-2.5 text-sm font-semibold focus:border-amber-500 focus:outline-none"
+                  className="w-full bg-black border border-zinc-800 text-white rounded-xl pl-9 pr-4 py-2.5 text-sm font-semibold focus:border-[#86f5f6]/50 focus:outline-none"
                   required
                 />
               </div>
-              <span className="text-[10px] text-slate-500 block">
+              <span className="text-[10px] text-zinc-500 block">
                 Direct text entry for student candidate name.
               </span>
             </div>
 
-            {/* Step 2: Section & Section-Dependent Event */}
+            {/* Step 2: Section & Event Selection */}
             <div className="space-y-4">
               <div>
-                <label className="text-xs font-bold text-slate-400 block mb-1">
+                <label className="text-xs font-bold text-zinc-400 block mb-1 font-mono">
                   2. Select Section <span className="text-rose-400">*</span>
                 </label>
                 <select
                   value={selectedSection}
                   onChange={(e) => setSelectedSection(e.target.value as "Hizone" | "Pzone" | "Dzone")}
-                  className="w-full bg-slate-950 border border-slate-700 text-white rounded-xl px-4 py-2.5 text-sm font-semibold focus:border-amber-500 focus:outline-none"
+                  className="w-full bg-black border border-zinc-800 text-white rounded-xl px-4 py-2.5 text-sm font-semibold focus:border-[#86f5f6]/50 focus:outline-none"
                 >
                   <option value="Hizone">Hizone (Hi-Zone Campus & Inter Events)</option>
                   <option value="Pzone">Pzone (P-Zone Inter Events)</option>
@@ -515,11 +519,11 @@ export default function TeamLeaderPortalPage() {
 
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <label className="text-xs font-bold text-slate-400 block">
-                    3. Select Event (Filtered by {selectedSection}) <span className="text-rose-400">*</span>
+                  <label className="text-xs font-bold text-zinc-400 block font-mono">
+                    3. Select Event <span className="text-rose-400">*</span>
                   </label>
                   {eventSearchQuery && (
-                    <span className="text-[10px] font-bold text-amber-400">
+                    <span className="text-[10px] font-bold text-[#86f5f6] font-mono">
                       {filteredEventsForSection.length} of {availableEventsForSection.length} events
                     </span>
                   )}
@@ -527,19 +531,19 @@ export default function TeamLeaderPortalPage() {
 
                 {/* Event Search Bar */}
                 <div className="relative">
-                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+                  <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-2.5" />
                   <input
                     type="text"
-                    placeholder={`Search ${selectedSection} events by name, category, venue...`}
+                    placeholder={`Search ${selectedSection} events...`}
                     value={eventSearchQuery}
                     onChange={(e) => setEventSearchQuery(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-700 text-white text-xs rounded-xl pl-9 pr-8 py-2 focus:outline-none focus:border-amber-500 transition-colors"
+                    className="w-full bg-black border border-zinc-800 text-white text-xs rounded-xl pl-9 pr-8 py-2 focus:outline-none focus:border-[#86f5f6]/50"
                   />
                   {eventSearchQuery && (
                     <button
                       type="button"
                       onClick={() => setEventSearchQuery("")}
-                      className="absolute right-2.5 top-2 text-slate-400 hover:text-white transition-colors"
+                      className="absolute right-2.5 top-2 text-zinc-400 hover:text-white"
                       title="Clear search"
                     >
                       <X className="w-3.5 h-3.5" />
@@ -551,7 +555,7 @@ export default function TeamLeaderPortalPage() {
                 <select
                   value={selectedEventId}
                   onChange={(e) => setSelectedEventId(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-700 text-white rounded-xl px-4 py-2.5 text-sm font-semibold focus:border-amber-500 focus:outline-none"
+                  className="w-full bg-black border border-zinc-800 text-white rounded-xl px-4 py-2.5 text-sm font-semibold focus:border-[#86f5f6]/50 focus:outline-none"
                 >
                   {filteredEventsForSection.length === 0 ? (
                     <option value="">
@@ -570,29 +574,29 @@ export default function TeamLeaderPortalPage() {
               </div>
             </div>
 
-            {/* Step 3: Global Chest Number Preview & Submission */}
+            {/* Step 3: Chest Number Preview & Submission */}
             <div className="space-y-3 flex flex-col justify-between">
-              <div className="p-4 bg-slate-950 rounded-xl border border-amber-500/30 space-y-2">
-                <span className="text-[10px] font-black uppercase text-amber-400 tracking-wider block">
+              <div className="p-4 bg-black rounded-xl border border-[#86f5f6]/30 space-y-2">
+                <span className="text-[10px] font-black uppercase text-[#86f5f6] tracking-wider block font-mono">
                   Auto-Generated Smart Encoded Chest Number
                 </span>
-                <div className="text-3xl font-black font-mono text-white tracking-widest bg-amber-500/10 p-2.5 rounded-lg border border-amber-500/40 text-center">
+                <div className="text-3xl font-black font-mono text-white tracking-widest bg-zinc-900 p-2.5 rounded-lg border border-[#86f5f6]/30 text-center">
                   {previewChestNumber}
                 </div>
-                <span className="text-[10px] text-slate-400 block text-center">
-                  Encoded: COG + Zone (40/50/60) + Team Index + Member Seq (e.g. COG4032)
+                <span className="text-[10px] text-zinc-400 block text-center font-mono">
+                  Encoded: COG + Zone + Team + Seq
                 </span>
               </div>
 
               {/* Duplicate Validation Status */}
               {duplicateStatus.isDuplicate ? (
-                <div className="p-3 bg-red-500/10 border border-red-500/30 rounded-xl text-xs text-red-300 flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
+                <div className="p-3 bg-rose-500/10 border border-rose-500/30 rounded-xl text-xs text-rose-300 flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
                   <span>{duplicateStatus.reason}</span>
                 </div>
               ) : (
-                <div className="p-2.5 bg-emerald-500/10 border border-emerald-500/30 rounded-xl text-xs text-emerald-300 flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                <div className="p-2.5 bg-black border border-[#86f5f6]/30 rounded-xl text-xs text-[#86f5f6] flex items-center gap-2 font-mono">
+                  <CheckCircle2 className="w-4 h-4 text-[#86f5f6] shrink-0" />
                   <span>Ready to register. Smart chest number ready.</span>
                 </div>
               )}
@@ -601,47 +605,47 @@ export default function TeamLeaderPortalPage() {
                 type="submit"
                 disabled={duplicateStatus.isDuplicate || !participantName.trim() || !selectedEventId || isSubmitting}
                 className={cn(
-                  "w-full py-3.5 rounded-xl font-bold text-sm transition-all shadow-xl flex items-center justify-center gap-2",
+                  "w-full py-3.5 rounded-xl font-extrabold text-sm transition-all flex items-center justify-center gap-2",
                   duplicateStatus.isDuplicate || !participantName.trim() || !selectedEventId || isSubmitting
-                    ? "bg-slate-800 text-slate-500 cursor-not-allowed border border-slate-700"
-                    : "bg-gradient-to-r from-amber-500 to-indigo-600 hover:from-amber-600 hover:to-indigo-700 text-slate-950 hover:scale-[1.01]"
+                    ? "bg-zinc-900 text-zinc-600 cursor-not-allowed border border-zinc-800"
+                    : "bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black hover:scale-[1.01]"
                 )}
               >
-                {isSubmitting ? "Registering in Supabase DB..." : `Register & Issue Chest Number (${previewChestNumber})`}
+                {isSubmitting ? "Registering..." : `Register & Issue Chest Number (${previewChestNumber})`}
               </button>
             </div>
           </form>
         </div>
 
         {/* Team Registrations Data Table */}
-        <div className="bg-slate-900/80 rounded-2xl border border-slate-800 p-6 md:p-8 backdrop-blur-md space-y-6">
-          <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 pb-4 border-b border-slate-800">
+        <div className="bg-zinc-950 rounded-2xl border border-zinc-800 p-6 md:p-8 space-y-6">
+          <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 pb-4 border-b border-zinc-900">
             <div>
-              <h3 className="text-xl font-bold font-serif text-white">
+              <h3 className="text-xl font-bold text-white font-mono">
                 {currentTeam.name} Lineup Registrations ({myTeamRegistrations.length})
               </h3>
-              <p className="text-xs text-slate-400 mt-0.5">
+              <p className="text-xs text-zinc-400 mt-0.5">
                 Submitted participants and assigned smart chest numbers for {currentTeam.name}.
               </p>
             </div>
 
             {/* Search filter within team */}
             <div className="relative w-full md:w-64">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+              <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-3" />
               <input
                 type="text"
                 placeholder="Search participant or chest no..."
                 value={searchFilter}
                 onChange={(e) => setSearchFilter(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-800 text-white rounded-xl pl-9 pr-4 py-2 text-xs font-semibold focus:outline-none focus:border-amber-500"
+                className="w-full bg-black border border-zinc-800 text-white rounded-xl pl-9 pr-4 py-2 text-xs font-semibold focus:outline-none focus:border-[#86f5f6]/50 font-mono"
               />
             </div>
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs border-collapse">
+            <table className="w-full text-left text-xs border-collapse font-mono">
               <thead>
-                <tr className="border-b border-slate-800 text-slate-400 font-bold uppercase tracking-wider">
+                <tr className="border-b border-zinc-900 text-zinc-400 font-bold uppercase tracking-wider">
                   <th className="py-3.5 px-4">Chest Number</th>
                   <th className="py-3.5 px-4">Participant Name</th>
                   <th className="py-3.5 px-4">Section</th>
@@ -650,10 +654,10 @@ export default function TeamLeaderPortalPage() {
                   <th className="py-3.5 px-4 text-right">Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/80">
+              <tbody className="divide-y divide-zinc-900">
                 {filteredMyRegistrations.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="py-8 text-center text-slate-500">
+                    <td colSpan={6} className="py-8 text-center text-zinc-500">
                       No registrations recorded for {currentTeam.name}. Fill the form above to add team lineup items.
                     </td>
                   </tr>
@@ -661,31 +665,31 @@ export default function TeamLeaderPortalPage() {
                   filteredMyRegistrations.map((item) => {
                     const evt = events.find((e) => e.id === item.event_id);
                     return (
-                      <tr key={item.id} className="hover:bg-slate-800/30 transition-colors">
-                        <td className="py-3.5 px-4 font-mono font-bold text-amber-400">
-                          <span className="bg-amber-500/10 border border-amber-500/30 px-2.5 py-1 rounded-lg">
+                      <tr key={item.id} className="hover:bg-black transition-colors">
+                        <td className="py-3.5 px-4 font-mono font-bold text-[#86f5f6]">
+                          <span className="bg-[#86f5f6]/10 border border-[#86f5f6]/30 px-2.5 py-1 rounded-lg">
                             {item.chest_number || "COG4011"}
                           </span>
                         </td>
                         <td className="py-3.5 px-4 font-bold text-white">{item.candidate_name}</td>
                         <td className="py-3.5 px-4">
-                          <span className="bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase">
+                          <span className="bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/30 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase">
                             {item.section || "Hizone"}
                           </span>
                         </td>
                         <td className="py-3.5 px-4">
-                          <span className="font-semibold text-slate-200 block">
+                          <span className="font-semibold text-zinc-200 block">
                             {evt?.name || item.event_id}
                           </span>
-                          <span className="text-[10px] text-slate-400">{evt?.category}</span>
+                          <span className="text-[10px] text-zinc-400">{evt?.category}</span>
                         </td>
                         <td className="py-3.5 px-4">
                           <span
                             className={cn(
                               "px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider",
                               item.checkin_status === "checked_in"
-                                ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"
-                                : "bg-amber-500/20 text-amber-300 border border-amber-500/30"
+                                ? "bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/30"
+                                : "bg-[#f5f8a9]/10 text-[#f5f8a9] border border-[#f5f8a9]/30"
                             )}
                           >
                             {item.checkin_status}

@@ -24,7 +24,6 @@ import {
   ArrowLeft,
   Layers,
   Radio,
-  Loader2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -65,7 +64,6 @@ export default function AdminZoneDeskPage() {
         setRegistrations(regData);
         setIsLoaded(true);
 
-        // Subscribe to Realtime Postgres changes
         unsubscribe = subscribeToRegistrations(
           (newReg) => {
             setRegistrations((prev) => [newReg, ...prev.filter((r) => r.id !== newReg.id)]);
@@ -98,14 +96,12 @@ export default function AdminZoneDeskPage() {
   const handleAdminRemoveRegistration = async (id: string, candidateName: string, chestNo?: string) => {
     setRegistrations((prev) => prev.filter((r) => r.id !== id));
     await deleteRegistration(id, chestNo);
-    showToast(`Removed registration for ${candidateName} [Chest No: ${chestNo || "N/A"}] from Supabase DB`);
+    showToast(`Removed registration for ${candidateName} [Chest No: ${chestNo || "N/A"}]`);
   };
 
-  // Helper map team name -> team details
   const teamMap = new Map<string, Team>();
   teams.forEach((t) => teamMap.set(t.name, t));
 
-  // Compute Metrics
   const totalRegistrations = registrations.length;
   const hizoneCount = registrations.filter((r) => r.section === "Hizone" || (!r.section && teamMap.get(r.team_name)?.zone === "HI_ZONE")).length;
   const pzoneCount = registrations.filter((r) => r.section === "Pzone" || (!r.section && teamMap.get(r.team_name)?.zone === "P_ZONE")).length;
@@ -113,9 +109,7 @@ export default function AdminZoneDeskPage() {
 
   const activeTeamsCount = new Set(registrations.map((r) => r.team_name)).size;
 
-  // Filtered List
   const filteredRegistrations = registrations.filter((item) => {
-    // Search query
     if (searchQuery) {
       const q = searchQuery.toLowerCase();
       const matchName = item.candidate_name.toLowerCase().includes(q);
@@ -124,18 +118,15 @@ export default function AdminZoneDeskPage() {
       if (!matchName && !matchChest && !matchTeam) return false;
     }
 
-    // Section filter
     if (selectedSectionFilter !== "ALL") {
       const effectiveSection = item.section || (teamMap.get(item.team_name)?.zone === "HI_ZONE" ? "Hizone" : teamMap.get(item.team_name)?.zone === "P_ZONE" ? "Pzone" : "Dzone");
       if (effectiveSection !== selectedSectionFilter) return false;
     }
 
-    // Event filter
     if (selectedEventFilter !== "ALL" && item.event_id !== selectedEventFilter) {
       return false;
     }
 
-    // Team filter
     if (selectedTeamFilter !== "ALL") {
       const team = teamMap.get(item.team_name);
       if (team?.id !== selectedTeamFilter && item.team_name !== selectedTeamFilter) {
@@ -148,14 +139,14 @@ export default function AdminZoneDeskPage() {
 
   if (!isLoaded) {
     return (
-      <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center">
-        <div className="text-slate-400 text-xs animate-pulse">Loading Zone Desk Monitoring Dashboard from Supabase...</div>
+      <div className="min-h-screen bg-black text-white flex items-center justify-center font-mono text-xs">
+        Loading Zone Desk Monitoring Dashboard...
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
+    <div className="min-h-screen bg-black text-white flex flex-col">
       <IsolatedOfficialHeader
         portalTitle="Zone Desk Operations • Central Lineup Monitoring"
         roleBadge="Zone Desk Ops"
@@ -165,88 +156,88 @@ export default function AdminZoneDeskPage() {
 
       {/* Toast Notification */}
       {toastMessage && (
-        <div className="fixed top-20 right-6 z-50 bg-indigo-500 text-slate-950 font-bold px-6 py-3 rounded-2xl shadow-2xl flex items-center gap-3 animate-slide-up">
-          <CheckCircle2 className="w-5 h-5 text-slate-950" />
+        <div className="fixed top-20 right-6 z-50 bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold px-6 py-3 rounded-2xl flex items-center gap-3">
+          <CheckCircle2 className="w-5 h-5 text-black" />
           {toastMessage}
         </div>
       )}
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8 flex-1 w-full space-y-8">
         {/* Header & Return Bar */}
-        <div className="bg-gradient-to-r from-indigo-950/60 via-slate-900 to-slate-900/90 p-6 md:p-8 rounded-2xl border border-indigo-900/40 backdrop-blur-md flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
+        <div className="bg-zinc-950 p-6 md:p-8 rounded-2xl border border-[#86f5f6]/20 flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
           <div>
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/10 border border-indigo-500/30 text-indigo-300 text-xs font-bold uppercase tracking-wider mb-2">
-              <Layers className="w-3.5 h-3.5 text-indigo-400" /> Central Lineup Dashboard
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-[#86f5f6] text-xs font-mono uppercase tracking-wider mb-2">
+              <Layers className="w-3.5 h-3.5 text-[#86f5f6]" /> Central Lineup Dashboard
             </div>
-            <h1 className="text-3xl md:text-4xl font-extrabold font-serif text-white">
+            <h1 className="text-3xl md:text-4xl font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9]">
               Zone Desk Monitoring Console
             </h1>
-            <p className="text-sm text-slate-400 mt-1">
-              Live incoming participant registrations & smart encoded chest numbers (<span className="font-mono text-amber-400 font-bold">COG4032 format</span>).
+            <p className="text-sm text-zinc-400 mt-1">
+              Live incoming participant registrations & smart encoded chest numbers (<span className="font-mono text-[#86f5f6] font-bold">COG4032 format</span>).
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
             <Link
               href="/admin"
-              className="inline-flex items-center gap-2 text-xs font-bold px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-all hover:scale-105"
+              className="inline-flex items-center gap-2 text-xs font-extrabold px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black transition-all hover:scale-105"
             >
-              <ArrowLeft className="w-4 h-4 text-amber-400" /> Return to Director Console
+              <ArrowLeft className="w-4 h-4 text-black" /> Return to Director Console
             </Link>
           </div>
         </div>
 
         {/* Metrics Summary Grid */}
         <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-          <div className="p-4 bg-slate-900/80 rounded-2xl border border-slate-800 backdrop-blur-md">
-            <span className="text-[10px] font-bold text-amber-400 uppercase tracking-wider block mb-1">
+          <div className="p-4 bg-zinc-950 rounded-2xl border border-[#86f5f6]/20">
+            <span className="text-[10px] font-mono font-bold text-[#86f5f6] uppercase tracking-wider block mb-1">
               Total Registrations
             </span>
-            <span className="text-3xl font-black font-serif text-white">{totalRegistrations}</span>
-            <span className="text-xs text-slate-500 block mt-0.5">Active Lineup Candidates</span>
+            <span className="text-3xl font-black font-mono text-white">{totalRegistrations}</span>
+            <span className="text-xs text-zinc-500 block mt-0.5">Active Lineup Candidates</span>
           </div>
 
-          <div className="p-4 bg-slate-900/80 rounded-2xl border border-slate-800 backdrop-blur-md">
-            <span className="text-[10px] font-bold text-emerald-400 uppercase tracking-wider block mb-1">
+          <div className="p-4 bg-zinc-950 rounded-2xl border border-[#f5f8a9]/20">
+            <span className="text-[10px] font-mono font-bold text-[#f5f8a9] uppercase tracking-wider block mb-1">
               Hizone Registrations
             </span>
-            <span className="text-3xl font-black font-serif text-emerald-400">{hizoneCount}</span>
-            <span className="text-xs text-slate-500 block mt-0.5">Campus & Inter Events</span>
+            <span className="text-3xl font-black font-mono text-[#f5f8a9]">{hizoneCount}</span>
+            <span className="text-xs text-zinc-500 block mt-0.5">Campus & Inter Events</span>
           </div>
 
-          <div className="p-4 bg-slate-900/80 rounded-2xl border border-slate-800 backdrop-blur-md">
-            <span className="text-[10px] font-bold text-purple-400 uppercase tracking-wider block mb-1">
+          <div className="p-4 bg-zinc-950 rounded-2xl border border-[#86f5f6]/20">
+            <span className="text-[10px] font-mono font-bold text-[#86f5f6] uppercase tracking-wider block mb-1">
               Pzone Registrations
             </span>
-            <span className="text-3xl font-black font-serif text-purple-400">{pzoneCount}</span>
-            <span className="text-xs text-slate-500 block mt-0.5">Primary Events</span>
+            <span className="text-3xl font-black font-mono text-[#86f5f6]">{pzoneCount}</span>
+            <span className="text-xs text-zinc-500 block mt-0.5">Primary Events</span>
           </div>
 
-          <div className="p-4 bg-slate-900/80 rounded-2xl border border-slate-800 backdrop-blur-md">
-            <span className="text-[10px] font-bold text-cyan-400 uppercase tracking-wider block mb-1">
+          <div className="p-4 bg-zinc-950 rounded-2xl border border-[#f5f8a9]/20">
+            <span className="text-[10px] font-mono font-bold text-[#f5f8a9] uppercase tracking-wider block mb-1">
               Dzone Registrations
             </span>
-            <span className="text-3xl font-black font-serif text-cyan-400">{dzoneCount}</span>
-            <span className="text-xs text-slate-500 block mt-0.5">District Events</span>
+            <span className="text-3xl font-black font-mono text-[#f5f8a9]">{dzoneCount}</span>
+            <span className="text-xs text-zinc-500 block mt-0.5">District Events</span>
           </div>
 
-          <div className="p-4 bg-slate-900/80 rounded-2xl border border-slate-800 backdrop-blur-md col-span-2 md:col-span-1">
-            <span className="text-[10px] font-bold text-indigo-400 uppercase tracking-wider block mb-1">
+          <div className="p-4 bg-zinc-950 rounded-2xl border border-zinc-800 col-span-2 md:col-span-1">
+            <span className="text-[10px] font-mono font-bold text-zinc-400 uppercase tracking-wider block mb-1">
               Active Teams
             </span>
-            <span className="text-3xl font-black font-serif text-indigo-400">
-              {activeTeamsCount} <span className="text-xs text-slate-500 font-sans font-normal">/ 16</span>
+            <span className="text-3xl font-black font-mono text-white">
+              {activeTeamsCount} <span className="text-xs text-zinc-500 font-sans font-normal">/ 16</span>
             </span>
-            <span className="text-xs text-slate-500 block mt-0.5">Submitting Lineups</span>
+            <span className="text-xs text-zinc-500 block mt-0.5">Submitting Lineups</span>
           </div>
         </div>
 
         {/* Monitoring Controls & Filter Toolbar */}
-        <div className="bg-slate-900/80 rounded-2xl border border-slate-800 p-6 space-y-6 backdrop-blur-md">
-          <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 pb-4 border-b border-slate-800">
+        <div className="bg-zinc-950 rounded-2xl border border-zinc-800 p-6 space-y-6">
+          <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 pb-4 border-b border-zinc-900">
             <div>
-              <h2 className="text-xl font-bold font-serif text-white">Global Lineup & Smart Chest Number Directory</h2>
-              <p className="text-xs text-slate-400 mt-0.5">
+              <h2 className="text-xl font-bold text-white">Global Lineup Directory</h2>
+              <p className="text-xs text-zinc-400 mt-0.5">
                 Filter and audit registrations across sections, events, and house lineups in real-time.
               </p>
             </div>
@@ -254,16 +245,16 @@ export default function AdminZoneDeskPage() {
             <div className="flex items-center gap-2">
               {isRealtimeActive ? (
                 <>
-                  <Radio className="w-4 h-4 text-emerald-400 animate-pulse" />
-                  <span className="text-xs text-emerald-300 font-mono font-semibold">
-                    Live Sync: Listening to Supabase Realtime Submissions
+                  <Radio className="w-4 h-4 text-[#86f5f6] animate-pulse" />
+                  <span className="text-xs text-[#86f5f6] font-mono font-semibold">
+                    Realtime Sync Live
                   </span>
                 </>
               ) : (
                 <>
-                  <span className="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse" />
-                  <span className="text-xs text-amber-300 font-mono font-semibold">
-                    Local Cache Mode (No Supabase Env)
+                  <span className="w-2.5 h-2.5 rounded-full bg-[#f5f8a9] animate-pulse" />
+                  <span className="text-xs text-[#f5f8a9] font-mono font-semibold">
+                    Local Mode
                   </span>
                 </>
               )}
@@ -271,29 +262,29 @@ export default function AdminZoneDeskPage() {
           </div>
 
           {/* Filter Bar */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 font-mono">
             {/* Search Input */}
             <div>
-              <label className="text-xs font-bold text-slate-400 block mb-1">Search Directory</label>
+              <label className="text-xs font-bold text-zinc-400 block mb-1">Search Directory</label>
               <div className="relative">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-3" />
                 <input
                   type="text"
-                  placeholder="Participant, COG4032 chest no, team..."
+                  placeholder="Participant, chest no, team..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 text-white rounded-xl pl-9 pr-4 py-2.5 text-xs font-semibold focus:outline-none focus:border-amber-500"
+                  className="w-full bg-black border border-zinc-800 text-white rounded-xl pl-9 pr-4 py-2.5 text-xs font-semibold focus:outline-none focus:border-[#86f5f6]/50"
                 />
               </div>
             </div>
 
             {/* Section Filter */}
             <div>
-              <label className="text-xs font-bold text-slate-400 block mb-1">Filter by Section</label>
+              <label className="text-xs font-bold text-zinc-400 block mb-1">Filter by Section</label>
               <select
                 value={selectedSectionFilter}
                 onChange={(e) => setSelectedSectionFilter(e.target.value as any)}
-                className="w-full bg-slate-950 border border-slate-800 text-white rounded-xl px-3 py-2.5 text-xs font-semibold focus:outline-none focus:border-amber-500"
+                className="w-full bg-black border border-zinc-800 text-white rounded-xl px-3 py-2.5 text-xs font-semibold focus:outline-none focus:border-[#86f5f6]/50"
               >
                 <option value="ALL">All Sections (Hizone, Pzone, Dzone)</option>
                 <option value="Hizone">Hizone</option>
@@ -304,11 +295,11 @@ export default function AdminZoneDeskPage() {
 
             {/* Event Filter */}
             <div>
-              <label className="text-xs font-bold text-slate-400 block mb-1">Filter by Event</label>
+              <label className="text-xs font-bold text-zinc-400 block mb-1">Filter by Event</label>
               <select
                 value={selectedEventFilter}
                 onChange={(e) => setSelectedEventFilter(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-800 text-white rounded-xl px-3 py-2.5 text-xs font-semibold focus:outline-none focus:border-amber-500"
+                className="w-full bg-black border border-zinc-800 text-white rounded-xl px-3 py-2.5 text-xs font-semibold focus:outline-none focus:border-[#86f5f6]/50"
               >
                 <option value="ALL">All Events ({events.length})</option>
                 {events.map((evt) => (
@@ -321,16 +312,16 @@ export default function AdminZoneDeskPage() {
 
             {/* Team Filter */}
             <div>
-              <label className="text-xs font-bold text-slate-400 block mb-1">Filter by Team / House</label>
+              <label className="text-xs font-bold text-zinc-400 block mb-1">Filter by Team / House</label>
               <select
                 value={selectedTeamFilter}
                 onChange={(e) => setSelectedTeamFilter(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-800 text-white rounded-xl px-3 py-2.5 text-xs font-semibold focus:outline-none focus:border-amber-500"
+                className="w-full bg-black border border-zinc-800 text-white rounded-xl px-3 py-2.5 text-xs font-semibold focus:outline-none focus:border-[#86f5f6]/50"
               >
                 <option value="ALL">All Teams ({teams.length})</option>
                 {teams.map((t) => (
                   <option key={t.id} value={t.id}>
-                    {t.logo_symbol} {t.name} ({t.zone.replace("_", " ")})
+                    {t.name} ({t.houseCode})
                   </option>
                 ))}
               </select>
@@ -339,30 +330,25 @@ export default function AdminZoneDeskPage() {
 
           {/* Table View */}
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs border-collapse">
+            <table className="w-full text-left text-xs border-collapse font-mono">
               <thead>
-                <tr className="border-b border-slate-800 text-slate-400 font-bold uppercase tracking-wider">
+                <tr className="border-b border-zinc-900 text-zinc-400 font-bold uppercase tracking-wider">
                   <th className="py-3.5 px-4">Chest Number</th>
                   <th className="py-3.5 px-4">Participant Name</th>
                   <th className="py-3.5 px-4">Section</th>
                   <th className="py-3.5 px-4">Team / House</th>
                   <th className="py-3.5 px-4">Competition Event</th>
                   <th className="py-3.5 px-4">Check-in Status</th>
-                  <th className="py-3.5 px-4 text-right">Admin Audit Action</th>
+                  <th className="py-3.5 px-4 text-right">Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/80">
+              <tbody className="divide-y divide-zinc-900">
                 {filteredRegistrations.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="py-12 text-center text-slate-500">
+                    <td colSpan={7} className="py-12 text-center text-zinc-500">
                       <div className="flex flex-col items-center justify-center gap-2 py-4">
-                        <Users className="w-8 h-8 text-slate-600 mb-1" />
-                        <span className="font-semibold text-slate-400 text-sm">No registrations found</span>
-                        <span className="text-xs text-slate-600">
-                          {registrations.length === 0
-                            ? "No participant registrations currently exist in the database."
-                            : "No registrations match your current filter parameters."}
-                        </span>
+                        <Users className="w-8 h-8 text-zinc-600 mb-1" />
+                        <span className="font-semibold text-zinc-400 text-sm">No registrations found</span>
                       </div>
                     </td>
                   </tr>
@@ -373,9 +359,9 @@ export default function AdminZoneDeskPage() {
                     const sectionLabel = item.section || (team?.zone === "HI_ZONE" ? "Hizone" : team?.zone === "P_ZONE" ? "Pzone" : "Dzone");
 
                     return (
-                      <tr key={item.id} className="hover:bg-slate-800/40 transition-colors">
+                      <tr key={item.id} className="hover:bg-black transition-colors">
                         <td className="py-4 px-4 font-mono font-bold">
-                          <span className="bg-amber-500/10 border border-amber-500/30 text-amber-300 px-3 py-1 rounded-xl text-xs shadow-inner">
+                          <span className="bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-[#86f5f6] px-3 py-1 rounded-xl text-xs">
                             {item.chest_number || "COG4011"}
                           </span>
                         </td>
@@ -385,10 +371,10 @@ export default function AdminZoneDeskPage() {
                         <td className="py-4 px-4">
                           <span
                             className={cn(
-                              "inline-block text-[9px] font-black px-2.5 py-0.5 rounded-full uppercase tracking-wider border",
-                              sectionLabel === "Hizone" && "bg-emerald-500/20 text-emerald-300 border-emerald-500/30",
-                              sectionLabel === "Pzone" && "bg-purple-500/20 text-purple-300 border-purple-500/30",
-                              sectionLabel === "Dzone" && "bg-cyan-500/20 text-cyan-300 border-cyan-500/30"
+                              "inline-block text-[9px] font-black px-2.5 py-0.5 rounded-full uppercase tracking-wider border font-mono",
+                              sectionLabel === "Hizone" && "bg-[#86f5f6]/10 text-[#86f5f6] border-[#86f5f6]/30",
+                              sectionLabel === "Pzone" && "bg-[#f5f8a9]/10 text-[#f5f8a9] border-[#f5f8a9]/30",
+                              sectionLabel === "Dzone" && "bg-[#86f5f6]/10 text-[#86f5f6] border-[#86f5f6]/30"
                             )}
                           >
                             {sectionLabel}
@@ -398,34 +384,28 @@ export default function AdminZoneDeskPage() {
                           <div className="flex items-center space-x-2">
                             <span
                               className="w-2.5 h-2.5 rounded-full"
-                              style={{ backgroundColor: item.team_color || "#F59E0B" }}
+                              style={{ backgroundColor: item.team_color || "#86f5f6" }}
                             />
-                            <span className="font-bold text-slate-200">{item.team_name}</span>
+                            <span className="font-bold text-zinc-200">{item.team_name}</span>
                           </div>
                         </td>
                         <td className="py-4 px-4">
-                          <span className="font-semibold text-slate-100 text-xs block">
+                          <span className="font-semibold text-zinc-100 text-xs block">
                             {evt?.name || item.event_id}
                           </span>
-                          <span className="text-[10px] text-slate-400">
+                          <span className="text-[10px] text-zinc-400">
                             {evt?.category} • Venue: {evt?.venue}
                           </span>
                         </td>
                         <td className="py-4 px-4">
                           <span
                             className={cn(
-                              "px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider inline-flex items-center gap-1",
+                              "px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider inline-flex items-center gap-1 font-mono",
                               item.checkin_status === "checked_in"
-                                ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"
-                                : "bg-amber-500/20 text-amber-300 border border-amber-500/30"
+                                ? "bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/30"
+                                : "bg-[#f5f8a9]/10 text-[#f5f8a9] border border-[#f5f8a9]/30"
                             )}
                           >
-                            <span
-                              className={cn(
-                                "w-1.5 h-1.5 rounded-full",
-                                item.checkin_status === "checked_in" ? "bg-emerald-400" : "bg-amber-400"
-                              )}
-                            />
                             {item.checkin_status}
                           </span>
                         </td>
@@ -434,7 +414,7 @@ export default function AdminZoneDeskPage() {
                             onClick={() =>
                               handleAdminRemoveRegistration(item.id, item.candidate_name, item.chest_number)
                             }
-                            className="p-2 rounded-xl bg-rose-500/10 text-rose-400 hover:bg-rose-500/20 hover:text-rose-300 border border-rose-500/30 transition-all text-xs font-semibold inline-flex items-center gap-1.5"
+                            className="p-2 rounded-xl bg-rose-500/10 text-rose-400 hover:bg-rose-500/20 border border-rose-500/30 transition-all text-xs font-semibold inline-flex items-center gap-1.5"
                             title="Remove Registration from Supabase DB"
                           >
                             <Trash2 className="w-3.5 h-3.5" />

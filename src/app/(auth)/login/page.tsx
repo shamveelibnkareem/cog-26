@@ -5,10 +5,8 @@ import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { Navbar } from "@/components/layout/Navbar";
 import {
-  Trophy,
   Shield,
   KeyRound,
-  User,
   ClipboardCheck,
   QrCode,
   Gift,
@@ -16,10 +14,9 @@ import {
   Lock,
   AlertCircle,
   CheckCircle2,
-  Sparkles,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { MOCK_USER_CREDENTIALS, MockUserCredential } from "@/lib/types";
+import { MOCK_USER_CREDENTIALS } from "@/lib/types";
 
 function LoginForm() {
   const searchParams = useSearchParams();
@@ -54,13 +51,11 @@ function LoginForm() {
     e.preventDefault();
     setErrorMessage("");
 
-    // Check if entered password matches the selected role OR any valid mock user role
     let authenticatedRole: string | null = null;
 
     if (password.trim() === currentRoleInfo.password) {
       authenticatedRole = selectedRole;
     } else {
-      // Fallback: check if the password matches another role's password
       const matchedRoleEntry = Object.values(MOCK_USER_CREDENTIALS).find(
         (cred) => cred.password === password.trim()
       );
@@ -78,14 +73,12 @@ function LoginForm() {
 
     const matchedCreds = MOCK_USER_CREDENTIALS[authenticatedRole];
 
-    // Set mock authentication cookies
     document.cookie = `mock_auth_role=${authenticatedRole}; path=/; max-age=86400; SameSite=Lax`;
     document.cookie = `mock_auth_authenticated=true; path=/; max-age=86400; SameSite=Lax`;
 
     setSuccessMessage(`Access Granted! Redirecting to ${matchedCreds.roleName}...`);
 
     setTimeout(() => {
-      // Priority: redirect to original destination if specified, otherwise portal default
       if (redirectTo && redirectTo.startsWith("/")) {
         window.location.href = redirectTo;
       } else {
@@ -105,23 +98,23 @@ function LoginForm() {
   };
 
   return (
-    <div className="w-full max-w-lg bg-slate-900/90 p-6 sm:p-8 rounded-3xl border border-slate-800 backdrop-blur-xl shadow-2xl space-y-6">
+    <div className="w-full max-w-lg bg-zinc-950 p-6 sm:p-8 rounded-3xl border border-[#86f5f6]/20 space-y-6">
       {/* Header */}
       <div className="text-center space-y-2">
-        <div className="w-12 h-12 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400 mx-auto">
+        <div className="w-12 h-12 rounded-2xl bg-[#86f5f6]/10 border border-[#86f5f6]/30 flex items-center justify-center text-[#86f5f6] mx-auto">
           <Lock className="w-6 h-6" />
         </div>
-        <h1 className="text-2xl font-bold font-serif text-white">
+        <h1 className="text-2xl font-bold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9]">
           Official Portal Access
         </h1>
-        <p className="text-xs text-slate-400">
-          Select portal role and enter competition dummy credentials
+        <p className="text-xs text-zinc-400">
+          Select portal role and enter competition credentials
         </p>
       </div>
 
       {redirectTo && (
-        <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-2xl flex items-center gap-2.5 text-xs text-amber-300">
-          <AlertCircle className="w-4 h-4 shrink-0 text-amber-400" />
+        <div className="p-3 bg-[#86f5f6]/10 border border-[#86f5f6]/30 rounded-2xl flex items-center gap-2.5 text-xs text-[#86f5f6]">
+          <AlertCircle className="w-4 h-4 shrink-0 text-[#86f5f6]" />
           <span>
             Authentication required to access <strong>{redirectTo}</strong>. Please sign in below.
           </span>
@@ -131,10 +124,10 @@ function LoginForm() {
       {/* Role Selector Grid */}
       <div className="space-y-2">
         <div className="flex items-center justify-between">
-          <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
+          <span className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider block font-mono">
             Select Official Portal Role
           </span>
-          <span className="text-[10px] text-amber-400 font-medium">
+          <span className="text-[10px] text-[#86f5f6] font-mono font-bold">
             Mock Auth System
           </span>
         </div>
@@ -158,26 +151,25 @@ function LoginForm() {
                 className={cn(
                   "p-3 rounded-2xl border text-left transition-all relative overflow-hidden group",
                   isSelected
-                    ? "border-amber-500 bg-amber-500/10 text-white shadow-lg shadow-amber-500/10"
-                    : "border-slate-800 bg-slate-950/70 hover:border-slate-700 text-slate-300"
+                    ? "border-[#86f5f6] bg-gradient-to-r from-[#86f5f6]/20 to-[#f5f8a9]/20 text-white"
+                    : "border-zinc-800 bg-black hover:border-zinc-700 text-zinc-300"
                 )}
               >
-
                 <div className="flex items-center justify-between mb-1">
                   <Icon
                     className={cn(
                       "w-4 h-4",
-                      isSelected ? "text-amber-400" : "text-slate-400"
+                      isSelected ? "text-[#86f5f6]" : "text-zinc-400"
                     )}
                   />
                   {isSelected && (
-                    <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
+                    <span className="w-2 h-2 rounded-full bg-[#86f5f6] animate-pulse" />
                   )}
                 </div>
                 <span className="text-xs font-bold block text-white">
                   {cred.roleName}
                 </span>
-                <span className="text-[10px] text-slate-500 line-clamp-1">
+                <span className="text-[10px] text-zinc-500 line-clamp-1">
                   {cred.description}
                 </span>
               </button>
@@ -187,20 +179,20 @@ function LoginForm() {
       </div>
 
       {/* Credentials Hint Banner */}
-      <div className="p-3.5 bg-slate-950 rounded-2xl border border-slate-800 space-y-2">
+      <div className="p-3.5 bg-black rounded-2xl border border-zinc-800 space-y-2">
         <div className="flex items-center justify-between text-xs">
-          <span className="text-slate-400 font-semibold flex items-center gap-1.5">
-            <KeyRound className="w-3.5 h-3.5 text-amber-400" />
+          <span className="text-zinc-400 font-semibold flex items-center gap-1.5">
+            <KeyRound className="w-3.5 h-3.5 text-[#86f5f6]" />
             Password for <strong>{currentRoleInfo.roleName}</strong>:
           </span>
-          <code className="bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded font-mono text-xs font-bold border border-amber-500/30">
+          <code className="bg-[#86f5f6]/10 text-[#86f5f6] px-2 py-0.5 rounded font-mono text-xs font-bold border border-[#86f5f6]/30">
             {currentRoleInfo.password}
           </code>
         </div>
         <button
           type="button"
           onClick={() => handleAutoFill(selectedRole)}
-          className="w-full text-center text-[11px] font-bold text-amber-400 hover:text-amber-300 py-1 rounded bg-slate-900 border border-slate-800/80 hover:border-amber-500/30 transition-all"
+          className="w-full text-center text-[11px] font-bold text-[#86f5f6] hover:text-white py-1 rounded bg-zinc-950 border border-zinc-800 hover:border-[#86f5f6]/30 transition-all font-mono"
         >
           Auto-Fill Demo Password ({currentRoleInfo.password})
         </button>
@@ -208,8 +200,8 @@ function LoginForm() {
 
       {/* Error & Success Messages */}
       {errorMessage && (
-        <div className="p-3 bg-red-500/10 border border-red-500/30 rounded-2xl text-xs text-red-300 flex items-center gap-2 animate-shake">
-          <AlertCircle className="w-4 h-4 shrink-0 text-red-400" />
+        <div className="p-3 bg-rose-500/10 border border-rose-500/30 rounded-2xl text-xs text-rose-300 flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
           <span>{errorMessage}</span>
         </div>
       )}
@@ -224,19 +216,19 @@ function LoginForm() {
       {/* Login Form */}
       <form onSubmit={handleLoginSubmit} className="space-y-4">
         <div>
-          <label className="text-xs font-bold text-slate-400 block mb-1">
+          <label className="text-xs font-bold text-zinc-400 block mb-1 font-mono">
             Target Role Portal
           </label>
           <input
             type="text"
             readOnly
             value={`${currentRoleInfo.roleName} (${currentRoleInfo.portalPath})`}
-            className="w-full bg-slate-950/80 border border-slate-800 text-slate-300 rounded-xl px-4 py-2.5 text-xs font-semibold focus:outline-none cursor-not-allowed"
+            className="w-full bg-black border border-zinc-800 text-zinc-300 rounded-xl px-4 py-2.5 text-xs font-semibold focus:outline-none cursor-not-allowed font-mono"
           />
         </div>
 
         <div>
-          <label className="text-xs font-bold text-slate-400 block mb-1">
+          <label className="text-xs font-bold text-zinc-400 block mb-1 font-mono">
             Dummy Password
           </label>
           <input
@@ -244,46 +236,46 @@ function LoginForm() {
             placeholder={`Enter password (e.g. ${currentRoleInfo.password})`}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="w-full bg-slate-950 border border-slate-800 text-white rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-amber-500 font-mono"
+            className="w-full bg-black border border-zinc-800 text-white rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-[#86f5f6]/50 font-mono"
             required
           />
         </div>
 
         <button
           type="submit"
-          className="w-full py-3.5 rounded-xl font-bold text-sm bg-gradient-to-r from-amber-500 to-indigo-600 hover:from-amber-600 hover:to-indigo-700 text-slate-950 shadow-xl shadow-amber-500/20 transition-all hover:scale-[1.01] flex items-center justify-center gap-2"
+          className="w-full py-3.5 rounded-xl font-extrabold text-sm bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black transition-all hover:scale-[1.01] flex items-center justify-center gap-2"
         >
-          Authenticate & Enter {currentRoleInfo.roleName} <ArrowRight className="w-4 h-4 text-slate-950" />
+          Authenticate & Enter {currentRoleInfo.roleName} <ArrowRight className="w-4 h-4 text-black" />
         </button>
       </form>
 
       {/* Public Routes Links */}
-      <div className="pt-3 border-t border-slate-800/80 text-center space-y-2">
-        <span className="text-[11px] text-slate-500 block">
+      <div className="pt-3 border-t border-zinc-900 text-center space-y-2">
+        <span className="text-[11px] text-zinc-500 block font-mono">
           Public pages requiring no password:
         </span>
         <div className="flex flex-wrap justify-center gap-2">
           <Link
             href="/"
-            className="text-[11px] text-slate-400 hover:text-white bg-slate-950 px-2.5 py-1 rounded-lg border border-slate-800"
+            className="text-[11px] text-zinc-400 hover:text-white bg-black px-2.5 py-1 rounded-lg border border-zinc-800 font-mono"
           >
             Home (/)
           </Link>
           <Link
             href="/standings"
-            className="text-[11px] text-slate-400 hover:text-white bg-slate-950 px-2.5 py-1 rounded-lg border border-slate-800"
+            className="text-[11px] text-zinc-400 hover:text-white bg-black px-2.5 py-1 rounded-lg border border-zinc-800 font-mono"
           >
             Live Standings (/standings)
           </Link>
           <Link
             href="/results"
-            className="text-[11px] text-slate-400 hover:text-white bg-slate-950 px-2.5 py-1 rounded-lg border border-slate-800"
+            className="text-[11px] text-zinc-400 hover:text-white bg-black px-2.5 py-1 rounded-lg border border-zinc-800 font-mono"
           >
             Results (/results)
           </Link>
           <Link
             href="/student"
-            className="text-[11px] text-amber-400 hover:text-amber-300 bg-slate-950 px-2.5 py-1 rounded-lg border border-slate-800 font-semibold"
+            className="text-[11px] text-[#86f5f6] hover:text-white bg-black px-2.5 py-1 rounded-lg border border-[#86f5f6]/30 font-mono font-semibold"
           >
             Student Portal (/student)
           </Link>
@@ -295,13 +287,13 @@ function LoginForm() {
 
 export default function LoginPage() {
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
+    <div className="min-h-screen bg-black text-white flex flex-col">
       <Navbar />
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-12 flex-1 w-full flex items-center justify-center">
         <Suspense
           fallback={
-            <div className="text-slate-400 text-xs animate-pulse">
+            <div className="text-zinc-400 text-xs animate-pulse font-mono">
               Loading portal security console...
             </div>
           }
@@ -312,4 +304,3 @@ export default function LoginPage() {
     </div>
   );
 }
-

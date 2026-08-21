@@ -1,7 +1,6 @@
 "use client";
 
-import { ShieldCheck, Lock, Radio, LogOut } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { LogOut } from "lucide-react";
 
 interface IsolatedOfficialHeaderProps {
   portalTitle: string;
@@ -13,7 +12,6 @@ interface IsolatedOfficialHeaderProps {
 export function IsolatedOfficialHeader({
   portalTitle,
   roleBadge,
-  badgeColor = "amber",
   icon: Icon,
 }: IsolatedOfficialHeaderProps) {
   const handleSignOut = () => {
@@ -23,19 +21,11 @@ export function IsolatedOfficialHeader({
   };
 
   return (
-    <header className="sticky top-0 z-50 border-b border-slate-800 bg-slate-950/95 backdrop-blur-xl">
+    <header className="sticky top-0 z-50 border-b border-[#86f5f6]/20 bg-black/95 backdrop-blur-xl">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex items-center justify-between gap-4">
         {/* Isolated Portal Title Banner */}
         <div className="flex items-center space-x-3">
-          <div
-            className={cn(
-              "p-2 rounded-xl border shadow-inner flex items-center justify-center text-white",
-              badgeColor === "amber" && "bg-amber-500/20 border-amber-500/40 text-amber-400",
-              badgeColor === "indigo" && "bg-indigo-500/20 border-indigo-500/40 text-indigo-400",
-              badgeColor === "emerald" && "bg-emerald-500/20 border-emerald-500/40 text-emerald-400",
-              badgeColor === "purple" && "bg-purple-500/20 border-purple-500/40 text-purple-400"
-            )}
-          >
+          <div className="p-2 rounded-xl bg-gradient-to-tr from-[#86f5f6] to-[#f5f8a9] flex items-center justify-center text-black">
             <Icon className="w-5 h-5" />
           </div>
           <div>
@@ -43,19 +33,11 @@ export function IsolatedOfficialHeader({
               <span className="text-base font-bold text-white tracking-tight font-serif">
                 {portalTitle}
               </span>
-              <span
-                className={cn(
-                  "text-[9px] font-black px-2 py-0.5 rounded-full uppercase tracking-wider border",
-                  badgeColor === "amber" && "bg-amber-500/20 text-amber-300 border-amber-500/40",
-                  badgeColor === "indigo" && "bg-indigo-500/20 text-indigo-300 border-indigo-500/40",
-                  badgeColor === "emerald" && "bg-emerald-500/20 text-emerald-300 border-emerald-500/40",
-                  badgeColor === "purple" && "bg-purple-500/20 text-purple-300 border-purple-500/40"
-                )}
-              >
+              <span className="text-[9px] font-black px-2 py-0.5 rounded-full uppercase tracking-wider bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/30">
                 {roleBadge}
               </span>
             </div>
-            <span className="text-[10px] text-slate-400 font-semibold tracking-wider block">
+            <span className="text-[10px] text-zinc-400 font-semibold tracking-wider block">
               ISOLATED OFFICIAL SESSION • RESTRICTED ACCESS
             </span>
           </div>
@@ -63,8 +45,8 @@ export function IsolatedOfficialHeader({
 
         {/* Isolated Session Controls */}
         <div className="flex items-center space-x-3">
-          <span className="text-[11px] text-slate-400 font-mono hidden sm:flex items-center gap-1.5 bg-slate-900 px-3 py-1.5 rounded-xl border border-slate-800">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+          <span className="text-[11px] text-zinc-300 font-mono hidden sm:flex items-center gap-1.5 bg-zinc-950 px-3 py-1.5 rounded-xl border border-zinc-800">
+            <span className="w-2 h-2 rounded-full bg-[#86f5f6] animate-pulse" />
             Session: Active
           </span>
           <button
@@ -80,4 +62,3 @@ export function IsolatedOfficialHeader({
     </header>
   );
 }
-

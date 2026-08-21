@@ -11,6 +11,8 @@ const config: Config = {
       colors: {
         background: "var(--background)",
         foreground: "var(--foreground)",
+        brandCyan: "#86f5f6",
+        brandYellow: "#f5f8a9",
         art: {
           50: "#fdf8f6",
           100: "#f2e8e5",

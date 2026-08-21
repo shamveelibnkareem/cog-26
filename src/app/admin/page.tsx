@@ -18,13 +18,11 @@ import {
 } from "@/lib/supabaseData";
 import {
   Settings,
-  Plus,
   Play,
   CheckCircle2,
   RotateCcw,
   ShieldCheck,
   Palette,
-  Trophy,
   Users,
   Save,
   UploadCloud,
@@ -50,7 +48,7 @@ export default function AdminConsolePage() {
 
   // Branding settings state
   const [festivalName, setFestivalName] = useState("Inter-College Art Festival 2026");
-  const [primaryColor, setPrimaryColor] = useState("#F59E0B");
+  const [primaryColor, setPrimaryColor] = useState("#86f5f6");
   const [toastMessage, setToastMessage] = useState("");
 
   const reloadData = async () => {
@@ -120,7 +118,7 @@ export default function AdminConsolePage() {
       })
     );
     await updateEventStatus(eventId, nextStatus);
-    showToast("Event status updated in Supabase!");
+    showToast("Event status updated!");
   };
 
   // Approve & Publish Handler
@@ -129,15 +127,12 @@ export default function AdminConsolePage() {
     setIsSubmitting(true);
 
     try {
-      // 1. Mark event status completed in Supabase
       await updateEventStatus(selectedEventId, "completed");
 
-      // 2. Add scores & ranks to winner candidates in event_candidates
       if (goldCand) await updateCandidateScore(selectedEventId, goldCand.candidate_id, 1, 10, goldCand.avg_score || 9.8);
       if (silverCand) await updateCandidateScore(selectedEventId, silverCand.candidate_id, 2, 7, silverCand.avg_score || 9.2);
       if (bronzeCand) await updateCandidateScore(selectedEventId, bronzeCand.candidate_id, 3, 5, bronzeCand.avg_score || 8.7);
 
-      // 3. Update Teams table in Supabase (total_points, medal counts)
       const validBucket: keyof Team['zone_points'] =
         selectedEvent?.bucket === "HI_ZONE_INTER"
           ? "HI_ZONE_INTER"
@@ -198,7 +193,6 @@ export default function AdminConsolePage() {
         }
       }
 
-      // 4. Insert records into prize_claims table in Supabase
       const generateClaimId = () =>
         typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
           ? crypto.randomUUID()
@@ -211,7 +205,7 @@ export default function AdminConsolePage() {
           candidate_name: goldCand.candidate_name,
           chest_number: goldCand.chest_number || "COG4011",
           team_name: goldCand.team_name,
-          team_color: goldCand.team_color || "#3B82F6",
+          team_color: goldCand.team_color || "#86f5f6",
           total_points: 10,
           prize_tier: "Gold Champion Cup (25+ Pts)",
           status: "Achieved",
@@ -226,7 +220,7 @@ export default function AdminConsolePage() {
           candidate_name: silverCand.candidate_name,
           chest_number: silverCand.chest_number || "COG4011",
           team_name: silverCand.team_name,
-          team_color: silverCand.team_color || "#10B981",
+          team_color: silverCand.team_color || "#f5f8a9",
           total_points: 7,
           prize_tier: "Silver Star (20+ Pts)",
           status: "Achieved",
@@ -241,7 +235,7 @@ export default function AdminConsolePage() {
           candidate_name: bronzeCand.candidate_name,
           chest_number: bronzeCand.chest_number || "COG4011",
           team_name: bronzeCand.team_name,
-          team_color: bronzeCand.team_color || "#EF4444",
+          team_color: bronzeCand.team_color || "#86f5f6",
           total_points: 5,
           prize_tier: "Bronze Medalist (15+ Pts)",
           status: "Achieved",
@@ -267,19 +261,14 @@ export default function AdminConsolePage() {
     setIsSubmitting(true);
 
     try {
-      // 1. Delete prize claims for candidates of this event
       const candIds = eventCandidates.map((c) => c.candidate_id);
       await deletePrizeClaimsByEvent(selectedEventId, candIds);
-
-      // 2. Set event status back to 'live'
       await updateEventStatus(selectedEventId, "live");
 
-      // 3. Reset ranks for candidates of this event
       for (const c of eventCandidates) {
         await updateCandidateScore(selectedEventId, c.candidate_id, undefined, 0, c.avg_score);
       }
 
-      // 4. Deduct team points & medal counts
       const validBucket: keyof Team['zone_points'] =
         selectedEvent?.bucket === "HI_ZONE_INTER"
           ? "HI_ZONE_INTER"
@@ -356,7 +345,7 @@ export default function AdminConsolePage() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
+      <div className="min-h-screen bg-black text-white flex flex-col">
         <IsolatedOfficialHeader
           portalTitle="Official Director Operations"
           roleBadge="Admin Console"
@@ -365,8 +354,8 @@ export default function AdminConsolePage() {
         />
         <div className="flex-1 flex items-center justify-center">
           <div className="flex flex-col items-center gap-3">
-            <Loader2 className="w-10 h-10 text-amber-500 animate-spin" />
-            <span className="text-xs text-slate-400 font-mono">Loading Supabase Admin Operations...</span>
+            <Loader2 className="w-10 h-10 text-[#86f5f6] animate-spin" />
+            <span className="text-xs text-zinc-400 font-mono">Loading Admin Operations...</span>
           </div>
         </div>
       </div>
@@ -374,7 +363,7 @@ export default function AdminConsolePage() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
+    <div className="min-h-screen bg-black text-white flex flex-col">
       <IsolatedOfficialHeader
         portalTitle="Official Director Operations"
         roleBadge="Admin Console"
@@ -384,23 +373,23 @@ export default function AdminConsolePage() {
 
       {/* Admin Toast */}
       {toastMessage && (
-        <div className="fixed top-20 right-6 z-50 bg-amber-500 text-slate-950 font-bold px-6 py-3 rounded-2xl shadow-2xl flex items-center gap-3 animate-slide-up">
-          <CheckCircle2 className="w-5 h-5 text-slate-950" />
+        <div className="fixed top-20 right-6 z-50 bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold px-6 py-3 rounded-2xl flex items-center gap-3">
+          <CheckCircle2 className="w-5 h-5 text-black" />
           {toastMessage}
         </div>
       )}
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8 flex-1 w-full space-y-8">
         {/* Admin Header */}
-        <div className="bg-gradient-to-r from-slate-900 via-indigo-950/40 to-slate-900 p-6 md:p-8 rounded-2xl border border-slate-800 backdrop-blur-md flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+        <div className="bg-zinc-950 p-6 md:p-8 rounded-2xl border border-[#86f5f6]/20 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
           <div>
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-slate-800 border border-slate-700 text-slate-300 text-xs font-bold uppercase tracking-wider mb-2">
-              <Settings className="w-3.5 h-3.5 text-amber-400" /> Director & Admin Console
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-[#86f5f6] text-xs font-mono uppercase tracking-wider mb-2">
+              <Settings className="w-3.5 h-3.5 text-[#86f5f6]" /> Director & Admin Console
             </div>
-            <h1 className="text-3xl md:text-4xl font-extrabold font-serif bg-gradient-to-r from-white via-slate-100 to-slate-300 bg-clip-text text-transparent">
+            <h1 className="text-3xl md:text-4xl font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9]">
               Official Operations Dashboard
             </h1>
-            <p className="text-sm text-slate-400 mt-1">
+            <p className="text-sm text-zinc-400 mt-1">
               Review judge evaluations, approve live event results, and audit house leaderboard points.
             </p>
           </div>
@@ -408,29 +397,29 @@ export default function AdminConsolePage() {
           <div className="flex flex-wrap items-center gap-3">
             <Link
               href="/admin/zone-desk"
-              className="inline-flex items-center gap-2 text-xs font-bold px-4 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white transition-all shadow-lg hover:scale-105 border border-indigo-500/40"
+              className="inline-flex items-center gap-2 text-xs font-bold px-4 py-3 rounded-xl bg-zinc-900 border border-[#86f5f6]/30 text-[#86f5f6] hover:bg-[#86f5f6] hover:text-black transition-all"
             >
-              <Layers className="w-4 h-4 text-indigo-300" /> Zone Desk Monitoring →
+              <Layers className="w-4 h-4" /> Zone Desk Monitoring →
             </Link>
 
             <button
               onClick={handleRecalculateRanks}
-              className="inline-flex items-center gap-2 text-xs font-bold px-4 py-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 transition-all shadow-lg hover:scale-105"
+              className="inline-flex items-center gap-2 text-xs font-extrabold px-4 py-3 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black transition-all hover:scale-105"
             >
-              <RotateCcw className="w-4 h-4" /> Recalculate Ranks
+              <RotateCcw className="w-4 h-4 text-black" /> Recalculate Ranks
             </button>
           </div>
         </div>
 
         {/* Tab Navigation */}
-        <div className="flex bg-slate-900/60 p-1.5 rounded-2xl border border-slate-800 backdrop-blur-md w-full md:w-fit gap-2 overflow-x-auto">
+        <div className="flex bg-zinc-950 p-1.5 rounded-2xl border border-zinc-800 w-full md:w-fit gap-2 overflow-x-auto">
           <button
             onClick={() => setActiveTab("publish")}
             className={cn(
               "px-5 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap",
               activeTab === "publish"
-                ? "bg-amber-500 text-slate-950 shadow-md"
-                : "text-slate-400 hover:text-white"
+                ? "bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black"
+                : "text-zinc-400 hover:text-white"
             )}
           >
             <UploadCloud className="w-4 h-4" /> Review & Approve Results
@@ -441,8 +430,8 @@ export default function AdminConsolePage() {
             className={cn(
               "px-5 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap",
               activeTab === "events"
-                ? "bg-amber-500 text-slate-950 shadow-md"
-                : "text-slate-400 hover:text-white"
+                ? "bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black"
+                : "text-zinc-400 hover:text-white"
             )}
           >
             <Radio className="w-4 h-4" /> Event Status Engine
@@ -453,8 +442,8 @@ export default function AdminConsolePage() {
             className={cn(
               "px-5 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap",
               activeTab === "teams"
-                ? "bg-amber-500 text-slate-950 shadow-md"
-                : "text-slate-400 hover:text-white"
+                ? "bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black"
+                : "text-zinc-400 hover:text-white"
             )}
           >
             <Users className="w-4 h-4" /> House Management
@@ -465,8 +454,8 @@ export default function AdminConsolePage() {
             className={cn(
               "px-5 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap",
               activeTab === "branding"
-                ? "bg-amber-500 text-slate-950 shadow-md"
-                : "text-slate-400 hover:text-white"
+                ? "bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black"
+                : "text-zinc-400 hover:text-white"
             )}
           >
             <Palette className="w-4 h-4" /> Custom Branding
@@ -475,37 +464,37 @@ export default function AdminConsolePage() {
 
         {/* Tab 1: Review & Approve Judge Scores */}
         {activeTab === "publish" && (
-          <div className="bg-slate-900/80 rounded-2xl border border-slate-800 p-6 md:p-8 space-y-6 backdrop-blur-md max-w-3xl">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-800 pb-4">
+          <div className="bg-zinc-950 rounded-2xl border border-zinc-800 p-6 md:p-8 space-y-6 max-w-3xl">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-zinc-900 pb-4">
               <div>
                 <h3 className="text-xl font-bold text-white flex items-center gap-2">
-                  <ShieldCheck className="w-5 h-5 text-amber-400" /> Review & Approve Judge Scores
+                  <ShieldCheck className="w-5 h-5 text-[#86f5f6]" /> Review & Approve Judge Scores
                 </h3>
-                <p className="text-xs text-slate-400 mt-1">
+                <p className="text-xs text-zinc-400 mt-1">
                   Top 3 winners are automatically calculated from Judge evaluations. Review scores and approve to publish to the public leaderboard.
                 </p>
               </div>
 
               {isPublished ? (
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-xs font-bold uppercase tracking-wider shrink-0">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400" /> Published
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/30 text-xs font-bold uppercase tracking-wider shrink-0 font-mono">
+                  <CheckCircle2 className="w-4 h-4 text-[#86f5f6]" /> Published
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 text-xs font-bold uppercase tracking-wider shrink-0">
-                  <AlertTriangle className="w-4 h-4 text-amber-400" /> Pending Approval
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#f5f8a9]/10 text-[#f5f8a9] border border-[#f5f8a9]/30 text-xs font-bold uppercase tracking-wider shrink-0 font-mono">
+                  <AlertTriangle className="w-4 h-4 text-[#f5f8a9]" /> Pending Approval
                 </span>
               )}
             </div>
 
             {/* Event Select */}
             <div className="space-y-2">
-              <label className="text-xs font-bold uppercase tracking-wider text-slate-300">
+              <label className="text-xs font-bold uppercase tracking-wider text-zinc-300 font-mono">
                 Select Competition Event
               </label>
               <select
                 value={selectedEventId}
                 onChange={(e) => setSelectedEventId(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-800 text-white rounded-xl px-4 py-3 text-sm font-semibold focus:outline-none focus:border-amber-500"
+                className="w-full bg-black border border-zinc-800 text-white rounded-xl px-4 py-3 text-sm font-semibold focus:outline-none focus:border-[#86f5f6]/50"
               >
                 {events.map((e) => (
                   <option key={e.id} value={e.id}>
@@ -518,45 +507,45 @@ export default function AdminConsolePage() {
             {/* Read-Only Top 3 Review Cards */}
             <div className="space-y-4">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-300 uppercase tracking-wider">
-                  🏆 Auto-Calculated Winners (Judge Score Ranking)
+                <span className="text-xs font-bold text-zinc-300 uppercase tracking-wider font-mono">
+                  Auto-Calculated Winners (Judge Score Ranking)
                 </span>
-                <span className="text-[10px] text-slate-400">
+                <span className="text-[10px] text-zinc-400 font-mono">
                   {eventCandidates.length} Candidates Registered
                 </span>
               </div>
 
               {eventCandidates.length === 0 ? (
-                <div className="p-8 bg-slate-950/60 rounded-xl border border-slate-800 text-center text-slate-500 text-xs">
+                <div className="p-8 bg-black rounded-xl border border-zinc-800 text-center text-zinc-500 text-xs">
                   No candidate registrations found for this event yet.
                 </div>
               ) : (
                 <div className="space-y-3">
                   {/* 1st Place (Gold Winner) */}
-                  <div className="p-4 bg-amber-500/10 border border-amber-500/30 rounded-xl flex items-center justify-between gap-4">
+                  <div className="p-4 bg-black border border-[#86f5f6]/40 rounded-xl flex items-center justify-between gap-4">
                     <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center font-bold text-amber-400 text-lg shadow-inner">
-                        🥇
+                      <div className="w-10 h-10 rounded-xl bg-[#86f5f6]/10 border border-[#86f5f6]/30 flex items-center justify-center font-extrabold text-[#86f5f6] text-sm font-mono">
+                        1ST
                       </div>
                       <div>
                         <div className="flex items-center gap-2">
-                          <span className="text-xs font-black uppercase text-amber-400">1st Place (Gold)</span>
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                          <span className="text-xs font-black uppercase text-[#86f5f6] font-mono">1st Place (Gold)</span>
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/30 font-mono">
                             +10 House Pts
                           </span>
                         </div>
                         <h4 className="font-bold text-white text-sm mt-0.5">
                           {goldCand ? goldCand.candidate_name : "Pending Judge Evaluation"}
                         </h4>
-                        <span className="text-[10px] text-slate-400">
+                        <span className="text-[10px] text-zinc-400 font-mono">
                           {goldCand ? `Chest No: ${goldCand.chest_number} • House: ${goldCand.team_name}` : "N/A"}
                         </span>
                       </div>
                     </div>
                     {goldCand && (
                       <div className="text-right shrink-0">
-                        <span className="text-[10px] text-slate-400 uppercase font-bold block">Judge Score</span>
-                        <span className="text-lg font-mono font-black text-amber-400">
+                        <span className="text-[10px] text-zinc-400 uppercase font-bold block">Judge Score</span>
+                        <span className="text-lg font-mono font-black text-[#86f5f6]">
                           {goldCand.avg_score ? `${goldCand.avg_score} / 10` : `${goldCand.points_awarded || 10} Pts`}
                         </span>
                       </div>
@@ -564,30 +553,30 @@ export default function AdminConsolePage() {
                   </div>
 
                   {/* 2nd Place (Silver Winner) */}
-                  <div className="p-4 bg-slate-400/10 border border-slate-400/30 rounded-xl flex items-center justify-between gap-4">
+                  <div className="p-4 bg-black border border-[#f5f8a9]/30 rounded-xl flex items-center justify-between gap-4">
                     <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-xl bg-slate-400/20 border border-slate-400/40 flex items-center justify-center font-bold text-slate-300 text-lg shadow-inner">
-                        🥈
+                      <div className="w-10 h-10 rounded-xl bg-[#f5f8a9]/10 border border-[#f5f8a9]/30 flex items-center justify-center font-extrabold text-[#f5f8a9] text-sm font-mono">
+                        2ND
                       </div>
                       <div>
                         <div className="flex items-center gap-2">
-                          <span className="text-xs font-black uppercase text-slate-300">2nd Place (Silver)</span>
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-400/20 text-slate-200 border border-slate-400/30">
+                          <span className="text-xs font-black uppercase text-[#f5f8a9] font-mono">2nd Place (Silver)</span>
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#f5f8a9]/10 text-[#f5f8a9] border border-[#f5f8a9]/30 font-mono">
                             +7 House Pts
                           </span>
                         </div>
                         <h4 className="font-bold text-white text-sm mt-0.5">
                           {silverCand ? silverCand.candidate_name : "Pending Judge Evaluation"}
                         </h4>
-                        <span className="text-[10px] text-slate-400">
+                        <span className="text-[10px] text-zinc-400 font-mono">
                           {silverCand ? `Chest No: ${silverCand.chest_number} • House: ${silverCand.team_name}` : "N/A"}
                         </span>
                       </div>
                     </div>
                     {silverCand && (
                       <div className="text-right shrink-0">
-                        <span className="text-[10px] text-slate-400 uppercase font-bold block">Judge Score</span>
-                        <span className="text-lg font-mono font-black text-slate-200">
+                        <span className="text-[10px] text-zinc-400 uppercase font-bold block">Judge Score</span>
+                        <span className="text-lg font-mono font-black text-[#f5f8a9]">
                           {silverCand.avg_score ? `${silverCand.avg_score} / 10` : `${silverCand.points_awarded || 7} Pts`}
                         </span>
                       </div>
@@ -595,30 +584,30 @@ export default function AdminConsolePage() {
                   </div>
 
                   {/* 3rd Place (Bronze Winner) */}
-                  <div className="p-4 bg-amber-800/10 border border-amber-700/30 rounded-xl flex items-center justify-between gap-4">
+                  <div className="p-4 bg-black border border-zinc-800 rounded-xl flex items-center justify-between gap-4">
                     <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-xl bg-amber-700/20 border border-amber-700/40 flex items-center justify-center font-bold text-amber-500 text-lg shadow-inner">
-                        🥉
+                      <div className="w-10 h-10 rounded-xl bg-zinc-900 border border-zinc-700 flex items-center justify-center font-extrabold text-zinc-300 text-sm font-mono">
+                        3RD
                       </div>
                       <div>
                         <div className="flex items-center gap-2">
-                          <span className="text-xs font-black uppercase text-amber-500">3rd Place (Bronze)</span>
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-700/20 text-amber-400 border border-amber-700/30">
+                          <span className="text-xs font-black uppercase text-zinc-300 font-mono">3rd Place (Bronze)</span>
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-zinc-900 text-zinc-300 border border-zinc-800 font-mono">
                             +5 House Pts
                           </span>
                         </div>
                         <h4 className="font-bold text-white text-sm mt-0.5">
                           {bronzeCand ? bronzeCand.candidate_name : "Pending Judge Evaluation"}
                         </h4>
-                        <span className="text-[10px] text-slate-400">
+                        <span className="text-[10px] text-zinc-400 font-mono">
                           {bronzeCand ? `Chest No: ${bronzeCand.chest_number} • House: ${bronzeCand.team_name}` : "N/A"}
                         </span>
                       </div>
                     </div>
                     {bronzeCand && (
                       <div className="text-right shrink-0">
-                        <span className="text-[10px] text-slate-400 uppercase font-bold block">Judge Score</span>
-                        <span className="text-lg font-mono font-black text-amber-400">
+                        <span className="text-[10px] text-zinc-400 uppercase font-bold block">Judge Score</span>
+                        <span className="text-lg font-mono font-black text-white">
                           {bronzeCand.avg_score ? `${bronzeCand.avg_score} / 10` : `${bronzeCand.points_awarded || 5} Pts`}
                         </span>
                       </div>
@@ -634,20 +623,20 @@ export default function AdminConsolePage() {
                 onClick={handleApproveAndPublishResults}
                 disabled={!goldCand || isSubmitting}
                 className={cn(
-                  "w-full py-4 rounded-xl font-bold text-base shadow-xl transition-all flex items-center justify-center gap-2",
+                  "w-full py-4 rounded-xl font-extrabold text-base transition-all flex items-center justify-center gap-2",
                   !goldCand || isSubmitting
-                    ? "bg-slate-800 text-slate-500 cursor-not-allowed border border-slate-700"
-                    : "bg-gradient-to-r from-amber-500 to-indigo-600 hover:from-amber-600 hover:to-indigo-700 text-slate-950 hover:scale-[1.01]"
+                    ? "bg-zinc-900 text-zinc-500 cursor-not-allowed border border-zinc-800"
+                    : "bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black hover:scale-[1.01]"
                 )}
               >
                 {isSubmitting ? (
                   <>
-                    <Loader2 className="w-5 h-5 animate-spin" />
+                    <Loader2 className="w-5 h-5 animate-spin text-black" />
                     <span>Publishing to Public Leaderboard...</span>
                   </>
                 ) : (
                   <>
-                    <CheckCircle2 className="w-5 h-5" />
+                    <CheckCircle2 className="w-5 h-5 text-black" />
                     <span>Approve & Publish Results to Leaderboard</span>
                   </>
                 )}
@@ -656,7 +645,7 @@ export default function AdminConsolePage() {
               <button
                 onClick={handleRevokeResults}
                 disabled={isSubmitting}
-                className="w-full py-4 rounded-xl font-bold text-base bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/40 shadow-xl transition-all flex items-center justify-center gap-2 hover:scale-[1.01]"
+                className="w-full py-4 rounded-xl font-bold text-base bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 transition-all flex items-center justify-center gap-2 hover:scale-[1.01]"
               >
                 {isSubmitting ? (
                   <>
@@ -676,17 +665,17 @@ export default function AdminConsolePage() {
 
         {/* Tab 2: Events Control */}
         {activeTab === "events" && (
-          <div className="bg-slate-900/80 rounded-2xl border border-slate-800 p-6 space-y-6 backdrop-blur-md">
-            <div className="flex justify-between items-center pb-4 border-b border-slate-800">
+          <div className="bg-zinc-950 rounded-2xl border border-zinc-800 p-6 space-y-6">
+            <div className="flex justify-between items-center pb-4 border-b border-zinc-900">
               <h3 className="text-lg font-bold text-white">Event Status Controls</h3>
-              <span className="text-xs text-slate-400">Click button to advance event status state</span>
+              <span className="text-xs text-zinc-400 font-mono">Click button to advance event status state</span>
             </div>
 
-            <div className="divide-y divide-slate-800/80">
+            <div className="divide-y divide-zinc-900">
               {events.map((evt) => (
                 <div key={evt.id} className="py-4 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
                   <div>
-                    <span className="text-[10px] font-bold text-amber-400 uppercase tracking-wider block">
+                    <span className="text-[10px] font-mono font-bold text-[#86f5f6] uppercase tracking-wider block">
                       {evt.category} • {evt.venue}
                     </span>
                     <h4 className="font-bold text-white text-base mt-0.5">{evt.name}</h4>
@@ -695,12 +684,12 @@ export default function AdminConsolePage() {
                   <div className="flex items-center gap-3">
                     <span
                       className={cn(
-                        "px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider",
+                        "px-3 py-1 rounded-full text-xs font-mono font-bold uppercase tracking-wider",
                         evt.status === "live"
-                          ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"
+                          ? "bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/30"
                           : evt.status === "completed"
-                          ? "bg-slate-800 text-slate-400 border border-slate-700"
-                          : "bg-amber-500/20 text-amber-300 border border-amber-500/30"
+                          ? "bg-zinc-900 text-zinc-400 border border-zinc-800"
+                          : "bg-[#f5f8a9]/10 text-[#f5f8a9] border border-[#f5f8a9]/30"
                       )}
                     >
                       {evt.status}
@@ -708,9 +697,9 @@ export default function AdminConsolePage() {
 
                     <button
                       onClick={() => handleToggleEventStatus(evt.id)}
-                      className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 transition-all flex items-center gap-1.5"
+                      className="px-4 py-2 rounded-xl text-xs font-bold bg-black hover:bg-zinc-900 border border-zinc-800 text-zinc-200 transition-all flex items-center gap-1.5"
                     >
-                      <Play className="w-3.5 h-3.5 text-amber-400" /> Advance State
+                      <Play className="w-3.5 h-3.5 text-[#86f5f6]" /> Advance State
                     </button>
                   </div>
                 </div>
@@ -721,22 +710,19 @@ export default function AdminConsolePage() {
 
         {/* Tab 3: House Management */}
         {activeTab === "teams" && (
-          <div className="bg-slate-900/80 rounded-2xl border border-slate-800 p-6 space-y-6 backdrop-blur-md">
+          <div className="bg-zinc-950 rounded-2xl border border-zinc-800 p-6 space-y-6">
             <h3 className="text-lg font-bold text-white">Live House Standings Audit</h3>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               {teams.map((t) => (
-                <div key={t.id} className="p-4 bg-slate-950 rounded-xl border border-slate-800 flex items-center space-x-3">
-                  <div
-                    className="w-10 h-10 rounded-xl flex items-center justify-center font-bold text-lg text-white shadow-inner"
-                    style={{ backgroundColor: t.color_hex }}
-                  >
-                    {t.logo_symbol}
+                <div key={t.id} className="p-4 bg-black rounded-xl border border-zinc-800 flex items-center space-x-3">
+                  <div className="w-10 h-10 rounded-xl bg-zinc-900 border border-zinc-800 flex items-center justify-center font-mono font-bold text-sm text-[#86f5f6]">
+                    {t.houseCode}
                   </div>
                   <div>
                     <h4 className="font-bold text-white text-sm">{t.name} ({t.houseCode})</h4>
-                    <span className="text-xs text-amber-400 font-bold block">{t.total_points} Total House Pts</span>
-                    <span className="text-[10px] text-slate-400">
-                      🥇 {t.gold_count} Gold • 🥈 {t.silver_count} Silver • 🥉 {t.bronze_count} Bronze
+                    <span className="text-xs text-[#86f5f6] font-mono font-bold block">{t.total_points} Total House Pts</span>
+                    <span className="text-[10px] text-zinc-400 font-mono">
+                      Gold: {t.gold_count} • Silver: {t.silver_count} • Bronze: {t.bronze_count}
                     </span>
                   </div>
                 </div>
@@ -747,37 +733,37 @@ export default function AdminConsolePage() {
 
         {/* Tab 4: Custom Branding */}
         {activeTab === "branding" && (
-          <div className="bg-slate-900/80 rounded-2xl border border-slate-800 p-6 md:p-8 space-y-6 backdrop-blur-md max-w-xl">
+          <div className="bg-zinc-950 rounded-2xl border border-zinc-800 p-6 md:p-8 space-y-6 max-w-xl">
             <h3 className="text-lg font-bold text-white">Festival Branding & Portal Customization</h3>
             <div className="space-y-4">
               <div className="space-y-1">
-                <label className="text-xs font-bold text-slate-300">Festival Official Name</label>
+                <label className="text-xs font-bold text-zinc-300 font-mono">Festival Official Name</label>
                 <input
                   type="text"
                   value={festivalName}
                   onChange={(e) => setFestivalName(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm font-semibold text-white focus:outline-none focus:border-amber-500"
+                  className="w-full bg-black border border-zinc-800 rounded-xl px-4 py-2.5 text-sm font-semibold text-white focus:outline-none focus:border-[#86f5f6]/50"
                 />
               </div>
 
               <div className="space-y-1">
-                <label className="text-xs font-bold text-slate-300">Primary Brand Color</label>
+                <label className="text-xs font-bold text-zinc-300 font-mono">Primary Brand Color</label>
                 <div className="flex items-center gap-3">
                   <input
                     type="color"
                     value={primaryColor}
                     onChange={(e) => setPrimaryColor(e.target.value)}
-                    className="w-10 h-10 rounded-lg bg-slate-950 border border-slate-800 cursor-pointer"
+                    className="w-10 h-10 rounded-lg bg-black border border-zinc-800 cursor-pointer"
                   />
-                  <span className="font-mono text-xs text-slate-300">{primaryColor}</span>
+                  <span className="font-mono text-xs text-zinc-300">{primaryColor}</span>
                 </div>
               </div>
 
               <button
                 onClick={() => showToast("Branding settings saved successfully!")}
-                className="w-full py-3 rounded-xl font-bold text-sm bg-amber-500 hover:bg-amber-600 text-slate-950 transition-all shadow-md flex items-center justify-center gap-2"
+                className="w-full py-3 rounded-xl font-extrabold text-sm bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black transition-all flex items-center justify-center gap-2 hover:scale-105"
               >
-                <Save className="w-4 h-4" /> Save Branding Settings
+                <Save className="w-4 h-4 text-black" /> Save Branding Settings
               </button>
             </div>
           </div>

@@ -10,7 +10,7 @@ import {
   updateEventStatus,
   updateCheckinStatus,
 } from "@/lib/supabaseData";
-import { QrCode, Camera, CheckCircle2, UserCheck, ShieldCheck, AlertCircle, Search, Sparkles, MapPin, Radio, Clock, Loader2 } from "lucide-react";
+import { QrCode, Camera, CheckCircle2, UserCheck, Radio, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export default function InvigilatorPortalPage() {
@@ -114,7 +114,7 @@ export default function InvigilatorPortalPage() {
 
   if (isLoading || !currentEvent) {
     return (
-      <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
+      <div className="min-h-screen bg-black text-white flex flex-col">
         <IsolatedOfficialHeader
           portalTitle="Venue Invigilator & QR Pass Desk"
           roleBadge="Invigilator Portal"
@@ -123,8 +123,8 @@ export default function InvigilatorPortalPage() {
         />
         <div className="flex-1 flex items-center justify-center">
           <div className="flex flex-col items-center gap-3">
-            <Loader2 className="w-10 h-10 text-emerald-500 animate-spin" />
-            <span className="text-xs text-slate-400 font-mono">Loading Hall Entry Desk...</span>
+            <Loader2 className="w-10 h-10 text-[#86f5f6] animate-spin" />
+            <span className="text-xs text-zinc-400 font-mono">Loading Hall Entry Desk...</span>
           </div>
         </div>
       </div>
@@ -132,7 +132,7 @@ export default function InvigilatorPortalPage() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
+    <div className="min-h-screen bg-black text-white flex flex-col">
       <IsolatedOfficialHeader
         portalTitle="Venue Invigilator & QR Pass Desk"
         roleBadge="Invigilator Portal"
@@ -140,34 +140,33 @@ export default function InvigilatorPortalPage() {
         icon={QrCode}
       />
 
-
       {/* Toast Notification */}
       {toastMessage && (
-        <div className="fixed top-20 right-6 z-50 bg-emerald-500 text-slate-950 font-bold px-6 py-3 rounded-2xl shadow-2xl flex items-center gap-3 animate-slide-up">
-          <CheckCircle2 className="w-5 h-5 text-slate-950" />
+        <div className="fixed top-20 right-6 z-50 bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold px-6 py-3 rounded-2xl flex items-center gap-3">
+          <CheckCircle2 className="w-5 h-5 text-black" />
           {toastMessage}
         </div>
       )}
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8 flex-1 w-full space-y-8">
         {/* Header */}
-        <div className="bg-gradient-to-r from-emerald-950/60 via-slate-900 to-slate-900/90 p-6 md:p-8 rounded-2xl border border-emerald-900/40 backdrop-blur-md flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
+        <div className="bg-zinc-950 p-6 md:p-8 rounded-2xl border border-[#86f5f6]/20 flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
           <div>
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-bold uppercase tracking-wider mb-2">
-              <QrCode className="w-3.5 h-3.5 text-emerald-400" /> Hall Entry & QR Pass Operations
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-[#86f5f6] text-xs font-mono uppercase tracking-wider mb-2">
+              <QrCode className="w-3.5 h-3.5 text-[#86f5f6]" /> Hall Entry & QR Pass Operations
             </div>
-            <h1 className="text-3xl md:text-4xl font-extrabold font-serif bg-gradient-to-r from-white via-emerald-100 to-emerald-300 bg-clip-text text-transparent">
+            <h1 className="text-3xl md:text-4xl font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9]">
               Invigilator Desk
             </h1>
-            <p className="text-sm text-slate-400 mt-1">
+            <p className="text-sm text-zinc-400 mt-1">
               Select venue hall, verify candidate QR digital entry passes, and update live event status.
             </p>
           </div>
 
-          <div className="flex items-center gap-4 bg-slate-950 p-4 rounded-xl border border-slate-800">
+          <div className="flex items-center gap-4 bg-black p-4 rounded-xl border border-zinc-800">
             <div className="text-center">
-              <span className="text-xs text-slate-400 uppercase font-bold block">Hall Attendance</span>
-              <span className="text-2xl font-black font-serif text-emerald-400">
+              <span className="text-xs text-zinc-400 uppercase font-bold block">Hall Attendance</span>
+              <span className="text-2xl font-black font-mono text-[#86f5f6]">
                 {checkedInCount} / {enrolledForEvent.length}
               </span>
             </div>
@@ -175,15 +174,15 @@ export default function InvigilatorPortalPage() {
         </div>
 
         {/* Hall Selection & Status Bar */}
-        <div className="bg-slate-900/80 p-6 rounded-2xl border border-slate-800 backdrop-blur-md flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
+        <div className="bg-zinc-950 p-6 rounded-2xl border border-zinc-800 flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
           <div className="space-y-2 w-full md:w-auto">
-            <label className="text-xs font-bold uppercase tracking-wider text-slate-400 block">
+            <label className="text-xs font-bold uppercase tracking-wider text-zinc-400 block font-mono">
               Active Hall / Competition Event
             </label>
             <select
               value={selectedEventId}
               onChange={(e) => setSelectedEventId(e.target.value)}
-              className="bg-slate-950 border border-slate-800 text-white rounded-xl px-4 py-2.5 text-sm font-semibold w-full md:w-80 focus:outline-none focus:border-emerald-500"
+              className="bg-black border border-zinc-800 text-white rounded-xl px-4 py-2.5 text-sm font-semibold w-full md:w-80 focus:outline-none focus:border-[#86f5f6]/50"
             >
               {events.map((evt) => (
                 <option key={evt.id} value={evt.id}>
@@ -195,16 +194,16 @@ export default function InvigilatorPortalPage() {
 
           <div className="flex items-center gap-4 w-full md:w-auto justify-between md:justify-end">
             <div className="text-left">
-              <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider block">Hall Status</span>
-              <span className="text-sm font-bold text-white flex items-center gap-1.5">
-                <Radio className="w-4 h-4 text-emerald-400 animate-pulse" />
+              <span className="text-[10px] text-zinc-400 font-mono font-bold uppercase tracking-wider block">Hall Status</span>
+              <span className="text-sm font-bold text-white flex items-center gap-1.5 font-mono">
+                <Radio className="w-4 h-4 text-[#86f5f6] animate-pulse" />
                 {currentEvent.status.toUpperCase()}
               </span>
             </div>
 
             <button
               onClick={handleToggleEventStatus}
-              className="px-4 py-2.5 rounded-xl font-bold text-xs bg-emerald-600 hover:bg-emerald-700 text-white transition-all shadow-md shadow-emerald-500/20"
+              className="px-4 py-2.5 rounded-xl font-extrabold text-xs bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black transition-all hover:scale-105"
             >
               Toggle Status ({currentEvent.status === "pending" ? "Set Live" : currentEvent.status === "live" ? "Set Completed" : "Reset Pending"})
             </button>
@@ -214,18 +213,18 @@ export default function InvigilatorPortalPage() {
         {/* Camera / Manual Check-In Console */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
           {/* Scanner Console (Left Column) */}
-          <div className="lg:col-span-5 bg-slate-900/80 p-6 rounded-2xl border border-slate-800 backdrop-blur-md space-y-6">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-4">
+          <div className="lg:col-span-5 bg-zinc-950 p-6 rounded-2xl border border-zinc-800 space-y-6">
+            <div className="flex items-center justify-between border-b border-zinc-900 pb-4">
               <h3 className="font-bold text-white text-base flex items-center gap-2">
-                <Camera className="w-5 h-5 text-emerald-400" /> Digital Pass Verification
+                <Camera className="w-5 h-5 text-[#86f5f6]" /> Digital Pass Verification
               </h3>
 
-              <div className="flex gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800">
+              <div className="flex gap-1 bg-black p-1 rounded-xl border border-zinc-800">
                 <button
                   onClick={() => setActiveTab("camera")}
                   className={cn(
                     "px-3 py-1 rounded-lg text-xs font-bold transition-all",
-                    activeTab === "camera" ? "bg-emerald-500 text-slate-950" : "text-slate-400 hover:text-white"
+                    activeTab === "camera" ? "bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black" : "text-zinc-400 hover:text-white"
                   )}
                 >
                   Camera
@@ -234,7 +233,7 @@ export default function InvigilatorPortalPage() {
                   onClick={() => setActiveTab("manual")}
                   className={cn(
                     "px-3 py-1 rounded-lg text-xs font-bold transition-all",
-                    activeTab === "manual" ? "bg-emerald-500 text-slate-950" : "text-slate-400 hover:text-white"
+                    activeTab === "manual" ? "bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black" : "text-zinc-400 hover:text-white"
                   )}
                 >
                   Manual
@@ -245,22 +244,21 @@ export default function InvigilatorPortalPage() {
             {/* Camera Viewfinder Simulation */}
             {activeTab === "camera" && (
               <div className="space-y-4 text-center">
-                <div className="relative aspect-square max-w-xs mx-auto bg-slate-950 rounded-2xl border-2 border-dashed border-emerald-500/50 flex flex-col items-center justify-center p-6 overflow-hidden">
+                <div className="relative aspect-square max-w-xs mx-auto bg-black rounded-2xl border-2 border-dashed border-[#86f5f6]/40 flex flex-col items-center justify-center p-6 overflow-hidden">
                   {scannerActive ? (
                     <div className="relative w-full h-full flex flex-col items-center justify-center space-y-3">
-                      <div className="absolute inset-0 bg-emerald-500/10 animate-pulse rounded-xl" />
-                      <div className="w-48 h-48 border-2 border-emerald-400 rounded-xl relative flex items-center justify-center">
-                        <div className="w-full h-0.5 bg-emerald-400 absolute animate-bounce" />
-                        <QrCode className="w-24 h-24 text-emerald-400/40" />
+                      <div className="w-48 h-48 border-2 border-[#86f5f6] rounded-xl relative flex items-center justify-center">
+                        <div className="w-full h-0.5 bg-[#86f5f6] absolute animate-bounce" />
+                        <QrCode className="w-24 h-24 text-[#86f5f6]/40" />
                       </div>
-                      <span className="text-xs text-emerald-300 font-mono font-bold animate-pulse z-10">
+                      <span className="text-xs text-[#86f5f6] font-mono font-bold animate-pulse z-10">
                         Scanning Camera Viewfinder...
                       </span>
                     </div>
                   ) : (
                     <div className="space-y-3">
-                      <Camera className="w-16 h-16 text-slate-600 mx-auto" />
-                      <p className="text-xs text-slate-400 max-w-xs">
+                      <Camera className="w-16 h-16 text-zinc-600 mx-auto" />
+                      <p className="text-xs text-zinc-400 max-w-xs">
                         Click below to activate device webcam and scan candidate QR pass codes.
                       </p>
                     </div>
@@ -270,10 +268,10 @@ export default function InvigilatorPortalPage() {
                 <button
                   onClick={() => setScannerActive((prev) => !prev)}
                   className={cn(
-                    "w-full py-3 rounded-xl font-bold text-xs transition-all shadow-md",
+                    "w-full py-3 rounded-xl font-bold text-xs transition-all",
                     scannerActive
-                      ? "bg-red-500/20 text-red-300 border border-red-500/30 hover:bg-red-500/30"
-                      : "bg-emerald-600 text-white hover:bg-emerald-700 shadow-emerald-500/20"
+                      ? "bg-rose-500/20 text-rose-300 border border-rose-500/30 hover:bg-rose-500/30"
+                      : "bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black hover:scale-105"
                   )}
                 >
                   {scannerActive ? "Stop Camera Scanner" : "Start Camera Webcam Scanner"}
@@ -285,20 +283,20 @@ export default function InvigilatorPortalPage() {
             {activeTab === "manual" && (
               <div className="space-y-4">
                 <div className="space-y-2">
-                  <label className="text-xs font-bold text-slate-300 uppercase tracking-wider">
-                    Enter Candidate Registration No or QR Hash
+                  <label className="text-xs font-bold text-zinc-300 uppercase tracking-wider font-mono">
+                    Enter Candidate Chest No or QR Hash
                   </label>
                   <input
                     type="text"
-                    placeholder="e.g. ART-2026-001 or qr_hash_student_1"
+                    placeholder="e.g. COG4011"
                     value={scannedHash}
                     onChange={(e) => setScannedHash(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-800 text-white text-sm rounded-xl px-4 py-3 focus:outline-none focus:border-emerald-500"
+                    className="w-full bg-black border border-zinc-800 text-white text-sm rounded-xl px-4 py-3 focus:outline-none focus:border-[#86f5f6]/50 font-mono"
                   />
                 </div>
                 <button
                   onClick={() => handleSimulateScan(scannedHash)}
-                  className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl transition-all shadow-md shadow-emerald-500/20"
+                  className="w-full py-3 bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold text-xs rounded-xl transition-all hover:scale-105"
                 >
                   Verify Candidate Gate Pass
                 </button>
@@ -306,36 +304,36 @@ export default function InvigilatorPortalPage() {
             )}
 
             {/* Quick Demo Scan Buttons */}
-            <div className="pt-4 border-t border-slate-800 space-y-2">
-              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
+            <div className="pt-4 border-t border-zinc-900 space-y-2">
+              <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block font-mono">
                 Simulate Demo Gate Scans:
               </span>
               <div className="grid grid-cols-2 gap-2">
                 <button
                   onClick={() => handleSimulateScan(allCandidates[0]?.chest_number || "COG4011")}
-                  className="p-2 bg-slate-950 hover:bg-slate-800 border border-slate-800 rounded-xl text-left text-xs transition-all"
+                  className="p-2 bg-black hover:bg-zinc-900 border border-zinc-800 rounded-xl text-left text-xs transition-all"
                 >
                   <span className="font-bold text-white block">Student 1 (Valid)</span>
-                  <span className="text-[10px] text-slate-400 font-mono">{allCandidates[0]?.chest_number || "COG4011"}</span>
+                  <span className="text-[10px] text-zinc-400 font-mono">{allCandidates[0]?.chest_number || "COG4011"}</span>
                 </button>
                 <button
                   onClick={() => handleSimulateScan("INVALID-PASS")}
-                  className="p-2 bg-slate-950 hover:bg-slate-800 border border-slate-800 rounded-xl text-left text-xs transition-all"
+                  className="p-2 bg-black hover:bg-zinc-900 border border-zinc-800 rounded-xl text-left text-xs transition-all"
                 >
-                  <span className="font-bold text-red-400 block">Invalid Pass</span>
-                  <span className="text-[10px] text-slate-400">INVALID-PASS</span>
+                  <span className="font-bold text-rose-400 block">Invalid Pass</span>
+                  <span className="text-[10px] text-zinc-400 font-mono">INVALID-PASS</span>
                 </button>
               </div>
             </div>
           </div>
 
           {/* Enrolled Candidate Attendance List (Right Column) */}
-          <div className="lg:col-span-7 bg-slate-900/80 p-6 rounded-2xl border border-slate-800 backdrop-blur-md space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-4">
+          <div className="lg:col-span-7 bg-zinc-950 p-6 rounded-2xl border border-zinc-800 space-y-4">
+            <div className="flex items-center justify-between border-b border-zinc-900 pb-4">
               <h3 className="font-bold text-white text-base flex items-center gap-2">
-                <UserCheck className="w-5 h-5 text-emerald-400" /> Hall Candidate Roster
+                <UserCheck className="w-5 h-5 text-[#86f5f6]" /> Hall Candidate Roster
               </h3>
-              <span className="text-xs text-slate-400">
+              <span className="text-xs text-zinc-400 font-mono">
                 {enrolledForEvent.length} Candidates Registered
               </span>
             </div>
@@ -349,10 +347,10 @@ export default function InvigilatorPortalPage() {
                   <div
                     key={ec.id}
                     className={cn(
-                      "p-4 rounded-xl border transition-all flex items-center justify-between gap-4",
+                      "p-4 rounded-xl border transition-all flex items-center justify-between gap-4 bg-black",
                       isCheckedIn
-                        ? "bg-emerald-950/20 border-emerald-500/40"
-                        : "bg-slate-950/60 border-slate-800"
+                        ? "border-[#86f5f6]/40"
+                        : "border-zinc-800"
                     )}
                   >
                     <div>
@@ -360,15 +358,15 @@ export default function InvigilatorPortalPage() {
                         <h4 className="font-bold text-white text-sm">{cand?.name || ec.candidate_name}</h4>
                         <span
                           className="px-2 py-0.5 rounded text-[10px] font-bold text-white"
-                          style={{ backgroundColor: cand?.team_color || ec.team_color || '#F59E0B' }}
+                          style={{ backgroundColor: cand?.team_color || ec.team_color || '#86f5f6' }}
                         >
                           {cand?.team_name || ec.team_name}
                         </span>
                       </div>
-                      <div className="text-xs text-slate-400 mt-1">
-                        Chest No: <strong className="text-slate-200 font-mono">{cand?.chest_number || ec.chest_number}</strong>
+                      <div className="text-xs text-zinc-400 mt-1">
+                        Chest No: <strong className="text-white font-mono">{cand?.chest_number || ec.chest_number}</strong>
                         {isCheckedIn && (
-                          <span className="ml-3 text-emerald-400 font-semibold">
+                          <span className="ml-3 text-[#86f5f6] font-mono font-semibold">
                             Checked in at {new Date(ec.checked_in_at || Date.now()).toLocaleTimeString()}
                           </span>
                         )}
@@ -376,13 +374,13 @@ export default function InvigilatorPortalPage() {
                     </div>
 
                     {isCheckedIn ? (
-                      <span className="inline-flex items-center gap-1 text-xs font-bold px-3 py-1.5 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                      <span className="inline-flex items-center gap-1 text-xs font-mono font-bold px-3 py-1.5 rounded-lg bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/30">
                         <CheckCircle2 className="w-4 h-4" /> Attendance Verified
                       </span>
                     ) : (
                       <button
                         onClick={() => handleCheckInCandidate(ec.candidate_id)}
-                        className="text-xs font-bold px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-slate-950 transition-all hover:scale-105"
+                        className="text-xs font-extrabold px-4 py-2 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black transition-all hover:scale-105"
                       >
                         Confirm Check-In
                       </button>
