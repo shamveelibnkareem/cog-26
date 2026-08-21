@@ -34,8 +34,11 @@ import {
   Sparkles,
   ChevronDown,
   Check,
+  QrCode,
+  X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { QRCodeSVG } from "qrcode.react";
 
 const TL_SESSION_KEY = "tl_active_team_id";
 
@@ -44,6 +47,7 @@ export default function TeamLeaderPortalPage() {
   const [teams, setTeams] = useState<Team[]>([]);
   const [events, setEvents] = useState<CompetitionEvent[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [selectedQrCandidate, setSelectedQrCandidate] = useState<EventCandidate | null>(null);
 
   // Session authentication state
   const [activeTeamId, setActiveTeamId] = useState<string | null>(null);
@@ -768,16 +772,26 @@ export default function TeamLeaderPortalPage() {
                           </span>
                         </td>
                         <td className="py-4 px-4 text-right">
-                          <button
-                            onClick={() =>
-                              handleRemoveRegistration(item.id, item.candidate_name, item.chest_number)
-                            }
-                            className="p-2 rounded-xl bg-rose-500/10 text-rose-400 hover:bg-rose-500/20 border border-rose-500/30 transition-all text-xs font-semibold inline-flex items-center gap-1.5"
-                            title="Remove Registration"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                            <span>Remove</span>
-                          </button>
+                          <div className="flex items-center justify-end gap-2">
+                            <button
+                              onClick={() => setSelectedQrCandidate(item)}
+                              className="p-2 rounded-xl bg-[#86f5f6]/10 text-[#86f5f6] hover:bg-[#86f5f6]/20 border border-[#86f5f6]/30 transition-all text-xs font-semibold inline-flex items-center gap-1.5 font-mono"
+                              title="View Dynamic QR Pass"
+                            >
+                              <QrCode className="w-3.5 h-3.5" />
+                              <span>View Pass</span>
+                            </button>
+                            <button
+                              onClick={() =>
+                                handleRemoveRegistration(item.id, item.candidate_name, item.chest_number)
+                              }
+                              className="p-2 rounded-xl bg-rose-500/10 text-rose-400 hover:bg-rose-500/20 border border-rose-500/30 transition-all text-xs font-semibold inline-flex items-center gap-1.5"
+                              title="Remove Registration"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>Remove</span>
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );
@@ -788,6 +802,53 @@ export default function TeamLeaderPortalPage() {
           </div>
         </div>
       </main>
+
+      {/* Dynamic QR Pass Modal */}
+      {selectedQrCandidate && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-black border border-[#86f5f6]/20 rounded-3xl max-w-sm w-full p-6 text-center space-y-5 shadow-2xl relative">
+            <button
+              onClick={() => setSelectedQrCandidate(null)}
+              className="absolute top-4 right-4 p-2 text-zinc-400 hover:text-white rounded-full bg-zinc-900 border border-zinc-800 transition-colors"
+            >
+              <X className="w-4 h-4" />
+            </button>
+
+            <div className="space-y-1">
+              <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-[#86f5f6] bg-[#86f5f6]/10 px-3 py-1 rounded-full border border-[#86f5f6]/20 inline-block">
+                Digital Entry Gate Pass
+              </span>
+              <h2 className="text-xl font-bold font-serif text-white pt-1">
+                {selectedQrCandidate.candidate_name}
+              </h2>
+              <p className="text-xs text-zinc-400 font-mono">
+                {selectedQrCandidate.team_name} • {selectedQrCandidate.section || "Hizone"}
+              </p>
+            </div>
+
+            {/* Dynamic QR Code */}
+            <div className="bg-white p-4 rounded-2xl mx-auto w-48 h-48 flex items-center justify-center border-2 border-[#86f5f6]/40 shadow-inner">
+              <QRCodeSVG
+                value={selectedQrCandidate.chest_number || selectedQrCandidate.candidate_id}
+                size={160}
+                level="H"
+                includeMargin={false}
+              />
+            </div>
+
+            <div className="bg-zinc-950 p-3 rounded-xl border border-zinc-800 text-center font-mono">
+              <span className="text-[10px] text-zinc-500 uppercase block">Chest Number Payload</span>
+              <span className="text-lg font-black text-[#86f5f6] tracking-widest">
+                {selectedQrCandidate.chest_number || "COG4011"}
+              </span>
+            </div>
+
+            <p className="text-[11px] text-zinc-400 italic">
+              Screenshot or present this pass at entry gate scanners for instant check-in.
+            </p>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

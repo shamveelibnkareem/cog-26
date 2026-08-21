@@ -36,6 +36,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Html5Qrcode } from "html5-qrcode";
+import { QRCodeSVG } from "qrcode.react";
 
 export default function StudentPortalPage() {
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
@@ -380,44 +381,75 @@ export default function StudentPortalPage() {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
             {/* Enrolled Events Schedule, QR Pass & Camera Scanner (Left Column) */}
             <div className="lg:col-span-5 space-y-6">
-              {/* QR Venue Pass Card & Camera Scanner */}
-              <div className="bg-zinc-950 p-6 rounded-2xl border border-zinc-800 text-center space-y-4">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-[#86f5f6] uppercase tracking-wider block font-mono">
-                    Digital QR Entry Pass & Scanner
+              {/* Digital Candidate QR Entry Pass Card */}
+              <div className="bg-zinc-950 p-6 rounded-2xl border border-zinc-800 text-center space-y-4 shadow-xl">
+                <div className="flex items-center justify-between border-b border-zinc-900 pb-3">
+                  <span className="text-xs font-bold text-[#86f5f6] uppercase tracking-wider font-mono">
+                    Digital Candidate Gate Pass
                   </span>
+                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/30">
+                    {activeStudent.chest_number || "COG4011"}
+                  </span>
+                </div>
+
+                <div className="bg-white p-4 rounded-2xl mx-auto w-48 h-48 flex items-center justify-center border-2 border-[#86f5f6]/40 shadow-inner">
+                  <QRCodeSVG
+                    value={activeStudent.chest_number || activeStudent.qr_hash}
+                    size={160}
+                    level="H"
+                    includeMargin={false}
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <span className="text-xs font-mono text-zinc-400 block">
+                    CHEST NO: <strong className="text-white font-bold">{activeStudent.chest_number}</strong>
+                  </span>
+                  <p className="text-[11px] text-zinc-400">
+                    Present this auto-generated QR pass at entry hall gates for instant volunteer check-in.
+                  </p>
+                </div>
+              </div>
+
+              {/* Interactive QR Code Scanner Section */}
+              <div className="bg-zinc-950 p-6 rounded-2xl border border-zinc-800 space-y-4">
+                <div className="flex items-center justify-between border-b border-zinc-900 pb-3">
+                  <h3 className="text-sm font-bold text-white flex items-center gap-2 font-mono">
+                    <Camera className="w-4 h-4 text-[#86f5f6]" /> QR Code Scanner
+                  </h3>
                   <button
                     onClick={() => setScannerActive((prev) => !prev)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/30 hover:bg-[#86f5f6]/20 transition-all font-mono"
+                    className={cn(
+                      "px-3 py-1.5 rounded-xl text-xs font-bold font-mono transition-all border flex items-center gap-1.5",
+                      scannerActive
+                        ? "bg-rose-500/10 text-rose-400 border-rose-500/30 hover:bg-rose-500/20"
+                        : "bg-[#86f5f6]/10 text-[#86f5f6] border-[#86f5f6]/30 hover:bg-[#86f5f6]/20"
+                    )}
                   >
                     <Camera className="w-3.5 h-3.5" />
-                    {scannerActive ? "Show QR Code" : "Scan QR Code"}
+                    <span>{scannerActive ? "Stop Camera" : "Start Camera Scanner"}</span>
                   </button>
                 </div>
 
                 {scannerActive ? (
-                  <div className="w-48 h-48 mx-auto relative rounded-xl overflow-hidden border-2 border-dashed border-[#86f5f6]/50 bg-black flex items-center justify-center">
+                  <div className="w-full aspect-square max-w-[260px] mx-auto relative rounded-xl overflow-hidden border-2 border-dashed border-[#86f5f6]/50 bg-black flex items-center justify-center">
                     <div id="student-qr-reader" className="w-full h-full" />
                   </div>
                 ) : (
-                  <div className="w-44 h-44 bg-white p-4 rounded-2xl mx-auto flex items-center justify-center border-2 border-[#86f5f6]/40">
-                    <QrCode className="w-36 h-36 text-black" />
+                  <div className="p-6 bg-black rounded-xl border border-zinc-900 text-center space-y-2">
+                    <QrCode className="w-10 h-10 text-zinc-600 mx-auto" />
+                    <p className="text-xs text-zinc-400">
+                      Click <strong className="text-[#86f5f6]">Start Camera Scanner</strong> above to scan pass codes using device webcam.
+                    </p>
                   </div>
                 )}
 
                 {scannedResult && (
-                  <div className="p-2.5 rounded-xl bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-xs text-[#86f5f6] font-mono flex items-center justify-center gap-2">
-                    <CheckCircle2 className="w-4 h-4 text-[#86f5f6]" />
-                    <span>Scanned: {scannedResult}</span>
+                  <div className="p-3 rounded-xl bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-xs text-[#86f5f6] font-mono flex items-center gap-2 animate-fade-in">
+                    <CheckCircle2 className="w-4 h-4 text-[#86f5f6] shrink-0" />
+                    <span>Scanned Code: <strong className="text-white">{scannedResult}</strong></span>
                   </div>
                 )}
-
-                <span className="text-xs font-mono text-zinc-400 block">
-                  HASH: {activeStudent.qr_hash}
-                </span>
-                <p className="text-xs text-zinc-400">
-                  Present this QR code at hall gates for volunteer check-in verification.
-                </p>
               </div>
 
               {/* My Schedule & Personal Results */}

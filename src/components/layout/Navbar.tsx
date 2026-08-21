@@ -88,29 +88,29 @@ export function Navbar() {
         </div>
       </div>
 
-      {/* Mobile Menu Overlay (strictly md:hidden, perfectly centered full-screen) */}
+      {/* Mobile Menu Overlay (Bulletproof 100dvh Full-Screen Centered Container) */}
       {isMobileMenuOpen && (
-        <div className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-md flex flex-col items-center justify-center md:hidden p-6">
-          {/* Top Right Absolute Close Button */}
+        <div className="fixed inset-0 h-[100dvh] w-full bg-black/80 backdrop-blur-md z-[100] flex flex-col items-center justify-center md:hidden p-6">
+          {/* Isolated Absolute Close Button */}
           <button
             onClick={() => setIsMobileMenuOpen(false)}
-            className="absolute top-6 right-6 p-2 text-zinc-400 hover:text-white transition-colors"
+            className="absolute top-6 right-6 p-2 text-zinc-400 hover:text-white transition-colors z-10"
             aria-label="Close Menu"
           >
             <X className="w-7 h-7" />
           </button>
 
-          {/* Centered Navigation Card */}
-          <div className="bg-zinc-950 border border-[#86f5f6]/30 p-8 rounded-3xl max-w-xs w-full space-y-6 flex flex-col items-center justify-center shadow-2xl relative">
-            <div className="flex flex-col items-center gap-2 text-center pb-2 border-b border-zinc-800 w-full">
+          {/* Centered Card & Navigation Link Wrapper */}
+          <div className="bg-zinc-950 border border-[#86f5f6]/30 p-8 rounded-3xl max-w-xs w-full shadow-2xl flex flex-col items-center justify-center gap-6 relative">
+            <div className="flex flex-col items-center gap-2 text-center pb-3 border-b border-zinc-800 w-full">
               <div className="p-2.5 bg-gradient-to-tr from-[#86f5f6] to-[#f5f8a9] rounded-xl">
                 <Trophy className="w-6 h-6 text-black" />
               </div>
               <span className="font-bold text-white text-base">Navigation</span>
             </div>
 
-            {/* Centered Navigation Links */}
-            <nav className="flex flex-col space-y-3 w-full items-center">
+            {/* Inner Navigation Link Wrapper */}
+            <nav className="flex flex-col items-center justify-center gap-3.5 w-full">
               {navItems.map((item) => {
                 const Icon = item.icon;
                 const isActive =

@@ -24,8 +24,11 @@ import {
   ArrowLeft,
   Layers,
   RotateCcw,
+  QrCode,
+  X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { QRCodeSVG } from "qrcode.react";
 
 interface PendingRemoval {
   id: string;
@@ -40,6 +43,7 @@ export default function AdminZoneDeskPage() {
   const [events, setEvents] = useState<CompetitionEvent[]>([]);
   const [isLoaded, setIsLoaded] = useState(false);
   const [isRealtimeActive, setIsRealtimeActive] = useState(false);
+  const [selectedQrCandidate, setSelectedQrCandidate] = useState<EventCandidate | null>(null);
 
   // Filters
   const [searchQuery, setSearchQuery] = useState("");
@@ -463,16 +467,26 @@ export default function AdminZoneDeskPage() {
                           </span>
                         </td>
                         <td className="py-4 px-4 text-right">
-                          <button
-                            onClick={() =>
-                              handleAdminRemoveRegistration(item.id, item.candidate_name, item.chest_number)
-                            }
-                            className="p-2 rounded-xl bg-rose-500/10 text-rose-400 hover:bg-rose-500/20 border border-rose-500/30 transition-all text-xs font-semibold inline-flex items-center gap-1.5"
-                            title="Remove Registration (5s Undo safety)"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                            <span>Remove</span>
-                          </button>
+                          <div className="flex items-center justify-end gap-2 font-mono">
+                            <button
+                              onClick={() => setSelectedQrCandidate(item)}
+                              className="p-2 rounded-xl bg-[#86f5f6]/10 text-[#86f5f6] hover:bg-[#86f5f6]/20 border border-[#86f5f6]/30 transition-all text-xs font-semibold inline-flex items-center gap-1.5"
+                              title="View Dynamic QR Gate Pass"
+                            >
+                              <QrCode className="w-3.5 h-3.5" />
+                              <span>View QR Pass</span>
+                            </button>
+                            <button
+                              onClick={() =>
+                                handleAdminRemoveRegistration(item.id, item.candidate_name, item.chest_number)
+                              }
+                              className="p-2 rounded-xl bg-rose-500/10 text-rose-400 hover:bg-rose-500/20 border border-rose-500/30 transition-all text-xs font-semibold inline-flex items-center gap-1.5"
+                              title="Remove Registration (5s Undo safety)"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>Remove</span>
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );
@@ -483,6 +497,60 @@ export default function AdminZoneDeskPage() {
           </div>
         </div>
       </main>
+
+      {/* Admin Zone Desk QR Pass Modal */}
+      {selectedQrCandidate && (
+        <div className="fixed inset-0 z-50 bg-[#000000]/90 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-[#000000] border border-[#86f5f6]/20 rounded-3xl max-w-sm w-full p-6 text-center space-y-5 relative font-mono shadow-none">
+            <button
+              onClick={() => setSelectedQrCandidate(null)}
+              className="absolute top-4 right-4 p-2 text-zinc-400 hover:text-white rounded-full bg-black border border-[#86f5f6]/20 transition-colors"
+            >
+              <X className="w-4 h-4 text-[#86f5f6]" />
+            </button>
+
+            <div className="space-y-1.5">
+              <span className="text-[10px] uppercase tracking-widest text-[#86f5f6] bg-[#86f5f6]/10 px-3 py-1 rounded-full border border-[#86f5f6]/20 inline-block font-bold">
+                Admin Zone Desk Gate Verification
+              </span>
+              <h2 className="text-xl font-bold text-white pt-1 font-serif">
+                {selectedQrCandidate.candidate_name}
+              </h2>
+              <p className="text-xs text-zinc-400">
+                {selectedQrCandidate.team_name} • {selectedQrCandidate.section || "Hizone"}
+              </p>
+            </div>
+
+            {/* Dynamic QR Rendering */}
+            <div className="bg-white p-4 rounded-2xl mx-auto w-48 h-48 flex items-center justify-center border border-[#86f5f6]/30">
+              <QRCodeSVG
+                value={selectedQrCandidate.chest_number || selectedQrCandidate.candidate_id}
+                size={160}
+                level="H"
+                includeMargin={false}
+              />
+            </div>
+
+            <div className="bg-black p-3.5 rounded-xl border border-[#86f5f6]/20 text-center">
+              <span className="text-[10px] text-zinc-500 uppercase block">Candidate Chest Number Payload</span>
+              <span className="text-xl font-black bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] bg-clip-text text-transparent tracking-widest">
+                {selectedQrCandidate.chest_number || "COG4011"}
+              </span>
+            </div>
+
+            <div className="text-[11px] text-zinc-400 border-t border-zinc-900 pt-3 space-y-1 text-left">
+              <div className="flex justify-between">
+                <span>Enrolled Event:</span>
+                <strong className="text-white">{events.find(e => e.id === selectedQrCandidate.event_id)?.name || selectedQrCandidate.event_id}</strong>
+              </div>
+              <div className="flex justify-between">
+                <span>Check-in Status:</span>
+                <span className="text-[#86f5f6] font-bold uppercase">{selectedQrCandidate.checkin_status}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

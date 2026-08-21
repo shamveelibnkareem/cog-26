@@ -131,10 +131,15 @@ export default function InvigilatorPortalPage() {
   };
 
   const handleSimulateScan = async (hash: string) => {
+    const trimmed = hash.trim();
+    if (!trimmed) return;
+    const lower = trimmed.toLowerCase();
+
     const matched = allCandidates.find(
       (c) =>
-        c.qr_hash === hash ||
-        (c.chest_number && c.chest_number.toLowerCase() === hash.trim().toLowerCase())
+        (c.chest_number && c.chest_number.toLowerCase() === lower) ||
+        (c.qr_hash && c.qr_hash.toLowerCase() === lower) ||
+        c.id === trimmed
     );
 
     if (matched) {
@@ -151,9 +156,9 @@ export default function InvigilatorPortalPage() {
       );
       await updateCheckinStatus(matched.id, selectedEventId);
       setScannedHash("");
-      showToast(`Verified & Checked In ${matched.name}!`);
+      showToast(`Verified & Checked In ${matched.name} [Chest No: ${matched.chest_number}]!`);
     } else {
-      showToast("QR Pass invalid or candidate not enrolled in this competition!");
+      showToast(`Invalid QR Pass or no candidate found matching "${trimmed}"!`);
     }
   };
 
