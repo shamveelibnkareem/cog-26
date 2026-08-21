@@ -6,6 +6,7 @@ import {
   EventCandidate,
   Certificate,
   PrizeClaim,
+  ZonePoints,
 } from "@/lib/types";
 
 export function isSupabaseConfigured(): boolean {
@@ -857,15 +858,15 @@ export async function updateCandidateScore(
  * Update team points and medal counts in Supabase `teams` table.
  */
 /**
- * Update team points and medal counts in Supabase `teams` table.
+ * Update team points in Supabase `teams` table.
  */
 export async function updateTeamPoints(
   teamId: string,
   total_points: number,
-  gold_count: number,
-  silver_count: number,
-  bronze_count: number,
-  zone_points?: Record<string, number>
+  gold_count?: number,
+  silver_count?: number,
+  bronze_count?: number,
+  zone_points?: Record<string, number> | ZonePoints
 ): Promise<boolean> {
   if (!isSupabaseConfigured()) return true;
 
@@ -873,9 +874,6 @@ export async function updateTeamPoints(
     const supabase = createClient();
     const updatePayload: any = {
       total_points: Number(total_points) || 0,
-      gold_count: Number(gold_count) || 0,
-      silver_count: Number(silver_count) || 0,
-      bronze_count: Number(bronze_count) || 0,
     };
     if (zone_points) {
       updatePayload.zone_points = zone_points;

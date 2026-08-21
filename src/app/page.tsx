@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { Navbar } from "@/components/layout/Navbar";
 import {
@@ -19,9 +19,10 @@ import {
   Palette,
   Image as ImageIcon
 } from "lucide-react";
+import { cn } from "@/lib/utils";
 
 export default function Home() {
-  // Real-time updates for bottom typewriter/terminal ticker
+  // Real-time updates for typewriter/terminal ticker
   const updateMessages = [
     "BAGDAD LEADS OVERALL CHAMPIONSHIP WITH 122 POINTS",
     "QURTHUBA & KHURASAN IN TIGHT RACE FOR TOP CHAMPIONSHIP TITLE",
@@ -35,6 +36,27 @@ export default function Home() {
   const [displayText, setDisplayText] = useState("");
   const [isDeleting, setIsDeleting] = useState(false);
   const [typingSpeed, setTypingSpeed] = useState(60);
+
+  // Mobile Scroll Reveal State for Text Content
+  const [textInView, setTextInView] = useState(false);
+  const textRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setTextInView(true);
+        }
+      },
+      { threshold: 0.15 }
+    );
+
+    if (textRef.current) {
+      observer.observe(textRef.current);
+    }
+
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
     const fullText = updateMessages[currentMsgIndex];
@@ -65,86 +87,170 @@ export default function Home() {
 
   return (
     <div className="relative min-h-screen bg-black text-white selection:bg-[#86f5f6] selection:text-black overflow-x-hidden">
-      {/* Global Navbar */}
-      <Navbar />
+      {/* 250ms Delayed Navbar Slide-Down */}
+      <div className="animate-slide-down-navbar">
+        <Navbar />
+      </div>
 
-      {/* ========================================================================= */}
-      {/* 1. HERO SECTION (Full Height min-h-svh) */}
-      {/* ========================================================================= */}
-      <section className="relative min-h-svh flex flex-col justify-between items-center pt-8 pb-4 px-4 sm:px-6 border-b border-[#86f5f6]/20 bg-black">
-        
-        <div className="my-auto max-w-5xl mx-auto text-center space-y-8 relative z-10">
-          {/* Status Badge */}
-          <div className="inline-flex items-center gap-2.5 px-5 py-2 rounded-full border border-[#86f5f6]/30 bg-zinc-950 text-[#86f5f6] text-xs font-mono tracking-widest uppercase">
-            <span className="w-2.5 h-2.5 rounded-full bg-[#86f5f6] animate-ping" />
-            <Sparkles className="w-4 h-4 text-[#f5f8a9]" /> Official Festival Platform 2026
+      {/* Desktop-Only Live Updates Terminal Ticker Bar (Top below Navbar) */}
+      <div className="hidden lg:block w-full max-w-7xl mx-auto px-4 sm:px-6 md:px-12 pt-3 pb-1 relative z-30 animate-slide-down-ticker">
+        <div className="p-3 bg-zinc-950 border border-[#86f5f6]/20 rounded-xl flex items-center gap-3 font-mono text-xs">
+          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/30 font-bold shrink-0">
+            <Terminal className="w-3.5 h-3.5" /> LIVE UPDATES
           </div>
-
-          {/* Large Event Title with Aqua Cyan & Pale Yellow Gradient */}
-          <div className="space-y-4">
-            <h1 className="text-5xl sm:text-7xl md:text-8xl font-black tracking-tight leading-none uppercase">
-              <span className="text-white block">ANNUAL INTER-HOUSE</span>
-              <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#86f5f6] via-white to-[#f5f8a9]">
-                ART FESTIVAL 2026
-              </span>
-            </h1>
-            <p className="text-base sm:text-xl text-zinc-400 max-w-3xl mx-auto font-light leading-relaxed">
-              Experience the pinnacle of artistic expression, live scoring, house leaderboards, and digital candidate passes across all competition zones.
-            </p>
-          </div>
-
-          {/* Primary CTA Buttons with Flat Cyan-to-Yellow Gradients */}
-          <div className="flex flex-wrap justify-center gap-4 pt-4">
-            <Link
-              href="/standings"
-              className="inline-flex items-center gap-2 px-8 py-4 rounded-xl font-extrabold text-sm bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black hover:opacity-95 transition-all hover:scale-105"
-            >
-              <Trophy className="w-5 h-5 text-black" /> View Live Standings <ArrowRight className="w-4 h-4 text-black" />
-            </Link>
-
-            <Link
-              href="/student"
-              className="inline-flex items-center gap-2 px-8 py-4 rounded-xl font-extrabold text-sm bg-zinc-950 border border-[#86f5f6]/40 text-[#86f5f6] hover:bg-zinc-900 transition-all hover:scale-105"
-            >
-              <User className="w-5 h-5 text-[#86f5f6]" /> Participant Login
-            </Link>
-
-            <Link
-              href="/results"
-              className="inline-flex items-center gap-2 px-8 py-4 rounded-xl font-extrabold text-sm bg-zinc-950 border border-zinc-800 text-zinc-200 hover:border-[#86f5f6]/40 hover:text-white transition-all"
-            >
-              <Activity className="w-5 h-5 text-[#86f5f6]" /> Event Results
-            </Link>
-          </div>
-
-          {/* Key Metrics Counter Strip */}
-          <div className="pt-8 grid grid-cols-3 gap-4 max-w-2xl mx-auto">
-            <div className="p-4 bg-zinc-950 border border-[#86f5f6]/20 rounded-2xl text-center">
-              <span className="text-3xl sm:text-4xl font-extrabold text-[#86f5f6] font-mono block">16</span>
-              <span className="text-[10px] sm:text-xs font-bold uppercase text-zinc-400 tracking-wider">House Teams</span>
-            </div>
-            <div className="p-4 bg-zinc-950 border border-[#f5f8a9]/20 rounded-2xl text-center">
-              <span className="text-3xl sm:text-4xl font-extrabold text-[#f5f8a9] font-mono block">3</span>
-              <span className="text-[10px] sm:text-xs font-bold uppercase text-zinc-400 tracking-wider">Zones (Hi/D/P)</span>
-            </div>
-            <div className="p-4 bg-zinc-950 border border-zinc-800 rounded-2xl text-center">
-              <span className="text-3xl sm:text-4xl font-extrabold text-white font-mono block">710</span>
-              <span className="text-[10px] sm:text-xs font-bold uppercase text-zinc-400 tracking-wider">Enrolled Candidates</span>
-            </div>
+          <div className="text-[#86f5f6] tracking-wide truncate">
+            <span>{displayText}</span>
+            <span className="inline-block w-2 h-4 bg-[#86f5f6] ml-1 animate-pulse" />
           </div>
         </div>
+      </div>
 
-        {/* Bottom Sleek Terminal/Typewriter Animation Notification Bar */}
-        <div className="w-full max-w-5xl mx-auto mt-8 mb-2 z-10">
-          <div className="p-3 bg-zinc-950 border border-[#86f5f6]/20 rounded-xl flex items-center gap-3 font-mono text-xs">
-            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/30 font-bold shrink-0">
-              <Terminal className="w-3.5 h-3.5" /> LIVE UPDATES
+      {/* ========================================================================= */}
+      {/* 1. HERO SECTION (Splash Screen on Mobile / Split Layout on Desktop) */}
+      {/* ========================================================================= */}
+      <section className="relative min-h-svh lg:min-h-[calc(100vh-80px)] flex flex-col justify-between pt-2 lg:pt-0 pb-16 lg:pb-6 px-4 sm:px-6 md:px-12 border-b border-[#86f5f6]/20 bg-black overflow-hidden">
+        
+        <div className="max-w-7xl mx-auto w-full my-auto flex flex-col lg:grid lg:grid-cols-2 gap-8 lg:gap-8 items-center relative z-10 py-4 lg:py-2">
+          
+          {/* 1. GRAPHIC COLUMN (Order-1 on Mobile Splash Screen, Order-2 on Desktop) */}
+          <div className="order-1 lg:order-2 relative w-full h-[calc(100svh-160px)] min-h-[460px] lg:h-[400px] lg:max-h-[58vh] lg:min-h-0 lg:scale-90 lg:origin-center flex flex-col items-center justify-center py-6 lg:py-0 animate-fade-in-graphic">
+            {/* Background Geometric Radial Dot Pattern */}
+            <div className="absolute inset-0 bg-[radial-gradient(#86f5f6_1px,transparent_1px)] [background-size:24px_24px] opacity-10 pointer-events-none" />
+
+            {/* Outer Floating Abstract Frame 1 (Cyan Border) */}
+            <div className="absolute w-[280px] h-[280px] sm:w-[360px] sm:h-[360px] lg:w-[320px] lg:h-[320px] rounded-3xl border border-[#86f5f6]/20 bg-zinc-950/40 backdrop-blur-sm animate-float-down" />
+
+            {/* Inner Floating Abstract Circle (Yellow Border) */}
+            <div className="absolute w-[240px] h-[240px] sm:w-[300px] sm:h-[300px] lg:w-[270px] lg:h-[270px] rounded-full border border-dashed border-[#f5f8a9]/30 bg-black/60 animate-float-up" />
+
+            {/* Floating Theme Card 1 (Top Right): Creative Horizons */}
+            <div className="absolute top-2 right-2 sm:right-6 p-4 rounded-2xl bg-zinc-950 border border-[#86f5f6]/30 space-y-2 animate-float-down z-20 w-56 sm:w-60">
+              <div className="flex items-center justify-between text-[10px] font-mono font-bold text-[#86f5f6] uppercase tracking-wider">
+                <span>CREATIVE HORIZONS</span>
+                <Sparkles className="w-3.5 h-3.5 text-[#86f5f6]" />
+              </div>
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-xl bg-[#86f5f6]/10 border border-[#86f5f6]/30 flex items-center justify-center text-[#86f5f6] font-mono font-bold text-xs">
+                  <Palette className="w-4 h-4 text-[#86f5f6]" />
+                </div>
+                <div>
+                  <span className="font-bold text-white text-xs block">Visual Arts 2026</span>
+                  <span className="text-[10px] text-zinc-400 font-mono">Oil, Charcoal & Craft</span>
+                </div>
+              </div>
             </div>
-            <div className="text-[#86f5f6] tracking-wide truncate">
-              <span>{displayText}</span>
-              <span className="inline-block w-2 h-4 bg-[#86f5f6] ml-1 animate-pulse" />
+
+            {/* Floating Theme Card 2 (Bottom Left): Festival Aesthetic */}
+            <div className="absolute bottom-4 left-2 sm:left-4 p-4 rounded-2xl bg-zinc-950 border border-[#f5f8a9]/30 space-y-2 animate-float-up z-20 w-56 sm:w-60">
+              <div className="flex items-center justify-between text-[10px] font-mono font-bold text-[#f5f8a9] uppercase tracking-wider">
+                <span>FESTIVAL AESTHETIC</span>
+                <Flame className="w-3.5 h-3.5 text-[#f5f8a9]" />
+              </div>
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-xl bg-[#f5f8a9]/10 border border-[#f5f8a9]/30 flex items-center justify-center text-[#f5f8a9] font-mono font-bold text-xs">
+                  <ImageIcon className="w-4 h-4 text-[#f5f8a9]" />
+                </div>
+                <div>
+                  <span className="font-bold text-white text-xs block">Contemporary Stage</span>
+                  <span className="text-[10px] text-zinc-400 font-mono">Expression & Harmony</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Center Motif Art Badge */}
+            <div className="relative z-30 p-7 lg:p-6 rounded-3xl bg-zinc-950 border border-[#86f5f6]/30 text-center space-y-3 max-w-xs animate-float-drift">
+              <div className="w-14 h-14 rounded-2xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] flex items-center justify-center text-black font-black text-xl mx-auto">
+                <Palette className="w-7 h-7 text-black" />
+              </div>
+              <div>
+                <span className="text-[10px] font-mono font-bold text-[#86f5f6] uppercase tracking-widest block">
+                  ART & PHILOSOPHY
+                </span>
+                <h3 className="text-lg font-extrabold text-white mt-0.5">Harmonies of Expression</h3>
+                <span className="text-[10px] text-zinc-400 block mt-1 font-mono uppercase tracking-wider">
+                  FINE ARTS • SKETCHING • STAGE
+                </span>
+              </div>
             </div>
           </div>
+
+          {/* 2. MOBILE-ONLY LIVE UPDATES TICKER BAR (Order-2 directly below Splash Graphic on Mobile) */}
+          <div className="order-2 lg:hidden w-full pt-2 pb-6 z-30 animate-slide-down-ticker">
+            <div className="p-3 bg-zinc-950 border border-[#86f5f6]/20 rounded-xl flex items-center gap-3 font-mono text-xs">
+              <div className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/30 font-bold shrink-0">
+                <Terminal className="w-3.5 h-3.5" /> LIVE UPDATES
+              </div>
+              <div className="text-[#86f5f6] tracking-wide truncate">
+                <span>{displayText}</span>
+                <span className="inline-block w-2 h-4 bg-[#86f5f6] ml-1 animate-pulse" />
+              </div>
+            </div>
+          </div>
+
+          {/* 3. TEXT COLUMN (Order-3 on Mobile centered & pushed below fold, Order-1 on Desktop left-aligned) */}
+          <div
+            ref={textRef}
+            className={cn(
+              "order-3 lg:order-1 space-y-6 lg:space-y-4 text-center lg:text-left flex flex-col items-center lg:items-start transition-all duration-700 ease-out pt-6 lg:pt-0",
+              textInView
+                ? "opacity-100 translate-y-0"
+                : "opacity-0 translate-y-10 lg:opacity-100 lg:translate-y-0"
+            )}
+          >
+            {/* Title & Subtitle */}
+            <div className="space-y-3 lg:space-y-2 text-center lg:text-left">
+              <h1 className="text-4xl sm:text-6xl lg:text-5xl xl:text-6xl font-black tracking-tight leading-none uppercase">
+                <span className="text-white block">ANNUAL INTER-TEAM</span>
+                <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#86f5f6] via-white to-[#f5f8a9]">
+                  ART FESTIVAL 2026
+                </span>
+              </h1>
+              <p className="text-base sm:text-lg lg:text-sm xl:text-base text-zinc-400 max-w-xl font-light leading-relaxed mx-auto lg:mx-0">
+                Experience the pinnacle of artistic expression, live scoring, team leaderboards, and digital candidate passes across all competition zones.
+              </p>
+            </div>
+
+            {/* Primary CTA Buttons */}
+            <div className="flex flex-wrap justify-center lg:justify-start gap-4 lg:gap-3 pt-2 lg:pt-1">
+              <Link
+                href="/standings"
+                className="inline-flex items-center gap-2 px-7 lg:px-6 py-3.5 lg:py-3 rounded-xl font-extrabold text-sm bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black hover:opacity-95 transition-all hover:scale-105"
+              >
+                <Trophy className="w-4 h-4 text-black" /> View Live Standings <ArrowRight className="w-4 h-4 text-black" />
+              </Link>
+
+              <Link
+                href="/student"
+                className="inline-flex items-center gap-2 px-7 lg:px-6 py-3.5 lg:py-3 rounded-xl font-extrabold text-sm bg-zinc-950 border border-[#86f5f6]/40 text-[#86f5f6] hover:bg-zinc-900 transition-all hover:scale-105 font-mono"
+              >
+                <User className="w-4 h-4 text-[#86f5f6]" /> Participant Login
+              </Link>
+
+              <Link
+                href="/results"
+                className="inline-flex items-center gap-2 px-7 lg:px-6 py-3.5 lg:py-3 rounded-xl font-extrabold text-sm bg-zinc-950 border border-zinc-800 text-zinc-200 hover:border-[#86f5f6]/40 hover:text-white transition-all font-mono"
+              >
+                <Activity className="w-4 h-4 text-[#86f5f6]" /> Event Results
+              </Link>
+            </div>
+
+            {/* Key Metrics Counter Strip */}
+            <div className="pt-4 lg:pt-2 grid grid-cols-3 gap-4 lg:gap-3 max-w-md w-full mx-auto lg:mx-0 text-center lg:text-left">
+              <div className="p-3.5 lg:p-3 bg-zinc-950 border border-[#86f5f6]/20 rounded-2xl text-center lg:text-left">
+                <span className="text-2xl sm:text-3xl lg:text-2xl xl:text-3xl font-extrabold text-[#86f5f6] font-mono block">15+</span>
+                <span className="text-[10px] font-bold uppercase text-zinc-400 tracking-wider">TEAMS</span>
+              </div>
+              <div className="p-3.5 lg:p-3 bg-zinc-950 border border-[#f5f8a9]/20 rounded-2xl text-center lg:text-left">
+                <span className="text-2xl sm:text-3xl lg:text-2xl xl:text-3xl font-extrabold text-[#f5f8a9] font-mono block">3</span>
+                <span className="text-[10px] font-bold uppercase text-zinc-400 tracking-wider">ZONES</span>
+              </div>
+              <div className="p-3.5 lg:p-3 bg-zinc-950 border border-zinc-800 rounded-2xl text-center lg:text-left">
+                <span className="text-2xl sm:text-3xl lg:text-2xl xl:text-3xl font-extrabold text-white font-mono block">700+</span>
+                <span className="text-[10px] font-bold uppercase text-zinc-400 tracking-wider">CANDIDATES</span>
+              </div>
+            </div>
+          </div>
+
         </div>
       </section>
 
@@ -166,7 +272,7 @@ export default function Home() {
             </h2>
 
             <p className="text-zinc-300 text-base leading-relaxed font-light">
-              The Art Festival 2026 brings together over 700 student artists across 16 championship houses to compete in fine arts, expressive sketching, digital design, and performing stage arts.
+              The Art Festival 2026 brings together over 700 student artists across 16 championship teams to compete in fine arts, expressive sketching, digital design, and performing stage arts.
             </p>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
@@ -181,7 +287,7 @@ export default function Home() {
 
               <div className="p-4 bg-zinc-950 border border-[#f5f8a9]/20 rounded-xl space-y-2">
                 <span className="text-[#f5f8a9] font-bold text-sm flex items-center gap-2">
-                  <Trophy className="w-4 h-4" /> Inter-House Honor
+                  <Trophy className="w-4 h-4" /> Inter-Team Honor
                 </span>
                 <p className="text-xs text-zinc-400">
                   Aggregating points across Hi Zone, P Zone, and D Zone into a unified Overall Championship.
@@ -258,7 +364,7 @@ export default function Home() {
                 <span className="font-semibold text-white flex items-center gap-1"><MapPin className="w-3.5 h-3.5 text-[#86f5f6]" /> Main Auditorium & Studio A</span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-zinc-500">Houses:</span>
+                <span className="text-zinc-500">Teams:</span>
                 <span className="font-semibold text-[#86f5f6]">Bagdad, Khurasan, Qurthuba + Inter</span>
               </div>
             </div>
@@ -286,7 +392,7 @@ export default function Home() {
                 <span className="font-semibold text-white flex items-center gap-1"><MapPin className="w-3.5 h-3.5 text-[#f5f8a9]" /> Exhibition Hall 2 & Studio B</span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-zinc-500">Houses:</span>
+                <span className="text-zinc-500">Teams:</span>
                 <span className="font-semibold text-[#f5f8a9]">Bagdad, Khurasan, Qurthuba</span>
               </div>
             </div>
@@ -314,7 +420,7 @@ export default function Home() {
                 <span className="font-semibold text-white flex items-center gap-1"><MapPin className="w-3.5 h-3.5 text-[#86f5f6]" /> Open Air Amphitheatre</span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-zinc-500">Houses:</span>
+                <span className="text-zinc-500">Teams:</span>
                 <span className="font-semibold text-[#86f5f6]">Rayy, Fustat, Samarqand, etc.</span>
               </div>
             </div>
@@ -344,16 +450,16 @@ export default function Home() {
           </Link>
         </div>
 
-        {/* Top 3 Houses Leaderboard Cards */}
+        {/* Top 3 Teams Leaderboard Cards */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {/* 1st Place House: Bagdad */}
+          {/* 1st Place Team: Bagdad */}
           <div className="p-8 rounded-2xl bg-zinc-950 border border-[#86f5f6]/40 relative overflow-hidden space-y-6">
             <div className="absolute top-0 right-0 px-4 py-1.5 bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold text-xs tracking-wider uppercase font-mono">
               1ST PLACE LEADER
             </div>
             
             <div className="pt-4">
-              <span className="text-xs font-mono font-bold text-[#86f5f6] uppercase tracking-widest block">HOUSE CODE: BAG</span>
+              <span className="text-xs font-mono font-bold text-[#86f5f6] uppercase tracking-widest block">TEAM CODE: BAG</span>
               <h3 className="text-3xl font-black text-white mt-1">Bagdad</h3>
             </div>
 
@@ -373,10 +479,10 @@ export default function Home() {
             </p>
           </div>
 
-          {/* 2nd Place House: Khurasan */}
+          {/* 2nd Place Team: Khurasan */}
           <div className="p-8 rounded-2xl bg-zinc-950 border border-zinc-800 hover:border-[#f5f8a9]/40 transition-all space-y-6">
             <div className="flex justify-between items-center">
-              <span className="text-xs font-mono font-bold text-[#f5f8a9] uppercase tracking-widest">HOUSE CODE: KHU</span>
+              <span className="text-xs font-mono font-bold text-[#f5f8a9] uppercase tracking-widest">TEAM CODE: KHU</span>
               <span className="text-xs font-bold text-zinc-400">2ND PLACE</span>
             </div>
 
@@ -400,10 +506,10 @@ export default function Home() {
             </p>
           </div>
 
-          {/* 3rd Place House: Qurthuba */}
+          {/* 3rd Place Team: Qurthuba */}
           <div className="p-8 rounded-2xl bg-zinc-950 border border-zinc-800 hover:border-[#86f5f6]/40 transition-all space-y-6">
             <div className="flex justify-between items-center">
-              <span className="text-xs font-mono font-bold text-[#86f5f6] uppercase tracking-widest">HOUSE CODE: QUR</span>
+              <span className="text-xs font-mono font-bold text-[#86f5f6] uppercase tracking-widest">TEAM CODE: QUR</span>
               <span className="text-xs font-bold text-zinc-400">3RD PLACE</span>
             </div>
 

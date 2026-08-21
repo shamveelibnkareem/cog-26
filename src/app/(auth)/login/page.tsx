@@ -2,7 +2,6 @@
 
 import { useState, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
-import Link from "next/link";
 import { Navbar } from "@/components/layout/Navbar";
 import {
   Shield,
@@ -248,39 +247,6 @@ function LoginForm() {
           Authenticate & Enter {currentRoleInfo.roleName} <ArrowRight className="w-4 h-4 text-black" />
         </button>
       </form>
-
-      {/* Public Routes Links */}
-      <div className="pt-3 border-t border-zinc-900 text-center space-y-2">
-        <span className="text-[11px] text-zinc-500 block font-mono">
-          Public pages requiring no password:
-        </span>
-        <div className="flex flex-wrap justify-center gap-2">
-          <Link
-            href="/"
-            className="text-[11px] text-zinc-400 hover:text-white bg-black px-2.5 py-1 rounded-lg border border-zinc-800 font-mono"
-          >
-            Home (/)
-          </Link>
-          <Link
-            href="/standings"
-            className="text-[11px] text-zinc-400 hover:text-white bg-black px-2.5 py-1 rounded-lg border border-zinc-800 font-mono"
-          >
-            Live Standings (/standings)
-          </Link>
-          <Link
-            href="/results"
-            className="text-[11px] text-zinc-400 hover:text-white bg-black px-2.5 py-1 rounded-lg border border-zinc-800 font-mono"
-          >
-            Results (/results)
-          </Link>
-          <Link
-            href="/student"
-            className="text-[11px] text-[#86f5f6] hover:text-white bg-black px-2.5 py-1 rounded-lg border border-[#86f5f6]/30 font-mono font-semibold"
-          >
-            Student Portal (/student)
-          </Link>
-        </div>
-      </div>
     </div>
   );
 }

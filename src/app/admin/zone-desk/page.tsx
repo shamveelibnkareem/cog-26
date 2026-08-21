@@ -23,9 +23,16 @@ import {
   Trash2,
   ArrowLeft,
   Layers,
-  Radio,
+  RotateCcw,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+
+interface PendingRemoval {
+  id: string;
+  candidateName: string;
+  chestNo?: string;
+  timerId: ReturnType<typeof setTimeout>;
+}
 
 export default function AdminZoneDeskPage() {
   const [registrations, setRegistrations] = useState<EventCandidate[]>([]);
@@ -40,6 +47,9 @@ export default function AdminZoneDeskPage() {
   const [selectedEventFilter, setSelectedEventFilter] = useState("ALL");
   const [selectedTeamFilter, setSelectedTeamFilter] = useState("ALL");
 
+  // Safety Undo & Removal State
+  const [pendingRemovals, setPendingRemovals] = useState<Record<string, PendingRemoval>>({});
+  const [lastRemovedId, setLastRemovedId] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState("");
 
   // Load initial data & subscribe to Supabase Realtime changes
@@ -90,24 +100,58 @@ export default function AdminZoneDeskPage() {
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
-    setTimeout(() => setToastMessage(""), 3500);
+    setTimeout(() => setToastMessage(""), 4500);
   };
 
-  const handleAdminRemoveRegistration = async (id: string, candidateName: string, chestNo?: string) => {
-    setRegistrations((prev) => prev.filter((r) => r.id !== id));
-    await deleteRegistration(id, chestNo);
-    showToast(`Removed registration for ${candidateName} [Chest No: ${chestNo || "N/A"}]`);
+  // Safety Remove with 5-Second Undo Window
+  const handleAdminRemoveRegistration = (id: string, candidateName: string, chestNo?: string) => {
+    if (pendingRemovals[id]) return;
+
+    const timerId = setTimeout(async () => {
+      await deleteRegistration(id, chestNo);
+      setRegistrations((prev) => prev.filter((r) => r.id !== id));
+      setPendingRemovals((prev) => {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
+      setLastRemovedId((current) => (current === id ? null : current));
+    }, 5000);
+
+    setPendingRemovals((prev) => ({
+      ...prev,
+      [id]: { id, candidateName, chestNo, timerId },
+    }));
+
+    setLastRemovedId(id);
+    showToast(`Marked ${candidateName} [Chest No: ${chestNo || "N/A"}] for removal. Deleting in 5s...`);
+  };
+
+  // Undo Pending Removal
+  const handleUndoRemoveRegistration = (id: string) => {
+    const pending = pendingRemovals[id];
+    if (!pending) return;
+
+    clearTimeout(pending.timerId);
+    setPendingRemovals((prev) => {
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+    setLastRemovedId((current) => (current === id ? null : current));
+    showToast(`✓ Restored candidate registration for ${pending.candidateName}`);
   };
 
   const teamMap = new Map<string, Team>();
   teams.forEach((t) => teamMap.set(t.name, t));
 
-  const totalRegistrations = registrations.length;
-  const hizoneCount = registrations.filter((r) => r.section === "Hizone" || (!r.section && teamMap.get(r.team_name)?.zone === "HI_ZONE")).length;
-  const pzoneCount = registrations.filter((r) => r.section === "Pzone" || (!r.section && teamMap.get(r.team_name)?.zone === "P_ZONE")).length;
-  const dzoneCount = registrations.filter((r) => r.section === "Dzone" || (!r.section && teamMap.get(r.team_name)?.zone === "D_ZONE")).length;
+  const activeRegistrations = registrations.filter((r) => !pendingRemovals[r.id]);
+  const totalRegistrations = activeRegistrations.length;
+  const hizoneCount = activeRegistrations.filter((r) => r.section === "Hizone" || (!r.section && teamMap.get(r.team_name)?.zone === "HI_ZONE")).length;
+  const pzoneCount = activeRegistrations.filter((r) => r.section === "Pzone" || (!r.section && teamMap.get(r.team_name)?.zone === "P_ZONE")).length;
+  const dzoneCount = activeRegistrations.filter((r) => r.section === "Dzone" || (!r.section && teamMap.get(r.team_name)?.zone === "D_ZONE")).length;
 
-  const activeTeamsCount = new Set(registrations.map((r) => r.team_name)).size;
+  const activeTeamsCount = new Set(activeRegistrations.map((r) => r.team_name)).size;
 
   const filteredRegistrations = registrations.filter((item) => {
     if (searchQuery) {
@@ -154,11 +198,19 @@ export default function AdminZoneDeskPage() {
         icon={Users}
       />
 
-      {/* Toast Notification */}
+      {/* Toast Notification with Safety Undo Action */}
       {toastMessage && (
-        <div className="fixed top-20 right-6 z-50 bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold px-6 py-3 rounded-2xl flex items-center gap-3">
+        <div className="fixed top-20 right-6 z-50 bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold px-6 py-3 rounded-2xl flex items-center gap-3 shadow-2xl animate-slide-up">
           <CheckCircle2 className="w-5 h-5 text-black" />
-          {toastMessage}
+          <span>{toastMessage}</span>
+          {lastRemovedId && pendingRemovals[lastRemovedId] && (
+            <button
+              onClick={() => handleUndoRemoveRegistration(lastRemovedId)}
+              className="ml-2 px-3 py-1 rounded-xl bg-black text-[#86f5f6] hover:bg-zinc-900 border border-[#86f5f6]/40 text-xs font-mono font-bold transition-all flex items-center gap-1.5 shadow-md hover:scale-105"
+            >
+              <RotateCcw className="w-3.5 h-3.5 text-[#86f5f6]" /> Undo Removal
+            </button>
+          )}
         </div>
       )}
 
@@ -199,85 +251,64 @@ export default function AdminZoneDeskPage() {
 
           <div className="p-4 bg-zinc-950 rounded-2xl border border-[#f5f8a9]/20">
             <span className="text-[10px] font-mono font-bold text-[#f5f8a9] uppercase tracking-wider block mb-1">
-              Hizone Registrations
+              Hizone Candidates
             </span>
-            <span className="text-3xl font-black font-mono text-[#f5f8a9]">{hizoneCount}</span>
-            <span className="text-xs text-zinc-500 block mt-0.5">Campus & Inter Events</span>
+            <span className="text-3xl font-black font-mono text-white">{hizoneCount}</span>
+            <span className="text-xs text-zinc-500 block mt-0.5">Campus & Inter-Campus</span>
           </div>
 
           <div className="p-4 bg-zinc-950 rounded-2xl border border-[#86f5f6]/20">
             <span className="text-[10px] font-mono font-bold text-[#86f5f6] uppercase tracking-wider block mb-1">
-              Pzone Registrations
+              Pzone Candidates
             </span>
-            <span className="text-3xl font-black font-mono text-[#86f5f6]">{pzoneCount}</span>
-            <span className="text-xs text-zinc-500 block mt-0.5">Primary Events</span>
+            <span className="text-3xl font-black font-mono text-white">{pzoneCount}</span>
+            <span className="text-xs text-zinc-500 block mt-0.5">Primary Zone Entries</span>
           </div>
 
           <div className="p-4 bg-zinc-950 rounded-2xl border border-[#f5f8a9]/20">
             <span className="text-[10px] font-mono font-bold text-[#f5f8a9] uppercase tracking-wider block mb-1">
-              Dzone Registrations
+              Dzone Candidates
             </span>
-            <span className="text-3xl font-black font-mono text-[#f5f8a9]">{dzoneCount}</span>
-            <span className="text-xs text-zinc-500 block mt-0.5">District Events</span>
+            <span className="text-3xl font-black font-mono text-white">{dzoneCount}</span>
+            <span className="text-xs text-zinc-500 block mt-0.5">Degree Zone Entries</span>
           </div>
 
-          <div className="p-4 bg-zinc-950 rounded-2xl border border-zinc-800 col-span-2 md:col-span-1">
-            <span className="text-[10px] font-mono font-bold text-zinc-400 uppercase tracking-wider block mb-1">
+          <div className="p-4 bg-zinc-950 rounded-2xl border border-[#86f5f6]/20 col-span-2 md:col-span-1">
+            <span className="text-[10px] font-mono font-bold text-[#86f5f6] uppercase tracking-wider block mb-1">
               Active Teams
             </span>
-            <span className="text-3xl font-black font-mono text-white">
-              {activeTeamsCount} <span className="text-xs text-zinc-500 font-sans font-normal">/ 16</span>
-            </span>
-            <span className="text-xs text-zinc-500 block mt-0.5">Submitting Lineups</span>
+            <span className="text-3xl font-black font-mono text-white">{activeTeamsCount}</span>
+            <span className="text-xs text-zinc-500 block mt-0.5">Represented Houses</span>
           </div>
         </div>
 
-        {/* Monitoring Controls & Filter Toolbar */}
+        {/* Global Directory Section */}
         <div className="bg-zinc-950 rounded-2xl border border-zinc-800 p-6 space-y-6">
-          <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 pb-4 border-b border-zinc-900">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-zinc-900">
             <div>
-              <h2 className="text-xl font-bold text-white">Global Lineup Directory</h2>
+              <h3 className="text-xl font-bold text-white flex items-center gap-2">
+                <Users className="w-5 h-5 text-[#86f5f6]" /> Global Lineup Directory
+              </h3>
               <p className="text-xs text-zinc-400 mt-0.5">
-                Filter and audit registrations across sections, events, and house lineups in real-time.
+                Full list of all registered candidates across sections and houses.
               </p>
             </div>
 
-            <div className="flex items-center gap-2">
-              {isRealtimeActive ? (
-                <>
-                  <Radio className="w-4 h-4 text-[#86f5f6] animate-pulse" />
-                  <span className="text-xs text-[#86f5f6] font-mono font-semibold">
-                    Realtime Sync Live
-                  </span>
-                </>
-              ) : (
-                <>
-                  <span className="w-2.5 h-2.5 rounded-full bg-[#f5f8a9] animate-pulse" />
-                  <span className="text-xs text-[#f5f8a9] font-mono font-semibold">
-                    Local Mode
-                  </span>
-                </>
-              )}
+            {/* Search Input */}
+            <div className="relative w-full md:w-72">
+              <Search className="w-4 h-4 text-zinc-500 absolute left-3 top-3" />
+              <input
+                type="text"
+                placeholder="Search name, chest no, house..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full bg-black border border-zinc-800 rounded-xl pl-9 pr-4 py-2 text-xs text-white focus:outline-none focus:border-[#86f5f6]/50 font-mono"
+              />
             </div>
           </div>
 
           {/* Filter Bar */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 font-mono">
-            {/* Search Input */}
-            <div>
-              <label className="text-xs font-bold text-zinc-400 block mb-1">Search Directory</label>
-              <div className="relative">
-                <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-3" />
-                <input
-                  type="text"
-                  placeholder="Participant, chest no, team..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full bg-black border border-zinc-800 text-white rounded-xl pl-9 pr-4 py-2.5 text-xs font-semibold focus:outline-none focus:border-[#86f5f6]/50"
-                />
-              </div>
-            </div>
-
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-black p-4 rounded-xl border border-zinc-900">
             {/* Section Filter */}
             <div>
               <label className="text-xs font-bold text-zinc-400 block mb-1">Filter by Section</label>
@@ -287,9 +318,9 @@ export default function AdminZoneDeskPage() {
                 className="w-full bg-black border border-zinc-800 text-white rounded-xl px-3 py-2.5 text-xs font-semibold focus:outline-none focus:border-[#86f5f6]/50"
               >
                 <option value="ALL">All Sections (Hizone, Pzone, Dzone)</option>
-                <option value="Hizone">Hizone</option>
-                <option value="Pzone">Pzone</option>
-                <option value="Dzone">Dzone</option>
+                <option value="Hizone">Hizone Only ({hizoneCount})</option>
+                <option value="Pzone">Pzone Only ({pzoneCount})</option>
+                <option value="Dzone">Dzone Only ({dzoneCount})</option>
               </select>
             </div>
 
@@ -354,9 +385,31 @@ export default function AdminZoneDeskPage() {
                   </tr>
                 ) : (
                   filteredRegistrations.map((item) => {
+                    const isPendingRemoval = !!pendingRemovals[item.id];
                     const evt = events.find((e) => e.id === item.event_id);
                     const team = teamMap.get(item.team_name);
                     const sectionLabel = item.section || (team?.zone === "HI_ZONE" ? "Hizone" : team?.zone === "P_ZONE" ? "Pzone" : "Dzone");
+
+                    if (isPendingRemoval) {
+                      return (
+                        <tr key={item.id} className="bg-rose-950/20 border-l-4 border-l-rose-500 transition-colors">
+                          <td colSpan={7} className="py-4 px-4 font-mono text-xs">
+                            <div className="flex items-center justify-between">
+                              <span className="text-rose-300 font-bold flex items-center gap-2">
+                                <Trash2 className="w-4 h-4 text-rose-400 animate-pulse" />
+                                Pending Removal: <strong className="text-white">{item.candidate_name}</strong> [{item.chest_number || "COG4011"}] — Deleting from database in 5s...
+                              </span>
+                              <button
+                                onClick={() => handleUndoRemoveRegistration(item.id)}
+                                className="px-4 py-1.5 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-mono font-extrabold text-xs transition-all hover:scale-105 flex items-center gap-1.5 shadow-md"
+                              >
+                                <RotateCcw className="w-3.5 h-3.5 text-black" /> Undo Removal
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    }
 
                     return (
                       <tr key={item.id} className="hover:bg-black transition-colors">
@@ -415,7 +468,7 @@ export default function AdminZoneDeskPage() {
                               handleAdminRemoveRegistration(item.id, item.candidate_name, item.chest_number)
                             }
                             className="p-2 rounded-xl bg-rose-500/10 text-rose-400 hover:bg-rose-500/20 border border-rose-500/30 transition-all text-xs font-semibold inline-flex items-center gap-1.5"
-                            title="Remove Registration from Supabase DB"
+                            title="Remove Registration (5s Undo safety)"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                             <span>Remove</span>

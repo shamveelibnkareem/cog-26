@@ -18,20 +18,29 @@ import {
 } from "@/lib/supabaseData";
 import {
   Settings,
-  Play,
+  RefreshCw,
   CheckCircle2,
   RotateCcw,
   ShieldCheck,
-  Palette,
   Users,
-  Save,
   UploadCloud,
   Radio,
   Layers,
   Loader2,
   AlertTriangle,
+  Plus,
+  Minus,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+
+interface PointAdjustmentLog {
+  teamId: string;
+  teamName: string;
+  previousPoints: number;
+  adjustedPoints: number;
+  delta: number;
+  timestamp: number;
+}
 
 export default function AdminConsolePage() {
   const [events, setEvents] = useState<CompetitionEvent[]>([]);
@@ -41,14 +50,14 @@ export default function AdminConsolePage() {
   const [prizeClaims, setPrizeClaims] = useState<PrizeClaim[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
-  const [activeTab, setActiveTab] = useState<"events" | "publish" | "teams" | "branding">("publish");
+  const [activeTab, setActiveTab] = useState<"events" | "publish" | "teams">("publish");
 
   // Selected Event state
   const [selectedEventId, setSelectedEventId] = useState("");
 
-  // Branding settings state
-  const [festivalName, setFestivalName] = useState("Inter-College Art Festival 2026");
-  const [primaryColor, setPrimaryColor] = useState("#86f5f6");
+  // Point adjustments & undo history state
+  const [adjustmentHistory, setAdjustmentHistory] = useState<PointAdjustmentLog[]>([]);
+  const [customDeltaMap, setCustomDeltaMap] = useState<Record<string, string>>({});
   const [toastMessage, setToastMessage] = useState("");
 
   const reloadData = async () => {
@@ -119,6 +128,78 @@ export default function AdminConsolePage() {
     );
     await updateEventStatus(eventId, nextStatus);
     showToast("Event status updated!");
+  };
+
+  // Manual Team Point Adjustment (+ / -)
+  const handleManualTeamPointAdjust = async (team: Team, delta: number) => {
+    if (delta === 0 || isNaN(delta)) return;
+    const currentPoints = Number(team.total_points) || 0;
+    const newPoints = Math.max(0, currentPoints + delta);
+
+    setTeams((prev) =>
+      prev.map((t) => (t.id === team.id ? { ...t, total_points: newPoints } : t))
+    );
+
+    setAdjustmentHistory((prev) => [
+      ...prev,
+      {
+        teamId: team.id,
+        teamName: team.name,
+        previousPoints: currentPoints,
+        adjustedPoints: newPoints,
+        delta,
+        timestamp: Date.now(),
+      },
+    ]);
+
+    const success = await updateTeamPoints(
+      team.id || team.name,
+      newPoints,
+      undefined,
+      undefined,
+      undefined,
+      team.zone_points
+    );
+
+    if (success) {
+      showToast(`${delta > 0 ? `+${delta}` : delta} points applied to ${team.name} (Total: ${newPoints} Pts)`);
+    } else {
+      showToast(`Failed to update points for ${team.name}`);
+      await reloadData();
+    }
+  };
+
+  // Undo Last Point Adjustment
+  const handleUndoLastPointAdjust = async () => {
+    if (adjustmentHistory.length === 0) return;
+    const lastAdj = adjustmentHistory[adjustmentHistory.length - 1];
+
+    const targetTeam = teams.find((t) => t.id === lastAdj.teamId || t.name.toLowerCase() === lastAdj.teamName.toLowerCase());
+    if (!targetTeam) return;
+
+    const restoredPoints = lastAdj.previousPoints;
+
+    setTeams((prev) =>
+      prev.map((t) => (t.id === targetTeam.id ? { ...t, total_points: restoredPoints } : t))
+    );
+
+    setAdjustmentHistory((prev) => prev.slice(0, -1));
+
+    const success = await updateTeamPoints(
+      targetTeam.id || targetTeam.name,
+      restoredPoints,
+      undefined,
+      undefined,
+      undefined,
+      targetTeam.zone_points
+    );
+
+    if (success) {
+      showToast(`↩ Reverted ${lastAdj.teamName} points back to ${restoredPoints} Pts.`);
+    } else {
+      showToast(`Failed to revert points for ${lastAdj.teamName}`);
+      await reloadData();
+    }
   };
 
   // Approve & Publish Handler
@@ -340,22 +421,22 @@ export default function AdminConsolePage() {
   };
 
   const handleRecalculateRanks = () => {
-    showToast("Recalculated ranks & updated live house points!");
+    showToast("Recalculated ranks & updated live team points!");
   };
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-black text-white flex flex-col">
+      <div className="min-h-screen bg-black text-white flex flex-col font-mono text-xs">
         <IsolatedOfficialHeader
           portalTitle="Official Director Operations"
           roleBadge="Admin Console"
-          badgeColor="amber"
+          badgeColor="indigo"
           icon={Settings}
         />
         <div className="flex-1 flex items-center justify-center">
           <div className="flex flex-col items-center gap-3">
-            <Loader2 className="w-10 h-10 text-[#86f5f6] animate-spin" />
-            <span className="text-xs text-zinc-400 font-mono">Loading Admin Operations...</span>
+            <Loader2 className="w-8 h-8 text-[#86f5f6] animate-spin" />
+            <span className="text-xs text-zinc-400 font-mono">Loading Supabase Director Operations...</span>
           </div>
         </div>
       </div>
@@ -363,17 +444,17 @@ export default function AdminConsolePage() {
   }
 
   return (
-    <div className="min-h-screen bg-black text-white flex flex-col">
+    <div className="min-h-screen bg-black text-white flex flex-col font-sans">
       <IsolatedOfficialHeader
         portalTitle="Official Director Operations"
         roleBadge="Admin Console"
-        badgeColor="amber"
+        badgeColor="indigo"
         icon={Settings}
       />
 
       {/* Admin Toast */}
       {toastMessage && (
-        <div className="fixed top-20 right-6 z-50 bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold px-6 py-3 rounded-2xl flex items-center gap-3">
+        <div className="fixed top-20 right-6 z-50 bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold px-6 py-3 rounded-2xl shadow-2xl flex items-center gap-3 animate-slide-up">
           <CheckCircle2 className="w-5 h-5 text-black" />
           {toastMessage}
         </div>
@@ -381,7 +462,7 @@ export default function AdminConsolePage() {
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8 flex-1 w-full space-y-8">
         {/* Admin Header */}
-        <div className="bg-zinc-950 p-6 md:p-8 rounded-2xl border border-[#86f5f6]/20 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+        <div className="bg-zinc-950 p-6 md:p-8 rounded-2xl border border-[#86f5f6]/20 flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
           <div>
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-[#86f5f6] text-xs font-mono uppercase tracking-wider mb-2">
               <Settings className="w-3.5 h-3.5 text-[#86f5f6]" /> Director & Admin Console
@@ -390,23 +471,23 @@ export default function AdminConsolePage() {
               Official Operations Dashboard
             </h1>
             <p className="text-sm text-zinc-400 mt-1">
-              Review judge evaluations, approve live event results, and audit house leaderboard points.
+              Review judge evaluations, approve live event results, and manage team leaderboard points.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
             <Link
               href="/admin/zone-desk"
-              className="inline-flex items-center gap-2 text-xs font-bold px-4 py-3 rounded-xl bg-zinc-900 border border-[#86f5f6]/30 text-[#86f5f6] hover:bg-[#86f5f6] hover:text-black transition-all"
+              className="inline-flex items-center gap-2 text-xs font-extrabold px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black transition-all hover:scale-105"
             >
-              <Layers className="w-4 h-4" /> Zone Desk Monitoring →
+              <Layers className="w-4 h-4 text-black" /> Zone Desk Monitoring →
             </Link>
 
             <button
               onClick={handleRecalculateRanks}
-              className="inline-flex items-center gap-2 text-xs font-extrabold px-4 py-3 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black transition-all hover:scale-105"
+              className="inline-flex items-center gap-2 text-xs font-mono font-bold px-4 py-2.5 rounded-xl bg-black border border-zinc-800 text-zinc-200 hover:border-[#86f5f6]/50 transition-all shadow-lg hover:scale-105"
             >
-              <RotateCcw className="w-4 h-4 text-black" /> Recalculate Ranks
+              <RotateCcw className="w-4 h-4 text-[#86f5f6]" /> Recalculate Ranks
             </button>
           </div>
         </div>
@@ -434,7 +515,7 @@ export default function AdminConsolePage() {
                 : "text-zinc-400 hover:text-white"
             )}
           >
-            <Radio className="w-4 h-4" /> Event Status Engine
+            <Radio className="w-4 h-4" /> Event Status
           </button>
 
           <button
@@ -446,19 +527,7 @@ export default function AdminConsolePage() {
                 : "text-zinc-400 hover:text-white"
             )}
           >
-            <Users className="w-4 h-4" /> House Management
-          </button>
-
-          <button
-            onClick={() => setActiveTab("branding")}
-            className={cn(
-              "px-5 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap",
-              activeTab === "branding"
-                ? "bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black"
-                : "text-zinc-400 hover:text-white"
-            )}
-          >
-            <Palette className="w-4 h-4" /> Custom Branding
+            <Users className="w-4 h-4" /> Team Management
           </button>
         </div>
 
@@ -522,29 +591,29 @@ export default function AdminConsolePage() {
               ) : (
                 <div className="space-y-3">
                   {/* 1st Place (Gold Winner) */}
-                  <div className="p-4 bg-black border border-[#86f5f6]/40 rounded-xl flex items-center justify-between gap-4">
+                  <div className="p-4 bg-[#86f5f6]/10 border border-[#86f5f6]/30 rounded-xl flex items-center justify-between gap-4">
                     <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-xl bg-[#86f5f6]/10 border border-[#86f5f6]/30 flex items-center justify-center font-extrabold text-[#86f5f6] text-sm font-mono">
-                        1ST
+                      <div className="w-10 h-10 rounded-xl bg-[#86f5f6]/20 border border-[#86f5f6]/40 flex items-center justify-center font-bold text-[#86f5f6] text-lg shadow-inner">
+                        🥇
                       </div>
                       <div>
                         <div className="flex items-center gap-2">
-                          <span className="text-xs font-black uppercase text-[#86f5f6] font-mono">1st Place (Gold)</span>
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/30 font-mono">
-                            +10 House Pts
+                          <span className="text-xs font-black uppercase text-[#86f5f6]">1st Place (Gold)</span>
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#86f5f6]/20 text-[#86f5f6] border border-[#86f5f6]/30 font-mono">
+                            +10 Team Pts
                           </span>
                         </div>
                         <h4 className="font-bold text-white text-sm mt-0.5">
                           {goldCand ? goldCand.candidate_name : "Pending Judge Evaluation"}
                         </h4>
                         <span className="text-[10px] text-zinc-400 font-mono">
-                          {goldCand ? `Chest No: ${goldCand.chest_number} • House: ${goldCand.team_name}` : "N/A"}
+                          {goldCand ? `Chest No: ${goldCand.chest_number} • Team: ${goldCand.team_name}` : "N/A"}
                         </span>
                       </div>
                     </div>
                     {goldCand && (
                       <div className="text-right shrink-0">
-                        <span className="text-[10px] text-zinc-400 uppercase font-bold block">Judge Score</span>
+                        <span className="text-[10px] text-zinc-400 uppercase font-bold block font-mono">Judge Score</span>
                         <span className="text-lg font-mono font-black text-[#86f5f6]">
                           {goldCand.avg_score ? `${goldCand.avg_score} / 10` : `${goldCand.points_awarded || 10} Pts`}
                         </span>
@@ -553,29 +622,29 @@ export default function AdminConsolePage() {
                   </div>
 
                   {/* 2nd Place (Silver Winner) */}
-                  <div className="p-4 bg-black border border-[#f5f8a9]/30 rounded-xl flex items-center justify-between gap-4">
+                  <div className="p-4 bg-[#f5f8a9]/10 border border-[#f5f8a9]/30 rounded-xl flex items-center justify-between gap-4">
                     <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-xl bg-[#f5f8a9]/10 border border-[#f5f8a9]/30 flex items-center justify-center font-extrabold text-[#f5f8a9] text-sm font-mono">
-                        2ND
+                      <div className="w-10 h-10 rounded-xl bg-[#f5f8a9]/20 border border-[#f5f8a9]/40 flex items-center justify-center font-bold text-[#f5f8a9] text-lg shadow-inner">
+                        🥈
                       </div>
                       <div>
                         <div className="flex items-center gap-2">
-                          <span className="text-xs font-black uppercase text-[#f5f8a9] font-mono">2nd Place (Silver)</span>
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#f5f8a9]/10 text-[#f5f8a9] border border-[#f5f8a9]/30 font-mono">
-                            +7 House Pts
+                          <span className="text-xs font-black uppercase text-[#f5f8a9]">2nd Place (Silver)</span>
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#f5f8a9]/20 text-[#f5f8a9] border border-[#f5f8a9]/30 font-mono">
+                            +7 Team Pts
                           </span>
                         </div>
                         <h4 className="font-bold text-white text-sm mt-0.5">
                           {silverCand ? silverCand.candidate_name : "Pending Judge Evaluation"}
                         </h4>
                         <span className="text-[10px] text-zinc-400 font-mono">
-                          {silverCand ? `Chest No: ${silverCand.chest_number} • House: ${silverCand.team_name}` : "N/A"}
+                          {silverCand ? `Chest No: ${silverCand.chest_number} • Team: ${silverCand.team_name}` : "N/A"}
                         </span>
                       </div>
                     </div>
                     {silverCand && (
                       <div className="text-right shrink-0">
-                        <span className="text-[10px] text-zinc-400 uppercase font-bold block">Judge Score</span>
+                        <span className="text-[10px] text-zinc-400 uppercase font-bold block font-mono">Judge Score</span>
                         <span className="text-lg font-mono font-black text-[#f5f8a9]">
                           {silverCand.avg_score ? `${silverCand.avg_score} / 10` : `${silverCand.points_awarded || 7} Pts`}
                         </span>
@@ -584,30 +653,30 @@ export default function AdminConsolePage() {
                   </div>
 
                   {/* 3rd Place (Bronze Winner) */}
-                  <div className="p-4 bg-black border border-zinc-800 rounded-xl flex items-center justify-between gap-4">
+                  <div className="p-4 bg-zinc-900 border border-zinc-800 rounded-xl flex items-center justify-between gap-4">
                     <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-xl bg-zinc-900 border border-zinc-700 flex items-center justify-center font-extrabold text-zinc-300 text-sm font-mono">
-                        3RD
+                      <div className="w-10 h-10 rounded-xl bg-zinc-800 border border-zinc-700 flex items-center justify-center font-bold text-zinc-300 text-lg shadow-inner">
+                        🥉
                       </div>
                       <div>
                         <div className="flex items-center gap-2">
-                          <span className="text-xs font-black uppercase text-zinc-300 font-mono">3rd Place (Bronze)</span>
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-zinc-900 text-zinc-300 border border-zinc-800 font-mono">
-                            +5 House Pts
+                          <span className="text-xs font-black uppercase text-zinc-300">3rd Place (Bronze)</span>
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-zinc-800 text-zinc-300 border border-zinc-700 font-mono">
+                            +5 Team Pts
                           </span>
                         </div>
                         <h4 className="font-bold text-white text-sm mt-0.5">
                           {bronzeCand ? bronzeCand.candidate_name : "Pending Judge Evaluation"}
                         </h4>
                         <span className="text-[10px] text-zinc-400 font-mono">
-                          {bronzeCand ? `Chest No: ${bronzeCand.chest_number} • House: ${bronzeCand.team_name}` : "N/A"}
+                          {bronzeCand ? `Chest No: ${bronzeCand.chest_number} • Team: ${bronzeCand.team_name}` : "N/A"}
                         </span>
                       </div>
                     </div>
                     {bronzeCand && (
                       <div className="text-right shrink-0">
-                        <span className="text-[10px] text-zinc-400 uppercase font-bold block">Judge Score</span>
-                        <span className="text-lg font-mono font-black text-white">
+                        <span className="text-[10px] text-zinc-400 uppercase font-bold block font-mono">Judge Score</span>
+                        <span className="text-lg font-mono font-black text-zinc-200">
                           {bronzeCand.avg_score ? `${bronzeCand.avg_score} / 10` : `${bronzeCand.points_awarded || 5} Pts`}
                         </span>
                       </div>
@@ -623,9 +692,9 @@ export default function AdminConsolePage() {
                 onClick={handleApproveAndPublishResults}
                 disabled={!goldCand || isSubmitting}
                 className={cn(
-                  "w-full py-4 rounded-xl font-extrabold text-base transition-all flex items-center justify-center gap-2",
+                  "w-full py-4 rounded-xl font-extrabold text-base shadow-xl transition-all flex items-center justify-center gap-2",
                   !goldCand || isSubmitting
-                    ? "bg-zinc-900 text-zinc-500 cursor-not-allowed border border-zinc-800"
+                    ? "bg-zinc-900 text-zinc-600 cursor-not-allowed border border-zinc-800"
                     : "bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black hover:scale-[1.01]"
                 )}
               >
@@ -645,7 +714,7 @@ export default function AdminConsolePage() {
               <button
                 onClick={handleRevokeResults}
                 disabled={isSubmitting}
-                className="w-full py-4 rounded-xl font-bold text-base bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 transition-all flex items-center justify-center gap-2 hover:scale-[1.01]"
+                className="w-full py-4 rounded-xl font-extrabold text-base bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/40 shadow-xl transition-all flex items-center justify-center gap-2 hover:scale-[1.01]"
               >
                 {isSubmitting ? (
                   <>
@@ -699,7 +768,7 @@ export default function AdminConsolePage() {
                       onClick={() => handleToggleEventStatus(evt.id)}
                       className="px-4 py-2 rounded-xl text-xs font-bold bg-black hover:bg-zinc-900 border border-zinc-800 text-zinc-200 transition-all flex items-center gap-1.5"
                     >
-                      <Play className="w-3.5 h-3.5 text-[#86f5f6]" /> Advance State
+                      <RefreshCw className="w-3.5 h-3.5 text-[#86f5f6]" /> Advance State
                     </button>
                   </div>
                 </div>
@@ -708,63 +777,147 @@ export default function AdminConsolePage() {
           </div>
         )}
 
-        {/* Tab 3: House Management */}
+        {/* Tab 3: Team Management & Score Adjustments */}
         {activeTab === "teams" && (
           <div className="bg-zinc-950 rounded-2xl border border-zinc-800 p-6 space-y-6">
-            <h3 className="text-lg font-bold text-white">Live House Standings Audit</h3>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              {teams.map((t) => (
-                <div key={t.id} className="p-4 bg-black rounded-xl border border-zinc-800 flex items-center space-x-3">
-                  <div className="w-10 h-10 rounded-xl bg-zinc-900 border border-zinc-800 flex items-center justify-center font-mono font-bold text-sm text-[#86f5f6]">
-                    {t.houseCode}
-                  </div>
-                  <div>
-                    <h4 className="font-bold text-white text-sm">{t.name} ({t.houseCode})</h4>
-                    <span className="text-xs text-[#86f5f6] font-mono font-bold block">{t.total_points} Total House Pts</span>
-                    <span className="text-[10px] text-zinc-400 font-mono">
-                      Gold: {t.gold_count} • Silver: {t.silver_count} • Bronze: {t.bronze_count}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-zinc-900 pb-4">
+              <div>
+                <h3 className="text-lg font-bold text-white flex items-center gap-2">
+                  <Users className="w-5 h-5 text-[#86f5f6]" /> Team Points Management & Manual Adjustments
+                </h3>
+                <p className="text-xs text-zinc-400 mt-1 font-mono">
+                  View live team totals, grant bonus points, apply penalties, and revert manual changes cleanly.
+                </p>
+              </div>
+
+              {/* Undo Last Adjustment Button */}
+              <button
+                onClick={handleUndoLastPointAdjust}
+                disabled={adjustmentHistory.length === 0}
+                className={cn(
+                  "px-4 py-2.5 rounded-xl text-xs font-mono font-bold transition-all flex items-center gap-2 border shrink-0",
+                  adjustmentHistory.length > 0
+                    ? "bg-[#f5f8a9]/10 text-[#f5f8a9] border-[#f5f8a9]/30 hover:bg-[#f5f8a9]/20 shadow-md cursor-pointer"
+                    : "bg-zinc-900 text-zinc-600 border-zinc-800 cursor-not-allowed"
+                )}
+                title={
+                  adjustmentHistory.length > 0
+                    ? `Undo last change: ${adjustmentHistory[adjustmentHistory.length - 1].teamName} (${adjustmentHistory[adjustmentHistory.length - 1].delta > 0 ? "+" : ""}${adjustmentHistory[adjustmentHistory.length - 1].delta} pts)`
+                    : "No manual adjustments to undo"
+                }
+              >
+                <RotateCcw className="w-4 h-4" />
+                <span>
+                  Undo Last Adjustment
+                  {adjustmentHistory.length > 0 && (
+                    <span className="ml-1 opacity-75 font-normal">
+                      ({adjustmentHistory[adjustmentHistory.length - 1].teamName}: {adjustmentHistory[adjustmentHistory.length - 1].delta > 0 ? "+" : ""}{adjustmentHistory[adjustmentHistory.length - 1].delta})
                     </span>
+                  )}
+                </span>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {teams.map((t) => (
+                <div key={t.id} className="p-5 bg-black rounded-2xl border border-zinc-800 space-y-4 shadow-xl">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center space-x-3">
+                      <div className="w-11 h-11 rounded-xl bg-zinc-900 border border-zinc-800 flex items-center justify-center font-mono font-black text-base text-[#86f5f6] shadow-inner">
+                        {t.houseCode}
+                      </div>
+                      <div>
+                        <h4 className="font-bold text-white text-base">{t.name}</h4>
+                        <span className="text-[10px] text-zinc-400 font-mono">
+                          Code: {t.code} • Zone: {t.zone || "All Zones"}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <span className="text-[10px] text-zinc-400 font-mono font-bold block uppercase">Total Points</span>
+                      <span className="text-2xl font-mono font-black text-[#86f5f6]">
+                        {t.total_points || 0}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="border-t border-zinc-900 pt-3 flex items-center justify-between text-[11px] font-mono text-zinc-400">
+                    <span>🥇 Gold: {t.gold_count || 0}</span>
+                    <span>🥈 Silver: {t.silver_count || 0}</span>
+                    <span>🥉 Bronze: {t.bronze_count || 0}</span>
+                  </div>
+
+                  {/* Quick Manual Point Controls (+ / -) */}
+                  <div className="bg-zinc-900/60 p-3 rounded-xl border border-zinc-800/80 space-y-2.5">
+                    <span className="text-[10px] font-mono font-bold uppercase text-zinc-400 block tracking-wider">
+                      Manual Adjustments (+ Bonus / - Penalty)
+                    </span>
+                    
+                    <div className="flex items-center gap-2">
+                      {/* Quick Deduct -5 */}
+                      <button
+                        onClick={() => handleManualTeamPointAdjust(t, -5)}
+                        className="flex-1 py-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-400 font-mono font-bold text-xs transition-all flex items-center justify-center gap-1"
+                        title="Deduct 5 points"
+                      >
+                        <Minus className="w-3.5 h-3.5" /> 5 Pts
+                      </button>
+
+                      {/* Quick Deduct -1 */}
+                      <button
+                        onClick={() => handleManualTeamPointAdjust(t, -1)}
+                        className="px-2.5 py-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-400 font-mono font-bold text-xs transition-all flex items-center justify-center gap-0.5"
+                        title="Deduct 1 point"
+                      >
+                        <Minus className="w-3 h-3" /> 1
+                      </button>
+
+                      {/* Quick Add +1 */}
+                      <button
+                        onClick={() => handleManualTeamPointAdjust(t, 1)}
+                        className="px-2.5 py-1.5 rounded-lg bg-[#86f5f6]/10 hover:bg-[#86f5f6]/20 border border-[#86f5f6]/30 text-[#86f5f6] font-mono font-bold text-xs transition-all flex items-center justify-center gap-0.5"
+                        title="Add 1 point"
+                      >
+                        <Plus className="w-3 h-3" /> 1
+                      </button>
+
+                      {/* Quick Add +5 */}
+                      <button
+                        onClick={() => handleManualTeamPointAdjust(t, 5)}
+                        className="flex-1 py-1.5 rounded-lg bg-[#86f5f6]/10 hover:bg-[#86f5f6]/20 border border-[#86f5f6]/30 text-[#86f5f6] font-mono font-bold text-xs transition-all flex items-center justify-center gap-1"
+                        title="Add 5 points"
+                      >
+                        <Plus className="w-3.5 h-3.5" /> 5 Pts
+                      </button>
+                    </div>
+
+                    {/* Custom Point Input */}
+                    <div className="flex items-center gap-2 pt-1">
+                      <input
+                        type="number"
+                        placeholder="Pts"
+                        value={customDeltaMap[t.id] || ""}
+                        onChange={(e) =>
+                          setCustomDeltaMap((prev) => ({ ...prev, [t.id]: e.target.value }))
+                        }
+                        className="w-20 bg-black border border-zinc-800 rounded-lg px-2.5 py-1 text-xs font-mono text-white focus:outline-none focus:border-[#86f5f6]/50 text-center"
+                      />
+                      <button
+                        onClick={() => {
+                          const val = parseInt(customDeltaMap[t.id] || "0", 10);
+                          if (!isNaN(val) && val !== 0) {
+                            handleManualTeamPointAdjust(t, val);
+                            setCustomDeltaMap((prev) => ({ ...prev, [t.id]: "" }));
+                          }
+                        }}
+                        className="flex-1 py-1 rounded-lg bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-mono font-bold text-xs transition-all hover:scale-[1.02]"
+                      >
+                        Apply Custom
+                      </button>
+                    </div>
                   </div>
                 </div>
               ))}
-            </div>
-          </div>
-        )}
-
-        {/* Tab 4: Custom Branding */}
-        {activeTab === "branding" && (
-          <div className="bg-zinc-950 rounded-2xl border border-zinc-800 p-6 md:p-8 space-y-6 max-w-xl">
-            <h3 className="text-lg font-bold text-white">Festival Branding & Portal Customization</h3>
-            <div className="space-y-4">
-              <div className="space-y-1">
-                <label className="text-xs font-bold text-zinc-300 font-mono">Festival Official Name</label>
-                <input
-                  type="text"
-                  value={festivalName}
-                  onChange={(e) => setFestivalName(e.target.value)}
-                  className="w-full bg-black border border-zinc-800 rounded-xl px-4 py-2.5 text-sm font-semibold text-white focus:outline-none focus:border-[#86f5f6]/50"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-xs font-bold text-zinc-300 font-mono">Primary Brand Color</label>
-                <div className="flex items-center gap-3">
-                  <input
-                    type="color"
-                    value={primaryColor}
-                    onChange={(e) => setPrimaryColor(e.target.value)}
-                    className="w-10 h-10 rounded-lg bg-black border border-zinc-800 cursor-pointer"
-                  />
-                  <span className="font-mono text-xs text-zinc-300">{primaryColor}</span>
-                </div>
-              </div>
-
-              <button
-                onClick={() => showToast("Branding settings saved successfully!")}
-                className="w-full py-3 rounded-xl font-extrabold text-sm bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black transition-all flex items-center justify-center gap-2 hover:scale-105"
-              >
-                <Save className="w-4 h-4 text-black" /> Save Branding Settings
-              </button>
             </div>
           </div>
         )}

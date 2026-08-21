@@ -22,7 +22,6 @@ import {
   QrCode,
   Search,
   Calendar,
-  ShieldCheck,
   Printer,
   Trophy,
   Image as ImageIcon,
@@ -32,8 +31,11 @@ import {
   AlertCircle,
   ArrowRight,
   Loader2,
+  Camera,
+  CheckCircle2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { Html5Qrcode } from "html5-qrcode";
 
 export default function StudentPortalPage() {
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
@@ -56,6 +58,10 @@ export default function StudentPortalPage() {
   const [activeTab, setActiveTab] = useState<"certificates" | "posters" | "standings">("certificates");
   const [selectedCert, setSelectedCert] = useState<Certificate | null>(null);
   const [selectedPosterEvent, setSelectedPosterEvent] = useState<CompetitionEvent | null>(null);
+
+  // QR Scanner state inside student portal
+  const [scannerActive, setScannerActive] = useState(false);
+  const [scannedResult, setScannedResult] = useState("");
 
   // Read authentication state & fetch Supabase data on mount
   useEffect(() => {
@@ -103,6 +109,52 @@ export default function StudentPortalPage() {
     loadData();
   }, []);
 
+  // HTML5 Camera Scanner Lifecycle Management
+  useEffect(() => {
+    let html5QrCode: Html5Qrcode | null = null;
+    let isStopped = false;
+
+    if (scannerActive) {
+      const timer = setTimeout(() => {
+        const element = document.getElementById("student-qr-reader");
+        if (!element) return;
+
+        try {
+          html5QrCode = new Html5Qrcode("student-qr-reader");
+          html5QrCode
+            .start(
+              { facingMode: "environment" },
+              { fps: 10, qrbox: { width: 220, height: 220 } },
+              (decodedText) => {
+                if (!isStopped) {
+                  setScannedResult(decodedText);
+                  setScannerActive(false);
+                }
+              },
+              () => {}
+            )
+            .catch((err) => {
+              console.warn("Student camera scanner start error:", err);
+            });
+        } catch (err) {
+          console.warn("Student Html5Qrcode init error:", err);
+        }
+      }, 300);
+
+      return () => {
+        isStopped = true;
+        clearTimeout(timer);
+        if (html5QrCode) {
+          if (html5QrCode.isScanning) {
+            html5QrCode.stop().then(() => html5QrCode?.clear()).catch(() => {});
+          } else {
+            try { html5QrCode.clear(); } catch (_) {}
+          }
+        }
+      };
+    }
+  }, [scannerActive]);
+
   const handleLoginSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     executeLogin(inputRegNo);
@@ -134,9 +186,7 @@ export default function StudentPortalPage() {
       const firstCert = allCertificates.find((c) => c.candidate_id === found.id) || null;
       setSelectedCert(firstCert);
     } else {
-      setLoginError(
-        `No student found matching "${trimmed}". Please use a valid Chest No like COG4011 or select a demo profile below.`
-      );
+      setLoginError(`No student found matching "${trimmed}". Please use a valid Chest No.`);
     }
   };
 
@@ -194,7 +244,6 @@ export default function StudentPortalPage() {
         /* ==================== LOGIN SCREEN ==================== */
         <main className="max-w-4xl mx-auto px-4 sm:px-6 py-12 flex-1 w-full flex flex-col justify-center items-center">
           <div className="w-full max-w-md bg-zinc-950 border border-[#86f5f6]/20 rounded-3xl p-8 space-y-6">
-            
             {/* Header */}
             <div className="text-center space-y-2">
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-[#86f5f6] text-xs font-mono uppercase tracking-wider">
@@ -241,49 +290,6 @@ export default function StudentPortalPage() {
                 Sign In to Student Portal <ArrowRight className="w-4 h-4 text-black" />
               </button>
             </form>
-
-            {/* Quick Demo Selectors */}
-            <div className="pt-4 border-t border-zinc-900 space-y-3">
-              <span className="text-[11px] uppercase font-bold text-zinc-400 tracking-wider block text-center font-mono">
-                Demo Student Profiles (Click to Auto-fill & Login):
-              </span>
-              <div className="grid grid-cols-1 gap-2">
-                {allCandidates.slice(0, 5)
-                  .filter(Boolean)
-                  .map((cand) => (
-                    <button
-                      key={cand.id}
-                      type="button"
-                      onClick={() => {
-                        const targetNo = cand.chest_number;
-                        setInputRegNo(targetNo);
-                        executeLogin(targetNo);
-                      }}
-                      className="p-3 bg-black hover:bg-zinc-900 border border-zinc-800 rounded-xl flex justify-between items-center text-left transition-all text-xs group"
-                    >
-                      <div>
-                        <span className="font-bold text-white group-hover:text-[#86f5f6] transition-colors block">
-                          {cand.name}
-                        </span>
-                        <span className="text-[10px] text-zinc-400 font-mono">
-                          {cand.chest_number} • {cand.team_name}
-                        </span>
-                      </div>
-                      <span className="text-[10px] font-extrabold px-2.5 py-1 rounded bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black transition-colors">
-                        Login
-                      </span>
-                    </button>
-                  ))}
-              </div>
-            </div>
-
-            {/* Security Session Notice */}
-            <div className="p-3 rounded-xl bg-black border border-zinc-800 text-[11px] text-zinc-400 flex items-center gap-2.5">
-              <ShieldCheck className="w-4 h-4 text-[#86f5f6] shrink-0" />
-              <span>
-                <strong>Session Security:</strong> Session stored in <code className="text-[#86f5f6]">sessionStorage</code>. Closing the tab automatically signs you out.
-              </span>
-            </div>
           </div>
         </main>
       ) : (
@@ -299,7 +305,7 @@ export default function StudentPortalPage() {
                 My Festival Portal
               </h1>
               <p className="text-sm text-zinc-400 mt-1">
-                Check your digital QR entry pass, personal scores, certificates, result posters, and house standings.
+                Check your digital QR entry pass, personal scores, certificates, result posters, and team standings.
               </p>
             </div>
 
@@ -372,16 +378,40 @@ export default function StudentPortalPage() {
 
           {/* Dashboard Grid */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-            {/* Enrolled Events Schedule & QR Pass (Left Column) */}
+            {/* Enrolled Events Schedule, QR Pass & Camera Scanner (Left Column) */}
             <div className="lg:col-span-5 space-y-6">
-              {/* QR Venue Pass Card */}
-              <div className="bg-zinc-950 p-6 rounded-2xl border border border-zinc-800 text-center space-y-4">
-                <span className="text-xs font-bold text-[#86f5f6] uppercase tracking-wider block font-mono">
-                  Digital Candidate QR Entry Pass
-                </span>
-                <div className="w-44 h-44 bg-white p-4 rounded-2xl mx-auto flex items-center justify-center border-2 border-[#86f5f6]/40">
-                  <QrCode className="w-36 h-36 text-black" />
+              {/* QR Venue Pass Card & Camera Scanner */}
+              <div className="bg-zinc-950 p-6 rounded-2xl border border-zinc-800 text-center space-y-4">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-[#86f5f6] uppercase tracking-wider block font-mono">
+                    Digital QR Entry Pass & Scanner
+                  </span>
+                  <button
+                    onClick={() => setScannerActive((prev) => !prev)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/30 hover:bg-[#86f5f6]/20 transition-all font-mono"
+                  >
+                    <Camera className="w-3.5 h-3.5" />
+                    {scannerActive ? "Show QR Code" : "Scan QR Code"}
+                  </button>
                 </div>
+
+                {scannerActive ? (
+                  <div className="w-48 h-48 mx-auto relative rounded-xl overflow-hidden border-2 border-dashed border-[#86f5f6]/50 bg-black flex items-center justify-center">
+                    <div id="student-qr-reader" className="w-full h-full" />
+                  </div>
+                ) : (
+                  <div className="w-44 h-44 bg-white p-4 rounded-2xl mx-auto flex items-center justify-center border-2 border-[#86f5f6]/40">
+                    <QrCode className="w-36 h-36 text-black" />
+                  </div>
+                )}
+
+                {scannedResult && (
+                  <div className="p-2.5 rounded-xl bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-xs text-[#86f5f6] font-mono flex items-center justify-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-[#86f5f6]" />
+                    <span>Scanned: {scannedResult}</span>
+                  </div>
+                )}
+
                 <span className="text-xs font-mono text-zinc-400 block">
                   HASH: {activeStudent.qr_hash}
                 </span>
@@ -459,7 +489,7 @@ export default function StudentPortalPage() {
                         : "bg-black text-zinc-400 hover:text-white border border-zinc-800"
                     )}
                   >
-                    <Trophy className="w-4 h-4" /> House Point Table
+                    <Trophy className="w-4 h-4" /> Team Point Table
                   </button>
                 </div>
 
@@ -570,10 +600,10 @@ export default function StudentPortalPage() {
                 </div>
               )}
 
-              {/* TAB 3: HOUSE POINT TABLE PREVIEW */}
+              {/* TAB 3: TEAM POINT TABLE PREVIEW */}
               {activeTab === "standings" && (
                 <div className="space-y-4">
-                  <h4 className="text-sm font-bold text-white">Current Championship House Points</h4>
+                  <h4 className="text-sm font-bold text-white">Current Championship Team Points</h4>
                   <div className="space-y-3">
                     {allTeams.map((t, idx) => (
                       <div key={t.id} className="p-4 bg-black rounded-xl border border-zinc-800 flex justify-between items-center">

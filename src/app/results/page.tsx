@@ -263,7 +263,7 @@ export default function ResultsPage() {
                             </span>
 
                             <span className="text-xs font-mono font-bold text-zinc-400">
-                              +{win.points_awarded} House Pts
+                              +{win.points_awarded} Team Pts
                             </span>
                           </div>
 
