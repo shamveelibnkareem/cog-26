@@ -112,64 +112,67 @@ export default function Home() {
         
         <div className="max-w-7xl mx-auto w-full my-auto flex flex-col lg:grid lg:grid-cols-2 gap-8 lg:gap-8 items-center relative z-10 py-4 lg:py-2">
           
-          {/* 1. GRAPHIC COLUMN (Order-1 on Mobile Splash Screen, Order-2 on Desktop) */}
-          <div className="order-1 lg:order-2 relative w-full h-[calc(100svh-160px)] min-h-[460px] lg:h-[400px] lg:max-h-[58vh] lg:min-h-0 lg:scale-90 lg:origin-center flex flex-col items-center justify-center py-6 lg:py-0 animate-fade-in-graphic">
-            {/* Background Geometric Radial Dot Pattern */}
-            <div className="absolute inset-0 bg-[radial-gradient(#86f5f6_1px,transparent_1px)] [background-size:24px_24px] opacity-10 pointer-events-none" />
+          {/* 1. GRAPHIC COLUMN (Outer Full-Height Splash Wrapper on Mobile, Order-1 on Mobile, Order-2 on Desktop) */}
+          <div className="w-full min-h-[85svh] flex flex-col items-center justify-center lg:min-h-0 lg:block order-1 lg:order-2">
+            {/* Inner Graphic Container (Locks Coordinate System for Compact Card Clustering) */}
+            <div className="relative w-full max-w-md h-[400px] lg:max-w-none lg:h-[400px] lg:max-h-[58vh] scale-[0.75] sm:scale-90 lg:scale-90 lg:origin-center flex flex-col items-center justify-center py-2 lg:py-0 animate-fade-in-graphic">
+              {/* Background Geometric Radial Dot Pattern */}
+              <div className="absolute inset-0 bg-[radial-gradient(#86f5f6_1px,transparent_1px)] [background-size:24px_24px] opacity-10 pointer-events-none" />
 
-            {/* Outer Floating Abstract Frame 1 (Cyan Border) */}
-            <div className="absolute w-[280px] h-[280px] sm:w-[360px] sm:h-[360px] lg:w-[320px] lg:h-[320px] rounded-3xl border border-[#86f5f6]/20 bg-zinc-950/40 backdrop-blur-sm animate-float-down" />
+              {/* Outer Floating Abstract Frame 1 (Cyan Border) */}
+              <div className="absolute w-[240px] h-[240px] sm:w-[360px] sm:h-[360px] lg:w-[320px] lg:h-[320px] rounded-3xl border border-[#86f5f6]/20 bg-zinc-950/40 backdrop-blur-sm animate-float-down" />
 
-            {/* Inner Floating Abstract Circle (Yellow Border) */}
-            <div className="absolute w-[240px] h-[240px] sm:w-[300px] sm:h-[300px] lg:w-[270px] lg:h-[270px] rounded-full border border-dashed border-[#f5f8a9]/30 bg-black/60 animate-float-up" />
+              {/* Inner Floating Abstract Circle (Yellow Border) */}
+              <div className="absolute w-[200px] h-[200px] sm:w-[300px] sm:h-[300px] lg:w-[270px] lg:h-[270px] rounded-full border border-dashed border-[#f5f8a9]/30 bg-black/60 animate-float-up" />
 
-            {/* Floating Theme Card 1 (Top Right): Creative Horizons */}
-            <div className="absolute top-2 right-2 sm:right-6 p-4 rounded-2xl bg-zinc-950 border border-[#86f5f6]/30 space-y-2 animate-float-down z-20 w-56 sm:w-60">
-              <div className="flex items-center justify-between text-[10px] font-mono font-bold text-[#86f5f6] uppercase tracking-wider">
-                <span>CREATIVE HORIZONS</span>
-                <Sparkles className="w-3.5 h-3.5 text-[#86f5f6]" />
+              {/* Floating Theme Card 1 (Top Right): Creative Horizons */}
+              <div className="absolute top-10 right-2 sm:right-6 translate-y-3 lg:top-2 lg:right-2 lg:translate-y-0 p-4 rounded-2xl bg-zinc-950 border border-[#86f5f6]/30 space-y-2 animate-float-down z-20 w-56 sm:w-60">
+                <div className="flex items-center justify-between text-[10px] font-mono font-bold text-[#86f5f6] uppercase tracking-wider">
+                  <span>CREATIVE HORIZONS</span>
+                  <Sparkles className="w-3.5 h-3.5 text-[#86f5f6]" />
+                </div>
+                <div className="flex items-center gap-3">
+                  <div className="w-9 h-9 rounded-xl bg-[#86f5f6]/10 border border-[#86f5f6]/30 flex items-center justify-center text-[#86f5f6] font-mono font-bold text-xs">
+                    <Palette className="w-4 h-4 text-[#86f5f6]" />
+                  </div>
+                  <div>
+                    <span className="font-bold text-white text-xs block">Visual Arts 2026</span>
+                    <span className="text-[10px] text-zinc-400 font-mono">Oil, Charcoal & Craft</span>
+                  </div>
+                </div>
               </div>
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-[#86f5f6]/10 border border-[#86f5f6]/30 flex items-center justify-center text-[#86f5f6] font-mono font-bold text-xs">
-                  <Palette className="w-4 h-4 text-[#86f5f6]" />
+
+              {/* Floating Theme Card 2 (Bottom Left): Festival Aesthetic */}
+              <div className="absolute bottom-10 left-2 sm:left-4 -translate-y-3 lg:bottom-4 lg:left-2 lg:translate-y-0 p-4 rounded-2xl bg-zinc-950 border border-[#f5f8a9]/30 space-y-2 animate-float-up z-20 w-56 sm:w-60">
+                <div className="flex items-center justify-between text-[10px] font-mono font-bold text-[#f5f8a9] uppercase tracking-wider">
+                  <span>FESTIVAL AESTHETIC</span>
+                  <Flame className="w-3.5 h-3.5 text-[#f5f8a9]" />
+                </div>
+                <div className="flex items-center gap-3">
+                  <div className="w-9 h-9 rounded-xl bg-[#f5f8a9]/10 border border-[#f5f8a9]/30 flex items-center justify-center text-[#f5f8a9] font-mono font-bold text-xs">
+                    <ImageIcon className="w-4 h-4 text-[#f5f8a9]" />
+                  </div>
+                  <div>
+                    <span className="font-bold text-white text-xs block">Contemporary Stage</span>
+                    <span className="text-[10px] text-zinc-400 font-mono">Expression & Harmony</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Center Motif Art Badge */}
+              <div className="relative z-30 p-5 sm:p-7 lg:p-6 rounded-3xl bg-zinc-950 border border-[#86f5f6]/30 text-center space-y-2 sm:space-y-3 lg:space-y-3 max-w-[260px] sm:max-w-xs lg:max-w-xs animate-float-drift translate-y-0 lg:translate-y-0">
+                <div className="w-14 h-14 rounded-2xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] flex items-center justify-center text-black font-black text-xl mx-auto">
+                  <Palette className="w-7 h-7 text-black" />
                 </div>
                 <div>
-                  <span className="font-bold text-white text-xs block">Visual Arts 2026</span>
-                  <span className="text-[10px] text-zinc-400 font-mono">Oil, Charcoal & Craft</span>
+                  <span className="text-[10px] font-mono font-bold text-[#86f5f6] uppercase tracking-widest block">
+                    ART & PHILOSOPHY
+                  </span>
+                  <h3 className="text-lg font-extrabold text-white mt-0.5">Harmonies of Expression</h3>
+                  <span className="text-[10px] text-zinc-400 block mt-1 font-mono uppercase tracking-wider">
+                    FINE ARTS • SKETCHING • STAGE
+                  </span>
                 </div>
-              </div>
-            </div>
-
-            {/* Floating Theme Card 2 (Bottom Left): Festival Aesthetic */}
-            <div className="absolute bottom-4 left-2 sm:left-4 p-4 rounded-2xl bg-zinc-950 border border-[#f5f8a9]/30 space-y-2 animate-float-up z-20 w-56 sm:w-60">
-              <div className="flex items-center justify-between text-[10px] font-mono font-bold text-[#f5f8a9] uppercase tracking-wider">
-                <span>FESTIVAL AESTHETIC</span>
-                <Flame className="w-3.5 h-3.5 text-[#f5f8a9]" />
-              </div>
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-[#f5f8a9]/10 border border-[#f5f8a9]/30 flex items-center justify-center text-[#f5f8a9] font-mono font-bold text-xs">
-                  <ImageIcon className="w-4 h-4 text-[#f5f8a9]" />
-                </div>
-                <div>
-                  <span className="font-bold text-white text-xs block">Contemporary Stage</span>
-                  <span className="text-[10px] text-zinc-400 font-mono">Expression & Harmony</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Center Motif Art Badge */}
-            <div className="relative z-30 p-7 lg:p-6 rounded-3xl bg-zinc-950 border border-[#86f5f6]/30 text-center space-y-3 max-w-xs animate-float-drift">
-              <div className="w-14 h-14 rounded-2xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] flex items-center justify-center text-black font-black text-xl mx-auto">
-                <Palette className="w-7 h-7 text-black" />
-              </div>
-              <div>
-                <span className="text-[10px] font-mono font-bold text-[#86f5f6] uppercase tracking-widest block">
-                  ART & PHILOSOPHY
-                </span>
-                <h3 className="text-lg font-extrabold text-white mt-0.5">Harmonies of Expression</h3>
-                <span className="text-[10px] text-zinc-400 block mt-1 font-mono uppercase tracking-wider">
-                  FINE ARTS • SKETCHING • STAGE
-                </span>
               </div>
             </div>
           </div>
@@ -190,28 +193,44 @@ export default function Home() {
           {/* 3. TEXT COLUMN (Order-3 on Mobile centered & pushed below fold, Order-1 on Desktop left-aligned) */}
           <div
             ref={textRef}
-            className={cn(
-              "order-3 lg:order-1 space-y-6 lg:space-y-4 text-center lg:text-left flex flex-col items-center lg:items-start transition-all duration-700 ease-out pt-6 lg:pt-0",
-              textInView
-                ? "opacity-100 translate-y-0"
-                : "opacity-0 translate-y-10 lg:opacity-100 lg:translate-y-0"
-            )}
+            className="order-3 lg:order-1 space-y-6 lg:space-y-4 text-center lg:text-left flex flex-col items-center lg:items-start pt-6 lg:pt-0 mt-12 lg:mt-0"
           >
-            {/* Title & Subtitle */}
-            <div className="space-y-3 lg:space-y-2 text-center lg:text-left">
-              <h1 className="text-4xl sm:text-6xl lg:text-5xl xl:text-6xl font-black tracking-tight leading-none uppercase">
-                <span className="text-white block">ANNUAL INTER-TEAM</span>
-                <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#86f5f6] via-white to-[#f5f8a9]">
-                  ART FESTIVAL 2026
-                </span>
-              </h1>
-              <p className="text-base sm:text-lg lg:text-sm xl:text-base text-zinc-400 max-w-xl font-light leading-relaxed mx-auto lg:mx-0">
-                Experience the pinnacle of artistic expression, live scoring, team leaderboards, and digital candidate passes across all competition zones.
-              </p>
-            </div>
+            {/* Main Title (Left Slide-In on Desktop, Vertical Scroll-Reveal on Mobile) */}
+            <h1
+              className={cn(
+                "text-4xl sm:text-6xl lg:text-5xl xl:text-6xl font-black tracking-tight leading-none uppercase transition-all duration-700 ease-out lg:animate-slide-in-left-title",
+                textInView
+                  ? "opacity-100 translate-y-0 lg:translate-x-0"
+                  : "opacity-0 translate-y-10 lg:translate-y-0 lg:-translate-x-12"
+              )}
+            >
+              <span className="text-white block">ANNUAL INTER-TEAM</span>
+              <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#86f5f6] via-white to-[#f5f8a9]">
+                ART FESTIVAL 2026
+              </span>
+            </h1>
 
-            {/* Primary CTA Buttons */}
-            <div className="flex flex-wrap justify-center lg:justify-start gap-4 lg:gap-3 pt-2 lg:pt-1">
+            {/* Subtitle (Left Slide-In Stagger 2 on Desktop) */}
+            <p
+              className={cn(
+                "text-base sm:text-lg lg:text-sm xl:text-base text-zinc-400 max-w-xl font-light leading-relaxed mx-auto lg:mx-0 transition-all duration-700 ease-out lg:animate-slide-in-left-subtitle",
+                textInView
+                  ? "opacity-100 translate-y-0 lg:translate-x-0"
+                  : "opacity-0 translate-y-10 lg:translate-y-0 lg:-translate-x-12"
+              )}
+            >
+              Experience the pinnacle of artistic expression, live scoring, team leaderboards, and digital candidate passes across all competition zones.
+            </p>
+
+            {/* Primary CTA Buttons (Left Slide-In Stagger 3 on Desktop) */}
+            <div
+              className={cn(
+                "flex flex-wrap justify-center lg:justify-start gap-4 lg:gap-3 pt-2 lg:pt-1 transition-all duration-700 ease-out lg:animate-slide-in-left-buttons",
+                textInView
+                  ? "opacity-100 translate-y-0 lg:translate-x-0"
+                  : "opacity-0 translate-y-10 lg:translate-y-0 lg:-translate-x-12"
+              )}
+            >
               <Link
                 href="/standings"
                 className="inline-flex items-center gap-2 px-7 lg:px-6 py-3.5 lg:py-3 rounded-xl font-extrabold text-sm bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black hover:opacity-95 transition-all hover:scale-105"
@@ -234,8 +253,15 @@ export default function Home() {
               </Link>
             </div>
 
-            {/* Key Metrics Counter Strip */}
-            <div className="pt-4 lg:pt-2 grid grid-cols-3 gap-4 lg:gap-3 max-w-md w-full mx-auto lg:mx-0 text-center lg:text-left">
+            {/* Key Metrics Counter Strip (Left Slide-In Stagger 4 on Desktop) */}
+            <div
+              className={cn(
+                "pt-4 lg:pt-2 grid grid-cols-3 gap-4 lg:gap-3 max-w-md w-full mx-auto lg:mx-0 text-center lg:text-left transition-all duration-700 ease-out lg:animate-slide-in-left-stats",
+                textInView
+                  ? "opacity-100 translate-y-0 lg:translate-x-0"
+                  : "opacity-0 translate-y-10 lg:translate-y-0 lg:-translate-x-12"
+              )}
+            >
               <div className="p-3.5 lg:p-3 bg-zinc-950 border border-[#86f5f6]/20 rounded-2xl text-center lg:text-left">
                 <span className="text-2xl sm:text-3xl lg:text-2xl xl:text-3xl font-extrabold text-[#86f5f6] font-mono block">15+</span>
                 <span className="text-[10px] font-bold uppercase text-zinc-400 tracking-wider">TEAMS</span>

@@ -4,7 +4,7 @@ import { useState, useEffect, use } from "react";
 import Link from "next/link";
 import { IsolatedOfficialHeader } from "@/components/layout/IsolatedOfficialHeader";
 import { CompetitionEvent, EventCandidate } from "@/lib/types";
-import { fetchEvents, fetchRegistrations, updateCandidateScore, updateEventStatus } from "@/lib/supabaseData";
+import { fetchEvents, fetchRegistrations, updateCandidateScore, updateEventStatus, submitJudgeMarks } from "@/lib/supabaseData";
 import { ArrowLeft, CheckCircle2, Plus, RotateCcw, Send, ClipboardCheck, Loader2, Lock } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -206,7 +206,7 @@ export default function EventScoringPage({ params }: { params: Promise<{ eventId
     if (!submittedCandidates.includes(currentCandId)) {
       setSubmittedCandidates((prev) => [...prev, currentCandId]);
     }
-    await updateCandidateScore(event.id, currentCandId, 1, Math.round(totalScore / 10), totalScore);
+    await submitJudgeMarks(event.id, { [currentCandId]: totalScore });
 
     const nextPending = eventCandidates.find(
       (c) => c.candidate_id !== currentCandId && !submittedCandidates.includes(c.candidate_id)
@@ -275,7 +275,7 @@ export default function EventScoringPage({ params }: { params: Promise<{ eventId
       {showSuccessToast && (
         <div className="fixed top-20 right-6 z-50 bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold px-6 py-3 rounded-2xl flex items-center gap-3">
           <CheckCircle2 className="w-5 h-5 text-black" />
-          Score Submitted & Rank Recalculated!
+          Score Submitted! Pending Admin Approval.
         </div>
       )}
 

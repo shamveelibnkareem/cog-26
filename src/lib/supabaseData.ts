@@ -89,8 +89,13 @@ export async function fetchRegistrations(): Promise<EventCandidate[]> {
       checkin_status: item.checkin_status as "pending" | "checked_in",
       checked_in_at: item.checked_in_at || undefined,
       rank: item.rank || undefined,
+      grade: item.grade || undefined,
+      grade_points: item.grade_points || 0,
+      position_points: item.position_points || 0,
       points_awarded: item.points_awarded || 0,
-      avg_score: item.avg_score || undefined,
+      marks_out_of_100: item.marks_out_of_100 || item.avg_score || undefined,
+      status: item.status || "pending",
+      avg_score: item.avg_score || item.marks_out_of_100 || undefined,
       chest_number: item.chest_number || "COG4011",
       section: item.section as "Hizone" | "Pzone" | "Dzone",
     }));
@@ -180,6 +185,8 @@ export async function fetchEvents(): Promise<CompetitionEvent[]> {
       max_judges: e.max_judges,
       status: e.status,
       enrolled_count: e.enrolled_count,
+      event_type: e.event_type || "Individual",
+      participant_count: e.participant_count || 1,
     }));
   } catch (err) {
     console.error("Error fetching events from Supabase:", err);
@@ -1015,4 +1022,177 @@ export function subscribeToRegistrations(
   return () => {
     supabase.removeChannel(channel);
   };
+}
+
+/**
+ * Insert a new competition event into Supabase `events` table.
+ */
+export async function insertEvent(event: CompetitionEvent): Promise<CompetitionEvent> {
+  if (!isSupabaseConfigured()) return event;
+
+  try {
+    const supabase = createClient();
+    const generatedId =
+      event.id ||
+      (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : `evt-${Date.now()}`);
+
+    const payload = {
+      id: generatedId,
+      name: event.name,
+      category: event.category || "General",
+      bucket: event.bucket || "GENERAL",
+      venue: event.venue || "Main Hall",
+      scheduled_time: event.scheduled_time || new Date().toISOString(),
+      max_judges: event.max_judges || 3,
+      status: event.status || "pending",
+      enrolled_count: event.enrolled_count || 0,
+      event_type: event.event_type || "Individual",
+      participant_count: event.participant_count || 1,
+    };
+
+    const { data, error } = await supabase
+      .from("events")
+      .insert([payload])
+      .select("*")
+      .single();
+
+    if (error) {
+      console.error("Failed to insert event into Supabase:", error);
+      return event;
+    }
+
+    if (data) {
+      return {
+        ...event,
+        id: data.id,
+      };
+    }
+  } catch (err) {
+    console.error("Error inserting event into Supabase:", err);
+  }
+
+  return event;
+}
+
+/**
+ * Judge submits evaluation marks out of 100 for candidates.
+ * Updates candidates and event status to PENDING_ADMIN_APPROVAL (NOT published publicly yet).
+ */
+export async function submitJudgeMarks(
+  eventId: string,
+  candidateMarksMap: Record<string, number>
+): Promise<boolean> {
+  if (!isSupabaseConfigured()) return true;
+
+  try {
+    const supabase = createClient();
+
+    for (const [candidateId, marks] of Object.entries(candidateMarksMap)) {
+      await supabase
+        .from("event_candidates")
+        .update({
+          marks_out_of_100: marks,
+          avg_score: marks,
+          status: "PENDING_ADMIN_APPROVAL",
+        })
+        .eq("event_id", eventId)
+        .eq("candidate_id", candidateId);
+    }
+
+    // Set event status to PENDING_ADMIN_APPROVAL
+    await supabase
+      .from("events")
+      .update({ status: "PENDING_ADMIN_APPROVAL" })
+      .eq("id", eventId);
+
+    return true;
+  } catch (err) {
+    console.error("Error submitting judge marks:", err);
+    return false;
+  }
+}
+
+/**
+ * Admin publishes event results, calculated grades, ranks, position points, and updates team standings.
+ */
+export async function publishEventResults(
+  eventId: string,
+  candidateCalculatedResults: Array<{
+    candidate_id: string;
+    rank: 1 | 2 | 3 | null;
+    grade: 'A+' | 'A' | 'B' | 'C' | null;
+    grade_points: number;
+    position_points: number;
+    points_awarded: number;
+    marks_out_of_100: number;
+  }>
+): Promise<boolean> {
+  if (!isSupabaseConfigured()) return true;
+
+  try {
+    const supabase = createClient();
+
+    for (const cand of candidateCalculatedResults) {
+      await supabase
+        .from("event_candidates")
+        .update({
+          rank: cand.rank,
+          grade: cand.grade,
+          grade_points: cand.grade_points,
+          position_points: cand.position_points,
+          points_awarded: cand.points_awarded,
+          marks_out_of_100: cand.marks_out_of_100,
+          avg_score: cand.marks_out_of_100,
+          status: "PUBLISHED",
+        })
+        .eq("event_id", eventId)
+        .eq("candidate_id", cand.candidate_id);
+    }
+
+    // Update event status to PUBLISHED
+    await supabase
+      .from("events")
+      .update({ status: "PUBLISHED" })
+      .eq("id", eventId);
+
+    // Recalculate team totals from published registrations
+    const { data: allPubCandidates } = await supabase
+      .from("event_candidates")
+      .select("team_name, points_awarded, section, status")
+      .eq("status", "PUBLISHED");
+
+    if (allPubCandidates) {
+      const teamTotalsMap = new Map<string, { total: number; hizone: number; pzone: number; dzone: number }>();
+      allPubCandidates.forEach((c) => {
+        const name = c.team_name;
+        if (!name) return;
+        const current = teamTotalsMap.get(name) || { total: 0, hizone: 0, pzone: 0, dzone: 0 };
+        current.total += Number(c.points_awarded) || 0;
+        if (c.section === "Hizone") current.hizone += Number(c.points_awarded) || 0;
+        else if (c.section === "Pzone") current.pzone += Number(c.points_awarded) || 0;
+        else if (c.section === "Dzone") current.dzone += Number(c.points_awarded) || 0;
+        teamTotalsMap.set(name, current);
+      });
+
+      for (const [teamName, totals] of teamTotalsMap.entries()) {
+        const { data: teamRow } = await supabase.from("teams").select("id, zone_points").ilike("name", teamName).maybeSingle();
+        if (teamRow) {
+          const updatedZp = {
+            ...(teamRow.zone_points || {}),
+            HI_ZONE_CAMPUS: totals.hizone,
+            P_ZONE: totals.pzone,
+            D_ZONE: totals.dzone,
+          };
+          await updateTeamPoints(teamRow.id, totals.total, undefined, undefined, undefined, updatedZp);
+        }
+      }
+    }
+
+    return true;
+  } catch (err) {
+    console.error("Error publishing event results:", err);
+    return false;
+  }
 }

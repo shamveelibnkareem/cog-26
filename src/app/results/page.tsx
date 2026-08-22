@@ -31,7 +31,10 @@ export default function ResultsPage() {
     loadData();
   }, []);
 
-  const filteredEvents = events.filter((evt) => {
+  const publishedEvents = events.filter((evt) => evt.status === "PUBLISHED" || evt.status === "completed");
+  const publishedCandidates = candidates.filter((cand) => cand.status === "PUBLISHED" || (cand.rank && cand.rank <= 3));
+
+  const filteredEvents = publishedEvents.filter((evt) => {
     const matchesCategory = selectedCategory === "All" || evt.category === selectedCategory;
     const matchesSearch = evt.name.toLowerCase().includes(searchQuery.toLowerCase());
     return matchesCategory && matchesSearch;
@@ -102,7 +105,7 @@ export default function ResultsPage() {
 
               {/* Winners Grid */}
               <div className="grid grid-cols-3 gap-3 pt-2">
-                {candidates.filter((ec) => ec.event_id === posterEvent.id && ec.rank !== null)
+                {publishedCandidates.filter((ec) => ec.event_id === posterEvent.id && ec.rank !== null)
                   .sort((a, b) => (a.rank || 0) - (b.rank || 0))
                   .map((w) => (
                     <div
@@ -188,7 +191,7 @@ export default function ResultsPage() {
         {/* Event Scorecards List */}
         <div className="space-y-6">
           {filteredEvents.map((evt) => {
-            const winners = candidates.filter((ec) => ec.event_id === evt.id && ec.rank !== null)
+            const winners = publishedCandidates.filter((ec) => ec.event_id === evt.id && ec.rank !== null)
               .sort((a, b) => (a.rank || 0) - (b.rank || 0));
 
             return (

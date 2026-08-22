@@ -46,8 +46,10 @@ export interface CompetitionEvent {
   venue: string;
   scheduled_time: string;
   max_judges: number;
-  status: 'pending' | 'live' | 'completed';
+  status: 'pending' | 'live' | 'completed' | 'PENDING_ADMIN_APPROVAL' | 'PUBLISHED';
   enrolled_count: number;
+  event_type?: 'Individual' | 'Group';
+  participant_count?: number;
 }
 
 export interface EventCandidate {
@@ -61,7 +63,12 @@ export interface EventCandidate {
   checkin_status: 'pending' | 'checked_in';
   checked_in_at?: string;
   rank?: 1 | 2 | 3 | null;
+  grade?: 'A+' | 'A' | 'B' | 'C' | null;
+  grade_points?: number;
+  position_points?: number;
   points_awarded: number;
+  marks_out_of_100?: number;
+  status?: 'pending' | 'PENDING_ADMIN_APPROVAL' | 'PUBLISHED';
   avg_score?: number;
   section?: 'Hizone' | 'Pzone' | 'Dzone';
 }
