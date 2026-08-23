@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
-import { Trophy, Activity, User, Home, Menu, X } from "lucide-react";
+import { Trophy, User, Home, Menu, X, BookOpen, Layers, Image as ImageIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export function Navbar() {
@@ -14,27 +14,29 @@ export function Navbar() {
   // Authoritative Navigation Links - Synchronized across Desktop and Mobile
   const navItems = [
     { href: "/", label: "Home", icon: Home },
-    { href: "/standings", label: "Live Standings", icon: Trophy, badge: "LIVE" },
-    { href: "/results", label: "Event Results", icon: Activity },
+    { href: "/concept", label: "Concept", icon: BookOpen },
+    { href: "/#zones", label: "Zone Stages", icon: Layers },
+    { href: "/#leaderboard", label: "Leaderboard", icon: Trophy },
+    { href: "/#gallery", label: "Gallery", icon: ImageIcon },
   ];
 
   return (
-    <header className="sticky top-0 z-50 border-b border-[#86f5f6]/20 backdrop-blur-xl bg-black/90">
+    <header className="sticky top-0 z-[100] border-b border-zinc-800/50 bg-black/95 backdrop-blur-md">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex items-center justify-between gap-4">
-        {/* Brand Logo Image */}
-        <Link href="/" className="flex items-center shrink-0 group">
+        {/* Brand Logo Image (Static, no scale on hover) */}
+        <Link href="/" className="flex items-center shrink-0">
           <Image
             src="/title.webp"
             alt="ArtFest Arena"
             width={180}
             height={44}
             priority
-            className="h-10 w-auto object-contain group-hover:scale-105 transition-transform"
+            className="h-10 w-auto object-contain"
           />
         </Link>
 
         {/* Public Nav Links (Desktop strictly hidden md:flex) */}
-        <nav className="hidden md:flex items-center gap-6">
+        <nav className="hidden md:flex items-center gap-2">
           {navItems.map((item) => {
             const Icon = item.icon;
             const isActive =
@@ -46,26 +48,14 @@ export function Navbar() {
                 key={item.href}
                 href={item.href}
                 className={cn(
-                  "flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all relative",
+                  "flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors relative",
                   isActive
-                    ? "bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black"
-                    : "text-zinc-300 hover:text-white hover:bg-zinc-900"
+                    ? "bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-bold"
+                    : "text-zinc-200 hover:text-[#86f5f6] hover:bg-zinc-900/60"
                 )}
               >
                 <Icon className={cn("w-3.5 h-3.5", isActive ? "text-black" : "text-[#86f5f6]")} />
                 <span>{item.label}</span>
-                {item.badge && (
-                  <span
-                    className={cn(
-                      "text-[9px] font-black px-1.5 py-0.5 rounded-full uppercase tracking-wider",
-                      isActive
-                        ? "bg-black text-[#f5f8a9]"
-                        : "bg-[#f5f8a9]/20 text-[#f5f8a9] border border-[#f5f8a9]/30"
-                    )}
-                  >
-                    {item.badge}
-                  </span>
-                )}
               </Link>
             );
           })}
@@ -141,18 +131,6 @@ export function Navbar() {
                     )}
                   />
                   <span>{item.label}</span>
-                  {item.badge && (
-                    <span
-                      className={cn(
-                        "text-[10px] font-black px-2 py-0.5 rounded-full uppercase tracking-wider ml-1",
-                        isActive
-                          ? "bg-black text-[#f5f8a9]"
-                          : "bg-[#f5f8a9]/20 text-[#f5f8a9] border border-[#f5f8a9]/30"
-                      )}
-                    >
-                      {item.badge}
-                    </span>
-                  )}
                 </Link>
               );
             })}

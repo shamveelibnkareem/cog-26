@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
+import { motion } from "framer-motion";
 import { Navbar } from "@/components/layout/Navbar";
 import {
   Trophy,
@@ -33,7 +34,7 @@ export default function Home() {
   ];
 
   const [currentMsgIndex, setCurrentMsgIndex] = useState(0);
-  const [displayText, setDisplayText] = useState("");
+  const [displayText, setDisplayText] = useState(updateMessages[0]);
   const [isDeleting, setIsDeleting] = useState(false);
   const [typingSpeed, setTypingSpeed] = useState(60);
 
@@ -87,7 +88,7 @@ export default function Home() {
 
   return (
     <div className="relative min-h-screen bg-black text-white selection:bg-[#86f5f6] selection:text-black overflow-x-hidden">
-      {/* 250ms Delayed Navbar Slide-Down */}
+      {/* Navbar Slide-Down */}
       <div className="animate-slide-down-navbar">
         <Navbar />
       </div>
@@ -125,10 +126,15 @@ export default function Home() {
               {/* Inner Floating Abstract Circle (Yellow Border) */}
               <div className="absolute w-[200px] h-[200px] sm:w-[300px] sm:h-[300px] lg:w-[270px] lg:h-[270px] rounded-full border border-dashed border-[#f5f8a9]/30 bg-black/60 animate-float-up" />
 
-              {/* Floating Theme Card 1 (Top Right): Creative Horizons */}
-              <div className="absolute top-10 right-2 sm:right-6 translate-y-3 lg:top-2 lg:right-2 lg:translate-y-0 p-4 rounded-2xl bg-zinc-950 border border-[#86f5f6]/30 space-y-2 animate-float-down z-20 w-56 sm:w-60">
+              {/* Floating Theme Card 1 (Top Right): Data Precision */}
+              <motion.div
+                initial={{ opacity: 0, x: 40 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ duration: 0.4, delay: 0.05, ease: "easeOut" }}
+                className="absolute top-10 right-2 sm:right-6 translate-y-3 lg:top-2 lg:right-2 lg:translate-y-0 p-4 rounded-2xl bg-zinc-950 border border-[#86f5f6]/30 space-y-2 animate-float-down z-20 w-56 sm:w-60"
+              >
                 <div className="flex items-center justify-between text-[10px] font-mono font-bold text-[#86f5f6] uppercase tracking-wider">
-                  <span>CREATIVE HORIZONS</span>
+                  <span>DATA PRECISION</span>
                   <Sparkles className="w-3.5 h-3.5 text-[#86f5f6]" />
                 </div>
                 <div className="flex items-center gap-3">
@@ -136,16 +142,21 @@ export default function Home() {
                     <Palette className="w-4 h-4 text-[#86f5f6]" />
                   </div>
                   <div>
-                    <span className="font-bold text-white text-xs block">Visual Arts 2026</span>
-                    <span className="text-[10px] text-zinc-400 font-mono">Oil, Charcoal & Craft</span>
+                    <span className="font-bold text-white text-xs block">Data Precision</span>
+                    <span className="text-[10px] text-zinc-400 font-mono">Extract the nuances of truth</span>
                   </div>
                 </div>
-              </div>
+              </motion.div>
 
-              {/* Floating Theme Card 2 (Bottom Left): Festival Aesthetic */}
-              <div className="absolute bottom-10 left-2 sm:left-4 -translate-y-3 lg:bottom-4 lg:left-2 lg:translate-y-0 p-4 rounded-2xl bg-zinc-950 border border-[#f5f8a9]/30 space-y-2 animate-float-up z-20 w-56 sm:w-60">
+              {/* Floating Theme Card 2 (Bottom Left): Intellectual Discipline */}
+              <motion.div
+                initial={{ opacity: 0, x: -40 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ duration: 0.4, delay: 0.05, ease: "easeOut" }}
+                className="absolute bottom-10 left-2 sm:left-4 -translate-y-3 lg:bottom-4 lg:left-2 lg:translate-y-0 p-4 rounded-2xl bg-zinc-950 border border-[#f5f8a9]/30 space-y-2 animate-float-up z-20 w-56 sm:w-60"
+              >
                 <div className="flex items-center justify-between text-[10px] font-mono font-bold text-[#f5f8a9] uppercase tracking-wider">
-                  <span>FESTIVAL AESTHETIC</span>
+                  <span>INTELLECTUAL DISCIPLINE</span>
                   <Flame className="w-3.5 h-3.5 text-[#f5f8a9]" />
                 </div>
                 <div className="flex items-center gap-3">
@@ -153,27 +164,32 @@ export default function Home() {
                     <ImageIcon className="w-4 h-4 text-[#f5f8a9]" />
                   </div>
                   <div>
-                    <span className="font-bold text-white text-xs block">Contemporary Stage</span>
-                    <span className="text-[10px] text-zinc-400 font-mono">Expression & Harmony</span>
+                    <span className="font-bold text-white text-xs block">Intellectual Discipline</span>
+                    <span className="text-[10px] text-zinc-400 font-mono">Philosophically precise inquiry</span>
                   </div>
                 </div>
-              </div>
+              </motion.div>
 
-              {/* Center Motif Art Badge */}
-              <div className="relative z-30 p-5 sm:p-7 lg:p-6 rounded-3xl bg-zinc-950 border border-[#86f5f6]/30 text-center space-y-2 sm:space-y-3 lg:space-y-3 max-w-[260px] sm:max-w-xs lg:max-w-xs animate-float-drift translate-y-0 lg:translate-y-0">
+              {/* Center Motif Art Badge: Cosmic Precision */}
+              <motion.div
+                initial={{ opacity: 0, y: 40 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.4, delay: 0, ease: "easeOut" }}
+                className="relative z-30 p-5 sm:p-7 lg:p-6 rounded-3xl bg-zinc-950 border border-[#86f5f6]/30 text-center space-y-2 sm:space-y-3 lg:space-y-3 max-w-[260px] sm:max-w-xs lg:max-w-xs animate-float-drift translate-y-0 lg:translate-y-0"
+              >
                 <div className="w-14 h-14 rounded-2xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] flex items-center justify-center text-black font-black text-xl mx-auto">
                   <Palette className="w-7 h-7 text-black" />
                 </div>
                 <div>
                   <span className="text-[10px] font-mono font-bold text-[#86f5f6] uppercase tracking-widest block">
-                    ART & PHILOSOPHY
+                    THE NEXT DECIMAL
                   </span>
-                  <h3 className="text-lg font-extrabold text-white mt-0.5">Harmonies of Expression</h3>
+                  <h3 className="text-lg font-extrabold text-white mt-0.5">Cosmic Precision</h3>
                   <span className="text-[10px] text-zinc-400 block mt-1 font-mono uppercase tracking-wider">
-                    FINE ARTS • SKETCHING • STAGE
+                    EPISTEMIC CURIOSITY • MICRO-RESPONSIBILITIES
                   </span>
                 </div>
-              </div>
+              </motion.div>
             </div>
           </div>
 
@@ -190,12 +206,12 @@ export default function Home() {
             </div>
           </div>
 
-          {/* 3. TEXT COLUMN (Order-3 on Mobile centered & pushed below fold, Order-1 on Desktop left-aligned) */}
+          {/* 3. TEXT COLUMN (Strictly left-aligned across all screen sizes) */}
           <div
             ref={textRef}
-            className="order-3 lg:order-1 space-y-6 lg:space-y-4 text-center lg:text-left flex flex-col items-center lg:items-start pt-6 lg:pt-0 mt-12 lg:mt-0"
+            className="order-3 lg:order-1 space-y-6 lg:space-y-4 text-left flex flex-col items-start pt-6 lg:pt-0 mt-12 lg:mt-0"
           >
-            {/* Main Title (Left Slide-In on Desktop, Vertical Scroll-Reveal on Mobile) */}
+            {/* Main Title */}
             <h1
               className={cn(
                 "text-4xl sm:text-6xl lg:text-5xl xl:text-6xl font-black tracking-tight leading-none uppercase transition-all duration-700 ease-out lg:animate-slide-in-left-title",
@@ -204,28 +220,28 @@ export default function Home() {
                   : "opacity-0 translate-y-10 lg:translate-y-0 lg:-translate-x-12"
               )}
             >
-              <span className="text-white block">ANNUAL INTER-TEAM</span>
+              <span className="text-white block">COGNIZIUM 2026</span>
               <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#86f5f6] via-white to-[#f5f8a9]">
-                ART FESTIVAL 2026
+                THE NEXT DECIMAL
               </span>
             </h1>
 
-            {/* Subtitle (Left Slide-In Stagger 2 on Desktop) */}
+            {/* Subtitle */}
             <p
               className={cn(
-                "text-base sm:text-lg lg:text-sm xl:text-base text-zinc-400 max-w-xl font-light leading-relaxed mx-auto lg:mx-0 transition-all duration-700 ease-out lg:animate-slide-in-left-subtitle",
+                "text-base sm:text-lg lg:text-sm xl:text-base text-zinc-400 max-w-xl font-light leading-relaxed transition-all duration-700 ease-out lg:animate-slide-in-left-subtitle",
                 textInView
                   ? "opacity-100 translate-y-0 lg:translate-x-0"
                   : "opacity-0 translate-y-10 lg:translate-y-0 lg:-translate-x-12"
               )}
             >
-              Experience the pinnacle of artistic expression, live scoring, team leaderboards, and digital candidate passes across all competition zones.
+              Step into the ultimate arena of artistic brilliance and intellectual discipline. Organized by HIDA, Cognizium 2026 brings together 700+ visionaries across 3 dynamic zones for a fierce inter-team cultural showdown. Where precision meets passion, every performance matters, and every decimal counts.
             </p>
 
             {/* Primary CTA Buttons (Left Slide-In Stagger 3 on Desktop) */}
             <div
               className={cn(
-                "flex flex-wrap justify-center lg:justify-start gap-4 lg:gap-3 pt-2 lg:pt-1 transition-all duration-700 ease-out lg:animate-slide-in-left-buttons",
+                "flex flex-wrap justify-start gap-4 lg:gap-3 pt-2 lg:pt-1 transition-all duration-700 ease-out lg:animate-slide-in-left-buttons",
                 textInView
                   ? "opacity-100 translate-y-0 lg:translate-x-0"
                   : "opacity-0 translate-y-10 lg:translate-y-0 lg:-translate-x-12"
@@ -256,21 +272,21 @@ export default function Home() {
             {/* Key Metrics Counter Strip (Left Slide-In Stagger 4 on Desktop) */}
             <div
               className={cn(
-                "pt-4 lg:pt-2 grid grid-cols-3 gap-4 lg:gap-3 max-w-md w-full mx-auto lg:mx-0 text-center lg:text-left transition-all duration-700 ease-out lg:animate-slide-in-left-stats",
+                "pt-4 lg:pt-2 grid grid-cols-3 gap-4 lg:gap-3 max-w-md w-full text-left transition-all duration-700 ease-out lg:animate-slide-in-left-stats",
                 textInView
                   ? "opacity-100 translate-y-0 lg:translate-x-0"
                   : "opacity-0 translate-y-10 lg:translate-y-0 lg:-translate-x-12"
               )}
             >
-              <div className="p-3.5 lg:p-3 bg-zinc-950 border border-[#86f5f6]/20 rounded-2xl text-center lg:text-left">
+              <div className="p-3.5 lg:p-3 bg-zinc-950 border border-[#86f5f6]/20 rounded-2xl text-left">
                 <span className="text-2xl sm:text-3xl lg:text-2xl xl:text-3xl font-extrabold text-[#86f5f6] font-mono block">15+</span>
                 <span className="text-[10px] font-bold uppercase text-zinc-400 tracking-wider">TEAMS</span>
               </div>
-              <div className="p-3.5 lg:p-3 bg-zinc-950 border border-[#f5f8a9]/20 rounded-2xl text-center lg:text-left">
+              <div className="p-3.5 lg:p-3 bg-zinc-950 border border-[#f5f8a9]/20 rounded-2xl text-left">
                 <span className="text-2xl sm:text-3xl lg:text-2xl xl:text-3xl font-extrabold text-[#f5f8a9] font-mono block">3</span>
                 <span className="text-[10px] font-bold uppercase text-zinc-400 tracking-wider">ZONES</span>
               </div>
-              <div className="p-3.5 lg:p-3 bg-zinc-950 border border-zinc-800 rounded-2xl text-center lg:text-left">
+              <div className="p-3.5 lg:p-3 bg-zinc-950 border border-zinc-800 rounded-2xl text-left">
                 <span className="text-2xl sm:text-3xl lg:text-2xl xl:text-3xl font-extrabold text-white font-mono block">700+</span>
                 <span className="text-[10px] font-bold uppercase text-zinc-400 tracking-wider">CANDIDATES</span>
               </div>
@@ -283,82 +299,81 @@ export default function Home() {
       {/* ========================================================================= */}
       {/* 2. THEME SECTION */}
       {/* ========================================================================= */}
-      <section className="py-24 px-4 sm:px-6 max-w-7xl mx-auto border-b border-[#86f5f6]/20">
+      <motion.section
+        initial={{ opacity: 0, y: 50 }}
+        whileInView={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.7, ease: "easeOut" }}
+        viewport={{ once: true, margin: "-100px" }}
+        className="py-24 px-4 sm:px-6 max-w-7xl mx-auto border-b border-[#86f5f6]/20"
+      >
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
-          <div className="lg:col-span-6 space-y-6">
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-[#f5f8a9]/30 bg-zinc-950 text-[#f5f8a9] text-xs font-mono uppercase tracking-widest">
-              <Palette className="w-3.5 h-3.5" /> Festival Theme & Philosophy
+          <div className="lg:col-span-7 space-y-6">
+            <div className="inline-block px-3 py-1 rounded-full bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-[#86f5f6] text-xs font-mono font-bold uppercase tracking-widest">
+              FESTIVAL CONCEPT & THEME
             </div>
 
             <h2 className="text-4xl sm:text-5xl font-black uppercase tracking-tight text-white leading-tight">
-              Harmonies of <br />
+              Decimal Voices | <br />
               <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9]">
-                Artistic Expression
+                The Next Decimal
               </span>
             </h2>
 
-            <p className="text-zinc-300 text-base leading-relaxed font-light">
-              The Art Festival 2026 brings together over 700 student artists across 16 championship teams to compete in fine arts, expressive sketching, digital design, and performing stage arts.
+            <p className="text-zinc-300 text-base sm:text-lg leading-relaxed font-light">
+              The universe operates on absolute cosmic precision, not approximations. From galactic orbits to cellular differentiation, everything is controlled by microscopic measurements. Discover why the truth resides not in &apos;rounding off&apos; realities, but in the epistemic curiosity to search for the next decimal.
             </p>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
-              <div className="p-4 bg-zinc-950 border border-[#86f5f6]/20 rounded-xl space-y-2">
-                <span className="text-[#86f5f6] font-bold text-sm flex items-center gap-2">
-                  <Sparkles className="w-4 h-4" /> Creative Innovation
-                </span>
-                <p className="text-xs text-zinc-400">
-                  Encouraging unique perspectives and contemporary mediums alongside classical traditions.
-                </p>
-              </div>
-
-              <div className="p-4 bg-zinc-950 border border-[#f5f8a9]/20 rounded-xl space-y-2">
-                <span className="text-[#f5f8a9] font-bold text-sm flex items-center gap-2">
-                  <Trophy className="w-4 h-4" /> Inter-Team Honor
-                </span>
-                <p className="text-xs text-zinc-400">
-                  Aggregating points across Hi Zone, P Zone, and D Zone into a unified Overall Championship.
-                </p>
-              </div>
+            <div className="pt-2">
+              <Link
+                href="/concept"
+                className="inline-flex items-center gap-2 px-7 py-3.5 rounded-xl font-extrabold text-sm bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black hover:opacity-95 transition-all hover:scale-105"
+              >
+                Read Full Concept <ArrowRight className="w-4 h-4 text-black" />
+              </Link>
             </div>
           </div>
 
-          <div className="lg:col-span-6 relative">
+          <div className="lg:col-span-5 relative">
             <div className="p-8 rounded-3xl bg-zinc-950 border border-[#86f5f6]/20 space-y-6 relative overflow-hidden">
-              <div className="flex justify-between items-center border-b border-zinc-800 pb-4">
+              <div className="border-b border-zinc-800 pb-4 flex items-center justify-between">
                 <span className="text-xs font-mono font-bold text-[#86f5f6] uppercase tracking-widest">
-                  CURATED CULTURAL VISION
+                  COSMIC PRECISION
                 </span>
-                <span className="text-[10px] font-bold px-2.5 py-1 rounded-full bg-[#f5f8a9]/20 text-[#f5f8a9] border border-[#f5f8a9]/30">
-                  2026 EDITION
+                <span className="text-xs font-mono text-[#f5f8a9] font-semibold">
+                  0.000000001…
                 </span>
               </div>
 
-              <blockquote className="text-lg italic text-zinc-200 font-serif leading-relaxed">
-                &ldquo;Art is not what you see, but what you make others see. This festival provides a sleek, modern stage for every young creator to shine.&rdquo;
+              <blockquote className="text-base text-zinc-200 font-sans leading-relaxed">
+                &ldquo;Truth resides not in approximations, but in precision. Scroll less. Measure more. The next decimal is where the noise ends and the signal begins.&rdquo;
               </blockquote>
 
               <div className="pt-4 border-t border-zinc-900 flex items-center justify-between">
                 <div>
-                  <span className="font-extrabold text-white text-sm block">COGNIZIUM FESTIVAL COMMITTEE</span>
-                  <span className="text-xs text-zinc-400">Official Operations Board</span>
+                  <span className="font-extrabold text-white text-sm block">DECIMAL VOICES 2026</span>
+                  <span className="text-xs text-zinc-400">Epistemic & Academic Vision</span>
                 </div>
                 <div className="w-10 h-10 rounded-xl bg-[#86f5f6]/10 border border-[#86f5f6]/30 flex items-center justify-center text-[#86f5f6]">
-                  <Flame className="w-5 h-5" />
+                  <Sparkles className="w-5 h-5" />
                 </div>
               </div>
             </div>
           </div>
         </div>
-      </section>
+      </motion.section>
 
       {/* ========================================================================= */}
       {/* 3. ZONES / STAGES GRID */}
       {/* ========================================================================= */}
-      <section className="py-24 px-4 sm:px-6 max-w-7xl mx-auto border-b border-[#86f5f6]/20">
-        <div className="text-center space-y-4 max-w-3xl mx-auto mb-16">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-[#86f5f6]/30 bg-zinc-950 text-[#86f5f6] text-xs font-mono uppercase tracking-widest">
-            <Layers className="w-3.5 h-3.5" /> Competition Arena
-          </div>
+      <motion.section
+        id="zones"
+        initial={{ opacity: 0, y: 50 }}
+        whileInView={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.7, ease: "easeOut" }}
+        viewport={{ once: true, margin: "-100px" }}
+        className="py-24 px-4 sm:px-6 max-w-7xl mx-auto border-b border-[#86f5f6]/20"
+      >
+        <div className="text-left space-y-4 max-w-3xl mb-16">
           <h2 className="text-4xl sm:text-5xl font-black uppercase text-white tracking-tight">
             Festival <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9]">Zones & Stages</span>
           </h2>
@@ -369,15 +384,18 @@ export default function Home() {
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
           {/* Zone 1: Hi Zone */}
-          <div className="p-8 rounded-2xl bg-zinc-950 border border-[#86f5f6]/20 hover:border-[#86f5f6]/50 transition-all space-y-6 group flex flex-col justify-between">
+          <motion.div
+            initial={{ opacity: 0, y: 30 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, delay: 0.1, ease: "easeOut" }}
+            viewport={{ once: true, margin: "-100px" }}
+            className="p-8 rounded-2xl bg-zinc-950 border border-[#86f5f6]/20 hover:border-[#86f5f6]/50 transition-all space-y-6 group flex flex-col justify-between"
+          >
             <div className="space-y-4">
               <div className="flex justify-between items-start">
                 <div className="w-12 h-12 rounded-xl bg-[#86f5f6]/10 border border-[#86f5f6]/30 flex items-center justify-center text-[#86f5f6]">
                   <Trophy className="w-6 h-6" />
                 </div>
-                <span className="text-[10px] font-mono font-bold px-2.5 py-1 rounded bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/30">
-                  CAMPUS & INTER
-                </span>
               </div>
               <h3 className="text-2xl font-bold text-white group-hover:text-[#86f5f6]">Hi Zone Arena</h3>
               <p className="text-xs text-zinc-400 leading-relaxed">
@@ -394,18 +412,21 @@ export default function Home() {
                 <span className="font-semibold text-[#86f5f6]">Bagdad, Khurasan, Qurthuba + Inter</span>
               </div>
             </div>
-          </div>
+          </motion.div>
 
           {/* Zone 2: P Zone */}
-          <div className="p-8 rounded-2xl bg-zinc-950 border border-[#f5f8a9]/20 hover:border-[#f5f8a9]/50 transition-all space-y-6 group flex flex-col justify-between">
+          <motion.div
+            initial={{ opacity: 0, y: 30 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, delay: 0.2, ease: "easeOut" }}
+            viewport={{ once: true, margin: "-100px" }}
+            className="p-8 rounded-2xl bg-zinc-950 border border-[#f5f8a9]/20 hover:border-[#f5f8a9]/50 transition-all space-y-6 group flex flex-col justify-between"
+          >
             <div className="space-y-4">
               <div className="flex justify-between items-start">
                 <div className="w-12 h-12 rounded-xl bg-[#f5f8a9]/10 border border-[#f5f8a9]/30 flex items-center justify-center text-[#f5f8a9]">
                   <Sparkles className="w-6 h-6" />
                 </div>
-                <span className="text-[10px] font-mono font-bold px-2.5 py-1 rounded bg-[#f5f8a9]/10 text-[#f5f8a9] border border-[#f5f8a9]/30">
-                  PRIMARY ZONE
-                </span>
               </div>
               <h3 className="text-2xl font-bold text-white group-hover:text-[#f5f8a9]">P Zone Arena</h3>
               <p className="text-xs text-zinc-400 leading-relaxed">
@@ -422,18 +443,21 @@ export default function Home() {
                 <span className="font-semibold text-[#f5f8a9]">Bagdad, Khurasan, Qurthuba</span>
               </div>
             </div>
-          </div>
+          </motion.div>
 
           {/* Zone 3: D Zone */}
-          <div className="p-8 rounded-2xl bg-zinc-950 border border-[#86f5f6]/20 hover:border-[#86f5f6]/50 transition-all space-y-6 group flex flex-col justify-between">
+          <motion.div
+            initial={{ opacity: 0, y: 30 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, delay: 0.3, ease: "easeOut" }}
+            viewport={{ once: true, margin: "-100px" }}
+            className="p-8 rounded-2xl bg-zinc-950 border border-[#86f5f6]/20 hover:border-[#86f5f6]/50 transition-all space-y-6 group flex flex-col justify-between"
+          >
             <div className="space-y-4">
               <div className="flex justify-between items-start">
                 <div className="w-12 h-12 rounded-xl bg-[#86f5f6]/10 border border-[#86f5f6]/30 flex items-center justify-center text-[#86f5f6]">
                   <Award className="w-6 h-6" />
                 </div>
-                <span className="text-[10px] font-mono font-bold px-2.5 py-1 rounded bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/30">
-                  DISTRICT ZONE
-                </span>
               </div>
               <h3 className="text-2xl font-bold text-white group-hover:text-[#86f5f6]">D Zone Arena</h3>
               <p className="text-xs text-zinc-400 leading-relaxed">
@@ -450,19 +474,23 @@ export default function Home() {
                 <span className="font-semibold text-[#86f5f6]">Rayy, Fustat, Samarqand, etc.</span>
               </div>
             </div>
-          </div>
+          </motion.div>
         </div>
-      </section>
+      </motion.section>
 
       {/* ========================================================================= */}
       {/* 4. LIVE LEADERBOARD PREVIEW */}
       {/* ========================================================================= */}
-      <section className="py-24 px-4 sm:px-6 max-w-7xl mx-auto border-b border-[#86f5f6]/20">
+      <motion.section
+        id="leaderboard"
+        initial={{ opacity: 0, y: 50 }}
+        whileInView={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.7, ease: "easeOut" }}
+        viewport={{ once: true, margin: "-100px" }}
+        className="py-24 px-4 sm:px-6 max-w-7xl mx-auto border-b border-[#86f5f6]/20"
+      >
         <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-6 mb-12">
           <div>
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-[#f5f8a9]/30 bg-zinc-950 text-[#f5f8a9] text-xs font-mono uppercase tracking-widest mb-3">
-              <Trophy className="w-3.5 h-3.5" /> Overall Championship Standing
-            </div>
             <h2 className="text-4xl sm:text-5xl font-black uppercase text-white tracking-tight">
               Championship <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9]">Leaderboard</span>
             </h2>
@@ -479,11 +507,13 @@ export default function Home() {
         {/* Top 3 Teams Leaderboard Cards */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           {/* 1st Place Team: Bagdad */}
-          <div className="p-8 rounded-2xl bg-zinc-950 border border-[#86f5f6]/40 relative overflow-hidden space-y-6">
-            <div className="absolute top-0 right-0 px-4 py-1.5 bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold text-xs tracking-wider uppercase font-mono">
-              1ST PLACE LEADER
-            </div>
-            
+          <motion.div
+            initial={{ opacity: 0, y: 30 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, delay: 0.1, ease: "easeOut" }}
+            viewport={{ once: true, margin: "-100px" }}
+            className="p-8 rounded-2xl bg-zinc-950 border border-[#86f5f6]/40 relative overflow-hidden space-y-6"
+          >
             <div className="pt-4">
               <span className="text-xs font-mono font-bold text-[#86f5f6] uppercase tracking-widest block">TEAM CODE: BAG</span>
               <h3 className="text-3xl font-black text-white mt-1">Bagdad</h3>
@@ -503,10 +533,16 @@ export default function Home() {
             <p className="text-xs text-zinc-400">
               Aggregated across Hi Zone Campus, P Zone, and D Zone competitions.
             </p>
-          </div>
+          </motion.div>
 
           {/* 2nd Place Team: Khurasan */}
-          <div className="p-8 rounded-2xl bg-zinc-950 border border-zinc-800 hover:border-[#f5f8a9]/40 transition-all space-y-6">
+          <motion.div
+            initial={{ opacity: 0, y: 30 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, delay: 0.2, ease: "easeOut" }}
+            viewport={{ once: true, margin: "-100px" }}
+            className="p-8 rounded-2xl bg-zinc-950 border border-zinc-800 hover:border-[#f5f8a9]/40 transition-all space-y-6"
+          >
             <div className="flex justify-between items-center">
               <span className="text-xs font-mono font-bold text-[#f5f8a9] uppercase tracking-widest">TEAM CODE: KHU</span>
               <span className="text-xs font-bold text-zinc-400">2ND PLACE</span>
@@ -530,10 +566,16 @@ export default function Home() {
             <p className="text-xs text-zinc-400">
               Chasing 1st place in fine arts and clay modeling categories.
             </p>
-          </div>
+          </motion.div>
 
           {/* 3rd Place Team: Qurthuba */}
-          <div className="p-8 rounded-2xl bg-zinc-950 border border-zinc-800 hover:border-[#86f5f6]/40 transition-all space-y-6">
+          <motion.div
+            initial={{ opacity: 0, y: 30 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, delay: 0.3, ease: "easeOut" }}
+            viewport={{ once: true, margin: "-100px" }}
+            className="p-8 rounded-2xl bg-zinc-950 border border-zinc-800 hover:border-[#86f5f6]/40 transition-all space-y-6"
+          >
             <div className="flex justify-between items-center">
               <span className="text-xs font-mono font-bold text-[#86f5f6] uppercase tracking-widest">TEAM CODE: QUR</span>
               <span className="text-xs font-bold text-zinc-400">3RD PLACE</span>
@@ -557,18 +599,22 @@ export default function Home() {
             <p className="text-xs text-zinc-400">
               Strong performance in portrait sketch and digital medium events.
             </p>
-          </div>
+          </motion.div>
         </div>
-      </section>
+      </motion.section>
 
       {/* ========================================================================= */}
       {/* 5. GALLERY & HIGHLIGHTS */}
       {/* ========================================================================= */}
-      <section className="py-24 px-4 sm:px-6 max-w-7xl mx-auto border-b border-[#86f5f6]/20">
-        <div className="text-center space-y-4 max-w-3xl mx-auto mb-16">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-[#86f5f6]/30 bg-zinc-950 text-[#86f5f6] text-xs font-mono uppercase tracking-widest">
-            <ImageIcon className="w-3.5 h-3.5" /> Festival Media
-          </div>
+      <motion.section
+        id="gallery"
+        initial={{ opacity: 0, y: 50 }}
+        whileInView={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.7, ease: "easeOut" }}
+        viewport={{ once: true, margin: "-100px" }}
+        className="py-24 px-4 sm:px-6 max-w-7xl mx-auto"
+      >
+        <div className="text-left space-y-4 max-w-3xl mb-16">
           <h2 className="text-4xl sm:text-5xl font-black uppercase text-white tracking-tight">
             Gallery & <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9]">Highlights</span>
           </h2>
@@ -580,89 +626,66 @@ export default function Home() {
         {/* Gallery Grid Placeholders with Clean Gradient Overlays */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
           {/* Card 1 */}
-          <div className="group relative h-64 rounded-2xl overflow-hidden bg-zinc-950 border border-zinc-800 hover:border-[#86f5f6]/40 transition-all flex flex-col justify-end p-6">
+          <motion.div
+            initial={{ opacity: 0, y: 30 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, delay: 0.1, ease: "easeOut" }}
+            viewport={{ once: true, margin: "-100px" }}
+            className="group relative h-64 rounded-2xl overflow-hidden bg-zinc-950 border border-zinc-800 hover:border-[#86f5f6]/40 transition-all flex flex-col justify-end p-6"
+          >
             <div className="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-transparent z-10" />
             <div className="relative z-20 space-y-1">
               <span className="text-[10px] font-mono text-[#86f5f6] uppercase tracking-wider block">FINE ARTS STUDIO</span>
               <h4 className="font-bold text-white text-base">Oil Painting Showcase</h4>
             </div>
-          </div>
+          </motion.div>
 
           {/* Card 2 */}
-          <div className="group relative h-64 rounded-2xl overflow-hidden bg-zinc-950 border border-zinc-800 hover:border-[#f5f8a9]/40 transition-all flex flex-col justify-end p-6">
+          <motion.div
+            initial={{ opacity: 0, y: 30 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, delay: 0.2, ease: "easeOut" }}
+            viewport={{ once: true, margin: "-100px" }}
+            className="group relative h-64 rounded-2xl overflow-hidden bg-zinc-950 border border-zinc-800 hover:border-[#f5f8a9]/40 transition-all flex flex-col justify-end p-6"
+          >
             <div className="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-transparent z-10" />
             <div className="relative z-20 space-y-1">
               <span className="text-[10px] font-mono text-[#f5f8a9] uppercase tracking-wider block">EXPRESSIVE SKETCHING</span>
               <h4 className="font-bold text-white text-base">Charcoal Portraiture</h4>
             </div>
-          </div>
+          </motion.div>
 
           {/* Card 3 */}
-          <div className="group relative h-64 rounded-2xl overflow-hidden bg-zinc-950 border border-zinc-800 hover:border-[#86f5f6]/40 transition-all flex flex-col justify-end p-6">
+          <motion.div
+            initial={{ opacity: 0, y: 30 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, delay: 0.3, ease: "easeOut" }}
+            viewport={{ once: true, margin: "-100px" }}
+            className="group relative h-64 rounded-2xl overflow-hidden bg-zinc-950 border border-zinc-800 hover:border-[#86f5f6]/40 transition-all flex flex-col justify-end p-6"
+          >
             <div className="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-transparent z-10" />
             <div className="relative z-20 space-y-1">
               <span className="text-[10px] font-mono text-[#86f5f6] uppercase tracking-wider block">OPEN AMPHITHEATRE</span>
               <h4 className="font-bold text-white text-base">D Zone Stage Competitions</h4>
             </div>
-          </div>
+          </motion.div>
 
           {/* Card 4 */}
-          <div className="group relative h-64 rounded-2xl overflow-hidden bg-zinc-950 border border-zinc-800 hover:border-[#f5f8a9]/40 transition-all flex flex-col justify-end p-6">
+          <motion.div
+            initial={{ opacity: 0, y: 30 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, delay: 0.4, ease: "easeOut" }}
+            viewport={{ once: true, margin: "-100px" }}
+            className="group relative h-64 rounded-2xl overflow-hidden bg-zinc-950 border border-zinc-800 hover:border-[#f5f8a9]/40 transition-all flex flex-col justify-end p-6"
+          >
             <div className="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-transparent z-10" />
             <div className="relative z-20 space-y-1">
               <span className="text-[10px] font-mono text-[#f5f8a9] uppercase tracking-wider block">AWARD CEREMONY</span>
               <h4 className="font-bold text-white text-base">Trophy & Prize Distribution</h4>
             </div>
-          </div>
+          </motion.div>
         </div>
-      </section>
-
-      {/* ========================================================================= */}
-      {/* 6. FOOTER (Clean Black #000000 Based) */}
-      {/* ========================================================================= */}
-      <footer className="bg-black border-t border-[#86f5f6]/20 py-12 px-4 sm:px-6">
-        <div className="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center gap-8">
-          <div className="space-y-2 text-center md:text-left">
-            <div className="flex items-center justify-center md:justify-start gap-2">
-              <div className="w-6 h-6 rounded-lg bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] flex items-center justify-center text-black font-extrabold text-xs">
-                A
-              </div>
-              <span className="text-lg font-bold text-white font-serif">ArtFest Arena 2026</span>
-            </div>
-            <p className="text-xs text-zinc-500 max-w-sm">
-              Official Art Festival Competition & Operations Platform. Real-time scoring, live standings, and participant QR entry passes.
-            </p>
-          </div>
-
-          {/* Quick Nav Links */}
-          <div className="flex flex-wrap justify-center gap-6 text-xs font-mono text-zinc-400">
-            <Link href="/" className="hover:text-[#86f5f6] transition-colors">
-              HOME
-            </Link>
-            <Link href="/standings" className="hover:text-[#86f5f6] transition-colors">
-              LIVE STANDINGS
-            </Link>
-            <Link href="/results" className="hover:text-[#86f5f6] transition-colors">
-              EVENT RESULTS
-            </Link>
-            <Link href="/student" className="hover:text-[#f5f8a9] transition-colors">
-              STUDENT PORTAL
-            </Link>
-            <Link href="/login" className="hover:text-zinc-200 transition-colors">
-              OFFICIALS LOGIN
-            </Link>
-          </div>
-
-          <div className="text-center md:text-right space-y-1">
-            <p className="text-xs text-zinc-500 font-mono">
-              © {new Date().getFullYear()} Art Festival Platform. All rights reserved.
-            </p>
-            <div className="inline-flex items-center gap-1.5 text-[10px] text-[#86f5f6] font-mono">
-              <ShieldCheck className="w-3.5 h-3.5" /> Flat High-Contrast Dark Theme
-            </div>
-          </div>
-        </div>
-      </footer>
+      </motion.section>
     </div>
   );
 }
