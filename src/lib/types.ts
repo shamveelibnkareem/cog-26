@@ -154,7 +154,7 @@ export const MOCK_USER_CREDENTIALS: Record<string, MockUserCredential> = {
   },
 };
 
-export const OVERALL_TEAM_IDS = ["team-bagdad", "team-khurasan", "team-qurthuba"];
+export const OVERALL_TEAM_IDS = ["team-nablax", "team-matrix", "team-scalarx", "team-bagdad", "team-khurasan", "team-qurthuba"];
 
 export function computeOverallPoints(zp: ZonePoints): number {
   if (!zp) return 0;
@@ -170,12 +170,12 @@ export function isOverallTeam(team: Team): boolean {
 
   if (OVERALL_TEAM_IDS.includes(team.id)) return true;
 
-  const overallNames = ["bagdad", "khurasan", "qurthuba"];
+  const overallNames = ["nablax", "matrix", "scalarx", "bagdad", "khurasan", "qurthuba"];
   if (overallNames.some((n) => nameStr.includes(n) || idStr.includes(n))) {
     return true;
   }
 
-  const overallCodes = ["bag", "khu", "qur"];
+  const overallCodes = ["nab", "mat", "sca", "bag", "khu", "qur"];
   if (overallCodes.some((c) => codeStr === c || houseCodeStr === c)) {
     return true;
   }

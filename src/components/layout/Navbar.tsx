@@ -21,7 +21,7 @@ export function Navbar() {
   ];
 
   return (
-    <header className="sticky top-0 z-[100] border-b border-zinc-800/50 bg-black/95 backdrop-blur-md">
+    <header className="sticky top-0 z-[100] border-b border-zinc-800/50 bg-black/95 backdrop-blur-md transform-gpu will-change-transform">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex items-center justify-between gap-4">
         {/* Brand Logo Image (Static, no scale on hover) */}
         <Link href="/" className="flex items-center shrink-0">
@@ -102,6 +102,7 @@ export function Navbar() {
                 alt="ArtFest Arena"
                 width={180}
                 height={44}
+                priority
                 className="h-10 w-auto object-contain"
               />
             </div>

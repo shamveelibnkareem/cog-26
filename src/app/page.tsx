@@ -25,10 +25,10 @@ import { cn } from "@/lib/utils";
 export default function Home() {
   // Real-time updates for typewriter/terminal ticker
   const updateMessages = [
-    "BAGDAD LEADS OVERALL CHAMPIONSHIP WITH 122 POINTS",
-    "QURTHUBA & KHURASAN IN TIGHT RACE FOR TOP CHAMPIONSHIP TITLE",
-    "DIMASHQ LEADS HI ZONE INTER CAMPUS LEADERBOARD WITH 84 PTS",
-    "RAYY TOPS D ZONE CAMPUS STANDINGS WITH 68 PTS",
+    "NABLAX LEADS OVERALL CHAMPIONSHIP WITH 122 POINTS",
+    "SCALARX & MATRIX IN TIGHT RACE FOR TOP CHAMPIONSHIP TITLE",
+    "DECIPHY LEADS HI ZONE INTER CAMPUS LEADERBOARD WITH 84 PTS",
+    "NOMOPHY TOPS D ZONE CAMPUS STANDINGS WITH 68 PTS",
     "STUDENT DIGITAL ENTRY QR PASSES READY IN PARTICIPANT PORTAL",
     "LIVE EVENT SCORING ACTIVE ACROSS ALL 3 COMPETITION ZONES"
   ];
@@ -131,7 +131,7 @@ export default function Home() {
                 initial={{ opacity: 0, x: 40 }}
                 animate={{ opacity: 1, x: 0 }}
                 transition={{ duration: 0.4, delay: 0.05, ease: "easeOut" }}
-                className="absolute top-10 right-2 sm:right-6 translate-y-3 lg:top-2 lg:right-2 lg:translate-y-0 p-4 rounded-2xl bg-zinc-950 border border-[#86f5f6]/30 space-y-2 animate-float-down z-20 w-56 sm:w-60"
+                className="absolute top-10 right-2 sm:right-6 translate-y-3 lg:top-2 lg:right-2 lg:translate-y-0 p-4 rounded-2xl bg-zinc-950 border border-[#86f5f6]/30 space-y-2 animate-float-down z-20 w-56 sm:w-60 transform-gpu will-change-transform"
               >
                 <div className="flex items-center justify-between text-[10px] font-mono font-bold text-[#86f5f6] uppercase tracking-wider">
                   <span>DATA PRECISION</span>
@@ -153,7 +153,7 @@ export default function Home() {
                 initial={{ opacity: 0, x: -40 }}
                 animate={{ opacity: 1, x: 0 }}
                 transition={{ duration: 0.4, delay: 0.05, ease: "easeOut" }}
-                className="absolute bottom-10 left-2 sm:left-4 -translate-y-3 lg:bottom-4 lg:left-2 lg:translate-y-0 p-4 rounded-2xl bg-zinc-950 border border-[#f5f8a9]/30 space-y-2 animate-float-up z-20 w-56 sm:w-60"
+                className="absolute bottom-10 left-2 sm:left-4 -translate-y-3 lg:bottom-4 lg:left-2 lg:translate-y-0 p-4 rounded-2xl bg-zinc-950 border border-[#f5f8a9]/30 space-y-2 animate-float-up z-20 w-56 sm:w-60 transform-gpu will-change-transform"
               >
                 <div className="flex items-center justify-between text-[10px] font-mono font-bold text-[#f5f8a9] uppercase tracking-wider">
                   <span>INTELLECTUAL DISCIPLINE</span>
@@ -175,7 +175,7 @@ export default function Home() {
                 initial={{ opacity: 0, y: 40 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.4, delay: 0, ease: "easeOut" }}
-                className="relative z-30 p-5 sm:p-7 lg:p-6 rounded-3xl bg-zinc-950 border border-[#86f5f6]/30 text-center space-y-2 sm:space-y-3 lg:space-y-3 max-w-[260px] sm:max-w-xs lg:max-w-xs animate-float-drift translate-y-0 lg:translate-y-0"
+                className="relative z-30 p-5 sm:p-7 lg:p-6 rounded-3xl bg-zinc-950 border border-[#86f5f6]/30 text-center space-y-2 sm:space-y-3 lg:space-y-3 max-w-[260px] sm:max-w-xs lg:max-w-xs animate-float-drift translate-y-0 lg:translate-y-0 transform-gpu will-change-transform"
               >
                 <div className="w-14 h-14 rounded-2xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] flex items-center justify-center text-black font-black text-xl mx-auto">
                   <Palette className="w-7 h-7 text-black" />
@@ -303,8 +303,8 @@ export default function Home() {
         initial={{ opacity: 0, y: 50 }}
         whileInView={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.7, ease: "easeOut" }}
-        viewport={{ once: true, margin: "-100px" }}
-        className="py-24 px-4 sm:px-6 max-w-7xl mx-auto border-b border-[#86f5f6]/20"
+        viewport={{ once: true, margin: "0px" }}
+        className="py-24 px-4 sm:px-6 max-w-7xl mx-auto border-b border-[#86f5f6]/20 transform-gpu will-change-transform"
       >
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
           <div className="lg:col-span-7 space-y-6">
@@ -370,8 +370,8 @@ export default function Home() {
         initial={{ opacity: 0, y: 50 }}
         whileInView={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.7, ease: "easeOut" }}
-        viewport={{ once: true, margin: "-100px" }}
-        className="py-24 px-4 sm:px-6 max-w-7xl mx-auto border-b border-[#86f5f6]/20"
+        viewport={{ once: true, margin: "0px" }}
+        className="py-24 px-4 sm:px-6 max-w-7xl mx-auto border-b border-[#86f5f6]/20 transform-gpu will-change-transform"
       >
         <div className="text-left space-y-4 max-w-3xl mb-16">
           <h2 className="text-4xl sm:text-5xl font-black uppercase text-white tracking-tight">
@@ -388,8 +388,8 @@ export default function Home() {
             initial={{ opacity: 0, y: 30 }}
             whileInView={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, delay: 0.1, ease: "easeOut" }}
-            viewport={{ once: true, margin: "-100px" }}
-            className="p-8 rounded-2xl bg-zinc-950 border border-[#86f5f6]/20 hover:border-[#86f5f6]/50 transition-all space-y-6 group flex flex-col justify-between"
+            viewport={{ once: true, margin: "0px" }}
+            className="p-8 rounded-2xl bg-zinc-950 border border-[#86f5f6]/20 hover:border-[#86f5f6]/50 transition-all space-y-6 group flex flex-col justify-between transform-gpu will-change-transform"
           >
             <div className="space-y-4">
               <div className="flex justify-between items-start">
@@ -409,7 +409,7 @@ export default function Home() {
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-zinc-500">Teams:</span>
-                <span className="font-semibold text-[#86f5f6]">Bagdad, Khurasan, Qurthuba + Inter</span>
+                <span className="font-semibold text-[#86f5f6]">NABLAX, MATRIX, SCALARX + Inter</span>
               </div>
             </div>
           </motion.div>
@@ -419,8 +419,8 @@ export default function Home() {
             initial={{ opacity: 0, y: 30 }}
             whileInView={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, delay: 0.2, ease: "easeOut" }}
-            viewport={{ once: true, margin: "-100px" }}
-            className="p-8 rounded-2xl bg-zinc-950 border border-[#f5f8a9]/20 hover:border-[#f5f8a9]/50 transition-all space-y-6 group flex flex-col justify-between"
+            viewport={{ once: true, margin: "0px" }}
+            className="p-8 rounded-2xl bg-zinc-950 border border-[#f5f8a9]/20 hover:border-[#f5f8a9]/50 transition-all space-y-6 group flex flex-col justify-between transform-gpu will-change-transform"
           >
             <div className="space-y-4">
               <div className="flex justify-between items-start">
@@ -440,7 +440,7 @@ export default function Home() {
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-zinc-500">Teams:</span>
-                <span className="font-semibold text-[#f5f8a9]">Bagdad, Khurasan, Qurthuba</span>
+                <span className="font-semibold text-[#f5f8a9]">NABLAX, MATRIX, SCALARX</span>
               </div>
             </div>
           </motion.div>
@@ -450,8 +450,8 @@ export default function Home() {
             initial={{ opacity: 0, y: 30 }}
             whileInView={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, delay: 0.3, ease: "easeOut" }}
-            viewport={{ once: true, margin: "-100px" }}
-            className="p-8 rounded-2xl bg-zinc-950 border border-[#86f5f6]/20 hover:border-[#86f5f6]/50 transition-all space-y-6 group flex flex-col justify-between"
+            viewport={{ once: true, margin: "0px" }}
+            className="p-8 rounded-2xl bg-zinc-950 border border-[#86f5f6]/20 hover:border-[#86f5f6]/50 transition-all space-y-6 group flex flex-col justify-between transform-gpu will-change-transform"
           >
             <div className="space-y-4">
               <div className="flex justify-between items-start">
@@ -461,7 +461,7 @@ export default function Home() {
               </div>
               <h3 className="text-2xl font-bold text-white group-hover:text-[#86f5f6]">D Zone Arena</h3>
               <p className="text-xs text-zinc-400 leading-relaxed">
-                Specialized stage featuring regional house teams including Rayy, Fustat, and Samarqand in high-energy contests.
+                Specialized stage featuring regional house teams including NOMOPHY, LOGIPHY, and METRIPHY in high-energy contests.
               </p>
             </div>
             <div className="pt-4 border-t border-zinc-900 space-y-2 text-xs text-zinc-300">
@@ -471,7 +471,7 @@ export default function Home() {
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-zinc-500">Teams:</span>
-                <span className="font-semibold text-[#86f5f6]">Rayy, Fustat, Samarqand, etc.</span>
+                <span className="font-semibold text-[#86f5f6]">NOMOPHY, LOGIPHY, METRIPHY, etc.</span>
               </div>
             </div>
           </motion.div>
@@ -486,8 +486,8 @@ export default function Home() {
         initial={{ opacity: 0, y: 50 }}
         whileInView={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.7, ease: "easeOut" }}
-        viewport={{ once: true, margin: "-100px" }}
-        className="py-24 px-4 sm:px-6 max-w-7xl mx-auto border-b border-[#86f5f6]/20"
+        viewport={{ once: true, margin: "0px" }}
+        className="py-24 px-4 sm:px-6 max-w-7xl mx-auto border-b border-[#86f5f6]/20 transform-gpu will-change-transform"
       >
         <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-6 mb-12">
           <div>
@@ -506,17 +506,17 @@ export default function Home() {
 
         {/* Top 3 Teams Leaderboard Cards */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {/* 1st Place Team: Bagdad */}
+          {/* 1st Place Team: NABLAX */}
           <motion.div
             initial={{ opacity: 0, y: 30 }}
             whileInView={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, delay: 0.1, ease: "easeOut" }}
-            viewport={{ once: true, margin: "-100px" }}
-            className="p-8 rounded-2xl bg-zinc-950 border border-[#86f5f6]/40 relative overflow-hidden space-y-6"
+            viewport={{ once: true, margin: "0px" }}
+            className="p-8 rounded-2xl bg-zinc-950 border border-[#86f5f6]/40 relative overflow-hidden space-y-6 transform-gpu will-change-transform"
           >
             <div className="pt-4">
-              <span className="text-xs font-mono font-bold text-[#86f5f6] uppercase tracking-widest block">TEAM CODE: BAG</span>
-              <h3 className="text-3xl font-black text-white mt-1">Bagdad</h3>
+              <span className="text-xs font-mono font-bold text-[#86f5f6] uppercase tracking-widest block">TEAM CODE: NAB</span>
+              <h3 className="text-3xl font-black text-white mt-1">NABLAX</h3>
             </div>
 
             <div className="py-4 border-y border-zinc-800 flex justify-between items-center">
@@ -535,21 +535,21 @@ export default function Home() {
             </p>
           </motion.div>
 
-          {/* 2nd Place Team: Khurasan */}
+          {/* 2nd Place Team: MATRIX */}
           <motion.div
             initial={{ opacity: 0, y: 30 }}
             whileInView={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, delay: 0.2, ease: "easeOut" }}
-            viewport={{ once: true, margin: "-100px" }}
-            className="p-8 rounded-2xl bg-zinc-950 border border-zinc-800 hover:border-[#f5f8a9]/40 transition-all space-y-6"
+            viewport={{ once: true, margin: "0px" }}
+            className="p-8 rounded-2xl bg-zinc-950 border border-zinc-800 hover:border-[#f5f8a9]/40 transition-all space-y-6 transform-gpu will-change-transform"
           >
             <div className="flex justify-between items-center">
-              <span className="text-xs font-mono font-bold text-[#f5f8a9] uppercase tracking-widest">TEAM CODE: KHU</span>
+              <span className="text-xs font-mono font-bold text-[#f5f8a9] uppercase tracking-widest">TEAM CODE: MAT</span>
               <span className="text-xs font-bold text-zinc-400">2ND PLACE</span>
             </div>
 
             <div>
-              <h3 className="text-3xl font-black text-white">Khurasan</h3>
+              <h3 className="text-3xl font-black text-white">MATRIX</h3>
             </div>
 
             <div className="py-4 border-y border-zinc-900 flex justify-between items-center">
@@ -568,21 +568,21 @@ export default function Home() {
             </p>
           </motion.div>
 
-          {/* 3rd Place Team: Qurthuba */}
+          {/* 3rd Place Team: SCALARX */}
           <motion.div
             initial={{ opacity: 0, y: 30 }}
             whileInView={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, delay: 0.3, ease: "easeOut" }}
-            viewport={{ once: true, margin: "-100px" }}
-            className="p-8 rounded-2xl bg-zinc-950 border border-zinc-800 hover:border-[#86f5f6]/40 transition-all space-y-6"
+            viewport={{ once: true, margin: "0px" }}
+            className="p-8 rounded-2xl bg-zinc-950 border border-zinc-800 hover:border-[#86f5f6]/40 transition-all space-y-6 transform-gpu will-change-transform"
           >
             <div className="flex justify-between items-center">
-              <span className="text-xs font-mono font-bold text-[#86f5f6] uppercase tracking-widest">TEAM CODE: QUR</span>
+              <span className="text-xs font-mono font-bold text-[#86f5f6] uppercase tracking-widest">TEAM CODE: SCA</span>
               <span className="text-xs font-bold text-zinc-400">3RD PLACE</span>
             </div>
 
             <div>
-              <h3 className="text-3xl font-black text-white">Qurthuba</h3>
+              <h3 className="text-3xl font-black text-white">SCALARX</h3>
             </div>
 
             <div className="py-4 border-y border-zinc-900 flex justify-between items-center">
@@ -611,8 +611,8 @@ export default function Home() {
         initial={{ opacity: 0, y: 50 }}
         whileInView={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.7, ease: "easeOut" }}
-        viewport={{ once: true, margin: "-100px" }}
-        className="py-24 px-4 sm:px-6 max-w-7xl mx-auto"
+        viewport={{ once: true, margin: "0px" }}
+        className="py-24 px-4 sm:px-6 max-w-7xl mx-auto transform-gpu will-change-transform"
       >
         <div className="text-left space-y-4 max-w-3xl mb-16">
           <h2 className="text-4xl sm:text-5xl font-black uppercase text-white tracking-tight">
@@ -630,8 +630,8 @@ export default function Home() {
             initial={{ opacity: 0, y: 30 }}
             whileInView={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, delay: 0.1, ease: "easeOut" }}
-            viewport={{ once: true, margin: "-100px" }}
-            className="group relative h-64 rounded-2xl overflow-hidden bg-zinc-950 border border-zinc-800 hover:border-[#86f5f6]/40 transition-all flex flex-col justify-end p-6"
+            viewport={{ once: true, margin: "0px" }}
+            className="group relative h-64 rounded-2xl overflow-hidden bg-zinc-950 border border-zinc-800 hover:border-[#86f5f6]/40 transition-all flex flex-col justify-end p-6 transform-gpu will-change-transform"
           >
             <div className="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-transparent z-10" />
             <div className="relative z-20 space-y-1">
@@ -645,8 +645,8 @@ export default function Home() {
             initial={{ opacity: 0, y: 30 }}
             whileInView={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, delay: 0.2, ease: "easeOut" }}
-            viewport={{ once: true, margin: "-100px" }}
-            className="group relative h-64 rounded-2xl overflow-hidden bg-zinc-950 border border-zinc-800 hover:border-[#f5f8a9]/40 transition-all flex flex-col justify-end p-6"
+            viewport={{ once: true, margin: "0px" }}
+            className="group relative h-64 rounded-2xl overflow-hidden bg-zinc-950 border border-zinc-800 hover:border-[#f5f8a9]/40 transition-all flex flex-col justify-end p-6 transform-gpu will-change-transform"
           >
             <div className="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-transparent z-10" />
             <div className="relative z-20 space-y-1">
@@ -660,8 +660,8 @@ export default function Home() {
             initial={{ opacity: 0, y: 30 }}
             whileInView={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, delay: 0.3, ease: "easeOut" }}
-            viewport={{ once: true, margin: "-100px" }}
-            className="group relative h-64 rounded-2xl overflow-hidden bg-zinc-950 border border-zinc-800 hover:border-[#86f5f6]/40 transition-all flex flex-col justify-end p-6"
+            viewport={{ once: true, margin: "0px" }}
+            className="group relative h-64 rounded-2xl overflow-hidden bg-zinc-950 border border-zinc-800 hover:border-[#86f5f6]/40 transition-all flex flex-col justify-end p-6 transform-gpu will-change-transform"
           >
             <div className="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-transparent z-10" />
             <div className="relative z-20 space-y-1">
@@ -675,8 +675,8 @@ export default function Home() {
             initial={{ opacity: 0, y: 30 }}
             whileInView={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, delay: 0.4, ease: "easeOut" }}
-            viewport={{ once: true, margin: "-100px" }}
-            className="group relative h-64 rounded-2xl overflow-hidden bg-zinc-950 border border-zinc-800 hover:border-[#f5f8a9]/40 transition-all flex flex-col justify-end p-6"
+            viewport={{ once: true, margin: "0px" }}
+            className="group relative h-64 rounded-2xl overflow-hidden bg-zinc-950 border border-zinc-800 hover:border-[#f5f8a9]/40 transition-all flex flex-col justify-end p-6 transform-gpu will-change-transform"
           >
             <div className="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-transparent z-10" />
             <div className="relative z-20 space-y-1">

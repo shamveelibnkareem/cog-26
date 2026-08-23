@@ -156,7 +156,7 @@ export default function StandingsPage() {
             <div className="flex items-baseline justify-between mt-2">
               <span className="text-2xl font-black text-[#86f5f6] font-mono">{overallTeamsList.length} Teams</span>
               <span className="text-[10px] font-semibold text-zinc-300 bg-black px-2 py-0.5 rounded border border-zinc-800 truncate max-w-[140px]">
-                {overallTeamsList.map((t) => t.name).join(", ") || "Bagdad, Khurasan, Qurthuba"}
+                {overallTeamsList.map((t) => t.name).join(", ") || "NABLAX, MATRIX, SCALARX"}
               </span>
             </div>
           </div>
