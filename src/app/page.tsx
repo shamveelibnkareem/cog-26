@@ -131,7 +131,7 @@ export default function Home() {
                 initial={{ opacity: 0, x: 40 }}
                 animate={{ opacity: 1, x: 0 }}
                 transition={{ duration: 0.4, delay: 0.05, ease: "easeOut" }}
-                className="absolute top-10 right-2 sm:right-6 translate-y-3 lg:top-2 lg:right-2 lg:translate-y-0 p-4 rounded-2xl bg-zinc-950 border border-[#86f5f6]/30 space-y-2 animate-float-down z-20 w-56 sm:w-60 transform-gpu will-change-transform"
+                className="absolute -top-14 right-1 sm:-top-8 sm:right-6 lg:top-2 lg:right-2 -translate-y-2 lg:translate-y-0 p-4 rounded-2xl bg-zinc-950 border border-[#86f5f6]/30 space-y-2 animate-float-down z-20 w-56 sm:w-60 transform-gpu will-change-transform"
               >
                 <div className="flex items-center justify-between text-[10px] font-mono font-bold text-[#86f5f6] uppercase tracking-wider">
                   <span>DATA PRECISION</span>
@@ -153,7 +153,7 @@ export default function Home() {
                 initial={{ opacity: 0, x: -40 }}
                 animate={{ opacity: 1, x: 0 }}
                 transition={{ duration: 0.4, delay: 0.05, ease: "easeOut" }}
-                className="absolute bottom-10 left-2 sm:left-4 -translate-y-3 lg:bottom-4 lg:left-2 lg:translate-y-0 p-4 rounded-2xl bg-zinc-950 border border-[#f5f8a9]/30 space-y-2 animate-float-up z-20 w-56 sm:w-60 transform-gpu will-change-transform"
+                className="absolute -bottom-14 left-1 sm:-bottom-8 sm:left-4 lg:bottom-4 lg:left-2 translate-y-2 lg:translate-y-0 p-4 rounded-2xl bg-zinc-950 border border-[#f5f8a9]/30 space-y-2 animate-float-up z-20 w-56 sm:w-60 transform-gpu will-change-transform"
               >
                 <div className="flex items-center justify-between text-[10px] font-mono font-bold text-[#f5f8a9] uppercase tracking-wider">
                   <span>INTELLECTUAL DISCIPLINE</span>
@@ -306,8 +306,8 @@ export default function Home() {
         viewport={{ once: true, margin: "0px" }}
         className="py-24 px-4 sm:px-6 max-w-7xl mx-auto border-b border-[#86f5f6]/20 transform-gpu will-change-transform"
       >
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
-          <div className="lg:col-span-7 space-y-6">
+        <div className="flex flex-col lg:grid lg:grid-cols-12 gap-8 lg:gap-12 items-center">
+          <div className="lg:col-span-7 space-y-6 w-full">
             <div className="inline-block px-3 py-1 rounded-full bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-[#86f5f6] text-xs font-mono font-bold uppercase tracking-widest">
               FESTIVAL CONCEPT & THEME
             </div>
@@ -323,7 +323,7 @@ export default function Home() {
               The universe operates on absolute cosmic precision, not approximations. From galactic orbits to cellular differentiation, everything is controlled by microscopic measurements. Discover why the truth resides not in &apos;rounding off&apos; realities, but in the epistemic curiosity to search for the next decimal.
             </p>
 
-            <div className="pt-2">
+            <div className="hidden lg:block pt-2">
               <Link
                 href="/concept"
                 className="inline-flex items-center gap-2 px-7 py-3.5 rounded-xl font-extrabold text-sm bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black hover:opacity-95 transition-all hover:scale-105"
@@ -333,7 +333,7 @@ export default function Home() {
             </div>
           </div>
 
-          <div className="lg:col-span-5 relative">
+          <div className="lg:col-span-5 relative w-full">
             <div className="p-8 rounded-3xl bg-zinc-950 border border-[#86f5f6]/20 space-y-6 relative overflow-hidden">
               <div className="border-b border-zinc-800 pb-4 flex items-center justify-between">
                 <span className="text-xs font-mono font-bold text-[#86f5f6] uppercase tracking-widest">
@@ -358,6 +358,16 @@ export default function Home() {
                 </div>
               </div>
             </div>
+          </div>
+
+          {/* Mobile-Only Concept Button at the Very Bottom of Section */}
+          <div className="lg:hidden w-full pt-2">
+            <Link
+              href="/concept"
+              className="inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-xl font-extrabold text-sm bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black hover:opacity-95 transition-all w-full sm:w-auto"
+            >
+              Read Full Concept <ArrowRight className="w-4 h-4 text-black" />
+            </Link>
           </div>
         </div>
       </motion.section>
