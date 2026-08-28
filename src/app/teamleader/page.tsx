@@ -21,7 +21,6 @@ import {
   insertRegistration,
   deleteRegistration,
   subscribeToRegistrations,
-  isSupabaseConfigured,
 } from "@/lib/supabaseData";
 import {
   Lock,
@@ -100,8 +99,7 @@ export default function TeamLeaderPortalPage() {
   const [passcodeInput, setPasscodeInput] = useState("");
   const [loginError, setLoginError] = useState("");
 
-  // Realtime & Submitting state
-  const [isRealtimeActive, setIsRealtimeActive] = useState(false);
+  // Submitting state
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [toastMessage, setToastMessage] = useState("");
   const [searchFilter, setSearchFilter] = useState("");
@@ -144,7 +142,6 @@ export default function TeamLeaderPortalPage() {
           setActiveTeamId(storedTeamId);
         }
         setIsAuthLoaded(true);
-        setIsRealtimeActive(isSupabaseConfigured());
 
         const [tms, evts, cands, regs] = await Promise.all([
           fetchTeams(),
@@ -311,11 +308,20 @@ export default function TeamLeaderPortalPage() {
     return myTeamCandidates.find((c) => c.id === selectedCandidateIdForAssign) || myTeamCandidates[0];
   }, [myTeamCandidates, selectedCandidateIdForAssign]);
 
-  // Existing assignments for selected candidate
+  // Existing assignments for selected candidate (all events)
   const candidateExistingRegs = useMemo(() => {
     if (!selectedCandidateForAssign) return [];
     return registrations.filter((r) => r.candidate_id === selectedCandidateForAssign.id);
   }, [registrations, selectedCandidateForAssign]);
+
+  // Existing Individual assignments for selected candidate (Group events exempt from 4-limit)
+  const candidateExistingIndividualRegs = useMemo(() => {
+    if (!selectedCandidateForAssign) return [];
+    return candidateExistingRegs.filter((r) => {
+      const targetEvent = events.find((e) => e.id === r.event_id);
+      return !targetEvent || targetEvent.event_type !== "Group";
+    });
+  }, [candidateExistingRegs, events, selectedCandidateForAssign]);
 
   const candidateExistingEventIds = useMemo(() => {
     return new Set(candidateExistingRegs.map((r) => r.event_id));
@@ -391,9 +397,9 @@ export default function TeamLeaderPortalPage() {
         return;
       }
 
-      const totalCount = candidateExistingRegs.length + selectedEventIdsForAssign.length;
-      if (totalCount >= 4) {
-        showToast(`Maximum limit reached! A candidate can be assigned to a maximum of 4 events.`);
+      const totalIndividualCount = candidateExistingIndividualRegs.length + selectedEventIdsForAssign.length;
+      if (totalIndividualCount >= 4) {
+        showToast(`Maximum limit reached! A candidate can be assigned to a maximum of 4 Individual events.`);
         return;
       }
       setSelectedEventIdsForAssign((prev) => [...prev, eventId]);
@@ -534,8 +540,8 @@ export default function TeamLeaderPortalPage() {
         return;
       }
 
-      if (candidateExistingRegs.length + selectedEventIdsForAssign.length > 4) {
-        showToast(`Maximum limit exceeded! Candidate can have at most 4 events assigned.`);
+      if (candidateExistingIndividualRegs.length + selectedEventIdsForAssign.length > 4) {
+        showToast(`Maximum limit exceeded! Candidate can have at most 4 Individual events assigned.`);
         return;
       }
 
@@ -703,7 +709,7 @@ export default function TeamLeaderPortalPage() {
             <form onSubmit={handleLoginSubmit} className="space-y-4">
               <div className="space-y-1.5">
                 <label className="text-xs font-bold text-zinc-300 block font-mono">
-                  Select Participating Team / House
+                  Select Participating Team
                 </label>
                 <select
                   value={selectedTeamIdForLogin}
@@ -756,17 +762,14 @@ export default function TeamLeaderPortalPage() {
       <header className="bg-zinc-950 border-b border-zinc-800 px-4 sm:px-6 py-4 sticky top-0 z-40">
         <div className="max-w-7xl mx-auto flex items-center justify-between">
           <div className="flex items-center space-x-3">
-            <div
-              className="w-10 h-10 rounded-xl flex items-center justify-center font-mono font-bold text-[#86f5f6] border border-[#86f5f6]/30 shadow-inner"
-              style={{ backgroundColor: currentTeam.color_hex || "#86f5f6" }}
-            >
-              {currentTeam.logo_symbol || currentTeam.code}
+            <div className="w-10 h-10 rounded-xl flex items-center justify-center font-mono font-bold text-white bg-zinc-900 border border-zinc-800">
+              {currentTeam.code}
             </div>
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="font-bold text-white text-base">{currentTeam.name}</h1>
-                <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/30">
-                  {currentTeam.code}
+                <span className="text-xs font-mono font-medium text-zinc-400">
+                  ({currentTeam.code})
                 </span>
               </div>
               <span className="text-xs text-zinc-400 font-mono">Team Leader Portal • Logged In</span>
@@ -774,17 +777,6 @@ export default function TeamLeaderPortalPage() {
           </div>
 
           <div className="flex items-center space-x-3">
-            {isRealtimeActive ? (
-              <span className="text-xs text-[#86f5f6] font-mono hidden sm:flex items-center gap-1.5 bg-[#86f5f6]/10 px-3 py-1.5 rounded-xl border border-[#86f5f6]/30">
-                <Radio className="w-3.5 h-3.5 text-[#86f5f6] animate-pulse" />
-                Realtime Sync Live
-              </span>
-            ) : (
-              <span className="text-xs text-[#f5f8a9] font-mono hidden sm:flex items-center gap-1.5 bg-[#f5f8a9]/10 px-3 py-1.5 rounded-xl border border-[#f5f8a9]/30">
-                <span className="w-2 h-2 rounded-full bg-[#f5f8a9] animate-pulse" />
-                Local Mode
-              </span>
-            )}
             <button
               onClick={handleLogout}
               className="flex items-center gap-1.5 text-xs text-rose-400 bg-rose-500/10 hover:bg-rose-500/20 hover:text-rose-300 px-3 py-1.5 rounded-xl border border-rose-500/30 transition-all font-semibold"
@@ -837,49 +829,6 @@ export default function TeamLeaderPortalPage() {
       )}
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8 flex-1 w-full space-y-8">
-        {/* Overview Stats */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          <div className="p-4 bg-zinc-950 rounded-2xl border border-[#86f5f6]/20">
-            <span className="text-[10px] font-mono font-bold text-[#86f5f6] uppercase tracking-wider block mb-1">
-              Onboarded Candidates
-            </span>
-            <span className="text-2xl font-black font-mono text-[#86f5f6]">
-              {myTeamCandidates.length}
-            </span>
-            <span className="text-xs text-zinc-500 block mt-0.5">Total Profiles Created</span>
-          </div>
-
-          <div className="p-4 bg-zinc-950 rounded-2xl border border-[#f5f8a9]/20">
-            <span className="text-[10px] font-mono font-bold text-[#f5f8a9] uppercase tracking-wider block mb-1">
-              Event Assignments
-            </span>
-            <span className="text-2xl font-black font-mono text-[#f5f8a9]">
-              {myTeamRegistrations.length}
-            </span>
-            <span className="text-xs text-zinc-500 block mt-0.5">Mapped Events</span>
-          </div>
-
-          <div className="p-4 bg-zinc-950 rounded-2xl border border-[#86f5f6]/20">
-            <span className="text-[10px] font-mono font-bold text-[#86f5f6] uppercase tracking-wider block mb-1">
-              Hi Zone Registrations
-            </span>
-            <span className="text-2xl font-black font-mono text-[#86f5f6]">
-              {myTeamRegistrations.filter((r) => r.section === "Hizone" || !r.section).length}
-            </span>
-            <span className="text-xs text-zinc-500 block mt-0.5">Hi Zone & Main Events</span>
-          </div>
-
-          <div className="p-4 bg-zinc-950 rounded-2xl border border-[#f5f8a9]/20">
-            <span className="text-[10px] font-mono font-bold text-[#f5f8a9] uppercase tracking-wider block mb-1">
-              D Zone & P Zone Registrations
-            </span>
-            <span className="text-2xl font-black font-mono text-[#f5f8a9]">
-              {myTeamRegistrations.filter((r) => r.section === "Pzone" || r.section === "Dzone").length}
-            </span>
-            <span className="text-xs text-zinc-500 block mt-0.5">D-Zone & P-Zone Events</span>
-          </div>
-        </div>
-
         {/* Two-Step Workflow Container */}
         <div className="bg-zinc-950 rounded-2xl border border-zinc-800 p-6 md:p-8 space-y-6">
           {/* Subtab Navigation Buttons */}
@@ -893,7 +842,7 @@ export default function TeamLeaderPortalPage() {
                   : "text-zinc-400 hover:text-white"
               )}
             >
-              <UserPlus className="w-4 h-4" /> Step 1: Register Candidate (Create Profile)
+              <UserPlus className="w-4 h-4" /> Step 1: Register Candidate
             </button>
 
             <button
@@ -905,7 +854,7 @@ export default function TeamLeaderPortalPage() {
                   : "text-zinc-400 hover:text-white"
               )}
             >
-              <CalendarPlus className="w-4 h-4" /> Step 2: Assign Events (Map to Competitions)
+              <CalendarPlus className="w-4 h-4" /> Step 2: Assign Events
             </button>
           </div>
 
@@ -913,11 +862,8 @@ export default function TeamLeaderPortalPage() {
           {activeWorkflowTab === "register" && (
             <div className="space-y-6 max-w-2xl animate-fadeIn">
               <div>
-                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-[#86f5f6] text-xs font-mono uppercase tracking-wider mb-2">
-                  <UserPlus className="w-3.5 h-3.5 text-[#86f5f6]" /> Candidate Onboarding
-                </div>
                 <h2 className="text-2xl font-bold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9]">
-                  Step 1: Create Candidate Profile
+                  Step 1: Register Candidate
                 </h2>
                 <p className="text-xs text-zinc-400 mt-1">
                   Onboard your candidate to generate their unique Smart Chest Number (<span className="font-mono text-[#86f5f6] font-bold">COG4031 format</span>). Event selection happens seamlessly in Step 2.
@@ -957,7 +903,7 @@ export default function TeamLeaderPortalPage() {
                           Category Zone: <strong className="text-[#86f5f6]">Hi Zone</strong>
                         </span>
                       </div>
-                      <span className="text-[10px] text-zinc-400 bg-black px-2 py-0.5 rounded border border-zinc-800">
+                      <span className="text-[10px] text-zinc-400">
                         Default for {currentTeam.name}
                       </span>
                     </div>
@@ -1015,15 +961,12 @@ export default function TeamLeaderPortalPage() {
             </div>
           )}
 
-          {/* STEP 2: Event Assignment Form (Mode Toggle: Individual vs Group Assignment) */}
+          {/* STEP 2: Event Assignment Form */}
           {activeWorkflowTab === "assign" && (
             <div className="space-y-6 max-w-2xl animate-fadeIn">
               <div>
-                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#f5f8a9]/10 border border-[#f5f8a9]/30 text-[#f5f8a9] text-xs font-mono uppercase tracking-wider mb-2">
-                  <CalendarPlus className="w-3.5 h-3.5 text-[#f5f8a9]" /> Event Assignment Portal
-                </div>
                 <h2 className="text-2xl font-bold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9]">
-                  Step 2: Map Candidates to Competition Events
+                  Step 2: Assign Events
                 </h2>
                 <p className="text-xs text-zinc-400 mt-1">
                   Choose your assignment mode below to either map individual candidates or assemble group event teams.
@@ -1085,7 +1028,7 @@ export default function TeamLeaderPortalPage() {
                             1. Select Candidate <span className="text-rose-400">*</span>
                           </label>
                           <span className="text-[10px] font-mono font-bold text-zinc-400">
-                            Assigned Events: <strong className="text-[#86f5f6]">{candidateExistingRegs.length}/4</strong>
+                            Assigned Individual Events: <strong className="text-[#86f5f6]">{candidateExistingIndividualRegs.length}/4</strong>
                           </span>
                         </div>
                         <select
@@ -1108,7 +1051,7 @@ export default function TeamLeaderPortalPage() {
                             2. Select Individual Events ({getSectionLabel(assignSection)}) <span className="text-rose-400">*</span>
                           </label>
                           <span className="text-[10px] font-mono font-bold text-zinc-400">
-                            Selected New: <strong className="text-[#f5f8a9]">{selectedEventIdsForAssign.length}</strong> (Max {Math.max(0, 4 - candidateExistingRegs.length)} remaining)
+                            Selected New: <strong className="text-[#f5f8a9]">{selectedEventIdsForAssign.length}</strong> (Max {Math.max(0, 4 - candidateExistingIndividualRegs.length)} remaining)
                           </span>
                         </div>
 
@@ -1164,7 +1107,7 @@ export default function TeamLeaderPortalPage() {
                             <div className="p-2 bg-black/60 border-b border-zinc-900 text-[10px] text-zinc-400 flex items-center justify-between">
                               <span>Click events to select/unselect</span>
                               <span className="font-bold text-[#86f5f6]">
-                                {candidateExistingRegs.length + selectedEventIdsForAssign.length}/4 Events Total
+                                {candidateExistingIndividualRegs.length + selectedEventIdsForAssign.length}/4 Individual Events Total
                               </span>
                             </div>
 
@@ -1483,7 +1426,7 @@ export default function TeamLeaderPortalPage() {
                   <th className="py-3.5 px-4">Chest Number</th>
                   <th className="py-3.5 px-4">Candidate Name</th>
                   <th className="py-3.5 px-4">Category Zone</th>
-                  <th className="py-3.5 px-4">Assigned Events (Max 4)</th>
+                  <th className="py-3.5 px-4">Assigned Events (Max 4 Individual)</th>
                   <th className="py-3.5 px-4 text-right">Actions</th>
                 </tr>
               </thead>
@@ -1501,67 +1444,62 @@ export default function TeamLeaderPortalPage() {
                     </td>
                   </tr>
                 ) : (
-                  candidatesDirectory.map((cand) => (
-                    <tr key={cand.id} className="hover:bg-black transition-colors">
-                      <td className="py-4 px-4 font-mono font-bold">
-                        <span className="bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-[#86f5f6] px-3 py-1 rounded-xl text-xs">
+                  candidatesDirectory.map((cand) => {
+                    const indivCount = cand.mappedEvents.filter((e) => {
+                      const evt = events.find((ev) => ev.id === e.eventId);
+                      return !evt || evt.event_type !== "Group";
+                    }).length;
+
+                    return (
+                      <tr key={cand.id} className="hover:bg-black transition-colors">
+                        <td className="py-4 px-4 font-mono font-bold text-sm text-white">
                           {cand.chest_number || "COG4011"}
-                        </span>
-                      </td>
-                      <td className="py-4 px-4">
-                        <span className="font-bold text-white text-sm block">{cand.name}</span>
-                      </td>
-                      <td className="py-4 px-4">
-                        <span
-                          className={cn(
-                            "inline-block text-[9px] font-black px-2.5 py-0.5 rounded-full uppercase tracking-wider border font-mono",
-                            (cand.section === "Hizone" || !cand.section) && "bg-[#86f5f6]/10 text-[#86f5f6] border-[#86f5f6]/30",
-                            cand.section === "Pzone" && "bg-[#f5f8a9]/10 text-[#f5f8a9] border-[#f5f8a9]/30",
-                            cand.section === "Dzone" && "bg-[#86f5f6]/10 text-[#86f5f6] border-[#86f5f6]/30"
-                          )}
-                        >
+                        </td>
+                        <td className="py-4 px-4">
+                          <span className="font-bold text-white text-sm block">{cand.name}</span>
+                        </td>
+                        <td className="py-4 px-4 font-mono text-xs text-zinc-300">
                           {getSectionLabel(cand.section)}
-                        </span>
-                      </td>
-                      <td className="py-4 px-4">
-                        {cand.mappedEvents.length === 0 ? (
-                          <div className="flex items-center gap-2">
-                            <span className="text-zinc-500 text-[11px]">No events assigned yet</span>
-                            <button
-                              onClick={() => {
-                                setSelectedCandidateIdForAssign(cand.id);
-                                setActiveWorkflowTab("assign");
-                              }}
-                              className="text-[10px] font-bold text-[#86f5f6] hover:underline"
-                            >
-                              + Assign Events
-                            </button>
-                          </div>
-                        ) : (
-                          <div className="space-y-1">
-                            <div className="flex flex-wrap gap-1.5">
-                              {cand.mappedEvents.map((evt) => (
-                                <span
-                                  key={evt.registrationId}
-                                  className="inline-flex items-center gap-1.5 bg-zinc-900 border border-zinc-800 text-zinc-200 px-2.5 py-1 rounded-lg text-[11px]"
-                                >
-                                  <span>{evt.eventName}</span>
-                                  <button
-                                    onClick={() => handleUnassignEvent(evt.registrationId, cand.name, evt.eventName)}
-                                    className="text-zinc-500 hover:text-rose-400 transition-colors"
-                                    title="Unassign Event"
-                                  >
-                                    <X className="w-3 h-3" />
-                                  </button>
-                                </span>
-                              ))}
+                        </td>
+                        <td className="py-4 px-4">
+                          {cand.mappedEvents.length === 0 ? (
+                            <div className="flex items-center gap-2">
+                              <span className="text-zinc-500 text-[11px]">No events assigned yet</span>
+                              <button
+                                onClick={() => {
+                                  setSelectedCandidateIdForAssign(cand.id);
+                                  setActiveWorkflowTab("assign");
+                                }}
+                                className="text-[10px] font-bold text-[#86f5f6] hover:underline"
+                              >
+                                + Assign Events
+                              </button>
                             </div>
-                            <span className="text-[10px] text-zinc-500 font-mono block">
-                              {cand.mappedEvents.length}/4 Events Mapped
-                            </span>
-                          </div>
-                        )}
-                      </td>
+                          ) : (
+                            <div className="space-y-1">
+                              <div className="flex flex-wrap gap-1.5">
+                                {cand.mappedEvents.map((evt) => (
+                                  <span
+                                    key={evt.registrationId}
+                                    className="inline-flex items-center gap-1.5 bg-zinc-900 border border-zinc-800 text-zinc-200 px-2.5 py-1 rounded-lg text-[11px]"
+                                  >
+                                    <span>{evt.eventName}</span>
+                                    <button
+                                      onClick={() => handleUnassignEvent(evt.registrationId, cand.name, evt.eventName)}
+                                      className="text-zinc-500 hover:text-rose-400 transition-colors"
+                                      title="Unassign Event"
+                                    >
+                                      <X className="w-3 h-3" />
+                                    </button>
+                                  </span>
+                                ))}
+                              </div>
+                              <span className="text-[10px] text-zinc-500 font-mono block">
+                                {cand.mappedEvents.length} Events ({indivCount}/4 Individual)
+                              </span>
+                            </div>
+                          )}
+                        </td>
                       <td className="py-4 px-4 text-right">
                         <div className="flex items-center justify-end gap-2">
                           <button
@@ -1599,8 +1537,9 @@ export default function TeamLeaderPortalPage() {
                         </div>
                       </td>
                     </tr>
-                  ))
-                )}
+                  );
+                })
+              )}
               </tbody>
             </table>
           </div>

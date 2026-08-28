@@ -118,13 +118,15 @@ export async function fetchRegistrations(): Promise<EventCandidate[]> {
       return [];
     }
 
-    return data.map((item: any) => {
+    const seenMap = new Map<string, EventCandidate>();
+
+    data.forEach((item: any) => {
       const rawScore = typeof item.raw_judge_score === "number" ? item.raw_judge_score : typeof item.marks_out_of_100 === "number" ? item.marks_out_of_100 : typeof item.avg_score === "number" ? item.avg_score : undefined;
       const marks100 = typeof item.marks_out_of_100 === "number" ? item.marks_out_of_100 : rawScore;
       const adminOverride = typeof item.admin_override_score === "number" ? item.admin_override_score : undefined;
       const avgScore = typeof item.avg_score === "number" ? item.avg_score : rawScore;
 
-      return {
+      const reg: EventCandidate = {
         id: String(item.id),
         event_id: item.event_id,
         candidate_id: item.candidate_id || `cand-${item.id}`,
@@ -148,7 +150,26 @@ export async function fetchRegistrations(): Promise<EventCandidate[]> {
         chest_number: item.chest_number || "COG4011",
         section: item.section as "Hizone" | "Pzone" | "Dzone",
       };
+
+      const chest = (reg.chest_number || "").trim().toUpperCase();
+      const cName = (reg.candidate_name || "").trim().toLowerCase();
+      const tName = (reg.team_name || "").trim().toLowerCase();
+      const candKey = chest && chest !== "COG4011" ? chest : cName && tName ? `${cName}@${tName}` : reg.candidate_id;
+      const uniqueEventKey = `${candKey}::${reg.event_id}`;
+
+      const existing = seenMap.get(uniqueEventKey);
+      if (!existing) {
+        seenMap.set(uniqueEventKey, reg);
+      } else {
+        const existingHasScore = typeof existing.raw_judge_score === "number" || typeof existing.marks_out_of_100 === "number";
+        const currentHasScore = typeof reg.raw_judge_score === "number" || typeof reg.marks_out_of_100 === "number";
+        if (!existingHasScore && currentHasScore) {
+          seenMap.set(uniqueEventKey, reg);
+        }
+      }
     });
+
+    return Array.from(seenMap.values());
   } catch (err) {
     console.error("Unexpected error fetching registrations:", err);
     return [];
@@ -619,11 +640,34 @@ export async function insertRegistration(reg: EventCandidate): Promise<EventCand
           ? crypto.randomUUID()
           : undefined);
 
-    const generatedCandId = reg.candidate_id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(reg.candidate_id)
-      ? reg.candidate_id
+    const generatedCandId = reg.candidate_id
+      ? String(reg.candidate_id)
       : (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
           ? crypto.randomUUID()
           : `cand-${Date.now()}`);
+
+    // Strict pre-check: prevent duplicate event assignments for the same candidate
+    let checkQuery = supabase
+      .from("event_candidates")
+      .select("id")
+      .eq("event_id", reg.event_id);
+
+    if (reg.chest_number && reg.chest_number !== "COG4011") {
+      checkQuery = checkQuery.eq("chest_number", reg.chest_number);
+    } else if (generatedCandId) {
+      checkQuery = checkQuery.eq("candidate_id", generatedCandId);
+    } else {
+      checkQuery = checkQuery.eq("candidate_name", reg.candidate_name).ilike("team_name", reg.team_name);
+    }
+
+    const { data: existingRows } = await checkQuery;
+    if (existingRows && existingRows.length > 0) {
+      console.warn(`[insertRegistration] Skip duplicate insert for candidate "${reg.candidate_name}" in event "${reg.event_id}".`);
+      return {
+        ...reg,
+        id: String(existingRows[0].id),
+      };
+    }
 
     const payload: Record<string, any> = {
       event_id: reg.event_id,
@@ -1233,6 +1277,85 @@ export function subscribeToRegistrations(
 }
 
 /**
+ * Subscribe to real-time changes on Supabase `candidates` table.
+ */
+export function subscribeToCandidates(
+  onInsert: (cand: Candidate) => void,
+  onDelete: (id: string) => void,
+  onUpdate: (cand: Candidate) => void
+): () => void {
+  if (!isSupabaseConfigured()) {
+    return () => {};
+  }
+
+  const supabase = createClient();
+  const channelId =
+    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
+  const channelName = `realtime-candidates-${channelId}`;
+
+  const channel = supabase
+    .channel(channelName)
+    .on(
+      "postgres_changes",
+      { event: "INSERT", schema: "public", table: "candidates" },
+      (payload) => {
+        const c = payload.new;
+        if (!c) return;
+        const cand: Candidate = {
+          id: String(c.id),
+          chest_number: c.chest_no || c.chest_number || `COG4011`,
+          name: c.name,
+          team_id: c.team_id || `team-${(c.team_name || "").toLowerCase()}`,
+          team_name: c.team_name || "House",
+          team_color: c.team_color || "#3B82F6",
+          class_grade: c.class_grade || "Grade 11-A",
+          qr_hash: c.qr_hash || `qr_hash_${c.id}`,
+          total_points: c.total_points || 0,
+          section: (c.zone || c.section || "Hizone") as "Hizone" | "Pzone" | "Dzone",
+        };
+        onInsert(cand);
+      }
+    )
+    .on(
+      "postgres_changes",
+      { event: "DELETE", schema: "public", table: "candidates" },
+      (payload) => {
+        if (payload.old && payload.old.id) {
+          onDelete(String(payload.old.id));
+        }
+      }
+    )
+    .on(
+      "postgres_changes",
+      { event: "UPDATE", schema: "public", table: "candidates" },
+      (payload) => {
+        const c = payload.new;
+        if (!c) return;
+        const cand: Candidate = {
+          id: String(c.id),
+          chest_number: c.chest_no || c.chest_number || `COG4011`,
+          name: c.name,
+          team_id: c.team_id || `team-${(c.team_name || "").toLowerCase()}`,
+          team_name: c.team_name || "House",
+          team_color: c.team_color || "#3B82F6",
+          class_grade: c.class_grade || "Grade 11-A",
+          qr_hash: c.qr_hash || `qr_hash_${c.id}`,
+          total_points: c.total_points || 0,
+          section: (c.zone || c.section || "Hizone") as "Hizone" | "Pzone" | "Dzone",
+        };
+        onUpdate(cand);
+      }
+    )
+    .subscribe();
+
+  return () => {
+    supabase.removeChannel(channel);
+  };
+}
+
+/**
  * Insert a new competition event into Supabase `events` table.
  */
 export async function insertEvent(event: CompetitionEvent): Promise<CompetitionEvent> {
@@ -1346,18 +1469,30 @@ export async function publishEventResults(
     const supabase = createClient();
 
     for (const cand of candidateCalculatedResults) {
+      const updateFields = {
+        rank: cand.rank,
+        grade: cand.grade,
+        grade_points: cand.grade_points,
+        position_points: cand.position_points,
+        points_awarded: cand.points_awarded,
+        marks_out_of_100: cand.marks_out_of_100,
+        avg_score: cand.marks_out_of_100,
+        status: "PUBLISHED",
+      };
+
+      // Tier 1: Match strictly by primary row id
+      const { error, data } = await supabase
+        .from("event_candidates")
+        .update(updateFields)
+        .eq("id", cand.candidate_id)
+        .select("id");
+
+      if (!error && data && data.length > 0) continue;
+
+      // Tier 2: Match by event_id + candidate_id
       await supabase
         .from("event_candidates")
-        .update({
-          rank: cand.rank,
-          grade: cand.grade,
-          grade_points: cand.grade_points,
-          position_points: cand.position_points,
-          points_awarded: cand.points_awarded,
-          marks_out_of_100: cand.marks_out_of_100,
-          avg_score: cand.marks_out_of_100,
-          status: "PUBLISHED",
-        })
+        .update(updateFields)
         .eq("event_id", eventId)
         .eq("candidate_id", cand.candidate_id);
     }
@@ -1444,55 +1579,30 @@ export async function submitJudgeRawScores(
         status: "PENDING_ADMIN_APPROVAL",
       };
 
-      let updated = false;
-
-      // Tier 1: Try matching by primary row ID
+      // Primary update by row ID
       if (item.id) {
-        const { error, count } = await supabase
-          .from("event_candidates")
-          .update(updateFields)
-          .eq("id", item.id)
-          .select("id");
-
-        if (!error && count && count > 0) {
-          updated = true;
-        }
-      }
-
-      // Tier 2: Try matching by candidate_id + event_id
-      if (!updated && item.candidate_id) {
-        const { error, count } = await supabase
-          .from("event_candidates")
-          .update(updateFields)
-          .eq("event_id", eventId)
-          .eq("candidate_id", item.candidate_id)
-          .select("id");
-
-        if (!error && count && count > 0) {
-          updated = true;
-        }
-      }
-
-      // Tier 3: Try matching by chest_number + event_id
-      if (!updated && item.chest_number) {
-        const { error, count } = await supabase
-          .from("event_candidates")
-          .update(updateFields)
-          .eq("event_id", eventId)
-          .eq("chest_number", item.chest_number)
-          .select("id");
-
-        if (!error && count && count > 0) {
-          updated = true;
-        }
-      }
-
-      // Tier 4: Fallback match by primary row ID string
-      if (!updated && item.id) {
         await supabase
           .from("event_candidates")
           .update(updateFields)
-          .eq("id", String(item.id));
+          .eq("id", item.id);
+      }
+
+      // Also update any matching row by candidate_id for this event
+      if (item.candidate_id) {
+        await supabase
+          .from("event_candidates")
+          .update(updateFields)
+          .eq("event_id", eventId)
+          .eq("candidate_id", item.candidate_id);
+      }
+
+      // Also update any matching row by chest_number for this event (only if valid non-default)
+      if (item.chest_number && item.chest_number !== "COG4011") {
+        await supabase
+          .from("event_candidates")
+          .update(updateFields)
+          .eq("event_id", eventId)
+          .eq("chest_number", item.chest_number);
       }
     }
 
@@ -1530,30 +1640,32 @@ export async function updateAdminScoreOverride(
     };
 
     // Tier 1: Match by row id
-    let { error, count } = await supabase
+    let { error, data } = await supabase
       .from("event_candidates")
       .update(fields)
       .eq("id", candidateId)
       .select("id");
 
-    if (!error && count && count > 0) return true;
+    if (!error && data && data.length > 0) return true;
 
     // Tier 2: Match by candidate_id + event_id
-    ({ error, count } = await supabase
+    ({ error, data } = await supabase
       .from("event_candidates")
       .update(fields)
       .eq("event_id", eventId)
       .eq("candidate_id", candidateId)
       .select("id"));
 
-    if (!error && count && count > 0) return true;
+    if (!error && data && data.length > 0) return true;
 
-    // Tier 3: Match by chest_number + event_id
-    ({ error } = await supabase
-      .from("event_candidates")
-      .update(fields)
-      .eq("event_id", eventId)
-      .eq("chest_number", candidateId));
+    // Tier 3: Match by chest_number + event_id (only if non-default)
+    if (candidateId && candidateId !== "COG4011") {
+      await supabase
+        .from("event_candidates")
+        .update(fields)
+        .eq("event_id", eventId)
+        .eq("chest_number", candidateId);
+    }
 
     return true;
   } catch (err: any) {
@@ -1663,5 +1775,54 @@ export async function revokeEventPublication(eventId: string): Promise<boolean> 
   } catch (err: any) {
     console.error("[Supabase Exception] Revoke event publication failed:", err?.message || err);
     return false;
+  }
+}
+
+/**
+ * Cleanup Utility: Purge duplicate registration entries from Supabase `event_candidates` table.
+ * Retains the earliest created record for each (candidate + event) combination.
+ */
+export async function cleanupDuplicateRegistrations(): Promise<{ deletedCount: number }> {
+  if (!isSupabaseConfigured()) return { deletedCount: 0 };
+
+  try {
+    const supabase = createClient();
+    const { data: allRegs, error } = await supabase
+      .from("event_candidates")
+      .select("id, event_id, candidate_id, chest_number, candidate_name, team_name, created_at")
+      .order("created_at", { ascending: true });
+
+    if (error || !allRegs || allRegs.length === 0) return { deletedCount: 0 };
+
+    const seenMap = new Map<string, string>();
+    const idsToDelete: string[] = [];
+
+    for (const reg of allRegs) {
+      const chest = (reg.chest_number || "").trim().toUpperCase();
+      const candId = (reg.candidate_id || "").trim().toLowerCase();
+      const cName = (reg.candidate_name || "").trim().toLowerCase();
+      const tName = (reg.team_name || "").trim().toLowerCase();
+
+      const candKey = chest && chest !== "COG4011" ? chest : cName && tName ? `${cName}@${tName}` : candId;
+      const key = `${candKey}::${reg.event_id}`;
+
+      if (seenMap.has(key)) {
+        idsToDelete.push(String(reg.id));
+      } else {
+        seenMap.set(key, String(reg.id));
+      }
+    }
+
+    if (idsToDelete.length > 0) {
+      console.log(`[cleanupDuplicateRegistrations] Deleting ${idsToDelete.length} duplicate registration rows...`);
+      for (const id of idsToDelete) {
+        await supabase.from("event_candidates").delete().eq("id", id);
+      }
+    }
+
+    return { deletedCount: idsToDelete.length };
+  } catch (err) {
+    console.error("Error running duplicate cleanup utility:", err);
+    return { deletedCount: 0 };
   }
 }

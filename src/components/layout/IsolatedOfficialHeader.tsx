@@ -33,8 +33,8 @@ export function IsolatedOfficialHeader({
               <span className="text-base font-bold text-white tracking-tight font-serif">
                 {portalTitle}
               </span>
-              <span className="text-[9px] font-black px-2 py-0.5 rounded-full uppercase tracking-wider bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/30">
-                {roleBadge}
+              <span className="text-xs font-mono font-medium text-[#86f5f6]">
+                ({roleBadge})
               </span>
             </div>
             <span className="text-[10px] text-zinc-400 font-semibold tracking-wider block">
@@ -45,7 +45,7 @@ export function IsolatedOfficialHeader({
 
         {/* Isolated Session Controls */}
         <div className="flex items-center space-x-3">
-          <span className="text-[11px] text-zinc-300 font-mono hidden sm:flex items-center gap-1.5 bg-zinc-950 px-3 py-1.5 rounded-xl border border-zinc-800">
+          <span className="text-[11px] text-zinc-300 font-mono hidden sm:flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full bg-[#86f5f6] animate-pulse" />
             Session: Active
           </span>

@@ -21,6 +21,7 @@ import {
   Image as ImageIcon
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { CheckResultsModal } from "@/components/ui/CheckResultsModal";
 
 export default function Home() {
   // Real-time updates for typewriter/terminal ticker
@@ -37,6 +38,7 @@ export default function Home() {
   const [displayText, setDisplayText] = useState(updateMessages[0]);
   const [isDeleting, setIsDeleting] = useState(false);
   const [typingSpeed, setTypingSpeed] = useState(60);
+  const [isResultsModalOpen, setIsResultsModalOpen] = useState(false);
 
   // Mobile Scroll Reveal State for Text Content
   const [textInView, setTextInView] = useState(false);
@@ -696,6 +698,22 @@ export default function Home() {
           </motion.div>
         </div>
       </motion.section>
+
+      {/* Floating Action Button (FAB) for Public Results Checking */}
+      <button
+        onClick={() => setIsResultsModalOpen(true)}
+        className="fixed bottom-6 right-6 z-50 bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-mono font-extrabold px-5 py-3.5 rounded-full flex items-center gap-2.5 shadow-2xl hover:scale-105 transition-all text-xs sm:text-sm border border-black/20"
+        title="Check published competition results"
+      >
+        <Trophy className="w-4 h-4 sm:w-5 sm:h-5 text-black shrink-0" />
+        <span>Check your results</span>
+      </button>
+
+      {/* Results Checking Modal */}
+      <CheckResultsModal
+        isOpen={isResultsModalOpen}
+        onClose={() => setIsResultsModalOpen(false)}
+      />
     </div>
   );
 }

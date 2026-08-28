@@ -5,12 +5,13 @@ import Link from "next/link";
 import { IsolatedOfficialHeader } from "@/components/layout/IsolatedOfficialHeader";
 import { CompetitionEvent } from "@/lib/types";
 import { fetchEvents } from "@/lib/supabaseData";
-import { ClipboardCheck, MapPin, Clock, Users, ArrowRight, CheckCircle2, Loader2 } from "lucide-react";
+import { ClipboardCheck, MapPin, Clock, Users, ArrowRight, CheckCircle2, Loader2, Search, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export default function JudgePortalPage() {
   const [events, setEvents] = useState<CompetitionEvent[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [searchQuery, setSearchQuery] = useState<string>("");
 
   useEffect(() => {
     async function loadData() {
@@ -21,6 +22,16 @@ export default function JudgePortalPage() {
     }
     loadData();
   }, []);
+
+  const filteredEvents = events.filter((evt) => {
+    const q = searchQuery.toLowerCase().trim();
+    if (!q) return true;
+    return (
+      evt.name.toLowerCase().includes(q) ||
+      evt.category.toLowerCase().includes(q) ||
+      (evt.venue && evt.venue.toLowerCase().includes(q))
+    );
+  });
 
   if (isLoading) {
     return (
@@ -42,7 +53,7 @@ export default function JudgePortalPage() {
   }
 
   return (
-    <div className="min-h-screen bg-black text-white flex flex-col">
+    <div className="min-h-screen bg-black text-white flex flex-col font-sans">
       <IsolatedOfficialHeader
         portalTitle="Judges Scoring Console"
         roleBadge="Judge Portal"
@@ -64,14 +75,54 @@ export default function JudgePortalPage() {
           </p>
         </div>
 
-        {/* Live & Upcoming Events Grid */}
-        <div className="space-y-4">
-          <h2 className="text-xl font-bold text-white flex items-center gap-2">
-            <Clock className="w-5 h-5 text-[#86f5f6]" /> Assigned Competition Events
-          </h2>
+        {/* Live & Upcoming Events Grid with Search */}
+        <div className="space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <h2 className="text-xl font-bold text-white flex items-center gap-2">
+              <Clock className="w-5 h-5 text-[#86f5f6]" /> Assigned Competition Events
+              <span className="text-xs font-mono text-zinc-400 font-normal ml-2">
+                ({filteredEvents.length} {filteredEvents.length === 1 ? "event" : "events"})
+              </span>
+            </h2>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {events.map((evt) => {
+            {/* Search Input Bar */}
+            <div className="relative w-full sm:w-80">
+              <Search className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                placeholder="Search event name, category, or venue..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full bg-zinc-950 border border-zinc-800 rounded-xl pl-10 pr-9 py-2.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-[#86f5f6]/50 transition-colors font-mono"
+              />
+              {searchQuery && (
+                <button
+                  onClick={() => setSearchQuery("")}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white transition-colors"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {filteredEvents.length === 0 ? (
+            <div className="bg-zinc-950 rounded-2xl border border-zinc-800 p-12 text-center space-y-3">
+              <Search className="w-8 h-8 text-zinc-600 mx-auto" />
+              <h3 className="text-base font-bold text-white">No Events Found</h3>
+              <p className="text-xs text-zinc-400 max-w-sm mx-auto font-mono">
+                No competition events match your query &quot;{searchQuery}&quot;.
+              </p>
+              <button
+                onClick={() => setSearchQuery("")}
+                className="mt-2 px-4 py-2 text-xs font-mono font-bold bg-zinc-900 hover:bg-zinc-800 text-[#86f5f6] border border-zinc-700 rounded-xl transition-all"
+              >
+                Clear Search
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {filteredEvents.map((evt) => {
               const isLive = evt.status === "live";
               const isCompleted = evt.status === "completed";
 
@@ -147,6 +198,7 @@ export default function JudgePortalPage() {
               );
             })}
           </div>
+          )}
         </div>
       </main>
     </div>

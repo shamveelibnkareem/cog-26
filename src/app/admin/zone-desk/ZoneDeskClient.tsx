@@ -9,13 +9,16 @@ import {
   EventCandidate,
   Team,
   CompetitionEvent,
+  Candidate,
 } from "@/lib/types";
 import {
   fetchTeams,
   fetchEvents,
   fetchRegistrations,
+  fetchCandidates,
   deleteRegistration,
   subscribeToRegistrations,
+  subscribeToCandidates,
   isSupabaseConfigured,
   updateAdminScoreOverride,
   publishEventResults,
@@ -41,6 +44,7 @@ import {
   ChevronDown,
   ChevronUp,
   Radio,
+  Unlock,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { QRCodeSVG } from "qrcode.react";
@@ -66,14 +70,17 @@ interface ZoneDeskClientProps {
   initialTeams: Team[];
   initialEvents: CompetitionEvent[];
   initialRegistrations: EventCandidate[];
+  initialCandidates?: Candidate[];
 }
 
 export function ZoneDeskClient({
   initialTeams,
   initialEvents,
   initialRegistrations,
+  initialCandidates = [],
 }: ZoneDeskClientProps) {
   const router = useRouter();
+  const [candidates, setCandidates] = useState<Candidate[]>(initialCandidates);
   const [registrations, setRegistrations] = useState<EventCandidate[]>(initialRegistrations);
   const [teams, setTeams] = useState<Team[]>(initialTeams);
   const [events, setEvents] = useState<CompetitionEvent[]>(initialEvents);
@@ -113,16 +120,17 @@ export function ZoneDeskClient({
     setTeams(initialTeams);
     setEvents(initialEvents);
     setRegistrations(initialRegistrations);
-  }, [initialTeams, initialEvents, initialRegistrations]);
+    if (initialCandidates) setCandidates(initialCandidates);
+  }, [initialTeams, initialEvents, initialRegistrations, initialCandidates]);
 
   useEffect(() => {
-    let unsubscribe: (() => void) | undefined;
-    let isMounted = true;
+    let unsubRegs: (() => void) | undefined;
+    let unsubCands: (() => void) | undefined;
 
     if (typeof window !== "undefined") {
       setIsRealtimeActive(isSupabaseConfigured());
 
-      unsubscribe = subscribeToRegistrations(
+      unsubRegs = subscribeToRegistrations(
         (newReg) => {
           setRegistrations((prev) => [newReg, ...prev.filter((r) => r.id !== newReg.id)]);
         },
@@ -133,19 +141,45 @@ export function ZoneDeskClient({
           setRegistrations((prev) => prev.map((r) => (r.id === updatedReg.id ? updatedReg : r)));
         }
       );
+
+      unsubCands = subscribeToCandidates(
+        (newCand) => {
+          setCandidates((prev) => [newCand, ...prev.filter((c) => c.id !== newCand.id)]);
+        },
+        (deletedId) => {
+          setCandidates((prev) => prev.filter((c) => c.id !== deletedId));
+        },
+        (updatedCand) => {
+          setCandidates((prev) => prev.map((c) => (c.id === updatedCand.id ? updatedCand : c)));
+        }
+      );
     }
 
     return () => {
-      isMounted = false;
-      if (unsubscribe) {
-        unsubscribe();
-      }
+      if (unsubRegs) unsubRegs();
+      if (unsubCands) unsubCands();
     };
   }, []);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(""), 4500);
+  };
+
+  // Robust Case-Insensitive Team Matcher
+  const findTeam = (teamNameOrId: string | undefined): Team | undefined => {
+    if (!teamNameOrId) return undefined;
+    const clean = teamNameOrId.trim().toLowerCase();
+    const cleanWithoutPrefix = clean.replace(/^team-/, "");
+    return teams.find(
+      (t) =>
+        t.id.toLowerCase() === clean ||
+        t.id.toLowerCase() === `team-${cleanWithoutPrefix}` ||
+        t.name.toLowerCase() === clean ||
+        t.name.toLowerCase() === cleanWithoutPrefix ||
+        t.code.toLowerCase() === clean ||
+        (t.houseCode && t.houseCode.toLowerCase() === clean)
+    );
   };
 
   const handleAdminOverrideChange = async (candidateId: string, eventId: string, valStr: string) => {
@@ -283,75 +317,119 @@ export function ZoneDeskClient({
     }));
   };
 
-  const teamMap = new Map<string, Team>();
-  teams.forEach((t) => teamMap.set(t.name, t));
+  // Unified Candidate Key Resolver
+  const getCandidateKey = (item: { chest_number?: string; candidate_id?: string; id?: string; candidate_name?: string; name?: string; team_name?: string }) => {
+    const chest = (item.chest_number || "").trim().toUpperCase();
+    if (chest && chest !== "COG4011") return `CHEST:${chest}`;
 
-  const totalRegistrations = registrations.length;
-  const uniqueCandidatesCount = new Set(registrations.map((r) => r.chest_number || r.candidate_id)).size;
+    const cName = (item.candidate_name || item.name || "").trim().toLowerCase();
+    const tName = (item.team_name || "").trim().toLowerCase();
+    if (cName && tName) return `NAME:${cName}@${tName}`;
 
-  const hizoneCount = registrations.filter((r) => r.section === "Hizone" || (!r.section && teamMap.get(r.team_name)?.zone === "HI_ZONE")).length;
-  const pzoneCount = registrations.filter((r) => r.section === "Pzone" || (!r.section && teamMap.get(r.team_name)?.zone === "P_ZONE")).length;
-  const dzoneCount = registrations.filter((r) => r.section === "Dzone" || (!r.section && teamMap.get(r.team_name)?.zone === "D_ZONE")).length;
+    const cId = (item.candidate_id || item.id || "").trim().toLowerCase();
+    if (cId) return `ID:${cId}`;
 
-  const activeTeamsCount = new Set(registrations.map((r) => r.team_name)).size;
+    return `CHEST:${chest || 'UNKNOWN'}`;
+  };
 
-  // Filter individual registration items first
-  const filteredRegistrations = registrations.filter((item) => {
-    if (searchQuery) {
-      const q = searchQuery.toLowerCase();
-      const matchName = item.candidate_name.toLowerCase().includes(q);
-      const matchChest = item.chest_number ? item.chest_number.toLowerCase().includes(q) : false;
-      const matchTeam = item.team_name.toLowerCase().includes(q);
-      if (!matchName && !matchChest && !matchTeam) return false;
-    }
-
-    if (selectedSectionFilter !== "ALL") {
-      const effectiveSection = item.section || (teamMap.get(item.team_name)?.zone === "HI_ZONE" ? "Hizone" : teamMap.get(item.team_name)?.zone === "P_ZONE" ? "Pzone" : "Dzone");
-      if (effectiveSection !== selectedSectionFilter) return false;
-    }
-
-    if (selectedEventFilter !== "ALL" && item.event_id !== selectedEventFilter) {
-      return false;
-    }
-
-    if (selectedTeamFilter !== "ALL") {
-      const team = teamMap.get(item.team_name);
-      if (team?.id !== selectedTeamFilter && item.team_name !== selectedTeamFilter) {
-        return false;
-      }
-    }
-
-    return true;
-  });
-
-  // Group filtered registrations by candidate for Accordion view
+  // Group filtered registrations & onboarded candidates for Accordion view
   const groupedCandidates = useMemo(() => {
     const groupsMap = new Map<string, CandidateGroup>();
 
-    filteredRegistrations.forEach((reg) => {
-      const key = reg.chest_number || reg.candidate_id || `${reg.candidate_name}-${reg.team_name}`;
-      const existing = groupsMap.get(key);
+    // 1. Seed onboarded candidate profiles from candidates state
+    candidates.forEach((cand) => {
+      const key = getCandidateKey(cand);
+      const teamObj = findTeam(cand.team_name) || findTeam(cand.team_id);
+      const officialTeamName = teamObj ? teamObj.name : cand.team_name;
+      const officialTeamColor = teamObj ? (teamObj.color_hex || "#86f5f6") : (cand.team_color || "#86f5f6");
+      const sectionLabel = cand.section || (teamObj?.zone === "HI_ZONE" ? "Hizone" : teamObj?.zone === "P_ZONE" ? "Pzone" : "Dzone");
 
-      const team = teamMap.get(reg.team_name);
-      const sectionLabel = reg.section || (team?.zone === "HI_ZONE" ? "Hizone" : team?.zone === "P_ZONE" ? "Pzone" : "Dzone");
+      groupsMap.set(key, {
+        groupKey: key,
+        candidateName: cand.name,
+        chestNumber: cand.chest_number || "COG4011",
+        section: sectionLabel,
+        teamName: officialTeamName,
+        teamColor: officialTeamColor,
+        registrations: [],
+      });
+    });
 
-      if (existing) {
-        existing.registrations.push(reg);
+    // 2. Associate event registrations from registrations state
+    registrations.forEach((reg) => {
+      const key = getCandidateKey(reg);
+      const teamObj = findTeam(reg.team_name);
+      const officialTeamName = teamObj ? teamObj.name : reg.team_name;
+      const officialTeamColor = teamObj ? (teamObj.color_hex || "#86f5f6") : (reg.team_color || "#86f5f6");
+      const sectionLabel = reg.section || (teamObj?.zone === "HI_ZONE" ? "Hizone" : teamObj?.zone === "P_ZONE" ? "Pzone" : "Dzone");
+
+      const existingGroup = groupsMap.get(key);
+      if (existingGroup) {
+        // Strict unique check: Candidate can never have the same event twice
+        if (!existingGroup.registrations.some((r) => r.event_id === reg.event_id)) {
+          existingGroup.registrations.push(reg);
+        }
       } else {
         groupsMap.set(key, {
           groupKey: key,
           candidateName: reg.candidate_name,
           chestNumber: reg.chest_number || "COG4011",
           section: sectionLabel,
-          teamName: reg.team_name,
-          teamColor: reg.team_color || "#86f5f6",
+          teamName: officialTeamName,
+          teamColor: officialTeamColor,
           registrations: [reg],
         });
       }
     });
 
-    return Array.from(groupsMap.values());
-  }, [filteredRegistrations, teamMap]);
+    // 3. Filter candidate groups
+    return Array.from(groupsMap.values()).filter((group) => {
+      if (searchQuery) {
+        const q = searchQuery.toLowerCase().trim();
+        const matchName = group.candidateName.toLowerCase().includes(q);
+        const matchChest = group.chestNumber.toLowerCase().includes(q);
+        const matchTeam = group.teamName.toLowerCase().includes(q);
+        const matchEvent = group.registrations.some((r) => {
+          const evt = events.find((e) => e.id === r.event_id);
+          return evt ? evt.name.toLowerCase().includes(q) : false;
+        });
+        if (!matchName && !matchChest && !matchTeam && !matchEvent) return false;
+      }
+
+      if (selectedSectionFilter !== "ALL") {
+        if (group.section !== selectedSectionFilter) return false;
+      }
+
+      if (selectedEventFilter !== "ALL") {
+        const hasEvent = group.registrations.some((r) => r.event_id === selectedEventFilter);
+        if (!hasEvent) return false;
+      }
+
+      if (selectedTeamFilter !== "ALL") {
+        const filterTeamObj = findTeam(selectedTeamFilter);
+        const groupTeamObj = findTeam(group.teamName);
+
+        if (filterTeamObj && groupTeamObj) {
+          if (filterTeamObj.id !== groupTeamObj.id && filterTeamObj.name.toLowerCase() !== groupTeamObj.name.toLowerCase()) {
+            return false;
+          }
+        } else {
+          const cleanFilter = selectedTeamFilter.toLowerCase().replace(/^team-/, "");
+          const cleanGroup = group.teamName.toLowerCase().replace(/^team-/, "");
+          if (cleanGroup !== cleanFilter) return false;
+        }
+      }
+
+      return true;
+    });
+  }, [candidates, registrations, searchQuery, selectedSectionFilter, selectedEventFilter, selectedTeamFilter, events, teams]);
+
+  const totalRegistrations = registrations.length;
+  const uniqueCandidatesCount = groupedCandidates.length;
+  const hizoneCount = groupedCandidates.filter((g) => g.section === "Hizone").length;
+  const pzoneCount = groupedCandidates.filter((g) => g.section === "Pzone").length;
+  const dzoneCount = groupedCandidates.filter((g) => g.section === "Dzone").length;
+  const activeTeamsCount = new Set(groupedCandidates.map((g) => g.teamName)).size;
 
   if (!isLoaded) {
     return (
@@ -512,26 +590,47 @@ export function ZoneDeskClient({
                     </div>
 
                     {!isAlreadyPublished ? (
-                      <button
-                        onClick={() => handlePublishEvent(selectedPublishEventId)}
-                        disabled={isPublishing}
-                        className="px-6 py-3 rounded-xl font-extrabold text-xs bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black transition-all hover:scale-105 flex items-center gap-2 shadow-lg"
-                      >
-                        {isPublishing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-                        Approve & Publish Results to Public
-                      </button>
+                      <div className="flex flex-wrap items-center gap-3">
+                        <button
+                          onClick={() => handlePublishEvent(selectedPublishEventId)}
+                          disabled={isPublishing}
+                          className="px-6 py-3 rounded-xl font-extrabold text-xs bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black transition-all hover:scale-105 flex items-center gap-2 shadow-lg"
+                        >
+                          {isPublishing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+                          Approve & Publish Results to Public
+                        </button>
+
+                        <button
+                          onClick={() => handleRevokeEventResults(selectedPublishEventId)}
+                          disabled={isPublishing}
+                          className="px-4 py-3 rounded-xl font-bold text-xs bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 transition-all flex items-center gap-1.5"
+                          title="Revert event status to LIVE and unlock scoring console for judges"
+                        >
+                          {isPublishing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Unlock className="w-4 h-4 text-amber-400" />}
+                          Unlock Event for Judging
+                        </button>
+                      </div>
                     ) : (
-                      <div className="flex items-center gap-3">
+                      <div className="flex flex-wrap items-center gap-3">
                         <span className="px-4 py-2 rounded-xl text-xs font-mono font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 flex items-center gap-1.5">
                           <CheckCircle2 className="w-4 h-4 text-emerald-400" /> Published to Public
                         </span>
                         <button
                           onClick={() => handleRevokeEventResults(selectedPublishEventId)}
                           disabled={isPublishing}
-                          className="px-4 py-2 rounded-xl text-xs font-mono font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30 hover:bg-rose-500/30 transition-all flex items-center gap-1.5"
+                          className="px-4 py-2.5 rounded-xl text-xs font-mono font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30 hover:bg-rose-500/30 transition-all flex items-center gap-1.5"
                         >
                           {isPublishing ? <Loader2 className="w-4 h-4 animate-spin" /> : <RotateCcw className="w-4 h-4" />}
                           Undo / Revoke Published Results
+                        </button>
+                        <button
+                          onClick={() => handleRevokeEventResults(selectedPublishEventId)}
+                          disabled={isPublishing}
+                          className="px-4 py-2.5 rounded-xl text-xs font-mono font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30 hover:bg-amber-500/30 transition-all flex items-center gap-1.5"
+                          title="Revert event status to LIVE and unlock scoring console for judges"
+                        >
+                          {isPublishing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Unlock className="w-4 h-4 text-amber-400" />}
+                          Unlock Event for Judging
                         </button>
                       </div>
                     )}
@@ -760,7 +859,7 @@ export function ZoneDeskClient({
                           <td className="py-4 px-4 text-right">
                             <div className="flex items-center justify-end gap-2 font-mono" onClick={(e) => e.stopPropagation()}>
                               <button
-                                onClick={() => setSelectedQrCandidate(group.registrations[0])}
+                                onClick={() => setSelectedQrCandidate(group.registrations[0] || { candidate_name: group.candidateName, chest_number: group.chestNumber, team_name: group.teamName, section: group.section, candidate_id: group.groupKey, event_id: "general" } as any)}
                                 className="p-2 rounded-xl bg-[#86f5f6]/10 text-[#86f5f6] hover:bg-[#86f5f6]/20 border border-[#86f5f6]/30 transition-all text-xs font-semibold inline-flex items-center gap-1.5"
                                 title="View Dynamic QR Gate Pass"
                               >
@@ -805,62 +904,68 @@ export function ZoneDeskClient({
                                 </div>
 
                                 <div className="divide-y divide-zinc-900/60 font-mono">
-                                  {group.registrations.map((item) => {
-                                    const isPendingRemoval = !!pendingRemovals[item.id];
-                                    const evt = events.find((e) => e.id === item.event_id);
+                                  {group.registrations.length === 0 ? (
+                                    <div className="py-4 text-center text-xs text-zinc-500 italic font-mono">
+                                      Candidate profile onboarded. No competition events mapped yet in Step 2.
+                                    </div>
+                                  ) : (
+                                    group.registrations.map((item) => {
+                                      const isPendingRemoval = !!pendingRemovals[item.id];
+                                      const evt = events.find((e) => e.id === item.event_id);
 
-                                    if (isPendingRemoval) {
+                                      if (isPendingRemoval) {
+                                        return (
+                                          <div key={item.id} className="py-3 px-3 bg-rose-950/20 border-l-4 border-l-rose-500 rounded-lg flex items-center justify-between my-1">
+                                            <span className="text-rose-300 text-xs font-bold flex items-center gap-2">
+                                              <Trash2 className="w-3.5 h-3.5 text-rose-400 animate-pulse" />
+                                              Pending Removal for &quot;{evt?.name || item.event_id}&quot; — Deleting from DB in 5s...
+                                            </span>
+                                            <button
+                                              onClick={() => handleUndoRemoveRegistration(item.id)}
+                                              className="px-3 py-1 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold text-xs transition-all hover:scale-105 flex items-center gap-1 shadow-md"
+                                            >
+                                              <RotateCcw className="w-3 h-3 text-black" /> Undo Removal
+                                            </button>
+                                          </div>
+                                        );
+                                      }
+
                                       return (
-                                        <div key={item.id} className="py-3 px-3 bg-rose-950/20 border-l-4 border-l-rose-500 rounded-lg flex items-center justify-between my-1">
-                                          <span className="text-rose-300 text-xs font-bold flex items-center gap-2">
-                                            <Trash2 className="w-3.5 h-3.5 text-rose-400 animate-pulse" />
-                                            Pending Removal for &quot;{evt?.name || item.event_id}&quot; — Deleting from DB in 5s...
-                                          </span>
-                                          <button
-                                            onClick={() => handleUndoRemoveRegistration(item.id)}
-                                            className="px-3 py-1 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold text-xs transition-all hover:scale-105 flex items-center gap-1 shadow-md"
-                                          >
-                                            <RotateCcw className="w-3 h-3 text-black" /> Undo Removal
-                                          </button>
+                                        <div key={item.id} className="py-3 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 hover:bg-black/50 px-3 rounded-lg transition-colors">
+                                          <div>
+                                            <h5 className="font-bold text-white text-xs flex items-center gap-2">
+                                              {evt?.name || item.event_id}
+                                            </h5>
+                                            <span className="text-[10px] text-zinc-400">
+                                              Category: <strong>{evt?.category || "Solo"}</strong> • Venue: <strong>{evt?.venue || "Main Stage"}</strong>
+                                            </span>
+                                          </div>
+
+                                          <div className="flex items-center gap-3 w-full sm:w-auto justify-between sm:justify-end">
+                                            <span
+                                              className={cn(
+                                                "px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider inline-flex items-center gap-1 font-mono border",
+                                                item.checkin_status === "checked_in"
+                                                  ? "bg-[#86f5f6]/10 text-[#86f5f6] border-[#86f5f6]/30"
+                                                  : "bg-[#f5f8a9]/10 text-[#f5f8a9] border-[#f5f8a9]/30"
+                                              )}
+                                            >
+                                              {item.checkin_status === "checked_in" ? "Checked In" : "Pending Check-in"}
+                                            </span>
+
+                                            <button
+                                              onClick={() => handleAdminRemoveRegistration(item.id, group.candidateName, item.chest_number)}
+                                              className="px-3 py-1.5 rounded-xl bg-rose-500/10 text-rose-400 hover:bg-rose-500/20 border border-rose-500/30 transition-all text-xs font-semibold inline-flex items-center gap-1.5"
+                                              title="Remove candidate from this specific event"
+                                            >
+                                              <Trash2 className="w-3.5 h-3.5" />
+                                              <span>Remove Event</span>
+                                            </button>
+                                          </div>
                                         </div>
                                       );
-                                    }
-
-                                    return (
-                                      <div key={item.id} className="py-3 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 hover:bg-black/50 px-3 rounded-lg transition-colors">
-                                        <div>
-                                          <h5 className="font-bold text-white text-xs flex items-center gap-2">
-                                            {evt?.name || item.event_id}
-                                          </h5>
-                                          <span className="text-[10px] text-zinc-400">
-                                            Category: <strong>{evt?.category || "Solo"}</strong> • Venue: <strong>{evt?.venue || "Main Stage"}</strong>
-                                          </span>
-                                        </div>
-
-                                        <div className="flex items-center gap-3 w-full sm:w-auto justify-between sm:justify-end">
-                                          <span
-                                            className={cn(
-                                              "px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider inline-flex items-center gap-1 font-mono border",
-                                              item.checkin_status === "checked_in"
-                                                ? "bg-[#86f5f6]/10 text-[#86f5f6] border-[#86f5f6]/30"
-                                                : "bg-[#f5f8a9]/10 text-[#f5f8a9] border-[#f5f8a9]/30"
-                                            )}
-                                          >
-                                            {item.checkin_status === "checked_in" ? "Checked In" : "Pending Check-in"}
-                                          </span>
-
-                                          <button
-                                            onClick={() => handleAdminRemoveRegistration(item.id, group.candidateName, item.chest_number)}
-                                            className="px-3 py-1.5 rounded-xl bg-rose-500/10 text-rose-400 hover:bg-rose-500/20 border border-rose-500/30 transition-all text-xs font-semibold inline-flex items-center gap-1.5"
-                                            title="Remove candidate from this specific event"
-                                          >
-                                            <Trash2 className="w-3.5 h-3.5" />
-                                            <span>Remove Event</span>
-                                          </button>
-                                        </div>
-                                      </div>
-                                    );
-                                  })}
+                                    })
+                                  )}
                                 </div>
                               </div>
                             </td>
@@ -923,7 +1028,7 @@ export function ZoneDeskClient({
               </div>
               <div className="flex justify-between">
                 <span>Check-in Status:</span>
-                <span className="text-[#86f5f6] font-bold uppercase">{selectedQrCandidate.checkin_status}</span>
+                <span className="text-[#86f5f6] font-bold uppercase">{selectedQrCandidate.checkin_status || "pending"}</span>
               </div>
             </div>
           </div>

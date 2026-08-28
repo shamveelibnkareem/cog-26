@@ -17,7 +17,6 @@ import {
   updateTeamPoints,
   insertPrizeClaim,
   deletePrizeClaimsByEvent,
-  insertEvent,
   publishEventResults,
   revokeEventPublication,
 } from "@/lib/supabaseData";
@@ -36,7 +35,8 @@ import {
   AlertTriangle,
   Plus,
   Minus,
-  PlusCircle,
+  Lock,
+  Unlock,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -71,18 +71,10 @@ export function AdminConsoleClient({
   const [registrations, setRegistrations] = useState<EventCandidate[]>(initialRegistrations);
   const [prizeClaims, setPrizeClaims] = useState<PrizeClaim[]>(initialPrizeClaims);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
-  const [activeTab, setActiveTab] = useState<"events" | "publish" | "teams" | "setup">("publish");
+  const [activeTab, setActiveTab] = useState<"publish" | "events" | "teams">("publish");
 
   // Selected Event state
   const [selectedEventId, setSelectedEventId] = useState(() => (initialEvents.length > 0 ? initialEvents[0].id : ""));
-
-  // New Event Form State
-  const [newEventName, setNewEventName] = useState("");
-  const [newEventCategory, setNewEventCategory] = useState("Fine Arts");
-  const [newEventBucket, setNewEventBucket] = useState<CompetitionEvent['bucket']>("HI_ZONE_CAMPUS");
-  const [newEventVenue, setNewEventVenue] = useState("Main Art Studio (Hall A)");
-  const [newEventType, setNewEventType] = useState<'Individual' | 'Group'>("Individual");
-  const [newEventParticipantCount, setNewEventParticipantCount] = useState<number>(1);
 
   // Point adjustments & undo history state
   const [adjustmentHistory, setAdjustmentHistory] = useState<PointAdjustmentLog[]>([]);
@@ -132,39 +124,6 @@ export function AdminConsoleClient({
   const showToast = (msg: string) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(""), 3500);
-  };
-
-  const handleCreateEvent = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newEventName.trim() || isSubmitting) return;
-    setIsSubmitting(true);
-
-    try {
-      const created = await insertEvent({
-        id: `evt-${Date.now()}`,
-        name: newEventName.trim(),
-        category: newEventCategory,
-        bucket: newEventBucket,
-        venue: newEventVenue.trim() || "Main Auditorium",
-        scheduled_time: new Date().toISOString(),
-        max_judges: 3,
-        status: "pending",
-        enrolled_count: 0,
-        event_type: newEventType,
-        participant_count: newEventParticipantCount,
-      });
-
-      await reloadData();
-      setSelectedEventId(created.id);
-      showToast(`Event "${created.name}" created successfully!`);
-      setNewEventName("");
-      setActiveTab("publish");
-    } catch (err) {
-      console.error("Error creating event:", err);
-      showToast("Failed to create event. Please try again.");
-    } finally {
-      setIsSubmitting(false);
-    }
   };
 
   const handleToggleEventStatus = async (eventId: string) => {
@@ -354,7 +313,7 @@ export function AdminConsoleClient({
         {/* Admin Header */}
         <div className="bg-zinc-950 p-6 md:p-8 rounded-2xl border border-[#86f5f6]/20 flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
           <div>
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-[#86f5f6] text-xs font-mono uppercase tracking-wider mb-2">
+            <div className="inline-flex items-center gap-2 text-[#86f5f6] text-xs font-mono uppercase tracking-wider mb-2 font-bold">
               <Settings className="w-3.5 h-3.5 text-[#86f5f6]" /> Director & Admin Console
             </div>
             <h1 className="text-3xl md:text-4xl font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9]">
@@ -397,18 +356,6 @@ export function AdminConsoleClient({
           </button>
 
           <button
-            onClick={() => setActiveTab("setup")}
-            className={cn(
-              "px-5 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap",
-              activeTab === "setup"
-                ? "bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black"
-                : "text-zinc-400 hover:text-white"
-            )}
-          >
-            <PlusCircle className="w-4 h-4" /> Event Setup
-          </button>
-
-          <button
             onClick={() => setActiveTab("events")}
             className={cn(
               "px-5 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap",
@@ -447,11 +394,11 @@ export function AdminConsoleClient({
               </div>
 
               {isPublished ? (
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/30 text-xs font-bold uppercase tracking-wider shrink-0 font-mono">
+                <span className="inline-flex items-center gap-1.5 text-[#86f5f6] text-xs font-bold uppercase tracking-wider shrink-0 font-mono">
                   <CheckCircle2 className="w-4 h-4 text-[#86f5f6]" /> Published
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#f5f8a9]/10 text-[#f5f8a9] border border-[#f5f8a9]/30 text-xs font-bold uppercase tracking-wider shrink-0 font-mono">
+                <span className="inline-flex items-center gap-1.5 text-[#f5f8a9] text-xs font-bold uppercase tracking-wider shrink-0 font-mono">
                   <AlertTriangle className="w-4 h-4 text-[#f5f8a9]" /> Pending Approval
                 </span>
               )}
@@ -552,179 +499,73 @@ export function AdminConsoleClient({
               )}
             </div>
 
-            {/* Action Buttons: Publish or Undo/Revoke */}
+            {/* Action Buttons: Publish, Unlock for Judging, or Undo/Revoke */}
             {!isPublished ? (
-              <button
-                onClick={handleApproveAndPublishResults}
-                disabled={calculatedCandidates.length === 0 || isSubmitting}
-                className={cn(
-                  "w-full py-4 rounded-xl font-extrabold text-base shadow-xl transition-all flex items-center justify-center gap-2",
-                  calculatedCandidates.length === 0 || isSubmitting
-                    ? "bg-zinc-900 text-zinc-600 cursor-not-allowed border border-zinc-800"
-                    : "bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black hover:scale-[1.01]"
-                )}
-              >
-                {isSubmitting ? (
-                  <>
-                    <Loader2 className="w-5 h-5 animate-spin text-black" />
-                    <span>Publishing to Public Leaderboard...</span>
-                  </>
-                ) : (
-                  <>
-                    <CheckCircle2 className="w-5 h-5 text-black" />
-                    <span>Approve & Publish Results to Leaderboard</span>
-                  </>
-                )}
-              </button>
+              <div className="flex flex-col sm:flex-row gap-3">
+                <button
+                  onClick={handleApproveAndPublishResults}
+                  disabled={calculatedCandidates.length === 0 || isSubmitting}
+                  className={cn(
+                    "flex-1 py-4 rounded-xl font-extrabold text-sm shadow-xl transition-all flex items-center justify-center gap-2",
+                    calculatedCandidates.length === 0 || isSubmitting
+                      ? "bg-zinc-900 text-zinc-600 cursor-not-allowed border border-zinc-800"
+                      : "bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black hover:scale-[1.01]"
+                  )}
+                >
+                  {isSubmitting ? (
+                    <>
+                      <Loader2 className="w-5 h-5 animate-spin text-black" />
+                      <span>Publishing to Public Leaderboard...</span>
+                    </>
+                  ) : (
+                    <>
+                      <CheckCircle2 className="w-5 h-5 text-black" />
+                      <span>Approve & Publish Results</span>
+                    </>
+                  )}
+                </button>
+
+                <button
+                  onClick={handleRevokeResults}
+                  disabled={isSubmitting}
+                  className="px-6 py-4 rounded-xl font-bold text-sm bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 transition-all flex items-center justify-center gap-2"
+                  title="Revert event status to LIVE and unlock scoring console for judges"
+                >
+                  <Unlock className="w-4 h-4 text-amber-400" />
+                  <span>Unlock Event for Judging</span>
+                </button>
+              </div>
             ) : (
-              <button
-                onClick={handleRevokeResults}
-                disabled={isSubmitting}
-                className="w-full py-4 rounded-xl font-extrabold text-base bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/40 shadow-xl transition-all flex items-center justify-center gap-2 hover:scale-[1.01]"
-              >
-                {isSubmitting ? (
-                  <>
-                    <Loader2 className="w-5 h-5 animate-spin text-rose-400" />
-                    <span>Revoking Published Results...</span>
-                  </>
-                ) : (
-                  <>
-                    <RotateCcw className="w-5 h-5 text-rose-400" />
-                    <span>Undo / Revoke Published Results</span>
-                  </>
-                )}
-              </button>
+              <div className="flex flex-col sm:flex-row gap-3">
+                <button
+                  onClick={handleRevokeResults}
+                  disabled={isSubmitting}
+                  className="flex-1 py-4 rounded-xl font-extrabold text-sm bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/40 shadow-xl transition-all flex items-center justify-center gap-2 hover:scale-[1.01]"
+                >
+                  {isSubmitting ? (
+                    <>
+                      <Loader2 className="w-5 h-5 animate-spin text-rose-400" />
+                      <span>Revoking Published Results...</span>
+                    </>
+                  ) : (
+                    <>
+                      <RotateCcw className="w-5 h-5 text-rose-400" />
+                      <span>Undo / Revoke Published Results</span>
+                    </>
+                  )}
+                </button>
+
+                <button
+                  onClick={handleRevokeResults}
+                  disabled={isSubmitting}
+                  className="px-6 py-4 rounded-xl font-bold text-sm bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 transition-all flex items-center justify-center gap-2"
+                  title="Revert event status to LIVE and unlock scoring console for judges"
+                >
+                  <Unlock className="w-4 h-4 text-amber-400" />
+                  <span>Unlock Event for Judging</span>
+                </button>
+              </div>
             )}
-          </div>
-        )}
-
-        {/* Tab Setup: Add New Competition Event */}
-        {activeTab === "setup" && (
-          <div className="bg-zinc-950 rounded-2xl border border-[#86f5f6]/30 p-6 md:p-8 space-y-6 max-w-2xl">
-            <div className="border-b border-zinc-900 pb-4">
-              <h3 className="text-xl font-bold text-white flex items-center gap-2">
-                <PlusCircle className="w-5 h-5 text-[#86f5f6]" /> Create New Competition Event
-              </h3>
-              <p className="text-xs text-zinc-400 mt-1 font-mono">
-                Add a new competition event to the database with Type (Individual vs Group) and Participant Count.
-              </p>
-            </div>
-
-            <form onSubmit={handleCreateEvent} className="space-y-4">
-              <div>
-                <label className="text-xs font-bold text-zinc-300 uppercase tracking-wider block mb-1 font-mono">
-                  Event Name
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g., Oil Painting Championship 2026"
-                  value={newEventName}
-                  onChange={(e) => setNewEventName(e.target.value)}
-                  className="w-full bg-black border border-zinc-800 text-white text-sm rounded-xl p-3 focus:outline-none focus:border-[#86f5f6]"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="text-xs font-bold text-zinc-300 uppercase tracking-wider block mb-1 font-mono">
-                    Category
-                  </label>
-                  <select
-                    value={newEventCategory}
-                    onChange={(e) => setNewEventCategory(e.target.value)}
-                    className="w-full bg-black border border-zinc-800 text-white text-sm rounded-xl p-3 focus:outline-none focus:border-[#86f5f6]"
-                  >
-                    <option value="Fine Arts">Fine Arts</option>
-                    <option value="Digital Media">Digital Media</option>
-                    <option value="Sculpture & Craft">Sculpture & Craft</option>
-                    <option value="Sketching">Sketching</option>
-                    <option value="Performing Arts">Performing Arts</option>
-                    <option value="General">General</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="text-xs font-bold text-zinc-300 uppercase tracking-wider block mb-1 font-mono">
-                    Zone / Bucket
-                  </label>
-                  <select
-                    value={newEventBucket}
-                    onChange={(e) => setNewEventBucket(e.target.value as CompetitionEvent['bucket'])}
-                    className="w-full bg-black border border-zinc-800 text-white text-sm rounded-xl p-3 focus:outline-none focus:border-[#86f5f6]"
-                  >
-                    <option value="HI_ZONE_CAMPUS">Hi Zone Campus</option>
-                    <option value="HI_ZONE_INTER">Hi Zone Inter</option>
-                    <option value="D_ZONE">D Zone</option>
-                    <option value="P_ZONE">P Zone</option>
-                    <option value="GENERAL">General</option>
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label className="text-xs font-bold text-zinc-300 uppercase tracking-wider block mb-1 font-mono">
-                  Venue
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g., Main Art Studio (Hall A)"
-                  value={newEventVenue}
-                  onChange={(e) => setNewEventVenue(e.target.value)}
-                  className="w-full bg-black border border-zinc-800 text-white text-sm rounded-xl p-3 focus:outline-none focus:border-[#86f5f6]"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="text-xs font-bold text-zinc-300 uppercase tracking-wider block mb-1 font-mono">
-                    Event Type (Individual vs Group)
-                  </label>
-                  <select
-                    value={newEventType}
-                    onChange={(e) => setNewEventType(e.target.value as 'Individual' | 'Group')}
-                    className="w-full bg-black border border-zinc-800 text-white text-sm rounded-xl p-3 focus:outline-none focus:border-[#86f5f6]"
-                  >
-                    <option value="Individual">Individual Competition</option>
-                    <option value="Group">Group Competition</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="text-xs font-bold text-zinc-300 uppercase tracking-wider block mb-1 font-mono">
-                    Participant Count
-                  </label>
-                  <select
-                    value={newEventParticipantCount}
-                    onChange={(e) => setNewEventParticipantCount(Number(e.target.value))}
-                    className="w-full bg-black border border-zinc-800 text-white text-sm rounded-xl p-3 focus:outline-none focus:border-[#86f5f6]"
-                  >
-                    <option value={1}>1 Participant (Single)</option>
-                    <option value={2}>2 Participants (Duo)</option>
-                    <option value={3}>3-4 Participants (Small Team)</option>
-                    <option value={5}>5+ Participants (Large Group)</option>
-                  </select>
-                </div>
-              </div>
-
-              <button
-                type="submit"
-                disabled={isSubmitting || !newEventName.trim()}
-                className={cn(
-                  "w-full py-4 rounded-xl font-extrabold text-sm transition-all flex items-center justify-center gap-2",
-                  isSubmitting || !newEventName.trim()
-                    ? "bg-zinc-900 border border-zinc-800 text-zinc-600 cursor-not-allowed"
-                    : "bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black hover:scale-[1.01]"
-                )}
-              >
-                {isSubmitting ? (
-                  <Loader2 className="w-4 h-4 animate-spin text-black" />
-                ) : (
-                  <PlusCircle className="w-4 h-4 text-black" />
-                )}
-                Create Event in Database
-              </button>
-            </form>
           </div>
         )}
 
@@ -752,14 +593,14 @@ export function AdminConsoleClient({
                   <div className="flex items-center gap-3">
                     <span
                       className={cn(
-                        "text-xs font-mono font-bold px-3 py-1 rounded-full uppercase border",
+                        "text-xs font-mono font-bold uppercase",
                         evt.status === "completed" || evt.status === "PUBLISHED"
-                          ? "bg-[#86f5f6]/10 text-[#86f5f6] border-[#86f5f6]/30"
+                          ? "text-[#86f5f6]"
                           : evt.status === "live"
-                          ? "bg-[#f5f8a9]/10 text-[#f5f8a9] border-[#f5f8a9]/30"
+                          ? "text-[#f5f8a9]"
                           : evt.status === "PENDING_ADMIN_APPROVAL"
-                          ? "bg-amber-500/10 text-amber-400 border-amber-500/30"
-                          : "bg-zinc-900 text-zinc-400 border-zinc-800"
+                          ? "text-amber-400"
+                          : "text-zinc-400"
                       )}
                     >
                       {evt.status}

@@ -1,13 +1,14 @@
 export const dynamic = "force-dynamic";
 
-import { fetchTeams, fetchEvents, fetchRegistrations } from "@/lib/supabaseData";
+import { fetchTeams, fetchEvents, fetchRegistrations, fetchCandidates } from "@/lib/supabaseData";
 import { ZoneDeskClient } from "./ZoneDeskClient";
 
 export default async function AdminZoneDeskPage() {
-  const [teams, events, registrations] = await Promise.all([
+  const [teams, events, registrations, candidates] = await Promise.all([
     fetchTeams(),
     fetchEvents(),
     fetchRegistrations(),
+    fetchCandidates(),
   ]);
 
   return (
@@ -15,6 +16,7 @@ export default async function AdminZoneDeskPage() {
       initialTeams={teams}
       initialEvents={events}
       initialRegistrations={registrations}
+      initialCandidates={candidates}
     />
   );
 }

@@ -423,7 +423,7 @@ export default function QrCheckinPage() {
         {/* Portal Overview Header */}
         <div className="bg-gradient-to-r from-emerald-950/60 via-slate-900 to-slate-900/90 p-6 md:p-8 rounded-2xl border border-emerald-900/40 backdrop-blur-md flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
           <div>
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-bold uppercase tracking-wider mb-2">
+            <div className="inline-flex items-center gap-2 text-emerald-400 text-xs font-bold uppercase tracking-wider mb-2 font-bold">
               <QrCode className="w-3.5 h-3.5 text-emerald-400" /> Module 02: QR Check-in & Hardware API
             </div>
             <h1 className="text-2xl sm:text-3xl md:text-4xl font-extrabold font-serif bg-gradient-to-r from-white via-emerald-100 to-emerald-300 bg-clip-text text-transparent">

@@ -32,9 +32,8 @@ export function EventScoringClient({
     const initialDrafts: Record<string, number> = {};
     initialEventCandidates.forEach((cand) => {
       const rawScore = cand.raw_judge_score ?? cand.marks_out_of_100 ?? cand.avg_score ?? 0;
-      if (cand.candidate_id) initialDrafts[cand.candidate_id] = rawScore;
       if (cand.id) initialDrafts[cand.id] = rawScore;
-      if (cand.chest_number) initialDrafts[cand.chest_number] = rawScore;
+      if (cand.candidate_id) initialDrafts[cand.candidate_id] = rawScore;
     });
     return initialDrafts;
   });
@@ -92,53 +91,61 @@ export function EventScoringClient({
     const updatedDrafts: Record<string, number> = {};
     initialEventCandidates.forEach((cand) => {
       const rawScore = cand.raw_judge_score ?? cand.marks_out_of_100 ?? cand.avg_score ?? 0;
-      if (cand.candidate_id) updatedDrafts[cand.candidate_id] = rawScore;
       if (cand.id) updatedDrafts[cand.id] = rawScore;
-      if (cand.chest_number) updatedDrafts[cand.chest_number] = rawScore;
+      if (cand.candidate_id) updatedDrafts[cand.candidate_id] = rawScore;
     });
     setDraftScores(updatedDrafts);
   }, [initialEvent, initialEventCandidates]);
 
-  const currentCandId = selectedCandidate?.candidate_id || selectedCandidate?.id || "";
-  const currentScore = draftScores[currentCandId] ?? draftScores[selectedCandidate?.id || ""] ?? selectedCandidate?.raw_judge_score ?? selectedCandidate?.marks_out_of_100 ?? selectedCandidate?.avg_score ?? 0;
+  const currentCandId = selectedCandidate?.id || selectedCandidate?.candidate_id || "";
+  const currentScore = draftScores[selectedCandidate?.id || ""] ?? draftScores[selectedCandidate?.candidate_id || ""] ?? selectedCandidate?.raw_judge_score ?? selectedCandidate?.marks_out_of_100 ?? selectedCandidate?.avg_score ?? 0;
   const currentHistory = scoreHistoryMap[currentCandId] || [];
 
   const handleAddScore = (amount: number) => {
     if (isSubmitted || !selectedCandidate) return;
     const nextScore = Math.min(100, Math.max(0, currentScore + amount));
+    const candId = selectedCandidate.id || selectedCandidate.candidate_id;
+    const altCandId = selectedCandidate.candidate_id;
     setScoreHistoryMap((prev) => ({
       ...prev,
-      [currentCandId]: [...(prev[currentCandId] || []), currentScore],
+      [candId]: [...(prev[candId] || []), currentScore],
     }));
     setDraftScores((prev) => ({
       ...prev,
-      [currentCandId]: nextScore,
+      [candId]: nextScore,
+      ...(altCandId ? { [altCandId]: nextScore } : {}),
     }));
   };
 
   const handleSetScore = (val: number) => {
     if (isSubmitted || !selectedCandidate) return;
     const nextScore = Math.min(100, Math.max(0, val));
+    const candId = selectedCandidate.id || selectedCandidate.candidate_id;
+    const altCandId = selectedCandidate.candidate_id;
     setScoreHistoryMap((prev) => ({
       ...prev,
-      [currentCandId]: [...(prev[currentCandId] || []), currentScore],
+      [candId]: [...(prev[candId] || []), currentScore],
     }));
     setDraftScores((prev) => ({
       ...prev,
-      [currentCandId]: nextScore,
+      [candId]: nextScore,
+      ...(altCandId ? { [altCandId]: nextScore } : {}),
     }));
   };
 
   const handleUndoScore = () => {
     if (isSubmitted || !selectedCandidate || currentHistory.length === 0) return;
     const previousScore = currentHistory[currentHistory.length - 1];
+    const candId = selectedCandidate.id || selectedCandidate.candidate_id;
+    const altCandId = selectedCandidate.candidate_id;
     setScoreHistoryMap((prev) => ({
       ...prev,
-      [currentCandId]: (prev[currentCandId] || []).slice(0, -1),
+      [candId]: (prev[candId] || []).slice(0, -1),
     }));
     setDraftScores((prev) => ({
       ...prev,
-      [currentCandId]: previousScore,
+      [candId]: previousScore,
+      ...(altCandId ? { [altCandId]: previousScore } : {}),
     }));
   };
 
@@ -146,12 +153,15 @@ export function EventScoringClient({
     if (!event) return;
     setIsSubmitting(true);
 
-    const payload = eventCandidates.map((cand) => ({
-      id: cand.id,
-      candidate_id: cand.candidate_id,
-      chest_number: cand.chest_number,
-      rawScore: draftScores[cand.candidate_id] ?? draftScores[cand.id] ?? 0,
-    }));
+    const payload = eventCandidates.map((cand) => {
+      const score = draftScores[cand.id] ?? draftScores[cand.candidate_id] ?? cand.raw_judge_score ?? cand.marks_out_of_100 ?? 0;
+      return {
+        id: cand.id,
+        candidate_id: cand.candidate_id,
+        chest_number: cand.chest_number,
+        rawScore: score,
+      };
+    });
 
     await submitJudgeRawScores(event.id, payload);
     await updateEventStatus(event.id, "completed");
