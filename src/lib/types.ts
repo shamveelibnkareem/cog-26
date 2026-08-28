@@ -1,3 +1,5 @@
+import { GradeKey } from "./resultsScoring";
+
 export type EventBucket = 'HI_ZONE_CAMPUS' | 'HI_ZONE_INTER' | 'D_ZONE' | 'P_ZONE' | 'GENERAL';
 export type ZoneTab = 'OVERALL' | 'HI_ZONE_CAMPUS' | 'HI_ZONE_INTER' | 'D_ZONE' | 'P_ZONE';
 
@@ -36,6 +38,7 @@ export interface Candidate {
   class_grade: string;
   qr_hash: string;
   total_points: number;
+  section?: 'Hizone' | 'Pzone' | 'Dzone';
 }
 
 export interface CompetitionEvent {
@@ -50,6 +53,10 @@ export interface CompetitionEvent {
   enrolled_count: number;
   event_type?: 'Individual' | 'Group';
   participant_count?: number;
+  max_per_team?: number;
+  publication_status?: 'draft' | 'pending' | 'submitted' | 'under_review' | 'published';
+  is_group_event?: boolean;
+  group_size?: number;
 }
 
 export interface EventCandidate {
@@ -62,12 +69,16 @@ export interface EventCandidate {
   team_color: string;
   checkin_status: 'pending' | 'checked_in';
   checked_in_at?: string;
-  rank?: 1 | 2 | 3 | null;
-  grade?: 'A+' | 'A' | 'B' | 'C' | null;
+  rank?: number | null;
+  grade?: GradeKey | null;
   grade_points?: number;
   position_points?: number;
+  total_calculated_points?: number;
   points_awarded: number;
   marks_out_of_100?: number;
+  raw_judge_score?: number;
+  admin_override_score?: number;
+  publication_status?: 'draft' | 'pending' | 'submitted' | 'under_review' | 'published';
   status?: 'pending' | 'PENDING_ADMIN_APPROVAL' | 'PUBLISHED';
   avg_score?: number;
   section?: 'Hizone' | 'Pzone' | 'Dzone';
@@ -154,7 +165,7 @@ export const MOCK_USER_CREDENTIALS: Record<string, MockUserCredential> = {
   },
 };
 
-export const OVERALL_TEAM_IDS = ["team-nablax", "team-matrix", "team-scalarx", "team-bagdad", "team-khurasan", "team-qurthuba"];
+export const OVERALL_TEAM_IDS = ["team-nablax", "team-matrix", "team-scalarx"];
 
 export function computeOverallPoints(zp: ZonePoints): number {
   if (!zp) return 0;
@@ -170,12 +181,12 @@ export function isOverallTeam(team: Team): boolean {
 
   if (OVERALL_TEAM_IDS.includes(team.id)) return true;
 
-  const overallNames = ["nablax", "matrix", "scalarx", "bagdad", "khurasan", "qurthuba"];
+  const overallNames = ["nablax", "matrix", "scalarx"];
   if (overallNames.some((n) => nameStr.includes(n) || idStr.includes(n))) {
     return true;
   }
 
-  const overallCodes = ["nab", "mat", "sca", "bag", "khu", "qur"];
+  const overallCodes = ["nbl", "mtx", "scl"];
   if (overallCodes.some((c) => codeStr === c || houseCodeStr === c)) {
     return true;
   }
@@ -275,7 +286,7 @@ export function getZoneCode(zone: string): string {
 export function generateSmartChestNumber(
   zone: string,
   team: Team | string,
-  existingRegistrations: EventCandidate[],
+  existingItems: (EventCandidate | Candidate)[] = [],
   allTeams: Team[] = []
 ): string {
   const zoneCode = getZoneCode(zone);
@@ -290,11 +301,11 @@ export function generateSmartChestNumber(
   const teamIndex = teamObj?.team_index ?? 1;
   const teamName = teamObj?.name;
 
-  const teamRegistrations = existingRegistrations.filter((r) =>
-    teamName ? r.team_name === teamName : true
+  const teamMembers = existingItems.filter((r) =>
+    teamName ? (r.team_name || "").toLowerCase() === teamName.toLowerCase() : true
   );
 
-  const memberSeq = teamRegistrations.length + 1;
+  const memberSeq = teamMembers.length + 1;
   return `COG${zoneCode}${teamIndex}${memberSeq}`;
 }
 

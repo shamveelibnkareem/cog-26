@@ -113,25 +113,25 @@ export default function Home() {
         
         <div className="max-w-7xl mx-auto w-full my-auto flex flex-col lg:grid lg:grid-cols-2 gap-8 lg:gap-8 items-center relative z-10 py-4 lg:py-2">
           
-          {/* 1. GRAPHIC COLUMN (Outer Full-Height Splash Wrapper on Mobile, Order-1 on Mobile, Order-2 on Desktop) */}
-          <div className="w-full min-h-[85svh] flex flex-col items-center justify-center lg:min-h-0 lg:block order-1 lg:order-2">
+          {/* 1. GRAPHIC COLUMN (Hidden on Mobile/Tablet, Displayed ONLY on Desktop lg:block) */}
+          <div className="hidden lg:block w-full lg:min-h-0 order-2">
             {/* Inner Graphic Container (Locks Coordinate System for Compact Card Clustering) */}
-            <div className="relative w-full max-w-md h-[400px] lg:max-w-none lg:h-[400px] lg:max-h-[58vh] scale-[0.75] sm:scale-90 lg:scale-90 lg:origin-center flex flex-col items-center justify-center py-2 lg:py-0 animate-fade-in-graphic">
+            <div className="relative w-full max-w-md h-[400px] lg:max-w-none lg:h-[400px] lg:max-h-[58vh] scale-90 lg:origin-center flex flex-col items-center justify-center py-0 animate-fade-in-graphic">
               {/* Background Geometric Radial Dot Pattern */}
               <div className="absolute inset-0 bg-[radial-gradient(#86f5f6_1px,transparent_1px)] [background-size:24px_24px] opacity-10 pointer-events-none" />
 
               {/* Outer Floating Abstract Frame 1 (Cyan Border) */}
-              <div className="absolute w-[240px] h-[240px] sm:w-[360px] sm:h-[360px] lg:w-[320px] lg:h-[320px] rounded-3xl border border-[#86f5f6]/20 bg-zinc-950/40 backdrop-blur-sm animate-float-down" />
+              <div className="absolute w-[320px] h-[320px] rounded-3xl border border-[#86f5f6]/20 bg-zinc-950/40 backdrop-blur-sm animate-float-down" />
 
               {/* Inner Floating Abstract Circle (Yellow Border) */}
-              <div className="absolute w-[200px] h-[200px] sm:w-[300px] sm:h-[300px] lg:w-[270px] lg:h-[270px] rounded-full border border-dashed border-[#f5f8a9]/30 bg-black/60 animate-float-up" />
+              <div className="absolute w-[270px] h-[270px] rounded-full border border-dashed border-[#f5f8a9]/30 bg-black/60 animate-float-up" />
 
               {/* Floating Theme Card 1 (Top Right): Data Precision */}
               <motion.div
                 initial={{ opacity: 0, x: 40 }}
                 animate={{ opacity: 1, x: 0 }}
                 transition={{ duration: 0.4, delay: 0.05, ease: "easeOut" }}
-                className="absolute -top-14 right-1 sm:-top-8 sm:right-6 lg:top-2 lg:right-2 -translate-y-2 lg:translate-y-0 p-4 rounded-2xl bg-zinc-950 border border-[#86f5f6]/30 space-y-2 animate-float-down z-20 w-56 sm:w-60 transform-gpu will-change-transform"
+                className="absolute top-2 right-2 p-4 rounded-2xl bg-zinc-950 border border-[#86f5f6]/30 space-y-2 animate-float-down z-20 w-60 transform-gpu will-change-transform"
               >
                 <div className="flex items-center justify-between text-[10px] font-mono font-bold text-[#86f5f6] uppercase tracking-wider">
                   <span>DATA PRECISION</span>
@@ -153,7 +153,7 @@ export default function Home() {
                 initial={{ opacity: 0, x: -40 }}
                 animate={{ opacity: 1, x: 0 }}
                 transition={{ duration: 0.4, delay: 0.05, ease: "easeOut" }}
-                className="absolute -bottom-14 left-1 sm:-bottom-8 sm:left-4 lg:bottom-4 lg:left-2 translate-y-2 lg:translate-y-0 p-4 rounded-2xl bg-zinc-950 border border-[#f5f8a9]/30 space-y-2 animate-float-up z-20 w-56 sm:w-60 transform-gpu will-change-transform"
+                className="absolute bottom-4 left-2 p-4 rounded-2xl bg-zinc-950 border border-[#f5f8a9]/30 space-y-2 animate-float-up z-20 w-60 transform-gpu will-change-transform"
               >
                 <div className="flex items-center justify-between text-[10px] font-mono font-bold text-[#f5f8a9] uppercase tracking-wider">
                   <span>INTELLECTUAL DISCIPLINE</span>
@@ -175,7 +175,7 @@ export default function Home() {
                 initial={{ opacity: 0, y: 40 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.4, delay: 0, ease: "easeOut" }}
-                className="relative z-30 p-5 sm:p-7 lg:p-6 rounded-3xl bg-zinc-950 border border-[#86f5f6]/30 text-center space-y-2 sm:space-y-3 lg:space-y-3 max-w-[260px] sm:max-w-xs lg:max-w-xs animate-float-drift translate-y-0 lg:translate-y-0 transform-gpu will-change-transform"
+                className="relative z-30 p-6 rounded-3xl bg-zinc-950 border border-[#86f5f6]/30 text-center space-y-3 max-w-xs animate-float-drift transform-gpu will-change-transform"
               >
                 <div className="w-14 h-14 rounded-2xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] flex items-center justify-center text-black font-black text-xl mx-auto">
                   <Palette className="w-7 h-7 text-black" />
@@ -193,8 +193,8 @@ export default function Home() {
             </div>
           </div>
 
-          {/* 2. MOBILE-ONLY LIVE UPDATES TICKER BAR (Order-2 directly below Splash Graphic on Mobile) */}
-          <div className="order-2 lg:hidden w-full pt-2 pb-6 z-30 animate-slide-down-ticker">
+          {/* 2. MOBILE-ONLY LIVE UPDATES TICKER BAR */}
+          <div className="order-2 lg:hidden w-full pt-2 pb-4 z-30 animate-slide-down-ticker">
             <div className="p-3 bg-zinc-950 border border-[#86f5f6]/20 rounded-xl flex items-center gap-3 font-mono text-xs">
               <div className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/30 font-bold shrink-0">
                 <Terminal className="w-3.5 h-3.5" /> LIVE UPDATES
@@ -206,10 +206,10 @@ export default function Home() {
             </div>
           </div>
 
-          {/* 3. TEXT COLUMN (Strictly left-aligned across all screen sizes) */}
+          {/* 3. TEXT COLUMN (Order-1 across all screen sizes, full width on mobile) */}
           <div
             ref={textRef}
-            className="order-3 lg:order-1 space-y-6 lg:space-y-4 text-left flex flex-col items-start pt-6 lg:pt-0 mt-12 lg:mt-0"
+            className="order-1 space-y-6 lg:space-y-4 text-left flex flex-col items-start pt-2 lg:pt-0 w-full"
           >
             {/* Main Title */}
             <h1

@@ -4,16 +4,19 @@ import { useState, useEffect, useMemo, useRef } from "react";
 import { IsolatedOfficialHeader } from "@/components/layout/IsolatedOfficialHeader";
 import {
   Team,
+  Candidate,
   CompetitionEvent,
   EventCandidate,
   generateSmartChestNumber,
   getEventsBySection,
-  checkDuplicateNameRegistration,
 } from "@/lib/types";
 import {
   fetchTeams,
   fetchEvents,
+  fetchCandidates,
   fetchRegistrations,
+  insertCandidate,
+  deleteCandidate,
   insertRegistration,
   deleteRegistration,
   subscribeToRegistrations,
@@ -31,23 +34,61 @@ import {
   User,
   Radio,
   Loader2,
-  Sparkles,
   ChevronDown,
   Check,
   QrCode,
   X,
+  UserPlus,
+  CalendarPlus,
+  Square,
+  CheckSquare,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { QRCodeSVG } from "qrcode.react";
 
 const TL_SESSION_KEY = "tl_active_team_id";
 
+/**
+ * Determine Team Group for Conditional Zone Selection Rules:
+ * - Group 1 (NABLAX, MATRIX, SCALARX): Campus Fest, P Zone, D Zone
+ * - Group 2 (RADIPHY, DECIPHY, LOGIPHY): Campus Fest, D Zone (P Zone hidden)
+ * - Group 3 (METRIPHY, NOMOPHY, AXIOPHY): Dropdown hidden entirely, auto-assigned to Campus Fest
+ */
+function getTeamGroup(teamName?: string): 1 | 2 | 3 {
+  const name = (teamName || "").trim().toUpperCase();
+
+  if (name.includes("NABLAX") || name.includes("MATRIX") || name.includes("SCALARX")) {
+    return 1;
+  }
+
+  if (name.includes("RADIPHY") || name.includes("DECIPHY") || name.includes("LOGIPHY")) {
+    return 2;
+  }
+
+  // Group 3: METRIPHY, NOMOPHY, AXIOPHY (and any fallback)
+  return 3;
+}
+
+/**
+ * Helper to display clean user-facing zone labels (Hides 'Inter', renames 'Hizone' -> 'Campus Fest')
+ */
+function getSectionLabel(section?: string): string {
+  if (!section) return "Hi Zone";
+  const s = section.toLowerCase();
+  if (s.includes("hi") || s.includes("campus") || s.includes("hizone")) return "Hi Zone";
+  if (s.includes("pzone") || s.includes("p_zone") || s === "pzone") return "P Zone";
+  if (s.includes("dzone") || s.includes("d_zone") || s === "dzone") return "D Zone";
+  return "Hi Zone";
+}
+
 export default function TeamLeaderPortalPage() {
   // Supabase Live Data State
   const [teams, setTeams] = useState<Team[]>([]);
   const [events, setEvents] = useState<CompetitionEvent[]>([]);
+  const [candidates, setCandidates] = useState<Candidate[]>([]);
+  const [registrations, setRegistrations] = useState<EventCandidate[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
-  const [selectedQrCandidate, setSelectedQrCandidate] = useState<EventCandidate | null>(null);
+  const [selectedQrCandidate, setSelectedQrCandidate] = useState<{ name: string; chest_number: string; team_name: string; team_color?: string } | null>(null);
 
   // Session authentication state
   const [activeTeamId, setActiveTeamId] = useState<string | null>(null);
@@ -58,24 +99,38 @@ export default function TeamLeaderPortalPage() {
   const [passcodeInput, setPasscodeInput] = useState("");
   const [loginError, setLoginError] = useState("");
 
-  // Shared Registrations State
-  const [registrations, setRegistrations] = useState<EventCandidate[]>([]);
+  // Realtime & Submitting state
   const [isRealtimeActive, setIsRealtimeActive] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [toastMessage, setToastMessage] = useState("");
+  const [searchFilter, setSearchFilter] = useState("");
 
-  const [participantName, setParticipantName] = useState("");
-  const [selectedSection, setSelectedSection] = useState<"Hizone" | "Pzone" | "Dzone">("Hizone");
-  const [selectedEventId, setSelectedEventId] = useState<string>("");
+  // Two-Step Workflow Tab State ('register' vs 'assign')
+  const [activeWorkflowTab, setActiveWorkflowTab] = useState<"register" | "assign">("register");
 
-  // Searchable ComboBox state
+  // Step 1: Candidate Onboarding Form State
+  const [registerName, setRegisterName] = useState("");
+  const [registerSection, setRegisterSection] = useState<"Hizone" | "Pzone" | "Dzone">("Hizone");
+
+  // Step 2 Mode Toggle: 'individual' vs 'group'
+  const [assignMode, setAssignMode] = useState<"individual" | "group">("individual");
+
+  // Mode 1: Individual Assignment State (1 Candidate -> Up to 4 Individual Events)
+  const [selectedCandidateIdForAssign, setSelectedCandidateIdForAssign] = useState<string>("");
+  const [assignSection, setAssignSection] = useState<"Hizone" | "Pzone" | "Dzone">("Hizone");
+  const [selectedEventIdsForAssign, setSelectedEventIdsForAssign] = useState<string[]>([]);
   const [isComboOpen, setIsComboOpen] = useState(false);
   const [comboSearchQuery, setComboSearchQuery] = useState("");
   const comboRef = useRef<HTMLDivElement>(null);
 
-  const [toastMessage, setToastMessage] = useState("");
-  const [searchFilter, setSearchFilter] = useState("");
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  // Mode 2: Group Assignment State (1 Group Event -> Exactly group_size Candidates)
+  const [selectedEventForGroupAssignId, setSelectedEventForGroupAssignId] = useState<string>("");
+  const [selectedGroupCandidateIds, setSelectedGroupCandidateIds] = useState<string[]>([]);
+  const [isGroupCandidateComboOpen, setIsGroupCandidateComboOpen] = useState(false);
+  const [groupCandidateSearchQuery, setGroupCandidateSearchQuery] = useState("");
+  const groupCandidateComboRef = useRef<HTMLDivElement>(null);
 
-  // Load session & registrations on mount + subscribe to Supabase Realtime
+  // Load session, candidates & registrations on mount + subscribe to Realtime
   useEffect(() => {
     let unsubscribe: (() => void) | undefined;
     let isMounted = true;
@@ -90,9 +145,10 @@ export default function TeamLeaderPortalPage() {
         setIsAuthLoaded(true);
         setIsRealtimeActive(isSupabaseConfigured());
 
-        const [tms, evts, regs] = await Promise.all([
+        const [tms, evts, cands, regs] = await Promise.all([
           fetchTeams(),
           fetchEvents(),
+          fetchCandidates(),
           fetchRegistrations(),
         ]);
 
@@ -100,6 +156,7 @@ export default function TeamLeaderPortalPage() {
 
         setTeams(tms);
         setEvents(evts);
+        setCandidates(cands);
         setRegistrations(regs);
         if (tms.length > 0) setSelectedTeamIdForLogin(tms[0].id);
         setIsLoading(false);
@@ -135,6 +192,9 @@ export default function TeamLeaderPortalPage() {
       if (comboRef.current && !comboRef.current.contains(event.target as Node)) {
         setIsComboOpen(false);
       }
+      if (groupCandidateComboRef.current && !groupCandidateComboRef.current.contains(event.target as Node)) {
+        setIsGroupCandidateComboOpen(false);
+      }
     }
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
@@ -144,62 +204,209 @@ export default function TeamLeaderPortalPage() {
   const selectedTeamForLogin: Team | undefined =
     teams.find((t) => t.id === selectedTeamIdForLogin) || teams[0];
 
-  // Available events based strictly on selected Section
-  const availableEventsForSection = useMemo(() => {
-    return getEventsBySection(selectedSection, events);
-  }, [selectedSection, events]);
+  // Active Team Group based on team name rules
+  const activeGroup = useMemo(() => {
+    return getTeamGroup(currentTeam?.name);
+  }, [currentTeam]);
 
-  // Filtered events for Searchable ComboBox
-  const filteredEventsForCombo = useMemo(() => {
-    if (!comboSearchQuery.trim()) return availableEventsForSection;
+  // Enforce zone/section selection rules whenever currentTeam changes
+  useEffect(() => {
+    if (activeGroup === 3) {
+      // Group 3: Hardcode to Hizone (Campus Fest)
+      setRegisterSection("Hizone");
+    } else if (activeGroup === 2 && registerSection === "Pzone") {
+      // Group 2: P Zone hidden, reset to Hizone if Pzone was selected
+      setRegisterSection("Hizone");
+    }
+  }, [activeGroup, registerSection, currentTeam]);
+
+  // Candidates belonging to logged-in team
+  const myTeamCandidates = useMemo(() => {
+    if (!currentTeam) return [];
+    return candidates.filter(
+      (c) => c.team_name.toLowerCase() === currentTeam.name.toLowerCase()
+    );
+  }, [candidates, currentTeam]);
+
+  // Event assignments belonging to logged-in team
+  const myTeamRegistrations = useMemo(() => {
+    if (!currentTeam) return [];
+    return registrations.filter(
+      (r) => r.team_name.toLowerCase() === currentTeam.name.toLowerCase()
+    );
+  }, [registrations, currentTeam]);
+
+  // Available events for selected assign section
+  const availableEventsForAssignSection = useMemo(() => {
+    return getEventsBySection(assignSection, events);
+  }, [assignSection, events]);
+
+  // Mode 1: Individual Events Only
+  const individualEventsForAssignSection = useMemo(() => {
+    return availableEventsForAssignSection.filter(
+      (e) => e.event_type !== "Group" && !e.is_group_event
+    );
+  }, [availableEventsForAssignSection]);
+
+  const filteredIndividualEventsForCombo = useMemo(() => {
+    if (!comboSearchQuery.trim()) return individualEventsForAssignSection;
     const q = comboSearchQuery.toLowerCase().trim();
-    return availableEventsForSection.filter(
+    return individualEventsForAssignSection.filter(
       (e) =>
         e.name.toLowerCase().includes(q) ||
         e.category.toLowerCase().includes(q) ||
         e.venue.toLowerCase().includes(q)
     );
-  }, [availableEventsForSection, comboSearchQuery]);
+  }, [individualEventsForAssignSection, comboSearchQuery]);
 
-  // Auto-select first available event when Section changes
+  // Mode 2: Group Events Only
+  const groupEventsForAssignSection = useMemo(() => {
+    return availableEventsForAssignSection.filter(
+      (e) => e.event_type === "Group" || e.is_group_event === true
+    );
+  }, [availableEventsForAssignSection]);
+
+  const selectedGroupEventObj = useMemo(() => {
+    return (
+      groupEventsForAssignSection.find((e) => e.id === selectedEventForGroupAssignId) ||
+      groupEventsForAssignSection[0]
+    );
+  }, [groupEventsForAssignSection, selectedEventForGroupAssignId]);
+
+  const groupSizeLimit = useMemo(() => {
+    if (!selectedGroupEventObj) return 1;
+    return selectedGroupEventObj.group_size != null
+      ? Number(selectedGroupEventObj.group_size)
+      : (selectedGroupEventObj.event_type === "Group" ? 2 : 1);
+  }, [selectedGroupEventObj]);
+
+  // Auto-default selected group event when section or list changes
   useEffect(() => {
-    if (availableEventsForSection.length > 0) {
-      const isCurrentValid = availableEventsForSection.some((e) => e.id === selectedEventId);
-      if (!isCurrentValid) {
-        setSelectedEventId(availableEventsForSection[0].id);
-      }
-    } else {
-      setSelectedEventId("");
+    if (groupEventsForAssignSection.length > 0 && !selectedEventForGroupAssignId) {
+      setSelectedEventForGroupAssignId(groupEventsForAssignSection[0].id);
     }
-  }, [selectedSection, availableEventsForSection, selectedEventId]);
+  }, [groupEventsForAssignSection, selectedEventForGroupAssignId]);
 
-  const currentEvent =
-    events.find((e) => e.id === selectedEventId) ||
-    availableEventsForSection[0];
+  // Clean state reset when toggling between Individual and Group Modes
+  const handleAssignModeChange = (newMode: "individual" | "group") => {
+    setAssignMode(newMode);
+    setSelectedEventIdsForAssign([]);
+    setSelectedGroupCandidateIds([]);
+    setIsComboOpen(false);
+    setIsGroupCandidateComboOpen(false);
+    setComboSearchQuery("");
+    setGroupCandidateSearchQuery("");
+  };
 
-  // Smart Encoded chest number (e.g., COG4032)
-  const previewChestNumber = currentTeam
-    ? generateSmartChestNumber(selectedSection, currentTeam, registrations, teams)
-    : "COG4011";
+  // Auto-select candidate for Step 2 Mode 1 if not selected
+  useEffect(() => {
+    if (myTeamCandidates.length > 0 && !selectedCandidateIdForAssign) {
+      setSelectedCandidateIdForAssign(myTeamCandidates[0].id);
+    }
+  }, [myTeamCandidates, selectedCandidateIdForAssign]);
 
-  // Duplicate Name Check
-  const duplicateStatus = participantName.trim() && selectedEventId
-    ? checkDuplicateNameRegistration(participantName, selectedEventId, registrations)
-    : { isDuplicate: false };
+  // Sync selected candidate's section when candidate selection changes in Mode 1
+  const selectedCandidateForAssign = useMemo(() => {
+    return myTeamCandidates.find((c) => c.id === selectedCandidateIdForAssign) || myTeamCandidates[0];
+  }, [myTeamCandidates, selectedCandidateIdForAssign]);
+
+  // Existing assignments for selected candidate
+  const candidateExistingRegs = useMemo(() => {
+    if (!selectedCandidateForAssign) return [];
+    return registrations.filter((r) => r.candidate_id === selectedCandidateForAssign.id);
+  }, [registrations, selectedCandidateForAssign]);
+
+  const candidateExistingEventIds = useMemo(() => {
+    return new Set(candidateExistingRegs.map((r) => r.event_id));
+  }, [candidateExistingRegs]);
+
+  useEffect(() => {
+    if (selectedCandidateForAssign?.section) {
+      setAssignSection(selectedCandidateForAssign.section);
+    }
+    // Clear current multi-selections when candidate changes
+    setSelectedEventIdsForAssign([]);
+  }, [selectedCandidateForAssign]);
+
+  // Clear invalid multi-selections when section changes
+  useEffect(() => {
+    setSelectedEventIdsForAssign((prev) =>
+      prev.filter((id) => individualEventsForAssignSection.some((e) => e.id === id))
+    );
+  }, [assignSection, individualEventsForAssignSection]);
+
+  // Smart Encoded chest number calculation for Step 1
+  const previewChestNumber = useMemo(() => {
+    if (!currentTeam) return "COG4011";
+    return generateSmartChestNumber(registerSection, currentTeam, myTeamCandidates, teams);
+  }, [registerSection, currentTeam, myTeamCandidates, teams]);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(""), 3500);
   };
 
-  // Login Handler (Validates unique team passcode based on House Code)
+  // Toggle multi-select candidates for Group events (Mode 2)
+  const toggleGroupCandidateSelection = (candidateId: string) => {
+    if (!selectedGroupEventObj) return;
+
+    const isAlreadyAssigned = myTeamRegistrations.some(
+      (r) => r.event_id === selectedGroupEventObj.id && r.candidate_id === candidateId
+    );
+    if (isAlreadyAssigned) {
+      const cand = myTeamCandidates.find((c) => c.id === candidateId);
+      showToast(`${cand?.name || 'Candidate'} is already registered for "${selectedGroupEventObj.name}"!`);
+      return;
+    }
+
+    if (selectedGroupCandidateIds.includes(candidateId)) {
+      setSelectedGroupCandidateIds((prev) => prev.filter((id) => id !== candidateId));
+    } else {
+      if (selectedGroupCandidateIds.length >= groupSizeLimit) {
+        showToast(`Group quota limit reached! Exactly ${groupSizeLimit} candidates allowed for "${selectedGroupEventObj.name}".`);
+        return;
+      }
+      setSelectedGroupCandidateIds((prev) => [...prev, candidateId]);
+    }
+  };
+
+  // Toggle multi-select individual events for candidate (Mode 1)
+  const toggleEventSelection = (eventId: string) => {
+    if (candidateExistingEventIds.has(eventId)) {
+      showToast(`Candidate is already assigned to this event!`);
+      return;
+    }
+
+    const targetEvent = events.find((e) => e.id === eventId);
+    const maxPerTeam = targetEvent?.max_per_team || (targetEvent?.category === "Off-Stage" ? 3 : 2);
+
+    if (selectedEventIdsForAssign.includes(eventId)) {
+      setSelectedEventIdsForAssign((prev) => prev.filter((id) => id !== eventId));
+    } else {
+      // Check team event quota limit
+      const currentTeamCountForEvent = myTeamRegistrations.filter((r) => r.event_id === eventId).length;
+      if (currentTeamCountForEvent >= maxPerTeam) {
+        showToast(`Quota full for this event (Max: ${maxPerTeam} candidates per team).`);
+        return;
+      }
+
+      const totalCount = candidateExistingRegs.length + selectedEventIdsForAssign.length;
+      if (totalCount >= 4) {
+        showToast(`Maximum limit reached! A candidate can be assigned to a maximum of 4 events.`);
+        return;
+      }
+      setSelectedEventIdsForAssign((prev) => [...prev, eventId]);
+    }
+  };
+
+  // Login Handler
   const handleLoginSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setLoginError("");
 
     if (!selectedTeamForLogin || passcodeInput.trim() !== selectedTeamForLogin.passcode) {
       setLoginError(
-        `Invalid passcode for ${selectedTeamForLogin?.name || 'selected team'}! Use house passcode "${selectedTeamForLogin?.passcode}".`
+        `Invalid passcode for ${selectedTeamForLogin?.name || 'selected team'}! Please check your credentials.`
       );
       return;
     }
@@ -218,13 +425,16 @@ export default function TeamLeaderPortalPage() {
     setLoginError("");
   };
 
-  // Registration Submit Handler (Pushes to Supabase Database)
-  const handleRegisterParticipant = async (e: React.FormEvent) => {
+  // Step 1 Submit: Candidate Onboarding (Create Profile)
+  const handleRegisterCandidateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!currentTeam || !participantName.trim() || !selectedEventId || isSubmitting) return;
+    if (!currentTeam || !registerName.trim() || isSubmitting) return;
 
-    if (duplicateStatus.isDuplicate) {
-      showToast("Cannot register: Candidate already registered for this event!");
+    const isDuplicate = myTeamCandidates.some(
+      (c) => c.name.trim().toLowerCase() === registerName.trim().toLowerCase()
+    );
+    if (isDuplicate) {
+      showToast(`Candidate "${registerName}" is already onboarded!`);
       return;
     }
 
@@ -233,67 +443,206 @@ export default function TeamLeaderPortalPage() {
     const generatedId =
       typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
         ? crypto.randomUUID()
-        : `cand-reg-${Date.now()}`;
+        : `cand-${Date.now()}`;
 
-    const newReg: EventCandidate = {
+    const finalSection = activeGroup === 3 ? "Hizone" : registerSection;
+
+    const newCandidate = await insertCandidate({
       id: generatedId,
-      event_id: selectedEventId,
-      candidate_id: generatedId,
-      candidate_name: participantName.trim(),
+      name: registerName.trim(),
       chest_number: previewChestNumber,
       team_name: currentTeam.name,
       team_color: currentTeam.color_hex || "#86f5f6",
-      checkin_status: "pending",
-      points_awarded: 0,
-      section: selectedSection,
-    };
+      section: finalSection,
+    });
 
-    // Optimistic UI update
-    setRegistrations((prev) => [newReg, ...prev]);
+    setCandidates((prev) => [newCandidate, ...prev]);
+    setSelectedCandidateIdForAssign(newCandidate.id);
+    setRegisterName("");
+    setIsSubmitting(false);
 
-    // Persist to Supabase Database
-    const savedReg = await insertRegistration(newReg);
+    showToast(`✓ Onboarded ${newCandidate.name} [Chest No: ${newCandidate.chest_number}]! Now proceed to Step 2 to assign events.`);
+  };
 
-    if (savedReg && savedReg.id) {
-      setRegistrations((prev) =>
-        prev.map((r) => (r.id === generatedId ? savedReg : r))
-      );
+  // Step 2 Submit: Batch Event Assignment (Mode 1 vs Mode 2)
+  const handleAssignEventSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentTeam || isSubmitting) return;
+
+    if (assignMode === "group") {
+      // Mode 2: Group Assignment Workflow
+      if (!selectedGroupEventObj) {
+        showToast(`No group event selected!`);
+        return;
+      }
+      if (selectedGroupCandidateIds.length !== groupSizeLimit) {
+        showToast(`Exactly ${groupSizeLimit} members required for "${selectedGroupEventObj.name}"! Currently selected: ${selectedGroupCandidateIds.length}.`);
+        return;
+      }
+
+      setIsSubmitting(true);
+      const newRegistrationsBatch: EventCandidate[] = [];
+
+      for (const candId of selectedGroupCandidateIds) {
+        const candObj = myTeamCandidates.find((c) => c.id === candId);
+        if (!candObj) continue;
+
+        const exists = myTeamRegistrations.some(
+          (r) => r.event_id === selectedGroupEventObj.id && r.candidate_id === candId
+        );
+        if (exists) continue;
+
+        const generatedRegId =
+          typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+            ? crypto.randomUUID()
+            : `ec-reg-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
+
+        const newReg: EventCandidate = {
+          id: generatedRegId,
+          event_id: selectedGroupEventObj.id,
+          candidate_id: candObj.id,
+          candidate_name: candObj.name,
+          chest_number: candObj.chest_number,
+          team_name: currentTeam.name,
+          team_color: currentTeam.color_hex || "#86f5f6",
+          checkin_status: "pending",
+          points_awarded: 0,
+          section: assignSection,
+        };
+
+        newRegistrationsBatch.push(newReg);
+        await insertRegistration(newReg);
+      }
+
+      setRegistrations((prev) => [...newRegistrationsBatch, ...prev]);
+      const count = newRegistrationsBatch.length;
+      setSelectedGroupCandidateIds([]);
+      setIsGroupCandidateComboOpen(false);
+      setIsSubmitting(false);
+
+      showToast(`✓ Successfully registered group of ${count} candidate(s) to "${selectedGroupEventObj.name}"!`);
+    } else {
+      // Mode 1: Individual Assignment Workflow
+      if (!selectedCandidateForAssign) {
+        showToast(`Please select a candidate!`);
+        return;
+      }
+
+      if (selectedEventIdsForAssign.length === 0) {
+        showToast(`Please select at least 1 individual event!`);
+        return;
+      }
+
+      if (candidateExistingRegs.length + selectedEventIdsForAssign.length > 4) {
+        showToast(`Maximum limit exceeded! Candidate can have at most 4 events assigned.`);
+        return;
+      }
+
+      setIsSubmitting(true);
+      const newRegistrationsBatch: EventCandidate[] = [];
+
+      for (const eventId of selectedEventIdsForAssign) {
+        if (candidateExistingEventIds.has(eventId)) continue;
+
+        const targetEvent = events.find((e) => e.id === eventId);
+        const maxPerTeam = targetEvent?.max_per_team || (targetEvent?.category === "Off-Stage" ? 3 : 2);
+        const currentTeamCountForEvent = myTeamRegistrations.filter((r) => r.event_id === eventId).length;
+
+        if (currentTeamCountForEvent >= maxPerTeam) {
+          showToast(`Quota full for "${targetEvent?.name || 'event'}" (Max: ${maxPerTeam} candidates per team).`);
+          continue;
+        }
+
+        const generatedRegId =
+          typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+            ? crypto.randomUUID()
+            : `ec-reg-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
+
+        const newReg: EventCandidate = {
+          id: generatedRegId,
+          event_id: eventId,
+          candidate_id: selectedCandidateForAssign.id,
+          candidate_name: selectedCandidateForAssign.name,
+          chest_number: selectedCandidateForAssign.chest_number,
+          team_name: currentTeam.name,
+          team_color: currentTeam.color_hex || "#86f5f6",
+          checkin_status: "pending",
+          points_awarded: 0,
+          section: assignSection,
+        };
+
+        newRegistrationsBatch.push(newReg);
+        await insertRegistration(newReg);
+      }
+
+      setRegistrations((prev) => [...newRegistrationsBatch, ...prev]);
+      const count = newRegistrationsBatch.length;
+      setSelectedEventIdsForAssign([]);
+      setIsComboOpen(false);
+      setIsSubmitting(false);
+
+      showToast(`✓ Candidate ${selectedCandidateForAssign.name} successfully mapped to ${count} individual event(s)!`);
+    }
+  };
+
+  // Unassign specific event from candidate
+  const handleUnassignEvent = async (registrationId: string, candName: string, evtName: string) => {
+    setRegistrations((prev) => prev.filter((r) => r.id !== registrationId));
+    await deleteRegistration(registrationId);
+    showToast(`Unassigned ${candName} from ${evtName}`);
+  };
+
+  // Delete candidate profile completely
+  const handleDeleteCandidateProfile = async (candId: string, candName: string) => {
+    setCandidates((prev) => prev.filter((c) => c.id !== candId));
+    setRegistrations((prev) => prev.filter((r) => r.candidate_id !== candId));
+    await deleteCandidate(candId);
+    showToast(`Deleted candidate profile ${candName}`);
+  };
+
+  // Combined candidates view with mapped events
+  const candidatesDirectory = useMemo(() => {
+    if (!currentTeam) return [];
+
+    let filteredCands = myTeamCandidates;
+    if (searchFilter.trim()) {
+      const q = searchFilter.toLowerCase().trim();
+      filteredCands = myTeamCandidates.filter((cand) => {
+        const candRegs = myTeamRegistrations.filter((r) => r.candidate_id === cand.id);
+        const mappedEvtNames = candRegs.map((r) => {
+          const e = events.find((evt) => evt.id === r.event_id);
+          return e?.name || "";
+        }).join(" ").toLowerCase();
+
+        return (
+          cand.name.toLowerCase().includes(q) ||
+          cand.chest_number.toLowerCase().includes(q) ||
+          mappedEvtNames.includes(q) ||
+          (cand.section && cand.section.toLowerCase().includes(q)) ||
+          getSectionLabel(cand.section).toLowerCase().includes(q)
+        );
+      });
     }
 
-    setParticipantName("");
-    setIsSubmitting(false);
-    showToast(`Successfully registered ${newReg.candidate_name} [Chest No: ${previewChestNumber}]!`);
-  };
+    return filteredCands.map((cand) => {
+      const candRegs = myTeamRegistrations.filter((r) => r.candidate_id === cand.id);
+      const mappedEvents = candRegs.map((r) => {
+        const evt = events.find((e) => e.id === r.event_id);
+        return {
+          registrationId: r.id,
+          eventId: r.event_id,
+          eventName: evt?.name || r.event_id,
+          category: evt?.category || "General",
+          venue: evt?.venue || "",
+        };
+      });
 
-  // Candidate Deletion Handler (Deletes from Supabase Database)
-  const handleRemoveRegistration = async (id: string, name: string, chestNo?: string) => {
-    setRegistrations((prev) => prev.filter((item) => item.id !== id));
-    await deleteRegistration(id, chestNo);
-    showToast(`Removed participant ${name}`);
-  };
-
-  // Registrations filtered for active logged-in Team
-  const myTeamRegistrations = useMemo(() => {
-    if (!currentTeam) return [];
-    return registrations.filter(
-      (r) => r.team_name.toLowerCase() === currentTeam.name.toLowerCase()
-    );
-  }, [registrations, currentTeam]);
-
-  // Filtered registrations for directory table search
-  const filteredRegistrations = useMemo(() => {
-    if (!searchFilter.trim()) return myTeamRegistrations;
-    const q = searchFilter.toLowerCase().trim();
-    return myTeamRegistrations.filter((r) => {
-      const matchedEvt = events.find((e) => e.id === r.event_id);
-      return (
-        r.candidate_name.toLowerCase().includes(q) ||
-        (r.chest_number && r.chest_number.toLowerCase().includes(q)) ||
-        (matchedEvt && matchedEvt.name.toLowerCase().includes(q)) ||
-        (r.section && r.section.toLowerCase().includes(q))
-      );
+      return {
+        ...cand,
+        mappedEvents,
+      };
     });
-  }, [myTeamRegistrations, searchFilter, events]);
+  }, [myTeamCandidates, myTeamRegistrations, events, searchFilter, currentTeam]);
 
   if (isLoading || !isAuthLoaded) {
     return (
@@ -344,7 +693,7 @@ export default function TeamLeaderPortalPage() {
                 Team Leader Portal
               </h1>
               <p className="text-xs text-zinc-400">
-                Select your house team and enter your unique team passcode to access candidate registration.
+                Select your team and enter your unique team passcode to access candidate onboarding.
               </p>
             </div>
 
@@ -367,7 +716,7 @@ export default function TeamLeaderPortalPage() {
                 >
                   {teams.map((t) => (
                     <option key={t.id} value={t.id}>
-                      {t.name} ({t.houseCode}) • Zone: {t.zone}
+                      {t.name}
                     </option>
                   ))}
                 </select>
@@ -381,23 +730,20 @@ export default function TeamLeaderPortalPage() {
                   <Lock className="w-4 h-4 text-zinc-400 absolute left-3 top-3.5" />
                   <input
                     type="password"
-                    placeholder={`Enter passcode (e.g. ${selectedTeamForLogin?.passcode || 'BAG001'})...`}
+                    placeholder="Enter team passcode..."
                     value={passcodeInput}
                     onChange={(e) => setPasscodeInput(e.target.value)}
                     className="w-full bg-black border border-zinc-800 text-white rounded-xl pl-9 pr-4 py-3 text-sm font-semibold focus:border-[#86f5f6]/50 focus:outline-none font-mono"
                     required
                   />
                 </div>
-                <span className="text-[10px] text-zinc-500 block">
-                  Passcode required for session authentication.
-                </span>
               </div>
 
               <button
                 type="submit"
                 className="w-full py-3.5 rounded-xl font-extrabold text-sm bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black shadow-lg hover:scale-[1.02] transition-all flex items-center justify-center gap-2"
               >
-                <span>Unlock Portal & Register</span>
+                <span>Unlock Portal & Onboard Candidates</span>
                 <ArrowRight className="w-4 h-4 text-black" />
               </button>
             </form>
@@ -418,13 +764,13 @@ export default function TeamLeaderPortalPage() {
               className="w-10 h-10 rounded-xl flex items-center justify-center font-mono font-bold text-[#86f5f6] border border-[#86f5f6]/30 shadow-inner"
               style={{ backgroundColor: currentTeam.color_hex || "#86f5f6" }}
             >
-              {currentTeam.logo_symbol || currentTeam.houseCode}
+              {currentTeam.logo_symbol || currentTeam.code}
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h1 className="font-bold text-white text-base">{currentTeam.name} House</h1>
+                <h1 className="font-bold text-white text-base">{currentTeam.name}</h1>
                 <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/30">
-                  {currentTeam.houseCode}
+                  {currentTeam.code}
                 </span>
               </div>
               <span className="text-xs text-zinc-400 font-mono">Team Leader Portal • Logged In</span>
@@ -462,242 +808,673 @@ export default function TeamLeaderPortalPage() {
         </div>
       )}
 
+      {/* Dynamic QR Pass Modal */}
+      {selectedQrCandidate && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+          <div className="bg-zinc-950 border border-[#86f5f6]/30 p-6 rounded-3xl max-w-sm w-full space-y-4 text-center relative shadow-2xl">
+            <button
+              onClick={() => setSelectedQrCandidate(null)}
+              className="absolute top-4 right-4 p-1.5 rounded-lg bg-zinc-900 text-zinc-400 hover:text-white"
+            >
+              <X className="w-4 h-4" />
+            </button>
+
+            <div className="p-2 bg-gradient-to-tr from-[#86f5f6] to-[#f5f8a9] rounded-xl w-fit mx-auto">
+              <QrCode className="w-6 h-6 text-black" />
+            </div>
+
+            <div>
+              <span className="text-xs text-[#86f5f6] font-mono font-bold uppercase">Official QR Pass</span>
+              <h3 className="text-xl font-bold text-white mt-0.5">{selectedQrCandidate.name}</h3>
+              <span className="text-xs text-zinc-400 font-mono block">Chest No: <strong className="text-white">{selectedQrCandidate.chest_number}</strong></span>
+            </div>
+
+            <div className="bg-white p-4 rounded-2xl w-fit mx-auto shadow-inner">
+              <QRCodeSVG
+                value={selectedQrCandidate.chest_number}
+                size={160}
+                level="H"
+                includeMargin={false}
+              />
+            </div>
+
+            <span className="text-[10px] text-zinc-500 font-mono block">
+              Scan at venue entrance desk for instant invigilator check-in.
+            </span>
+          </div>
+        </div>
+      )}
+
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8 flex-1 w-full space-y-8">
         {/* Overview Stats */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           <div className="p-4 bg-zinc-950 rounded-2xl border border-[#86f5f6]/20">
             <span className="text-[10px] font-mono font-bold text-[#86f5f6] uppercase tracking-wider block mb-1">
-              Team Submissions
+              Onboarded Candidates
             </span>
             <span className="text-2xl font-black font-mono text-[#86f5f6]">
-              {myTeamRegistrations.length}
+              {myTeamCandidates.length}
             </span>
-            <span className="text-xs text-zinc-500 block mt-0.5">Participants Registered</span>
+            <span className="text-xs text-zinc-500 block mt-0.5">Total Profiles Created</span>
           </div>
 
           <div className="p-4 bg-zinc-950 rounded-2xl border border-[#f5f8a9]/20">
             <span className="text-[10px] font-mono font-bold text-[#f5f8a9] uppercase tracking-wider block mb-1">
-              Hizone Registrations
+              Event Assignments
             </span>
             <span className="text-2xl font-black font-mono text-[#f5f8a9]">
-              {myTeamRegistrations.filter((r) => r.section === "Hizone").length}
+              {myTeamRegistrations.length}
             </span>
-            <span className="text-xs text-zinc-500 block mt-0.5">Campus & Inter Events</span>
+            <span className="text-xs text-zinc-500 block mt-0.5">Mapped Events</span>
           </div>
 
           <div className="p-4 bg-zinc-950 rounded-2xl border border-[#86f5f6]/20">
             <span className="text-[10px] font-mono font-bold text-[#86f5f6] uppercase tracking-wider block mb-1">
-              Pzone Registrations
+              Hi Zone Registrations
             </span>
             <span className="text-2xl font-black font-mono text-[#86f5f6]">
-              {myTeamRegistrations.filter((r) => r.section === "Pzone").length}
+              {myTeamRegistrations.filter((r) => r.section === "Hizone" || !r.section).length}
             </span>
-            <span className="text-xs text-zinc-500 block mt-0.5">Primary Events</span>
+            <span className="text-xs text-zinc-500 block mt-0.5">Hi Zone & Main Events</span>
           </div>
 
           <div className="p-4 bg-zinc-950 rounded-2xl border border-[#f5f8a9]/20">
             <span className="text-[10px] font-mono font-bold text-[#f5f8a9] uppercase tracking-wider block mb-1">
-              Dzone Registrations
+              D Zone & P Zone Registrations
             </span>
             <span className="text-2xl font-black font-mono text-[#f5f8a9]">
-              {myTeamRegistrations.filter((r) => r.section === "Dzone").length}
+              {myTeamRegistrations.filter((r) => r.section === "Pzone" || r.section === "Dzone").length}
             </span>
-            <span className="text-xs text-zinc-500 block mt-0.5">District Events</span>
+            <span className="text-xs text-zinc-500 block mt-0.5">D-Zone & P-Zone Events</span>
           </div>
         </div>
 
-        {/* Data Entry Form */}
+        {/* Two-Step Workflow Container */}
         <div className="bg-zinc-950 rounded-2xl border border-zinc-800 p-6 md:p-8 space-y-6">
-          <div>
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-[#86f5f6] text-xs font-mono uppercase tracking-wider mb-2">
-              <Sparkles className="w-3.5 h-3.5 text-[#86f5f6]" /> Participant Entry & Smart Chest Number Allocation
-            </div>
-            <h2 className="text-2xl font-bold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9]">
-              Register Team Participant
-            </h2>
-            <p className="text-xs text-zinc-400 mt-1">
-              Enter participant name, choose Section (Hizone, Pzone, Dzone), and select event to issue a smart chest number (<span className="font-mono text-[#86f5f6] font-bold">COG4032 format</span>).
-            </p>
+          {/* Subtab Navigation Buttons */}
+          <div className="flex bg-black p-1.5 rounded-2xl border border-zinc-800 w-full md:w-fit gap-2">
+            <button
+              onClick={() => setActiveWorkflowTab("register")}
+              className={cn(
+                "px-5 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center gap-2 font-mono",
+                activeWorkflowTab === "register"
+                  ? "bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black"
+                  : "text-zinc-400 hover:text-white"
+              )}
+            >
+              <UserPlus className="w-4 h-4" /> Step 1: Register Candidate (Create Profile)
+            </button>
+
+            <button
+              onClick={() => setActiveWorkflowTab("assign")}
+              className={cn(
+                "px-5 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center gap-2 font-mono",
+                activeWorkflowTab === "assign"
+                  ? "bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black"
+                  : "text-zinc-400 hover:text-white"
+              )}
+            >
+              <CalendarPlus className="w-4 h-4" /> Step 2: Assign Events (Map to Competitions)
+            </button>
           </div>
 
-          <form onSubmit={handleRegisterParticipant} className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            {/* Step 1: Participant Name Input */}
-            <div className="space-y-2">
-              <label className="text-xs font-bold text-zinc-400 block font-mono">
-                1. Participant Full Name <span className="text-rose-400">*</span>
-              </label>
-              <div className="relative">
-                <User className="w-4 h-4 text-zinc-400 absolute left-3 top-3" />
-                <input
-                  type="text"
-                  placeholder="Type participant's full name..."
-                  value={participantName}
-                  onChange={(e) => setParticipantName(e.target.value)}
-                  className="w-full bg-black border border-zinc-800 text-white rounded-xl pl-9 pr-4 py-2.5 text-sm font-semibold focus:border-[#86f5f6]/50 focus:outline-none"
-                  required
-                />
-              </div>
-              <span className="text-[10px] text-zinc-500 block">
-                Direct text entry for student candidate name.
-              </span>
-            </div>
-
-            {/* Step 2: Section & Searchable Event ComboBox Selection */}
-            <div className="space-y-4">
+          {/* STEP 1: Candidate Onboarding Form */}
+          {activeWorkflowTab === "register" && (
+            <div className="space-y-6 max-w-2xl animate-fadeIn">
               <div>
-                <label className="text-xs font-bold text-zinc-400 block mb-1 font-mono">
-                  2. Select Section <span className="text-rose-400">*</span>
-                </label>
-                <select
-                  value={selectedSection}
-                  onChange={(e) => setSelectedSection(e.target.value as "Hizone" | "Pzone" | "Dzone")}
-                  className="w-full bg-black border border-zinc-800 text-white rounded-xl px-4 py-2.5 text-sm font-semibold focus:border-[#86f5f6]/50 focus:outline-none"
-                >
-                  <option value="Hizone">Hizone (Hi-Zone Campus & Inter Events)</option>
-                  <option value="Pzone">Pzone (P-Zone Inter Events)</option>
-                  <option value="Dzone">Dzone (D-Zone Inter Events)</option>
-                </select>
+                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-[#86f5f6] text-xs font-mono uppercase tracking-wider mb-2">
+                  <UserPlus className="w-3.5 h-3.5 text-[#86f5f6]" /> Candidate Onboarding
+                </div>
+                <h2 className="text-2xl font-bold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9]">
+                  Step 1: Create Candidate Profile
+                </h2>
+                <p className="text-xs text-zinc-400 mt-1">
+                  Onboard your candidate to generate their unique Smart Chest Number (<span className="font-mono text-[#86f5f6] font-bold">COG4031 format</span>). Event selection happens seamlessly in Step 2.
+                </p>
               </div>
 
-              <div className="space-y-2 relative" ref={comboRef}>
-                <label className="text-xs font-bold text-zinc-400 block font-mono">
-                  3. Select Event <span className="text-rose-400">*</span>
-                </label>
-
-                {/* Custom Searchable ComboBox Button */}
-                <div
-                  onClick={() => setIsComboOpen((prev) => !prev)}
-                  className="bg-black border border-zinc-800 text-white rounded-xl px-4 py-2.5 text-sm font-semibold w-full flex items-center justify-between cursor-pointer hover:border-[#86f5f6]/50 transition-colors"
-                >
-                  <span className="truncate">
-                    {currentEvent
-                      ? `${currentEvent.name} (${currentEvent.category}) - Venue: ${currentEvent.venue}`
-                      : "Select competition event..."}
-                  </span>
-                  <ChevronDown className={cn("w-4 h-4 text-zinc-400 transition-transform", isComboOpen && "rotate-180")} />
-                </div>
-
-                {/* ComboBox Dropdown Popover */}
-                {isComboOpen && (
-                  <div className="absolute top-full left-0 mt-2 w-full bg-zinc-950 border border-zinc-800 rounded-xl shadow-2xl z-50 overflow-hidden">
-                    <div className="p-2 border-b border-zinc-900 flex items-center gap-2">
-                      <Search className="w-3.5 h-3.5 text-zinc-400" />
-                      <input
-                        type="text"
-                        placeholder={`Search ${selectedSection} events...`}
-                        value={comboSearchQuery}
-                        onChange={(e) => setComboSearchQuery(e.target.value)}
-                        className="w-full bg-transparent text-xs text-white focus:outline-none font-mono"
-                        autoFocus
-                      />
-                      {comboSearchQuery && (
-                        <button
-                          type="button"
-                          onClick={() => setComboSearchQuery("")}
-                          className="text-zinc-500 hover:text-white text-xs px-1 font-mono"
-                        >
-                          Clear
-                        </button>
-                      )}
-                    </div>
-                    <div className="max-h-60 overflow-y-auto divide-y divide-zinc-900/60 font-mono">
-                      {filteredEventsForCombo.length === 0 ? (
-                        <div className="p-3 text-xs text-zinc-500 text-center">
-                          No events match &quot;{comboSearchQuery}&quot; in {selectedSection}
-                        </div>
-                      ) : (
-                        filteredEventsForCombo.map((evt) => {
-                          const isSelected = evt.id === selectedEventId;
-                          return (
-                            <div
-                              key={evt.id}
-                              onClick={() => {
-                                setSelectedEventId(evt.id);
-                                setIsComboOpen(false);
-                                setComboSearchQuery("");
-                              }}
-                              className={cn(
-                                "px-4 py-2.5 text-xs flex items-center justify-between cursor-pointer hover:bg-black transition-colors",
-                                isSelected && "bg-[#86f5f6]/10 text-[#86f5f6]"
-                              )}
-                            >
-                              <div>
-                                <span className="font-bold block text-white">{evt.name}</span>
-                                <span className="text-[10px] text-zinc-400">{evt.category} • Venue: {evt.venue}</span>
-                              </div>
-                              {isSelected && <Check className="w-4 h-4 text-[#86f5f6]" />}
-                            </div>
-                          );
-                        })
-                      )}
-                    </div>
+              <form onSubmit={handleRegisterCandidateSubmit} className="space-y-5">
+                <div className="space-y-2">
+                  <label className="text-xs font-bold text-zinc-300 block font-mono">
+                    Participant Full Name <span className="text-rose-400">*</span>
+                  </label>
+                  <div className="relative">
+                    <User className="w-4 h-4 text-zinc-400 absolute left-3 top-3.5" />
+                    <input
+                      type="text"
+                      placeholder="Type candidate's full name (e.g., Sarah Ahmad)..."
+                      value={registerName}
+                      onChange={(e) => setRegisterName(e.target.value)}
+                      className="w-full bg-black border border-zinc-800 text-white rounded-xl pl-9 pr-4 py-3 text-sm font-semibold focus:border-[#86f5f6]/50 focus:outline-none"
+                      required
+                    />
                   </div>
-                )}
-              </div>
-            </div>
-
-            {/* Step 3: Chest Number Preview & Submission */}
-            <div className="space-y-3 flex flex-col justify-between">
-              <div className="p-4 bg-black rounded-xl border border-[#86f5f6]/30 space-y-2">
-                <span className="text-[10px] font-black uppercase text-[#86f5f6] tracking-wider block font-mono">
-                  Auto-Generated Smart Encoded Chest Number
-                </span>
-                <div className="text-3xl font-black font-mono text-white tracking-widest bg-zinc-900 p-2.5 rounded-lg border border-[#86f5f6]/30 text-center">
-                  {previewChestNumber}
                 </div>
-                <span className="text-[10px] text-zinc-400 block text-center font-mono">
-                  Encoded: COG + Zone + Team + Seq
-                </span>
+
+                {/* Conditional Zone Selection Logic based on Team Name */}
+                <div className="space-y-2">
+                  <label className="text-xs font-bold text-zinc-300 block font-mono">
+                    Category Zone <span className="text-rose-400">*</span>
+                  </label>
+
+                  {/* Group 3 (METRIPHY, NOMOPHY, AXIOPHY): Hide dropdown completely & hardcode to Hi Zone */}
+                  {activeGroup === 3 ? (
+                    <div className="p-3.5 bg-[#86f5f6]/10 border border-[#86f5f6]/30 rounded-xl flex items-center justify-between font-mono">
+                      <div className="flex items-center gap-2">
+                        <CheckCircle2 className="w-4 h-4 text-[#86f5f6]" />
+                        <span className="text-xs text-white font-bold">
+                          Category Zone: <strong className="text-[#86f5f6]">Hi Zone</strong>
+                        </span>
+                      </div>
+                      <span className="text-[10px] text-zinc-400 bg-black px-2 py-0.5 rounded border border-zinc-800">
+                        Default for {currentTeam.name}
+                      </span>
+                    </div>
+                  ) : activeGroup === 2 ? (
+                    /* Group 2 (RADIPHY, DECIPHY, LOGIPHY): Only Hi Zone and D Zone */
+                    <select
+                      value={registerSection}
+                      onChange={(e) => setRegisterSection(e.target.value as "Hizone" | "Dzone")}
+                      className="w-full bg-black border border-zinc-800 text-white rounded-xl px-4 py-3 text-sm font-semibold focus:border-[#86f5f6]/50 focus:outline-none font-mono"
+                    >
+                      <option value="Hizone">Hi Zone</option>
+                      <option value="Dzone">D Zone</option>
+                    </select>
+                  ) : (
+                    /* Group 1 (NABLAX, MATRIX, SCALARX): Hi Zone, P Zone, D Zone */
+                    <select
+                      value={registerSection}
+                      onChange={(e) => setRegisterSection(e.target.value as "Hizone" | "Pzone" | "Dzone")}
+                      className="w-full bg-black border border-zinc-800 text-white rounded-xl px-4 py-3 text-sm font-semibold focus:border-[#86f5f6]/50 focus:outline-none font-mono"
+                    >
+                      <option value="Hizone">Hi Zone</option>
+                      <option value="Pzone">P Zone</option>
+                      <option value="Dzone">D Zone</option>
+                    </select>
+                  )}
+                </div>
+
+                <div className="p-4 bg-black rounded-xl border border-[#86f5f6]/30 space-y-2">
+                  <span className="text-[10px] font-black uppercase text-[#86f5f6] tracking-wider block font-mono">
+                    Auto-Generated Smart Encoded Chest Number
+                  </span>
+                  <div className="text-3xl font-black font-mono text-white tracking-widest bg-zinc-900 p-3 rounded-xl border border-[#86f5f6]/30 text-center">
+                    {previewChestNumber}
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={!registerName.trim() || isSubmitting}
+                  className={cn(
+                    "w-full py-4 rounded-xl font-extrabold text-sm transition-all shadow-lg flex items-center justify-center gap-2",
+                    !registerName.trim() || isSubmitting
+                      ? "bg-zinc-900 text-zinc-600 cursor-not-allowed border border-zinc-800"
+                      : "bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black hover:scale-[1.01]"
+                  )}
+                >
+                  {isSubmitting ? (
+                    <Loader2 className="w-4 h-4 animate-spin text-black" />
+                  ) : (
+                    <UserPlus className="w-4 h-4 text-black" />
+                  )}
+                  <span>Create Candidate Profile & Issue Chest Number</span>
+                </button>
+              </form>
+            </div>
+          )}
+
+          {/* STEP 2: Event Assignment Form (Mode Toggle: Individual vs Group Assignment) */}
+          {activeWorkflowTab === "assign" && (
+            <div className="space-y-6 max-w-2xl animate-fadeIn">
+              <div>
+                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#f5f8a9]/10 border border-[#f5f8a9]/30 text-[#f5f8a9] text-xs font-mono uppercase tracking-wider mb-2">
+                  <CalendarPlus className="w-3.5 h-3.5 text-[#f5f8a9]" /> Event Assignment Portal
+                </div>
+                <h2 className="text-2xl font-bold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9]">
+                  Step 2: Map Candidates to Competition Events
+                </h2>
+                <p className="text-xs text-zinc-400 mt-1">
+                  Choose your assignment mode below to either map individual candidates or assemble group event teams.
+                </p>
               </div>
 
-              {/* Duplicate Validation Status */}
-              {duplicateStatus.isDuplicate ? (
-                <div className="p-3 bg-rose-500/10 border border-rose-500/30 rounded-xl text-xs text-rose-300 flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
-                  <span>{duplicateStatus.reason}</span>
+              {/* Mode Toggle Tabs: Individual Assignment vs Group Assignment */}
+              <div className="flex bg-black p-1 rounded-xl border border-zinc-800 w-full font-mono text-xs gap-1">
+                <button
+                  type="button"
+                  onClick={() => handleAssignModeChange("individual")}
+                  className={cn(
+                    "flex-1 py-2.5 rounded-lg font-bold transition-all flex items-center justify-center gap-2",
+                    assignMode === "individual"
+                      ? "bg-[#86f5f6] text-black shadow-md font-extrabold"
+                      : "text-zinc-400 hover:text-white hover:bg-zinc-900"
+                  )}
+                >
+                  <User className="w-3.5 h-3.5" /> Individual Assignment
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleAssignModeChange("group")}
+                  className={cn(
+                    "flex-1 py-2.5 rounded-lg font-bold transition-all flex items-center justify-center gap-2",
+                    assignMode === "group"
+                      ? "bg-[#f5f8a9] text-black shadow-md font-extrabold"
+                      : "text-zinc-400 hover:text-white hover:bg-zinc-900"
+                  )}
+                >
+                  <UserPlus className="w-3.5 h-3.5" /> Group Assignment
+                </button>
+              </div>
+
+              {myTeamCandidates.length === 0 ? (
+                <div className="p-8 bg-black rounded-2xl border border-zinc-800 text-center space-y-3">
+                  <AlertCircle className="w-8 h-8 text-amber-400 mx-auto" />
+                  <h3 className="font-bold text-white text-sm">No Candidates Onboarded Yet</h3>
+                  <p className="text-xs text-zinc-400 max-w-md mx-auto">
+                    You need to create at least one candidate profile in Step 1 before assigning events.
+                  </p>
+                  <button
+                    onClick={() => setActiveWorkflowTab("register")}
+                    className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-bold text-xs"
+                  >
+                    Go to Step 1: Register Candidate
+                  </button>
                 </div>
               ) : (
-                <div className="p-2.5 bg-black border border-[#86f5f6]/30 rounded-xl text-xs text-[#86f5f6] flex items-center gap-2 font-mono">
-                  <CheckCircle2 className="w-4 h-4 text-[#86f5f6] shrink-0" />
-                  <span>Ready to register. Smart chest number ready.</span>
-                </div>
-              )}
+                <form onSubmit={handleAssignEventSubmit} className="space-y-5">
+                  {/* MODE 1: INDIVIDUAL ASSIGNMENT */}
+                  {assignMode === "individual" && (
+                    <div className="space-y-5">
+                      {/* Field 1: Select Candidate */}
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <label className="text-xs font-bold text-zinc-300 block font-mono">
+                            1. Select Candidate <span className="text-rose-400">*</span>
+                          </label>
+                          <span className="text-[10px] font-mono font-bold text-zinc-400">
+                            Assigned Events: <strong className="text-[#86f5f6]">{candidateExistingRegs.length}/4</strong>
+                          </span>
+                        </div>
+                        <select
+                          value={selectedCandidateIdForAssign}
+                          onChange={(e) => setSelectedCandidateIdForAssign(e.target.value)}
+                          className="w-full bg-black border border-zinc-800 text-white rounded-xl px-4 py-3 text-sm font-semibold focus:border-[#86f5f6]/50 focus:outline-none font-mono"
+                        >
+                          {myTeamCandidates.map((c) => {
+                            const count = myTeamRegistrations.filter((r) => r.candidate_id === c.id).length;
+                            return (
+                              <option key={c.id} value={c.id}>
+                                {c.name} [Chest No: {c.chest_number}] • ({getSectionLabel(c.section)}) — {count}/4 Assigned
+                              </option>
+                            );
+                          })}
+                        </select>
+                      </div>
 
-              <button
-                type="submit"
-                disabled={duplicateStatus.isDuplicate || !participantName.trim() || !selectedEventId || isSubmitting}
-                className={cn(
-                  "w-full py-3.5 rounded-xl font-extrabold text-sm transition-all shadow-lg flex items-center justify-center gap-2",
-                  duplicateStatus.isDuplicate || !participantName.trim() || !selectedEventId || isSubmitting
-                    ? "bg-zinc-900 text-zinc-600 cursor-not-allowed border border-zinc-800"
-                    : "bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black hover:scale-[1.02]"
-                )}
-              >
-                {isSubmitting ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin text-black" />
-                    <span>Registering Participant...</span>
-                  </>
-                ) : (
-                  <>
-                    <Sparkles className="w-4 h-4 text-black" />
-                    <span>Register & Issue Chest Number</span>
-                  </>
-                )}
-              </button>
+                      {/* Field 2: Select Individual Events (Multi-Select, Max 4) */}
+                      <div className="space-y-2 relative" ref={comboRef}>
+                        <div className="flex items-center justify-between">
+                          <label className="text-xs font-bold text-zinc-300 block font-mono">
+                            2. Select Individual Events ({getSectionLabel(assignSection)}) <span className="text-rose-400">*</span>
+                          </label>
+                          <span className="text-[10px] font-mono font-bold text-zinc-400">
+                            Selected New: <strong className="text-[#f5f8a9]">{selectedEventIdsForAssign.length}</strong> (Max {Math.max(0, 4 - candidateExistingRegs.length)} remaining)
+                          </span>
+                        </div>
+
+                        {/* Custom Multi-Select ComboBox Trigger */}
+                        <div
+                          onClick={() => setIsComboOpen((prev) => !prev)}
+                          className="bg-black border border-zinc-800 text-white rounded-xl px-4 py-3 text-sm font-semibold w-full flex items-center justify-between cursor-pointer hover:border-[#86f5f6]/50 transition-colors min-h-[48px]"
+                        >
+                          {selectedEventIdsForAssign.length === 0 ? (
+                            <span className="text-zinc-500 text-xs font-mono">
+                              Click to select individual events (Up to 4 events max)...
+                            </span>
+                          ) : (
+                            <div className="flex flex-wrap gap-1.5 items-center w-full pr-2">
+                              {selectedEventIdsForAssign.map((id) => {
+                                const evt = events.find((e) => e.id === id);
+                                return (
+                                  <span
+                                    key={id}
+                                    className="inline-flex items-center gap-1.5 bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-[#86f5f6] px-2.5 py-1 rounded-lg text-xs font-mono font-bold"
+                                  >
+                                    <span>{evt?.name || id}</span>
+                                    <X
+                                      className="w-3 h-3 cursor-pointer hover:text-rose-400 transition-colors"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        toggleEventSelection(id);
+                                      }}
+                                    />
+                                  </span>
+                                );
+                              })}
+                            </div>
+                          )}
+                          <ChevronDown className={cn("w-4 h-4 text-zinc-400 shrink-0 transition-transform", isComboOpen && "rotate-180")} />
+                        </div>
+
+                        {/* Multi-Select ComboBox Dropdown Popover */}
+                        {isComboOpen && (
+                          <div className="absolute top-full left-0 mt-2 w-full bg-zinc-950 border border-zinc-800 rounded-xl shadow-2xl z-50 overflow-hidden font-mono">
+                            <div className="p-2 border-b border-zinc-900 flex items-center gap-2">
+                              <Search className="w-3.5 h-3.5 text-zinc-400" />
+                              <input
+                                type="text"
+                                placeholder={`Search ${getSectionLabel(assignSection)} individual events...`}
+                                value={comboSearchQuery}
+                                onChange={(e) => setComboSearchQuery(e.target.value)}
+                                className="w-full bg-transparent text-xs text-white focus:outline-none"
+                                autoFocus
+                              />
+                            </div>
+
+                            <div className="p-2 bg-black/60 border-b border-zinc-900 text-[10px] text-zinc-400 flex items-center justify-between">
+                              <span>Click events to select/unselect</span>
+                              <span className="font-bold text-[#86f5f6]">
+                                {candidateExistingRegs.length + selectedEventIdsForAssign.length}/4 Events Total
+                              </span>
+                            </div>
+
+                            <div className="max-h-60 overflow-y-auto divide-y divide-zinc-900/60">
+                              {filteredIndividualEventsForCombo.length === 0 ? (
+                                <div className="p-3 text-xs text-zinc-500 text-center">
+                                  No individual events match &quot;{comboSearchQuery}&quot; in {getSectionLabel(assignSection)}
+                                </div>
+                              ) : (
+                                filteredIndividualEventsForCombo.map((evt) => {
+                                  const isAlreadyAssigned = candidateExistingEventIds.has(evt.id);
+                                  const isSelectedInBatch = selectedEventIdsForAssign.includes(evt.id);
+                                  const maxPerTeam = evt.max_per_team || (evt.category === "Off-Stage" ? 3 : 2);
+                                  const currentTeamCount = myTeamRegistrations.filter((r) => r.event_id === evt.id).length;
+                                  const isQuotaFull = currentTeamCount >= maxPerTeam;
+
+                                  return (
+                                    <div
+                                      key={evt.id}
+                                      onClick={() => toggleEventSelection(evt.id)}
+                                      className={cn(
+                                        "px-4 py-2.5 text-xs flex items-center justify-between cursor-pointer transition-colors",
+                                        isAlreadyAssigned && "bg-zinc-900/40 text-zinc-500 cursor-not-allowed",
+                                        isQuotaFull && !isAlreadyAssigned && !isSelectedInBatch && "bg-amber-500/5 text-amber-200/60",
+                                        isSelectedInBatch && !isAlreadyAssigned && "bg-[#86f5f6]/10 text-[#86f5f6]",
+                                        !isSelectedInBatch && !isAlreadyAssigned && !isQuotaFull && "hover:bg-black text-white"
+                                      )}
+                                    >
+                                      <div className="flex items-center gap-2.5">
+                                        {isAlreadyAssigned ? (
+                                          <CheckSquare className="w-4 h-4 text-zinc-600 shrink-0" />
+                                        ) : isSelectedInBatch ? (
+                                          <CheckSquare className="w-4 h-4 text-[#86f5f6] shrink-0" />
+                                        ) : (
+                                          <Square className="w-4 h-4 text-zinc-600 shrink-0" />
+                                        )}
+                                        <div>
+                                          <span className="font-bold block">{evt.name}</span>
+                                          <span className="text-[10px] text-zinc-400">
+                                            {evt.category} • Individual • Max: {maxPerTeam}/team
+                                          </span>
+                                        </div>
+                                      </div>
+
+                                      {isAlreadyAssigned ? (
+                                        <span className="text-[10px] font-bold text-zinc-500 bg-zinc-900 px-2 py-0.5 rounded border border-zinc-800">
+                                          Already Assigned
+                                        </span>
+                                      ) : isSelectedInBatch ? (
+                                        <span className="text-[10px] font-bold text-[#86f5f6] bg-[#86f5f6]/10 px-2 py-0.5 rounded border border-[#86f5f6]/30">
+                                          Selected
+                                        </span>
+                                      ) : isQuotaFull ? (
+                                        <span className="text-[10px] font-bold text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/30">
+                                          Quota Full ({currentTeamCount}/{maxPerTeam})
+                                        </span>
+                                      ) : (
+                                        <span className="text-[10px] text-zinc-500 font-mono">
+                                          {currentTeamCount}/{maxPerTeam} Used
+                                        </span>
+                                      )}
+                                    </div>
+                                  );
+                                })
+                              )}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      <button
+                        type="submit"
+                        disabled={!selectedCandidateIdForAssign || selectedEventIdsForAssign.length === 0 || isSubmitting}
+                        className={cn(
+                          "w-full py-4 rounded-xl font-extrabold text-sm transition-all shadow-lg flex items-center justify-center gap-2",
+                          !selectedCandidateIdForAssign || selectedEventIdsForAssign.length === 0 || isSubmitting
+                            ? "bg-zinc-900 text-zinc-600 cursor-not-allowed border border-zinc-800"
+                            : "bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black hover:scale-[1.01]"
+                        )}
+                      >
+                        {isSubmitting ? (
+                          <Loader2 className="w-4 h-4 animate-spin text-black" />
+                        ) : (
+                          <CalendarPlus className="w-4 h-4 text-black" />
+                        )}
+                        <span>
+                          {selectedEventIdsForAssign.length > 0
+                            ? `Batch Map Candidate to ${selectedEventIdsForAssign.length} Selected Event(s)`
+                            : "Select Events to Map"}
+                        </span>
+                      </button>
+                    </div>
+                  )}
+
+                  {/* MODE 2: GROUP ASSIGNMENT */}
+                  {assignMode === "group" && (
+                    <div className="space-y-5">
+                      {/* Field 1: Select Group Event (Filtered for event_type === 'Group') */}
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <label className="text-xs font-bold text-zinc-300 block font-mono">
+                            1. Select Group Event ({getSectionLabel(assignSection)}) <span className="text-rose-400">*</span>
+                          </label>
+                          {selectedGroupEventObj && (
+                            <span className="text-[10px] font-mono font-bold text-[#f5f8a9] bg-[#f5f8a9]/10 px-2 py-0.5 rounded border border-[#f5f8a9]/30">
+                              Required: {groupSizeLimit} Members
+                            </span>
+                          )}
+                        </div>
+
+                        {groupEventsForAssignSection.length === 0 ? (
+                          <div className="p-3 bg-zinc-900/50 border border-zinc-800 rounded-xl text-xs text-zinc-400 font-mono">
+                            No Group events available in {getSectionLabel(assignSection)}.
+                          </div>
+                        ) : (
+                          <select
+                            value={selectedEventForGroupAssignId}
+                            onChange={(e) => {
+                              setSelectedEventForGroupAssignId(e.target.value);
+                              setSelectedGroupCandidateIds([]);
+                            }}
+                            className="w-full bg-black border border-zinc-800 text-white rounded-xl px-4 py-3 text-sm font-semibold focus:border-[#f5f8a9]/50 focus:outline-none font-mono"
+                          >
+                            {groupEventsForAssignSection.map((evt) => {
+                              const gSize = evt.group_size != null ? Number(evt.group_size) : (evt.event_type === "Group" ? 2 : 1);
+                              return (
+                                <option key={evt.id} value={evt.id}>
+                                  [{evt.category}] {evt.name} — (Group Event • {gSize} member{gSize > 1 ? 's' : ''} required)
+                                </option>
+                              );
+                            })}
+                          </select>
+                        )}
+                      </div>
+
+                      {/* Field 2: Select Candidates for Group Event (Multi-Select, Max = groupSizeLimit) */}
+                      <div className="space-y-2 relative" ref={groupCandidateComboRef}>
+                        <div className="flex items-center justify-between">
+                          <label className="text-xs font-bold text-zinc-300 block font-mono">
+                            2. Select Candidates for &quot;{selectedGroupEventObj?.name || 'Group Event'}&quot; <span className="text-rose-400">*</span>
+                          </label>
+                          <span className="text-[10px] font-mono font-bold text-zinc-400">
+                            Selected: <strong className="text-[#f5f8a9]">{selectedGroupCandidateIds.length}/{groupSizeLimit}</strong> Members
+                          </span>
+                        </div>
+
+                        {/* Trigger Button for Group Candidates ComboBox */}
+                        <div
+                          onClick={() => setIsGroupCandidateComboOpen((prev) => !prev)}
+                          className="bg-black border border-zinc-800 text-white rounded-xl px-4 py-3 text-sm font-semibold w-full flex items-center justify-between cursor-pointer hover:border-[#f5f8a9]/50 transition-colors min-h-[48px]"
+                        >
+                          {selectedGroupCandidateIds.length === 0 ? (
+                            <span className="text-zinc-500 text-xs font-mono">
+                              Click to select group members (Exactly {groupSizeLimit} required)...
+                            </span>
+                          ) : (
+                            <div className="flex flex-wrap gap-1.5 items-center w-full pr-2">
+                              {selectedGroupCandidateIds.map((candId) => {
+                                const cand = myTeamCandidates.find((c) => c.id === candId);
+                                return (
+                                  <span
+                                    key={candId}
+                                    className="inline-flex items-center gap-1.5 bg-[#f5f8a9]/10 border border-[#f5f8a9]/30 text-[#f5f8a9] px-2.5 py-1 rounded-lg text-xs font-mono font-bold"
+                                  >
+                                    <span>{cand?.name || candId} [{cand?.chest_number}]</span>
+                                    <X
+                                      className="w-3 h-3 cursor-pointer hover:text-rose-400 transition-colors"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        toggleGroupCandidateSelection(candId);
+                                      }}
+                                    />
+                                  </span>
+                                );
+                              })}
+                            </div>
+                          )}
+                          <ChevronDown className={cn("w-4 h-4 text-zinc-400 shrink-0 transition-transform", isGroupCandidateComboOpen && "rotate-180")} />
+                        </div>
+
+                        {/* Dropdown Popover for Group Candidates */}
+                        {isGroupCandidateComboOpen && (
+                          <div className="absolute top-full left-0 mt-2 w-full bg-zinc-950 border border-zinc-800 rounded-xl shadow-2xl z-50 overflow-hidden font-mono">
+                            <div className="p-2 border-b border-zinc-900 flex items-center gap-2">
+                              <Search className="w-3.5 h-3.5 text-zinc-400" />
+                              <input
+                                type="text"
+                                placeholder="Search candidate name or chest no..."
+                                value={groupCandidateSearchQuery}
+                                onChange={(e) => setGroupCandidateSearchQuery(e.target.value)}
+                                className="w-full bg-transparent text-xs text-white focus:outline-none"
+                                autoFocus
+                              />
+                            </div>
+
+                            <div className="p-2 bg-black/60 border-b border-zinc-900 text-[10px] text-zinc-400 flex items-center justify-between">
+                              <span>Select exactly {groupSizeLimit} candidates</span>
+                              <span className="font-bold text-[#f5f8a9]">
+                                {selectedGroupCandidateIds.length}/{groupSizeLimit} Selected
+                              </span>
+                            </div>
+
+                            <div className="max-h-60 overflow-y-auto divide-y divide-zinc-900/60">
+                              {myTeamCandidates
+                                .filter((c) => {
+                                  if (!groupCandidateSearchQuery.trim()) return true;
+                                  const q = groupCandidateSearchQuery.toLowerCase().trim();
+                                  return (
+                                    c.name.toLowerCase().includes(q) ||
+                                    c.chest_number.toLowerCase().includes(q)
+                                  );
+                                })
+                                .map((c) => {
+                                  const isAlreadyAssigned = myTeamRegistrations.some(
+                                    (r) => r.event_id === selectedGroupEventObj?.id && r.candidate_id === c.id
+                                  );
+                                  const isSelected = selectedGroupCandidateIds.includes(c.id);
+
+                                  return (
+                                    <div
+                                      key={c.id}
+                                      onClick={() => toggleGroupCandidateSelection(c.id)}
+                                      className={cn(
+                                        "px-4 py-2.5 text-xs flex items-center justify-between cursor-pointer transition-colors",
+                                        isAlreadyAssigned && "bg-zinc-900/40 text-zinc-500 cursor-not-allowed",
+                                        isSelected && !isAlreadyAssigned && "bg-[#f5f8a9]/10 text-[#f5f8a9]",
+                                        !isSelected && !isAlreadyAssigned && "hover:bg-black text-white"
+                                      )}
+                                    >
+                                      <div className="flex items-center gap-2.5">
+                                        {isAlreadyAssigned ? (
+                                          <CheckSquare className="w-4 h-4 text-zinc-600 shrink-0" />
+                                        ) : isSelected ? (
+                                          <CheckSquare className="w-4 h-4 text-[#f5f8a9] shrink-0" />
+                                        ) : (
+                                          <Square className="w-4 h-4 text-zinc-600 shrink-0" />
+                                        )}
+                                        <div>
+                                          <span className="font-bold block">{c.name}</span>
+                                          <span className="text-[10px] text-zinc-400">Chest No: {c.chest_number}</span>
+                                        </div>
+                                      </div>
+
+                                      {isAlreadyAssigned ? (
+                                        <span className="text-[10px] font-bold text-zinc-500 bg-zinc-900 px-2 py-0.5 rounded border border-zinc-800">
+                                          Already in Group
+                                        </span>
+                                      ) : isSelected ? (
+                                        <span className="text-[10px] font-bold text-[#f5f8a9] bg-[#f5f8a9]/10 px-2 py-0.5 rounded border border-[#f5f8a9]/30">
+                                          Selected
+                                        </span>
+                                      ) : null}
+                                    </div>
+                                  );
+                                })}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      <button
+                        type="submit"
+                        disabled={!selectedGroupEventObj || selectedGroupCandidateIds.length !== groupSizeLimit || isSubmitting}
+                        className={cn(
+                          "w-full py-4 rounded-xl font-extrabold text-sm transition-all shadow-lg flex items-center justify-center gap-2",
+                          !selectedGroupEventObj || selectedGroupCandidateIds.length !== groupSizeLimit || isSubmitting
+                            ? "bg-zinc-900 text-zinc-600 cursor-not-allowed border border-zinc-800"
+                            : "bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black hover:scale-[1.01]"
+                        )}
+                      >
+                        {isSubmitting ? (
+                          <Loader2 className="w-4 h-4 animate-spin text-black" />
+                        ) : (
+                          <CalendarPlus className="w-4 h-4 text-black" />
+                        )}
+                        <span>
+                          {selectedGroupCandidateIds.length === groupSizeLimit
+                            ? `Submit Group Registration (${selectedGroupCandidateIds.length}/${groupSizeLimit} Members)`
+                            : `Select Exactly ${groupSizeLimit} Members (${selectedGroupCandidateIds.length}/${groupSizeLimit} Selected)`}
+                        </span>
+                      </button>
+                    </div>
+                  )}
+                </form>
+              )}
             </div>
-          </form>
+          )}
         </div>
 
-        {/* Team Registrations Directory Table */}
+        {/* Candidate & Assigned Events Data Directory Table */}
         <div className="bg-zinc-950 rounded-2xl border border-zinc-800 p-6 space-y-6">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-zinc-900">
             <div>
               <h3 className="text-xl font-bold text-white flex items-center gap-2">
-                <User className="w-5 h-5 text-[#86f5f6]" /> {currentTeam.name} Candidate Directory
+                <User className="w-5 h-5 text-[#86f5f6]" /> {currentTeam.name} Candidates & Assigned Events
               </h3>
               <p className="text-xs text-zinc-400 mt-0.5">
-                Manage registered team participants and issue candidate chest numbers.
+                Overview of onboarded candidate profiles and their mapped competition events (Max 4 events per candidate).
               </p>
             </div>
 
@@ -719,136 +1496,131 @@ export default function TeamLeaderPortalPage() {
               <thead>
                 <tr className="border-b border-zinc-900 text-zinc-400 font-bold uppercase tracking-wider">
                   <th className="py-3.5 px-4">Chest Number</th>
-                  <th className="py-3.5 px-4">Participant Name</th>
-                  <th className="py-3.5 px-4">Section</th>
-                  <th className="py-3.5 px-4">Enrolled Event</th>
-                  <th className="py-3.5 px-4 text-right">Action</th>
+                  <th className="py-3.5 px-4">Candidate Name</th>
+                  <th className="py-3.5 px-4">Category Zone</th>
+                  <th className="py-3.5 px-4">Assigned Events (Max 4)</th>
+                  <th className="py-3.5 px-4 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-900">
-                {filteredRegistrations.length === 0 ? (
+                {candidatesDirectory.length === 0 ? (
                   <tr>
                     <td colSpan={5} className="py-12 text-center text-zinc-500">
                       <div className="flex flex-col items-center justify-center gap-2 py-4">
                         <User className="w-8 h-8 text-zinc-600 mb-1" />
-                        <span className="font-semibold text-zinc-400 text-sm">No registered candidates found</span>
+                        <span className="font-semibold text-zinc-400 text-sm">No candidates onboarded yet</span>
                         <span className="text-xs text-zinc-500">
-                          {searchFilter ? "Try adjusting your search filter." : "Use the form above to add your house participants."}
+                          {searchFilter ? "Try adjusting your search filter." : "Use Step 1 above to register your team candidates."}
                         </span>
                       </div>
                     </td>
                   </tr>
                 ) : (
-                  filteredRegistrations.map((item) => {
-                    const evt = events.find((e) => e.id === item.event_id);
-                    return (
-                      <tr key={item.id} className="hover:bg-black transition-colors">
-                        <td className="py-4 px-4 font-mono font-bold">
-                          <span className="bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-[#86f5f6] px-3 py-1 rounded-xl text-xs">
-                            {item.chest_number || "COG4011"}
-                          </span>
-                        </td>
-                        <td className="py-4 px-4">
-                          <span className="font-bold text-white text-sm block">{item.candidate_name}</span>
-                        </td>
-                        <td className="py-4 px-4">
-                          <span
-                            className={cn(
-                              "inline-block text-[9px] font-black px-2.5 py-0.5 rounded-full uppercase tracking-wider border font-mono",
-                              item.section === "Hizone" && "bg-[#86f5f6]/10 text-[#86f5f6] border-[#86f5f6]/30",
-                              item.section === "Pzone" && "bg-[#f5f8a9]/10 text-[#f5f8a9] border-[#f5f8a9]/30",
-                              item.section === "Dzone" && "bg-[#86f5f6]/10 text-[#86f5f6] border-[#86f5f6]/30"
-                            )}
-                          >
-                            {item.section || "Hizone"}
-                          </span>
-                        </td>
-                        <td className="py-4 px-4">
-                          <span className="font-semibold text-zinc-100 text-xs block">
-                            {evt?.name || item.event_id}
-                          </span>
-                          <span className="text-[10px] text-zinc-400">
-                            {evt?.category} • Venue: {evt?.venue}
-                          </span>
-                        </td>
-                        <td className="py-4 px-4 text-right">
-                          <div className="flex items-center justify-end gap-2">
+                  candidatesDirectory.map((cand) => (
+                    <tr key={cand.id} className="hover:bg-black transition-colors">
+                      <td className="py-4 px-4 font-mono font-bold">
+                        <span className="bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-[#86f5f6] px-3 py-1 rounded-xl text-xs">
+                          {cand.chest_number || "COG4011"}
+                        </span>
+                      </td>
+                      <td className="py-4 px-4">
+                        <span className="font-bold text-white text-sm block">{cand.name}</span>
+                      </td>
+                      <td className="py-4 px-4">
+                        <span
+                          className={cn(
+                            "inline-block text-[9px] font-black px-2.5 py-0.5 rounded-full uppercase tracking-wider border font-mono",
+                            (cand.section === "Hizone" || !cand.section) && "bg-[#86f5f6]/10 text-[#86f5f6] border-[#86f5f6]/30",
+                            cand.section === "Pzone" && "bg-[#f5f8a9]/10 text-[#f5f8a9] border-[#f5f8a9]/30",
+                            cand.section === "Dzone" && "bg-[#86f5f6]/10 text-[#86f5f6] border-[#86f5f6]/30"
+                          )}
+                        >
+                          {getSectionLabel(cand.section)}
+                        </span>
+                      </td>
+                      <td className="py-4 px-4">
+                        {cand.mappedEvents.length === 0 ? (
+                          <div className="flex items-center gap-2">
+                            <span className="text-zinc-500 text-[11px]">No events assigned yet</span>
                             <button
-                              onClick={() => setSelectedQrCandidate(item)}
-                              className="p-2 rounded-xl bg-[#86f5f6]/10 text-[#86f5f6] hover:bg-[#86f5f6]/20 border border-[#86f5f6]/30 transition-all text-xs font-semibold inline-flex items-center gap-1.5 font-mono"
-                              title="View Dynamic QR Pass"
+                              onClick={() => {
+                                setSelectedCandidateIdForAssign(cand.id);
+                                setActiveWorkflowTab("assign");
+                              }}
+                              className="text-[10px] font-bold text-[#86f5f6] hover:underline"
                             >
-                              <QrCode className="w-3.5 h-3.5" />
-                              <span>View Pass</span>
-                            </button>
-                            <button
-                              onClick={() =>
-                                handleRemoveRegistration(item.id, item.candidate_name, item.chest_number)
-                              }
-                              className="p-2 rounded-xl bg-rose-500/10 text-rose-400 hover:bg-rose-500/20 border border-rose-500/30 transition-all text-xs font-semibold inline-flex items-center gap-1.5"
-                              title="Remove Registration"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                              <span>Remove</span>
+                              + Assign Events
                             </button>
                           </div>
-                        </td>
-                      </tr>
-                    );
-                  })
+                        ) : (
+                          <div className="space-y-1">
+                            <div className="flex flex-wrap gap-1.5">
+                              {cand.mappedEvents.map((evt) => (
+                                <span
+                                  key={evt.registrationId}
+                                  className="inline-flex items-center gap-1.5 bg-zinc-900 border border-zinc-800 text-zinc-200 px-2.5 py-1 rounded-lg text-[11px]"
+                                >
+                                  <span>{evt.eventName}</span>
+                                  <button
+                                    onClick={() => handleUnassignEvent(evt.registrationId, cand.name, evt.eventName)}
+                                    className="text-zinc-500 hover:text-rose-400 transition-colors"
+                                    title="Unassign Event"
+                                  >
+                                    <X className="w-3 h-3" />
+                                  </button>
+                                </span>
+                              ))}
+                            </div>
+                            <span className="text-[10px] text-zinc-500 font-mono block">
+                              {cand.mappedEvents.length}/4 Events Mapped
+                            </span>
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-4 px-4 text-right">
+                        <div className="flex items-center justify-end gap-2">
+                          <button
+                            onClick={() => {
+                              setSelectedCandidateIdForAssign(cand.id);
+                              setActiveWorkflowTab("assign");
+                            }}
+                            disabled={cand.mappedEvents.length >= 4}
+                            className={cn(
+                              "p-2 rounded-xl border transition-all text-xs font-semibold inline-flex items-center gap-1 font-mono",
+                              cand.mappedEvents.length >= 4
+                                ? "bg-zinc-900 text-zinc-600 border-zinc-900 cursor-not-allowed"
+                                : "bg-zinc-900 text-zinc-300 hover:text-white hover:bg-zinc-800 border-zinc-800"
+                            )}
+                            title={cand.mappedEvents.length >= 4 ? "Maximum 4 events reached" : "Assign Events"}
+                          >
+                            <CalendarPlus className="w-3.5 h-3.5 text-[#86f5f6]" />
+                            <span>{cand.mappedEvents.length >= 4 ? "Full (4/4)" : "Assign"}</span>
+                          </button>
+                          <button
+                            onClick={() => setSelectedQrCandidate({ name: cand.name, chest_number: cand.chest_number, team_name: cand.team_name, team_color: cand.team_color })}
+                            className="p-2 rounded-xl bg-[#86f5f6]/10 text-[#86f5f6] hover:bg-[#86f5f6]/20 border border-[#86f5f6]/30 transition-all text-xs font-semibold inline-flex items-center gap-1 font-mono"
+                            title="View Dynamic QR Pass"
+                          >
+                            <QrCode className="w-3.5 h-3.5" />
+                            <span>QR Pass</span>
+                          </button>
+                          <button
+                            onClick={() => handleDeleteCandidateProfile(cand.id, cand.name)}
+                            className="p-2 rounded-xl bg-rose-500/10 text-rose-400 hover:bg-rose-500/20 border border-rose-500/30 transition-all text-xs font-semibold inline-flex items-center gap-1"
+                            title="Delete Candidate Profile"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))
                 )}
               </tbody>
             </table>
           </div>
         </div>
       </main>
-
-      {/* Dynamic QR Pass Modal */}
-      {selectedQrCandidate && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-black border border-[#86f5f6]/20 rounded-3xl max-w-sm w-full p-6 text-center space-y-5 shadow-2xl relative">
-            <button
-              onClick={() => setSelectedQrCandidate(null)}
-              className="absolute top-4 right-4 p-2 text-zinc-400 hover:text-white rounded-full bg-zinc-900 border border-zinc-800 transition-colors"
-            >
-              <X className="w-4 h-4" />
-            </button>
-
-            <div className="space-y-1">
-              <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-[#86f5f6] bg-[#86f5f6]/10 px-3 py-1 rounded-full border border-[#86f5f6]/20 inline-block">
-                Digital Entry Gate Pass
-              </span>
-              <h2 className="text-xl font-bold font-serif text-white pt-1">
-                {selectedQrCandidate.candidate_name}
-              </h2>
-              <p className="text-xs text-zinc-400 font-mono">
-                {selectedQrCandidate.team_name} • {selectedQrCandidate.section || "Hizone"}
-              </p>
-            </div>
-
-            {/* Dynamic QR Code */}
-            <div className="bg-white p-4 rounded-2xl mx-auto w-48 h-48 flex items-center justify-center border-2 border-[#86f5f6]/40 shadow-inner">
-              <QRCodeSVG
-                value={selectedQrCandidate.chest_number || selectedQrCandidate.candidate_id}
-                size={160}
-                level="H"
-                includeMargin={false}
-              />
-            </div>
-
-            <div className="bg-zinc-950 p-3 rounded-xl border border-zinc-800 text-center font-mono">
-              <span className="text-[10px] text-zinc-500 uppercase block">Chest Number Payload</span>
-              <span className="text-lg font-black text-[#86f5f6] tracking-widest">
-                {selectedQrCandidate.chest_number || "COG4011"}
-              </span>
-            </div>
-
-            <p className="text-[11px] text-zinc-400 italic">
-              Screenshot or present this pass at entry gate scanners for instant check-in.
-            </p>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

@@ -8,6 +8,7 @@ import {
   PrizeClaim,
   ZonePoints,
 } from "@/lib/types";
+import { calculateCandidateResult } from "@/lib/resultsScoring";
 
 export function isSupabaseConfigured(): boolean {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -22,24 +23,62 @@ export function isSupabaseConfigured(): boolean {
 
 // Initial fallback seeds used solely for initial Supabase Postgres table seeding
 const INITIAL_SEED_TEAMS: Team[] = [
-  { id: "team-nablax", name: "NABLAX", code: "NAB", houseCode: "NAB", passcode: "NAB001", team_index: 1, color_hex: "#3B82F6", logo_symbol: "NAB", zone: "HI_ZONE", participating_zones: ["HI_ZONE_CAMPUS", "D_ZONE", "P_ZONE"], zone_points: { HI_ZONE_CAMPUS: 45, HI_ZONE_INTER: 0, D_ZONE: 42, P_ZONE: 35 }, total_points: 122, gold_count: 5, silver_count: 4, bronze_count: 3 },
-  { id: "team-matrix", name: "MATRIX", code: "MAT", houseCode: "MAT", passcode: "MAT001", team_index: 2, color_hex: "#10B981", logo_symbol: "MAT", zone: "HI_ZONE", participating_zones: ["HI_ZONE_CAMPUS", "D_ZONE", "P_ZONE"], zone_points: { HI_ZONE_CAMPUS: 40, HI_ZONE_INTER: 0, D_ZONE: 38, P_ZONE: 38 }, total_points: 116, gold_count: 4, silver_count: 4, bronze_count: 3 },
-  { id: "team-scalarx", name: "SCALARX", code: "SCA", houseCode: "SCA", passcode: "SCA001", team_index: 3, color_hex: "#EF4444", logo_symbol: "SCA", zone: "HI_ZONE", participating_zones: ["HI_ZONE_CAMPUS", "D_ZONE", "P_ZONE"], zone_points: { HI_ZONE_CAMPUS: 42, HI_ZONE_INTER: 0, D_ZONE: 35, P_ZONE: 40 }, total_points: 117, gold_count: 4, silver_count: 5, bronze_count: 2 },
-  { id: "team-deciphy", name: "DECIPHY", code: "DEC", houseCode: "DEC", passcode: "DEC001", team_index: 4, color_hex: "#EC4899", logo_symbol: "DEC", zone: "HI_ZONE", participating_zones: ["HI_ZONE_INTER"], zone_points: { HI_ZONE_CAMPUS: 0, HI_ZONE_INTER: 48, D_ZONE: 0, P_ZONE: 0 }, total_points: 48, gold_count: 2, silver_count: 2, bronze_count: 1 },
-  { id: "team-axiophy", name: "AXIOPHY", code: "AXI", houseCode: "AXI", passcode: "AXI001", team_index: 5, color_hex: "#F59E0B", logo_symbol: "AXI", zone: "HI_ZONE", participating_zones: ["HI_ZONE_INTER"], zone_points: { HI_ZONE_CAMPUS: 0, HI_ZONE_INTER: 44, D_ZONE: 0, P_ZONE: 0 }, total_points: 44, gold_count: 2, silver_count: 1, bronze_count: 2 },
-  { id: "team-ethophy", name: "ETHOPHY", code: "ETH", houseCode: "ETH", passcode: "ETH001", team_index: 6, color_hex: "#8B5CF6", logo_symbol: "ETH", zone: "HI_ZONE", participating_zones: ["HI_ZONE_INTER"], zone_points: { HI_ZONE_CAMPUS: 0, HI_ZONE_INTER: 40, D_ZONE: 0, P_ZONE: 0 }, total_points: 40, gold_count: 1, silver_count: 3, bronze_count: 1 },
-  { id: "team-radiphy", name: "RADIPHY", code: "RAD", houseCode: "RAD", passcode: "RAD001", team_index: 7, color_hex: "#06B6D4", logo_symbol: "RAD", zone: "HI_ZONE", participating_zones: ["HI_ZONE_INTER"], zone_points: { HI_ZONE_CAMPUS: 0, HI_ZONE_INTER: 36, D_ZONE: 0, P_ZONE: 0 }, total_points: 36, gold_count: 1, silver_count: 2, bronze_count: 1 },
-  { id: "team-nomophy", name: "NOMOPHY", code: "NOM", houseCode: "NOM", passcode: "NOM001", team_index: 1, color_hex: "#34D399", logo_symbol: "NOM", zone: "D_ZONE", participating_zones: ["D_ZONE"], zone_points: { HI_ZONE_CAMPUS: 0, HI_ZONE_INTER: 0, D_ZONE: 36, P_ZONE: 0 }, total_points: 36, gold_count: 1, silver_count: 2, bronze_count: 1 },
-  { id: "team-logiphy", name: "LOGIPHY", code: "LOG", houseCode: "LOG", passcode: "LOG001", team_index: 2, color_hex: "#FBBF24", logo_symbol: "LOG", zone: "D_ZONE", participating_zones: ["D_ZONE"], zone_points: { HI_ZONE_CAMPUS: 0, HI_ZONE_INTER: 0, D_ZONE: 30, P_ZONE: 0 }, total_points: 30, gold_count: 1, silver_count: 1, bronze_count: 1 },
-  { id: "team-metriphy", name: "METRIPHY", code: "MET", houseCode: "MET", passcode: "MET001", team_index: 3, color_hex: "#A78BFA", logo_symbol: "MET", zone: "D_ZONE", participating_zones: ["D_ZONE"], zone_points: { HI_ZONE_CAMPUS: 0, HI_ZONE_INTER: 0, D_ZONE: 26, P_ZONE: 0 }, total_points: 26, gold_count: 0, silver_count: 1, bronze_count: 2 }
+  { id: "team-nablax", name: "NABLAX", code: "NBL", houseCode: "NBL", passcode: "nablax@245", team_index: 1, color_hex: "#3B82F6", logo_symbol: "NBL", zone: "HI_ZONE", participating_zones: ["HI_ZONE_CAMPUS", "D_ZONE", "P_ZONE"], zone_points: { HI_ZONE_CAMPUS: 45, HI_ZONE_INTER: 0, D_ZONE: 42, P_ZONE: 35 }, total_points: 122, gold_count: 5, silver_count: 4, bronze_count: 3 },
+  { id: "team-matrix", name: "MATRIX", code: "MTX", houseCode: "MTX", passcode: "matrix@134", team_index: 2, color_hex: "#10B981", logo_symbol: "MTX", zone: "HI_ZONE", participating_zones: ["HI_ZONE_CAMPUS", "D_ZONE", "P_ZONE"], zone_points: { HI_ZONE_CAMPUS: 40, HI_ZONE_INTER: 0, D_ZONE: 38, P_ZONE: 38 }, total_points: 116, gold_count: 4, silver_count: 4, bronze_count: 3 },
+  { id: "team-scalarx", name: "SCALARX", code: "SCL", houseCode: "SCL", passcode: "scalarx@173", team_index: 3, color_hex: "#EF4444", logo_symbol: "SCL", zone: "HI_ZONE", participating_zones: ["HI_ZONE_CAMPUS", "D_ZONE", "P_ZONE"], zone_points: { HI_ZONE_CAMPUS: 42, HI_ZONE_INTER: 0, D_ZONE: 35, P_ZONE: 40 }, total_points: 117, gold_count: 4, silver_count: 5, bronze_count: 2 },
+  { id: "team-deciphy", name: "DECIPHY", code: "DEC", houseCode: "DEC", passcode: "deciphy@156", team_index: 4, color_hex: "#EC4899", logo_symbol: "DEC", zone: "HI_ZONE", participating_zones: ["HI_ZONE_INTER"], zone_points: { HI_ZONE_CAMPUS: 0, HI_ZONE_INTER: 48, D_ZONE: 0, P_ZONE: 0 }, total_points: 48, gold_count: 2, silver_count: 2, bronze_count: 1 },
+  { id: "team-axiophy", name: "AXIOPHY", code: "AXI", houseCode: "AXI", passcode: "axiophy@194", team_index: 5, color_hex: "#F59E0B", logo_symbol: "AXI", zone: "HI_ZONE", participating_zones: ["HI_ZONE_INTER"], zone_points: { HI_ZONE_CAMPUS: 0, HI_ZONE_INTER: 44, D_ZONE: 0, P_ZONE: 0 }, total_points: 44, gold_count: 2, silver_count: 1, bronze_count: 2 },
+  { id: "team-ethophy", name: "ETHOPHY", code: "ETH", houseCode: "ETH", passcode: "ethophy@626", team_index: 6, color_hex: "#8B5CF6", logo_symbol: "ETH", zone: "HI_ZONE", participating_zones: ["HI_ZONE_INTER"], zone_points: { HI_ZONE_CAMPUS: 0, HI_ZONE_INTER: 40, D_ZONE: 0, P_ZONE: 0 }, total_points: 40, gold_count: 1, silver_count: 3, bronze_count: 1 },
+  { id: "team-radiphy", name: "RADIPHY", code: "RAD", houseCode: "RAD", passcode: "radiphy@209", team_index: 7, color_hex: "#06B6D4", logo_symbol: "RAD", zone: "HI_ZONE", participating_zones: ["HI_ZONE_INTER"], zone_points: { HI_ZONE_CAMPUS: 0, HI_ZONE_INTER: 36, D_ZONE: 0, P_ZONE: 0 }, total_points: 36, gold_count: 1, silver_count: 2, bronze_count: 1 },
+  { id: "team-nomophy", name: "NOMOPHY", code: "NOM", houseCode: "NOM", passcode: "nomophy@859", team_index: 1, color_hex: "#34D399", logo_symbol: "NOM", zone: "D_ZONE", participating_zones: ["D_ZONE"], zone_points: { HI_ZONE_CAMPUS: 0, HI_ZONE_INTER: 0, D_ZONE: 36, P_ZONE: 0 }, total_points: 36, gold_count: 1, silver_count: 2, bronze_count: 1 },
+  { id: "team-logiphy", name: "LOGIPHY", code: "LOG", houseCode: "LOG", passcode: "logiphy@430", team_index: 2, color_hex: "#FBBF24", logo_symbol: "LOG", zone: "D_ZONE", participating_zones: ["D_ZONE"], zone_points: { HI_ZONE_CAMPUS: 0, HI_ZONE_INTER: 0, D_ZONE: 30, P_ZONE: 0 }, total_points: 30, gold_count: 1, silver_count: 1, bronze_count: 1 },
+  { id: "team-metriphy", name: "METRIPHY", code: "MET", houseCode: "MET", passcode: "metriphy@296", team_index: 3, color_hex: "#A78BFA", logo_symbol: "MET", zone: "D_ZONE", participating_zones: ["D_ZONE"], zone_points: { HI_ZONE_CAMPUS: 0, HI_ZONE_INTER: 0, D_ZONE: 26, P_ZONE: 0 }, total_points: 26, gold_count: 0, silver_count: 1, bronze_count: 2 }
 ];
 
 const INITIAL_SEED_EVENTS: CompetitionEvent[] = [
-  { id: "evt-01", name: "Oil Painting Championship", category: "Fine Arts", bucket: "HI_ZONE_CAMPUS", venue: "Main Art Studio (Hall A)", scheduled_time: "2026-08-12T10:00:00Z", max_judges: 3, status: "completed", enrolled_count: 14 },
-  { id: "evt-02", name: "Digital Character Design", category: "Digital Media", bucket: "HI_ZONE_INTER", venue: "Computer Lab 2", scheduled_time: "2026-08-12T11:30:00Z", max_judges: 3, status: "live", enrolled_count: 18 },
-  { id: "evt-03", name: "3D Clay Sculpture", category: "Sculpture & Craft", bucket: "D_ZONE", venue: "Sculpture Courtyard", scheduled_time: "2026-08-12T14:00:00Z", max_judges: 3, status: "live", enrolled_count: 12 },
-  { id: "evt-04", name: "Charcoal Expressive Portrait", category: "Sketching", bucket: "P_ZONE", venue: "Studio B", scheduled_time: "2026-08-12T15:30:00Z", max_judges: 3, status: "pending", enrolled_count: 16 },
-  { id: "evt-05", name: "Watercolor Impressionism", category: "Fine Arts", bucket: "GENERAL", venue: "Gallery Terrace", scheduled_time: "2026-08-13T09:30:00Z", max_judges: 3, status: "pending", enrolled_count: 20 }
+  // Stage Events
+  { id: "evt-01", name: "ഖിറാഅത്ത്", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Main Auditorium", scheduled_time: "2026-08-12T09:00:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 2, group_size: 1 },
+  { id: "evt-02", name: "സ്വർഫ് ടെസ്റ്റ്", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Hall A", scheduled_time: "2026-08-12T09:30:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 2, group_size: 1 },
+  { id: "evt-03", name: "ഫിക്വസ്റ്റ്", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Hall B", scheduled_time: "2026-08-12T10:00:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 2, group_size: 1 },
+  { id: "evt-04", name: "ഹിഫ്ളുൽ മുതൂൻ", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Main Auditorium", scheduled_time: "2026-08-12T10:30:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 2, group_size: 1 },
+  { id: "evt-05", name: "പ്രസംഗം മലയാളം", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Stage 1", scheduled_time: "2026-08-12T11:00:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 2, group_size: 1 },
+  { id: "evt-06", name: "പ്രസംഗം ഇംഗ്ലീഷ്", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Stage 2", scheduled_time: "2026-08-12T11:30:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 2, group_size: 1 },
+  { id: "evt-07", name: "പ്രസംഗം അറബി", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Stage 1", scheduled_time: "2026-08-12T12:00:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 2, group_size: 1 },
+  { id: "evt-08", name: "പോഡ്കാസ്റ്റ്", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Media Studio", scheduled_time: "2026-08-12T14:00:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Group", max_per_team: 1, group_size: 2 },
+  { id: "evt-09", name: "മാപ്പിളപ്പാട്ട്", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Main Stage", scheduled_time: "2026-08-12T14:30:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 2, group_size: 1 },
+  { id: "evt-10", name: "മദ്ഹ് ഗാനം", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Main Stage", scheduled_time: "2026-08-12T15:00:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 2, group_size: 1 },
+  { id: "evt-11", name: "സംഘഗാനം", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Main Stage", scheduled_time: "2026-08-12T15:30:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Group", max_per_team: 1, group_size: 4 },
+  { id: "evt-12", name: "ഖവാലി", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Open Amphitheatre", scheduled_time: "2026-08-12T16:00:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Group", max_per_team: 1, group_size: 4 },
+  { id: "evt-13", name: "ക്വിസ്സ്", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Seminar Hall", scheduled_time: "2026-08-12T16:30:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Group", max_per_team: 1, group_size: 2 },
+  { id: "evt-14", name: "മൗലിദ് വിസ്റ്റ", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Main Stage", scheduled_time: "2026-08-12T17:00:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Group", max_per_team: 1, group_size: 4 },
+
+  // Off-Stage Events
+  { id: "evt-15", name: "ഉപന്യാസം", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Writing Hall 1", scheduled_time: "2026-08-13T09:00:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 3, group_size: 1 },
+  { id: "evt-16", name: "ആർട്ടിക്കിൾ", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Writing Hall 2", scheduled_time: "2026-08-13T09:00:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 3, group_size: 1 },
+  { id: "evt-17", name: "മഖാല", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Writing Hall 1", scheduled_time: "2026-08-13T09:30:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 3, group_size: 1 },
+  { id: "evt-18", name: "വിവർത്തനം (അറബി-മലയാളം)", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Translation Lab", scheduled_time: "2026-08-13T10:00:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 2, group_size: 1 },
+  { id: "evt-19", name: "വിവർത്തനം (ഇംഗ്ലീഷ്-മലയാളം)", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Translation Lab", scheduled_time: "2026-08-13T10:30:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 2, group_size: 1 },
+  { id: "evt-20", name: "കവിതാ രചന മലയാളം", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Creative Studio", scheduled_time: "2026-08-13T11:00:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 3, group_size: 1 },
+  { id: "evt-21", name: "കഥാ രചന മലയാളം", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Creative Studio", scheduled_time: "2026-08-13T11:30:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 3, group_size: 1 },
+  { id: "evt-22", name: "ഇൻതിബാഖ്", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Writing Hall 2", scheduled_time: "2026-08-13T12:00:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 3, group_size: 1 },
+  { id: "evt-23", name: "മുദ്രാവാക്യ രചന", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Writing Hall 1", scheduled_time: "2026-08-13T13:00:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 3, group_size: 1 },
+  { id: "evt-24", name: "പിക് തോട്ട് (മലയാളം)", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Art Studio", scheduled_time: "2026-08-13T13:30:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 3, group_size: 1 },
+  { id: "evt-25", name: "സോഷ്യൽ ട്വീറ്റ് (മലയാളം)", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Digital Media Lab", scheduled_time: "2026-08-13T14:00:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 3, group_size: 1 },
+  { id: "evt-26", name: "കലിഗ്രഫി", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Calligraphy Studio", scheduled_time: "2026-08-13T14:30:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 3, group_size: 1 },
+  { id: "evt-27", name: "സ്പോട്ട് മാഗസിൻ", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Publication Workshop", scheduled_time: "2026-08-13T15:00:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Group", max_per_team: 1, group_size: 5 },
+  { id: "evt-28", name: "ഹിവാർ", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Discussion Room A", scheduled_time: "2026-08-13T15:30:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 3, group_size: 1 },
+  { id: "evt-29", name: "പെൻസിൽ ഡ്രോയിങ്", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Fine Arts Studio", scheduled_time: "2026-08-13T16:00:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 3, group_size: 1 },
+  { id: "evt-30", name: "ബുക് ടെസ്റ്റ്", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Library Hall", scheduled_time: "2026-08-13T16:30:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 2, group_size: 1 },
+  { id: "evt-31", name: "പോസ്റ്റർ ഡിസൈനിംഗ്", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Design Studio", scheduled_time: "2026-08-14T09:00:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 2, group_size: 1 },
+  { id: "evt-32", name: "ഫീച്ചർ റൈറ്റിംഗ്", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Journalism Lab", scheduled_time: "2026-08-14T09:30:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 3, group_size: 1 },
+  { id: "evt-33", name: "കൊളാഷ്", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Craft Center", scheduled_time: "2026-08-14T10:00:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Group", max_per_team: 1, group_size: 3 },
+  { id: "evt-34", name: "വോളി വേഡ്", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Linguistics Room", scheduled_time: "2026-08-14T10:30:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 3, group_size: 1 },
+  { id: "evt-35", name: "ആഡ് ക്രിയേഷൻ", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Media Studio", scheduled_time: "2026-08-14T11:00:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Group", max_per_team: 1, group_size: 3 },
+  { id: "evt-36", name: "ഇ-പോസ്റ്റർ", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Computer Lab 1", scheduled_time: "2026-08-14T11:30:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 2, group_size: 1 },
+  { id: "evt-37", name: "റീൽ മേക്കിംഗ്", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Digital Studio", scheduled_time: "2026-08-14T12:00:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Group", max_per_team: 1, group_size: 2 },
+  { id: "evt-38", name: "എക്കോ ക്വസ്റ്റ് ഇംഗ്ലീഷ്", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Seminar Room 2", scheduled_time: "2026-08-14T14:00:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 2, group_size: 1 },
+  { id: "evt-39", name: "കവിത റിവ്യൂ (ഇംഗ്ലീഷ്)", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Writing Room 3", scheduled_time: "2026-08-14T14:30:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 2, group_size: 1 },
+  { id: "evt-40", name: "ഇംലാഅ്", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Calligraphy Room", scheduled_time: "2026-08-14T15:00:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 2, group_size: 1 }
 ];
 
 const INITIAL_SEED_REGISTRATIONS: EventCandidate[] = [
@@ -79,30 +118,52 @@ export async function fetchRegistrations(): Promise<EventCandidate[]> {
       return [];
     }
 
-    return data.map((item: any) => ({
-      id: String(item.id),
-      event_id: item.event_id,
-      candidate_id: item.candidate_id || `cand-${item.id}`,
-      candidate_name: item.candidate_name,
-      team_name: item.team_name,
-      team_color: item.team_color,
-      checkin_status: item.checkin_status as "pending" | "checked_in",
-      checked_in_at: item.checked_in_at || undefined,
-      rank: item.rank || undefined,
-      grade: item.grade || undefined,
-      grade_points: item.grade_points || 0,
-      position_points: item.position_points || 0,
-      points_awarded: item.points_awarded || 0,
-      marks_out_of_100: item.marks_out_of_100 || item.avg_score || undefined,
-      status: item.status || "pending",
-      avg_score: item.avg_score || item.marks_out_of_100 || undefined,
-      chest_number: item.chest_number || "COG4011",
-      section: item.section as "Hizone" | "Pzone" | "Dzone",
-    }));
+    return data.map((item: any) => {
+      const rawScore = typeof item.raw_judge_score === "number" ? item.raw_judge_score : typeof item.marks_out_of_100 === "number" ? item.marks_out_of_100 : typeof item.avg_score === "number" ? item.avg_score : undefined;
+      const marks100 = typeof item.marks_out_of_100 === "number" ? item.marks_out_of_100 : rawScore;
+      const adminOverride = typeof item.admin_override_score === "number" ? item.admin_override_score : undefined;
+      const avgScore = typeof item.avg_score === "number" ? item.avg_score : rawScore;
+
+      return {
+        id: String(item.id),
+        event_id: item.event_id,
+        candidate_id: item.candidate_id || `cand-${item.id}`,
+        candidate_name: item.candidate_name,
+        team_name: item.team_name,
+        team_color: item.team_color,
+        checkin_status: item.checkin_status as "pending" | "checked_in",
+        checked_in_at: item.checked_in_at || undefined,
+        rank: item.rank || undefined,
+        grade: item.grade || undefined,
+        grade_points: item.grade_points || 0,
+        position_points: item.position_points || 0,
+        points_awarded: item.points_awarded || 0,
+        total_calculated_points: item.total_calculated_points || item.points_awarded || 0,
+        raw_judge_score: rawScore,
+        admin_override_score: adminOverride,
+        publication_status: item.publication_status || (item.status === "PUBLISHED" ? "published" : item.status === "PENDING_ADMIN_APPROVAL" ? "submitted" : "draft"),
+        marks_out_of_100: marks100,
+        status: item.status || "pending",
+        avg_score: avgScore,
+        chest_number: item.chest_number || "COG4011",
+        section: item.section as "Hizone" | "Pzone" | "Dzone",
+      };
+    });
   } catch (err) {
     console.error("Unexpected error fetching registrations:", err);
     return [];
   }
+}
+
+/**
+ * Fetch registrations that are officially PUBLISHED for public view.
+ * Prevents unapproved draft or submitted judge scores from leaking to public views.
+ */
+export async function fetchPublishedRegistrations(): Promise<EventCandidate[]> {
+  const registrations = await fetchRegistrations();
+  return registrations.filter(
+    (ec) => ec.publication_status === "published" || ec.status === "PUBLISHED"
+  );
 }
 
 /**
@@ -187,6 +248,8 @@ export async function fetchEvents(): Promise<CompetitionEvent[]> {
       enrolled_count: e.enrolled_count,
       event_type: e.event_type || "Individual",
       participant_count: e.participant_count || 1,
+      group_size: Number(e.group_size) || (e.event_type === "Group" ? 4 : 1),
+      max_per_team: Number(e.max_per_team) || (e.event_type === "Group" ? 1 : (e.category === "Off-Stage" ? 3 : 2)),
     }));
   } catch (err) {
     console.error("Error fetching events from Supabase:", err);
@@ -198,6 +261,30 @@ export async function fetchEvents(): Promise<CompetitionEvent[]> {
  * Fetch candidates from Supabase or derive from registrations.
  */
 export async function fetchCandidates(): Promise<Candidate[]> {
+  if (isSupabaseConfigured()) {
+    try {
+      const supabase = createClient();
+      const { data, error } = await supabase.from("candidates").select("*");
+      if (!error && data && data.length > 0) {
+        return data.map((c: any) => ({
+          id: String(c.id),
+          chest_number: c.chest_no || c.chest_number || `COG4011`,
+          name: c.name,
+          team_id: c.team_id || `team-${(c.team_name || "").toLowerCase()}`,
+          team_name: c.team_name || "House",
+          team_color: c.team_color || "#3B82F6",
+          class_grade: c.class_grade || "Grade 11-A",
+          qr_hash: c.qr_hash || `qr_hash_${c.id}`,
+          total_points: c.total_points || 0,
+          section: (c.zone || c.section || "Hizone") as "Hizone" | "Pzone" | "Dzone",
+        }));
+      }
+    } catch (err) {
+      console.error("Error fetching candidates from Supabase:", err);
+    }
+  }
+
+  // Fallback: derive from registrations
   const registrations = await fetchRegistrations();
   const candidatesMap = new Map<string, Candidate>();
 
@@ -212,12 +299,133 @@ export async function fetchCandidates(): Promise<Candidate[]> {
         team_color: r.team_color,
         class_grade: `Grade 11-A`,
         qr_hash: `qr_hash_${r.candidate_id}`,
-        total_points: r.points_awarded || 10,
+        total_points: r.points_awarded || 0,
+        section: r.section || "Hizone",
       });
     }
   });
 
   return Array.from(candidatesMap.values());
+}
+
+/**
+ * Insert a new base candidate profile into Supabase `candidates` table.
+ */
+export async function insertCandidate(cand: {
+  id?: string;
+  name: string;
+  chest_number: string;
+  team_name: string;
+  team_color?: string;
+  section?: "Hizone" | "Pzone" | "Dzone";
+}): Promise<Candidate> {
+  const generatedId =
+    cand.id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cand.id)
+      ? cand.id
+      : typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID()
+      : `cand-${Date.now()}`;
+
+  const newCand: Candidate = {
+    id: generatedId,
+    chest_number: cand.chest_number,
+    name: cand.name,
+    team_id: `team-${cand.team_name.toLowerCase()}`,
+    team_name: cand.team_name,
+    team_color: cand.team_color || "#3B82F6",
+    class_grade: "Grade 11-A",
+    qr_hash: `qr_hash_${generatedId}`,
+    total_points: 0,
+    section: cand.section || "Hizone",
+  };
+
+  if (isSupabaseConfigured()) {
+    try {
+      const supabase = createClient();
+      const payload: Record<string, any> = {
+        name: cand.name,
+        chest_no: cand.chest_number,
+        team_name: cand.team_name,
+        team_color: cand.team_color || "#3B82F6",
+        class_grade: "Grade 11-A",
+        zone: cand.section || "Hizone",
+      };
+
+      // Only pass id in payload if it is a valid UUID
+      if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(generatedId)) {
+        payload.id = generatedId;
+      }
+
+      const { data, error } = await supabase
+        .from("candidates")
+        .insert([payload])
+        .select("*");
+
+      if (error) {
+        console.error(
+          "[Supabase Insert Error]:",
+          error.message,
+          error.details,
+          error.hint,
+          error.code
+        );
+      } else if (data && data[0]) {
+        if (data[0].id) newCand.id = String(data[0].id);
+        if (data[0].chest_no || data[0].chest_number) {
+          newCand.chest_number = String(data[0].chest_no || data[0].chest_number);
+        }
+      }
+    } catch (err: any) {
+      console.error(
+        "[Supabase Insert Exception]:",
+        err?.message || err?.details || err
+      );
+    }
+  }
+
+  return newCand;
+}
+
+/**
+ * Delete a candidate profile and their event assignments from Supabase.
+ */
+export async function deleteCandidate(candidateId: string): Promise<boolean> {
+  if (!isSupabaseConfigured()) return true;
+
+  try {
+    const supabase = createClient();
+    const { error: err1 } = await supabase
+      .from("event_candidates")
+      .delete()
+      .eq("candidate_id", candidateId);
+    if (err1) {
+      console.error(
+        "[Supabase Delete Error (event_candidates)]:",
+        err1.message,
+        err1.details,
+        err1.hint,
+        err1.code
+      );
+    }
+
+    const { error: err2 } = await supabase
+      .from("candidates")
+      .delete()
+      .eq("id", candidateId);
+    if (err2) {
+      console.error(
+        "[Supabase Delete Error (candidates)]:",
+        err2.message,
+        err2.details,
+        err2.hint,
+        err2.code
+      );
+    }
+    return true;
+  } catch (err: any) {
+    console.error("Error deleting candidate:", err?.message || err);
+    return false;
+  }
 }
 
 /**
@@ -1090,11 +1298,14 @@ export async function submitJudgeMarks(
     const supabase = createClient();
 
     for (const [candidateId, marks] of Object.entries(candidateMarksMap)) {
+      const numScore = Number(marks) || 0;
       await supabase
         .from("event_candidates")
         .update({
-          marks_out_of_100: marks,
-          avg_score: marks,
+          raw_judge_score: numScore,
+          marks_out_of_100: numScore,
+          avg_score: numScore,
+          publication_status: "submitted",
           status: "PENDING_ADMIN_APPROVAL",
         })
         .eq("event_id", eventId)
@@ -1193,6 +1404,264 @@ export async function publishEventResults(
     return true;
   } catch (err) {
     console.error("Error publishing event results:", err);
+    return false;
+  }
+}
+
+/**
+ * Submit raw judge evaluation scores out of 100 for candidates in an event.
+ * Uses resilient multi-tier row matching (id -> candidate_id -> chest_number) to prevent silent update failures.
+ */
+export async function submitJudgeRawScores(
+  eventId: string,
+  candidateScoresMap: Record<string, number> | Array<{ id?: string; candidate_id?: string; chest_number?: string; rawScore: number }>
+): Promise<boolean> {
+  if (!isSupabaseConfigured()) return true;
+
+  try {
+    const supabase = createClient();
+
+    let itemsToUpdate: Array<{ id?: string; candidate_id?: string; chest_number?: string; rawScore: number }> = [];
+
+    if (Array.isArray(candidateScoresMap)) {
+      itemsToUpdate = candidateScoresMap;
+    } else {
+      itemsToUpdate = Object.entries(candidateScoresMap).map(([key, score]) => ({
+        id: key,
+        candidate_id: key,
+        chest_number: key,
+        rawScore: score,
+      }));
+    }
+
+    for (const item of itemsToUpdate) {
+      const numScore = Number(item.rawScore) || 0;
+      const updateFields = {
+        raw_judge_score: numScore,
+        marks_out_of_100: numScore,
+        avg_score: numScore,
+        publication_status: "submitted",
+        status: "PENDING_ADMIN_APPROVAL",
+      };
+
+      let updated = false;
+
+      // Tier 1: Try matching by primary row ID
+      if (item.id) {
+        const { error, count } = await supabase
+          .from("event_candidates")
+          .update(updateFields)
+          .eq("id", item.id)
+          .select("id");
+
+        if (!error && count && count > 0) {
+          updated = true;
+        }
+      }
+
+      // Tier 2: Try matching by candidate_id + event_id
+      if (!updated && item.candidate_id) {
+        const { error, count } = await supabase
+          .from("event_candidates")
+          .update(updateFields)
+          .eq("event_id", eventId)
+          .eq("candidate_id", item.candidate_id)
+          .select("id");
+
+        if (!error && count && count > 0) {
+          updated = true;
+        }
+      }
+
+      // Tier 3: Try matching by chest_number + event_id
+      if (!updated && item.chest_number) {
+        const { error, count } = await supabase
+          .from("event_candidates")
+          .update(updateFields)
+          .eq("event_id", eventId)
+          .eq("chest_number", item.chest_number)
+          .select("id");
+
+        if (!error && count && count > 0) {
+          updated = true;
+        }
+      }
+
+      // Tier 4: Fallback match by primary row ID string
+      if (!updated && item.id) {
+        await supabase
+          .from("event_candidates")
+          .update(updateFields)
+          .eq("id", String(item.id));
+      }
+    }
+
+    await supabase
+      .from("events")
+      .update({
+        status: "completed",
+        publication_status: "submitted",
+      })
+      .eq("id", eventId);
+
+    return true;
+  } catch (err) {
+    console.error("Error submitting raw judge scores:", err);
+    return false;
+  }
+}
+
+/**
+ * Admin updates an override score for a candidate in the Admin Publishing Portal.
+ * Preserves the original `raw_judge_score` intact for audit purposes.
+ */
+export async function updateAdminScoreOverride(
+  eventId: string,
+  candidateId: string,
+  overrideScore: number
+): Promise<boolean> {
+  if (!isSupabaseConfigured()) return true;
+
+  try {
+    const supabase = createClient();
+    const fields = {
+      admin_override_score: overrideScore,
+      publication_status: "under_review",
+    };
+
+    // Tier 1: Match by row id
+    let { error, count } = await supabase
+      .from("event_candidates")
+      .update(fields)
+      .eq("id", candidateId)
+      .select("id");
+
+    if (!error && count && count > 0) return true;
+
+    // Tier 2: Match by candidate_id + event_id
+    ({ error, count } = await supabase
+      .from("event_candidates")
+      .update(fields)
+      .eq("event_id", eventId)
+      .eq("candidate_id", candidateId)
+      .select("id"));
+
+    if (!error && count && count > 0) return true;
+
+    // Tier 3: Match by chest_number + event_id
+    ({ error } = await supabase
+      .from("event_candidates")
+      .update(fields)
+      .eq("event_id", eventId)
+      .eq("chest_number", candidateId));
+
+    return true;
+  } catch (err: any) {
+    console.error("Error updating admin score override:", err?.message || err);
+    return false;
+  }
+}
+
+/**
+ * Admin revokes published event results in Supabase.
+ * Resets publication_status to 'pending' and status to 'live' on events table,
+ * unlocks candidates for judging (publication_status = 'pending', status = 'pending'),
+ * clears awarded rank & points, and recalculates team house total standings.
+ */
+export async function revokeEventPublication(eventId: string): Promise<boolean> {
+  if (!isSupabaseConfigured()) return true;
+
+  try {
+    const supabase = createClient();
+
+    // 1. Reset candidate scores, locks, and publication status in event_candidates
+    const { error: candErr } = await supabase
+      .from("event_candidates")
+      .update({
+        publication_status: "pending",
+        status: "pending",
+        raw_judge_score: null,
+        marks_out_of_100: 0,
+        avg_score: 0,
+        admin_override_score: null,
+        rank: null,
+        grade: null,
+        grade_points: 0,
+        position_points: 0,
+        points_awarded: 0,
+        total_calculated_points: 0,
+      })
+      .eq("event_id", eventId);
+
+    if (candErr) {
+      console.error("[Supabase Error] Revoke candidate status failed:", candErr.message, candErr.details, candErr.hint);
+    }
+
+    // 2. Reset event status to 'live' and publication_status to 'pending' in events table
+    const { error: evtErr } = await supabase
+      .from("events")
+      .update({
+        publication_status: "pending",
+        status: "live",
+      })
+      .eq("id", eventId);
+
+    if (evtErr) {
+      console.error("[Supabase Error] Revoke event status failed:", evtErr.message, evtErr.details, evtErr.hint);
+    }
+
+    // 3. Delete any prize claims generated for this event
+    const { data: cands } = await supabase
+      .from("event_candidates")
+      .select("candidate_id")
+      .eq("event_id", eventId);
+
+    if (cands && cands.length > 0) {
+      const candIds = cands.map((c) => c.candidate_id).filter(Boolean);
+      if (candIds.length > 0) {
+        await supabase.from("prize_claims").delete().in("candidate_id", candIds);
+      }
+    }
+
+    // 4. Recalculate team house totals from remaining PUBLISHED events
+    const { data: allPubCandidates } = await supabase
+      .from("event_candidates")
+      .select("team_name, points_awarded, section, status, publication_status")
+      .or("publication_status.eq.published,status.eq.PUBLISHED");
+
+    const teamTotalsMap = new Map<string, { total: number; hizone: number; pzone: number; dzone: number }>();
+
+    if (allPubCandidates) {
+      allPubCandidates.forEach((c) => {
+        const name = c.team_name;
+        if (!name) return;
+        const current = teamTotalsMap.get(name) || { total: 0, hizone: 0, pzone: 0, dzone: 0 };
+        current.total += Number(c.points_awarded) || 0;
+        if (c.section === "Hizone") current.hizone += Number(c.points_awarded) || 0;
+        else if (c.section === "Pzone") current.pzone += Number(c.points_awarded) || 0;
+        else if (c.section === "Dzone") current.dzone += Number(c.points_awarded) || 0;
+        teamTotalsMap.set(name, current);
+      });
+    }
+
+    // Update all teams in Supabase
+    const { data: allTeams } = await supabase.from("teams").select("id, name, zone_points");
+    if (allTeams) {
+      for (const teamRow of allTeams) {
+        const totals = teamTotalsMap.get(teamRow.name) || { total: 0, hizone: 0, pzone: 0, dzone: 0 };
+        const updatedZp = {
+          ...(teamRow.zone_points || {}),
+          HI_ZONE_CAMPUS: totals.hizone,
+          P_ZONE: totals.pzone,
+          D_ZONE: totals.dzone,
+        };
+        await updateTeamPoints(teamRow.id, totals.total, undefined, undefined, undefined, updatedZp);
+      }
+    }
+
+    return true;
+  } catch (err: any) {
+    console.error("[Supabase Exception] Revoke event publication failed:", err?.message || err);
     return false;
   }
 }

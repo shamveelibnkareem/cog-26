@@ -83,18 +83,29 @@ export function getPositionPoints(rank: 1 | 2 | 3 | null, participantCount: numb
 }
 
 /**
+ * Helper to get candidate effective marks using complete score priority chain.
+ */
+export function getCandidateMarks(cand: any): number {
+  if (typeof cand?.admin_override_score === "number" && !isNaN(cand.admin_override_score)) return cand.admin_override_score;
+  if (typeof cand?.raw_judge_score === "number" && !isNaN(cand.raw_judge_score)) return cand.raw_judge_score;
+  if (typeof cand?.marks_out_of_100 === "number" && !isNaN(cand.marks_out_of_100)) return cand.marks_out_of_100;
+  if (typeof cand?.avg_score === "number" && !isNaN(cand.avg_score)) return cand.avg_score;
+  return 0;
+}
+
+/**
  * Calculate complete result breakdown for a set of candidate evaluation marks.
  * Ranks candidates by marks descending, computes Grade Points + Position Points.
  */
-export function calculateEventCandidatesResults<T extends { id: string; marks_out_of_100?: number }>(
+export function calculateEventCandidatesResults<T extends { id: string; marks_out_of_100?: number; raw_judge_score?: number; admin_override_score?: number; avg_score?: number }>(
   candidates: T[],
   participantCount: number = 1
 ): Array<T & CalculationResult> {
-  // Sort candidates by marks descending
-  const sorted = [...candidates].sort((a, b) => (Number(b.marks_out_of_100) || 0) - (Number(a.marks_out_of_100) || 0));
+  // Sort candidates by marks descending using full score fallback chain
+  const sorted = [...candidates].sort((a, b) => getCandidateMarks(b) - getCandidateMarks(a));
 
   return sorted.map((cand, index) => {
-    const marks = Number(cand.marks_out_of_100) || 0;
+    const marks = getCandidateMarks(cand);
     const grade = calculateGrade(marks);
     const gradePoints = getGradePoints(grade, participantCount);
 
