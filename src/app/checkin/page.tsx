@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import { Html5Qrcode } from "html5-qrcode";
 import { IsolatedOfficialHeader } from "@/components/layout/IsolatedOfficialHeader";
+import { DarkToast } from "@/components/ui/DarkToast";
 import { CompetitionEvent, EventCandidate, Candidate } from "@/lib/types";
 import {
   fetchEvents,
@@ -412,69 +413,11 @@ export default function QrCheckinPage() {
       />
 
       {/* Prominent Toast / Alert UI Banner */}
-      {toast && (
-        <div className="fixed top-20 right-4 sm:right-6 z-50 max-w-md w-full animate-slide-up">
-          <div
-            className={cn(
-              "p-4 rounded-2xl shadow-2xl border backdrop-blur-xl flex items-start gap-3.5 relative overflow-hidden",
-              toast.type === "success" && "bg-emerald-950/90 border-emerald-500/50 text-emerald-100",
-              toast.type === "warning" && "bg-amber-950/90 border-amber-500/50 text-amber-100",
-              toast.type === "error" && "bg-rose-950/90 border-rose-500/50 text-rose-100"
-            )}
-          >
-            {/* Background accent glow */}
-            <div
-              className={cn(
-                "absolute -right-8 -bottom-8 w-24 h-24 rounded-full blur-2xl pointer-events-none opacity-40",
-                toast.type === "success" && "bg-emerald-500",
-                toast.type === "warning" && "bg-amber-500",
-                toast.type === "error" && "bg-rose-500"
-              )}
-            />
-
-            <div className="mt-0.5 shrink-0">
-              {toast.type === "success" && <CheckCircle2 className="w-6 h-6 text-emerald-400" />}
-              {toast.type === "warning" && <AlertTriangle className="w-6 h-6 text-amber-400" />}
-              {toast.type === "error" && <AlertCircle className="w-6 h-6 text-rose-400" />}
-            </div>
-
-            <div className="flex-1 space-y-1 z-10">
-              <h4 className="font-bold text-sm leading-tight flex items-center gap-2">
-                {toast.title}
-                {toast.chestNumber && (
-                  <span className="font-mono text-xs px-2 py-0.5 rounded bg-slate-900/80 border border-slate-700 text-slate-200">
-                    {toast.chestNumber}
-                  </span>
-                )}
-              </h4>
-              <p className="text-xs opacity-90 leading-normal">{toast.message}</p>
-
-              {toast.candidateName && (
-                <div className="pt-1 flex items-center gap-2">
-                  <span className="font-bold text-xs text-white bg-slate-900/60 px-2.5 py-1 rounded-lg border border-slate-800">
-                    {toast.candidateName}
-                  </span>
-                  {toast.teamName && (
-                    <span
-                      className="text-[10px] font-bold px-2 py-0.5 rounded text-white"
-                      style={{ backgroundColor: toast.teamColor || "#3B82F6" }}
-                    >
-                      {toast.teamName}
-                    </span>
-                  )}
-                </div>
-              )}
-            </div>
-
-            <button
-              onClick={() => setToast(null)}
-              className="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800/50 transition-all shrink-0 z-10"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-      )}
+      <DarkToast
+        message={toast ? `${toast.title}${toast.message ? ': ' + toast.message : ''}${toast.candidateName ? ' (' + toast.candidateName + ')' : ''}` : ""}
+        type={toast?.type}
+        chestNumber={toast?.chestNumber}
+      />
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 flex-1 w-full space-y-6">
         {/* Portal Overview Header */}

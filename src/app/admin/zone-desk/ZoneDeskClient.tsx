@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo, Fragment } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { IsolatedOfficialHeader } from "@/components/layout/IsolatedOfficialHeader";
+import { DarkToast } from "@/components/ui/DarkToast";
 import {
   EventCandidate,
   Team,
@@ -370,20 +371,11 @@ export function ZoneDeskClient({
       />
 
       {/* Toast Notification with Safety Undo Action */}
-      {toastMessage && (
-        <div className="fixed top-20 right-6 z-50 bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold px-6 py-3 rounded-2xl flex items-center gap-3 shadow-2xl animate-slide-up">
-          <CheckCircle2 className="w-5 h-5 text-black" />
-          <span>{toastMessage}</span>
-          {lastRemovedId && pendingRemovals[lastRemovedId] && (
-            <button
-              onClick={() => handleUndoRemoveRegistration(lastRemovedId)}
-              className="ml-2 px-3 py-1 rounded-xl bg-black text-[#86f5f6] hover:bg-zinc-900 border border-[#86f5f6]/40 text-xs font-mono font-bold transition-all flex items-center gap-1.5 shadow-md hover:scale-105"
-            >
-              <RotateCcw className="w-3.5 h-3.5 text-[#86f5f6]" /> Undo Removal
-            </button>
-          )}
-        </div>
-      )}
+      <DarkToast
+        message={toastMessage}
+        onUndo={lastRemovedId && pendingRemovals[lastRemovedId] ? () => handleUndoRemoveRegistration(lastRemovedId) : undefined}
+        undoLabel="Undo Removal"
+      />
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8 flex-1 w-full space-y-8">
         {/* Header & Return Bar */}

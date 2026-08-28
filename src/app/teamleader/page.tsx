@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useMemo, useRef } from "react";
 import { IsolatedOfficialHeader } from "@/components/layout/IsolatedOfficialHeader";
+import { DarkToast } from "@/components/ui/DarkToast";
 import {
   Team,
   Candidate,
@@ -674,12 +675,7 @@ export default function TeamLeaderPortalPage() {
           icon={Lock}
         />
 
-        {toastMessage && (
-          <div className="fixed top-20 right-6 z-50 bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold px-6 py-3 rounded-2xl shadow-2xl flex items-center gap-3 animate-slide-up">
-            <CheckCircle2 className="w-5 h-5 text-black" />
-            {toastMessage}
-          </div>
-        )}
+        <DarkToast message={toastMessage} />
 
         <div className="flex-1 flex items-center justify-center p-4 sm:p-6">
           <div className="w-full max-w-md bg-zinc-950 border border-[#86f5f6]/20 rounded-3xl p-6 sm:p-8 space-y-6 shadow-2xl relative overflow-hidden backdrop-blur-md">
@@ -801,12 +797,7 @@ export default function TeamLeaderPortalPage() {
       </header>
 
       {/* Toast Notification */}
-      {toastMessage && (
-        <div className="fixed top-20 right-6 z-50 bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold px-6 py-3 rounded-2xl shadow-2xl flex items-center gap-3 animate-slide-up">
-          <CheckCircle2 className="w-5 h-5 text-black" />
-          {toastMessage}
-        </div>
-      )}
+      <DarkToast message={toastMessage} />
 
       {/* Dynamic QR Pass Modal */}
       {selectedQrCandidate && (
@@ -1102,14 +1093,11 @@ export default function TeamLeaderPortalPage() {
                           onChange={(e) => setSelectedCandidateIdForAssign(e.target.value)}
                           className="w-full bg-black border border-zinc-800 text-white rounded-xl px-4 py-3 text-sm font-semibold focus:border-[#86f5f6]/50 focus:outline-none font-mono"
                         >
-                          {myTeamCandidates.map((c) => {
-                            const count = myTeamRegistrations.filter((r) => r.candidate_id === c.id).length;
-                            return (
-                              <option key={c.id} value={c.id}>
-                                {c.name} [Chest No: {c.chest_number}] • ({getSectionLabel(c.section)}) — {count}/4 Assigned
-                              </option>
-                            );
-                          })}
+                          {myTeamCandidates.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.name} - {c.chest_number}
+                            </option>
+                          ))}
                         </select>
                       </div>
 
@@ -1300,14 +1288,11 @@ export default function TeamLeaderPortalPage() {
                             }}
                             className="w-full bg-black border border-zinc-800 text-white rounded-xl px-4 py-3 text-sm font-semibold focus:border-[#f5f8a9]/50 focus:outline-none font-mono"
                           >
-                            {groupEventsForAssignSection.map((evt) => {
-                              const gSize = evt.group_size != null ? Number(evt.group_size) : (evt.event_type === "Group" ? 2 : 1);
-                              return (
-                                <option key={evt.id} value={evt.id}>
-                                  [{evt.category}] {evt.name} — (Group Event • {gSize} member{gSize > 1 ? 's' : ''} required)
-                                </option>
-                              );
-                            })}
+                            {groupEventsForAssignSection.map((evt) => (
+                              <option key={evt.id} value={evt.id}>
+                                {evt.category} - {evt.name}
+                              </option>
+                            ))}
                           </select>
                         )}
                       </div>

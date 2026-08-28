@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import { IsolatedOfficialHeader } from "@/components/layout/IsolatedOfficialHeader";
+import { DarkToast } from "@/components/ui/DarkToast";
 import { CompetitionEvent, EventCandidate, Candidate } from "@/lib/types";
 import {
   fetchEvents,
@@ -215,12 +216,7 @@ export default function InvigilatorPortalPage() {
       />
 
       {/* Toast Notification */}
-      {toastMessage && (
-        <div className="fixed top-20 right-6 z-50 bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold px-6 py-3 rounded-2xl flex items-center gap-3">
-          <CheckCircle2 className="w-5 h-5 text-black" />
-          {toastMessage}
-        </div>
-      )}
+      <DarkToast message={toastMessage} />
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8 flex-1 w-full space-y-8">
         {/* Header */}

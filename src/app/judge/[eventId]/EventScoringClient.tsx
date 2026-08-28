@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { IsolatedOfficialHeader } from "@/components/layout/IsolatedOfficialHeader";
+import { DarkToast } from "@/components/ui/DarkToast";
 import { CompetitionEvent, EventCandidate } from "@/lib/types";
 import { submitJudgeRawScores, updateEventStatus } from "@/lib/supabaseData";
 import { ArrowLeft, CheckCircle2, Plus, RotateCcw, Send, ClipboardCheck, Loader2, Lock, ShieldCheck, AlertTriangle, X, Edit3 } from "lucide-react";
@@ -192,12 +193,7 @@ export function EventScoringClient({
       />
 
       {/* Success Toast */}
-      {showSuccessToast && (
-        <div className="fixed top-20 right-6 z-50 bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold px-6 py-3 rounded-2xl flex items-center gap-3 shadow-2xl">
-          <CheckCircle2 className="w-5 h-5 text-black" />
-          Event Scores Submitted for Verification & Publishing!
-        </div>
-      )}
+      <DarkToast message={showSuccessToast ? "Event Scores Submitted for Verification & Publishing!" : null} />
 
       {/* Final Submission Confirmation Modal */}
       {showConfirmModal && (
