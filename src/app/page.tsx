@@ -22,7 +22,8 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { CheckResultsModal } from "@/components/ui/CheckResultsModal";
-import { fetchTeams } from "@/lib/supabaseData";
+import { GalleryLightbox } from "@/components/ui/GalleryLightbox";
+import { fetchTeams, fetchRegistrations } from "@/lib/supabaseData";
 
 const DEFAULT_TICKER_MESSAGES = [
   "NABLAX LEADS OVERALL CHAMPIONSHIP WITH 122 POINTS",
@@ -45,13 +46,52 @@ export default function Home() {
   const [textInView, setTextInView] = useState(false);
   const textRef = useRef<HTMLDivElement>(null);
 
+  // Top 3 Leaderboard Teams State from Supabase
+  const [topTeams, setTopTeams] = useState<
+    Array<{
+      id: string;
+      name: string;
+      code: string;
+      total_points: number;
+      gold_count: number;
+      silver_count: number;
+      color_hex: string;
+    }>
+  >([]);
+
   // Dynamic Data Connection: Fetch latest standings from Supabase
   useEffect(() => {
     async function loadLiveStandingsData() {
       try {
-        const teams = await fetchTeams();
+        const [teams, regs] = await Promise.all([
+          fetchTeams(),
+          fetchRegistrations(),
+        ]);
+
         if (teams && teams.length > 0) {
-          const sorted = [...teams].sort((a, b) => b.total_points - a.total_points);
+          const processedTeams = teams.map((team) => {
+            const teamRegs = (regs || []).filter(
+              (r) =>
+                (r.team_name && r.team_name.trim().toLowerCase() === team.name.trim().toLowerCase()) ||
+                (r.team_name && r.team_name.trim().toLowerCase() === team.code.trim().toLowerCase())
+            );
+            const goldCount = teamRegs.filter((r) => r.rank === 1).length;
+            const silverCount = teamRegs.filter((r) => r.rank === 2).length;
+
+            return {
+              id: team.id,
+              name: team.name,
+              code: team.code || team.name.substring(0, 3).toUpperCase(),
+              total_points: team.total_points || 0,
+              gold_count: Math.max(team.gold_count || 0, goldCount),
+              silver_count: Math.max(team.silver_count || 0, silverCount),
+              color_hex: team.color_hex || "#86f5f6",
+            };
+          });
+
+          const sorted = [...processedTeams].sort((a, b) => b.total_points - a.total_points);
+          setTopTeams(sorted.slice(0, 3));
+
           const leader = sorted[0];
           const second = sorted[1];
           const third = sorted[2];
@@ -569,100 +609,116 @@ export default function Home() {
 
         {/* Top 3 Teams Leaderboard Cards */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {/* 1st Place Team: NABLAX */}
-          <motion.div
-            initial={{ opacity: 0, y: 30 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, delay: 0.1, ease: "easeOut" }}
-            viewport={{ once: true, margin: "0px" }}
-            className="p-8 rounded-2xl bg-zinc-950 border border-[#86f5f6]/40 relative overflow-hidden space-y-6 transform-gpu will-change-transform"
-          >
-            <div className="pt-4">
-              <span className="text-xs font-mono font-bold text-[#86f5f6] uppercase tracking-widest block">TEAM CODE: NAB</span>
-              <h3 className="text-3xl font-black text-white mt-1">NABLAX</h3>
-            </div>
+          {topTeams.length === 0 ? (
+            // Fallback Empty State if database has no scores yet
+            [1, 2, 3].map((placeNum) => (
+              <div
+                key={placeNum}
+                className="p-8 rounded-2xl bg-zinc-950 border border-zinc-800 space-y-6"
+              >
+                <div className="flex justify-between items-center font-mono">
+                  <span className="text-xs font-bold text-zinc-500 uppercase tracking-widest">
+                    TEAM CODE: ---
+                  </span>
+                  <span className="text-xs font-bold text-zinc-500">
+                    {placeNum === 1 ? "1ST PLACE" : placeNum === 2 ? "2ND PLACE" : "3RD PLACE"}
+                  </span>
+                </div>
 
-            <div className="py-4 border-y border-zinc-800 flex justify-between items-center">
-              <div>
-                <span className="text-xs text-zinc-400 block uppercase">Total Points</span>
-                <span className="text-4xl font-extrabold font-mono text-[#86f5f6]">122 <span className="text-xs font-sans text-zinc-400">pts</span></span>
+                <div>
+                  <h3 className="text-3xl font-black text-zinc-600">---</h3>
+                </div>
+
+                <div className="py-4 border-y border-zinc-900 flex justify-between items-center font-mono">
+                  <div>
+                    <span className="text-xs text-zinc-500 block uppercase font-sans">Total Points</span>
+                    <span className="text-4xl font-extrabold text-zinc-600">
+                      0 <span className="text-xs font-sans text-zinc-500">pts</span>
+                    </span>
+                  </div>
+                  <div className="flex gap-2 text-xs font-bold text-zinc-500">
+                    <span className="px-2 py-1 bg-zinc-900 rounded border border-zinc-800">0 Gold</span>
+                    <span className="px-2 py-1 bg-zinc-900 rounded border border-zinc-800">0 Silver</span>
+                  </div>
+                </div>
+
+                <p className="text-xs text-zinc-500">
+                  Official competition standings will update as live results are published.
+                </p>
               </div>
-              <div className="flex gap-2 text-xs font-mono font-bold text-zinc-300">
-                <span className="px-2 py-1 bg-[#86f5f6]/10 text-[#86f5f6] rounded border border-[#86f5f6]/30">4 Gold</span>
-                <span className="px-2 py-1 bg-zinc-900 text-zinc-300 rounded border border-zinc-800">2 Silver</span>
-              </div>
-            </div>
+            ))
+          ) : (
+            topTeams.map((team, idx) => {
+              const rankNum = idx + 1;
+              const rankLabel = rankNum === 1 ? "1ST PLACE" : rankNum === 2 ? "2ND PLACE" : "3RD PLACE";
+              const isFirst = rankNum === 1;
+              const isSecond = rankNum === 2;
 
-            <p className="text-xs text-zinc-400">
-              Aggregated across Hi Zone Campus, P Zone, and D Zone competitions.
-            </p>
-          </motion.div>
+              const accentColor = isFirst ? "#86f5f6" : isSecond ? "#f5f8a9" : "#ffffff";
+              const borderClass = isFirst
+                ? "border-[#86f5f6]/40"
+                : isSecond
+                ? "border-zinc-800 hover:border-[#f5f8a9]/40"
+                : "border-zinc-800 hover:border-[#86f5f6]/40";
 
-          {/* 2nd Place Team: MATRIX */}
-          <motion.div
-            initial={{ opacity: 0, y: 30 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, delay: 0.2, ease: "easeOut" }}
-            viewport={{ once: true, margin: "0px" }}
-            className="p-8 rounded-2xl bg-zinc-950 border border-zinc-800 hover:border-[#f5f8a9]/40 transition-all space-y-6 transform-gpu will-change-transform"
-          >
-            <div className="flex justify-between items-center">
-              <span className="text-xs font-mono font-bold text-[#f5f8a9] uppercase tracking-widest">TEAM CODE: MAT</span>
-              <span className="text-xs font-bold text-zinc-400">2ND PLACE</span>
-            </div>
+              return (
+                <motion.div
+                  key={team.id || team.name}
+                  initial={{ opacity: 0, y: 30 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.6, delay: 0.1 * rankNum, ease: "easeOut" }}
+                  viewport={{ once: true, margin: "0px" }}
+                  className={cn(
+                    "p-8 rounded-2xl bg-zinc-950 border relative overflow-hidden space-y-6 transition-all transform-gpu will-change-transform",
+                    borderClass
+                  )}
+                >
+                  <div className="flex justify-between items-center font-mono">
+                    <span className="text-xs font-bold uppercase tracking-widest" style={{ color: accentColor }}>
+                      TEAM CODE: {team.code || team.name.slice(0, 3).toUpperCase()}
+                    </span>
+                    <span className="text-xs font-bold text-zinc-400">{rankLabel}</span>
+                  </div>
 
-            <div>
-              <h3 className="text-3xl font-black text-white">MATRIX</h3>
-            </div>
+                  <div>
+                    <h3 className="text-3xl font-black text-white">{team.name}</h3>
+                  </div>
 
-            <div className="py-4 border-y border-zinc-900 flex justify-between items-center">
-              <div>
-                <span className="text-xs text-zinc-400 block uppercase">Total Points</span>
-                <span className="text-4xl font-extrabold font-mono text-[#f5f8a9]">108 <span className="text-xs font-sans text-zinc-400">pts</span></span>
-              </div>
-              <div className="flex gap-2 text-xs font-mono font-bold text-zinc-300">
-                <span className="px-2 py-1 bg-[#f5f8a9]/10 text-[#f5f8a9] rounded border border-[#f5f8a9]/30">3 Gold</span>
-                <span className="px-2 py-1 bg-zinc-900 text-zinc-300 rounded border border-zinc-800">3 Silver</span>
-              </div>
-            </div>
+                  <div className="py-4 border-y border-zinc-900 flex justify-between items-center font-mono">
+                    <div>
+                      <span className="text-xs text-zinc-400 block uppercase font-sans">Total Points</span>
+                      <span className="text-4xl font-extrabold" style={{ color: accentColor }}>
+                        {team.total_points} <span className="text-xs font-sans text-zinc-400">pts</span>
+                      </span>
+                    </div>
+                    <div className="flex gap-2 text-xs font-bold text-zinc-300">
+                      <span
+                        className="px-2 py-1 rounded border"
+                        style={{
+                          backgroundColor: `${accentColor}15`,
+                          color: accentColor,
+                          borderColor: `${accentColor}40`,
+                        }}
+                      >
+                        {team.gold_count} Gold
+                      </span>
+                      <span className="px-2 py-1 bg-zinc-900 text-zinc-300 rounded border border-zinc-800">
+                        {team.silver_count} Silver
+                      </span>
+                    </div>
+                  </div>
 
-            <p className="text-xs text-zinc-400">
-              Chasing 1st place in fine arts and clay modeling categories.
-            </p>
-          </motion.div>
-
-          {/* 3rd Place Team: SCALARX */}
-          <motion.div
-            initial={{ opacity: 0, y: 30 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, delay: 0.3, ease: "easeOut" }}
-            viewport={{ once: true, margin: "0px" }}
-            className="p-8 rounded-2xl bg-zinc-950 border border-zinc-800 hover:border-[#86f5f6]/40 transition-all space-y-6 transform-gpu will-change-transform"
-          >
-            <div className="flex justify-between items-center">
-              <span className="text-xs font-mono font-bold text-[#86f5f6] uppercase tracking-widest">TEAM CODE: SCA</span>
-              <span className="text-xs font-bold text-zinc-400">3RD PLACE</span>
-            </div>
-
-            <div>
-              <h3 className="text-3xl font-black text-white">SCALARX</h3>
-            </div>
-
-            <div className="py-4 border-y border-zinc-900 flex justify-between items-center">
-              <div>
-                <span className="text-xs text-zinc-400 block uppercase">Total Points</span>
-                <span className="text-4xl font-extrabold font-mono text-white">95 <span className="text-xs font-sans text-zinc-400">pts</span></span>
-              </div>
-              <div className="flex gap-2 text-xs font-mono font-bold text-zinc-300">
-                <span className="px-2 py-1 bg-[#86f5f6]/10 text-[#86f5f6] rounded border border-[#86f5f6]/30">2 Gold</span>
-                <span className="px-2 py-1 bg-zinc-900 text-zinc-300 rounded border border-zinc-800">4 Silver</span>
-              </div>
-            </div>
-
-            <p className="text-xs text-zinc-400">
-              Strong performance in portrait sketch and digital medium events.
-            </p>
-          </motion.div>
+                  <p className="text-xs text-zinc-400">
+                    {rankNum === 1
+                      ? "Leading overall championship standings across all competition zones."
+                      : rankNum === 2
+                      ? "Chasing 1st place in fine arts, off-stage, and stage categories."
+                      : "Strong performance on the overall Cognizium 26 leaderboard."}
+                  </p>
+                </motion.div>
+              );
+            })
+          )}
         </div>
       </motion.section>
 
@@ -686,68 +742,8 @@ export default function Home() {
           </p>
         </div>
 
-        {/* Gallery Grid Placeholders with Clean Gradient Overlays */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-          {/* Card 1 */}
-          <motion.div
-            initial={{ opacity: 0, y: 30 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, delay: 0.1, ease: "easeOut" }}
-            viewport={{ once: true, margin: "0px" }}
-            className="group relative h-64 rounded-2xl overflow-hidden bg-zinc-950 border border-zinc-800 hover:border-[#86f5f6]/40 transition-all flex flex-col justify-end p-6 transform-gpu will-change-transform"
-          >
-            <div className="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-transparent z-10" />
-            <div className="relative z-20 space-y-1">
-              <span className="text-[10px] font-mono text-[#86f5f6] uppercase tracking-wider block">FINE ARTS STUDIO</span>
-              <h4 className="font-bold text-white text-base">Oil Painting Showcase</h4>
-            </div>
-          </motion.div>
-
-          {/* Card 2 */}
-          <motion.div
-            initial={{ opacity: 0, y: 30 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, delay: 0.2, ease: "easeOut" }}
-            viewport={{ once: true, margin: "0px" }}
-            className="group relative h-64 rounded-2xl overflow-hidden bg-zinc-950 border border-zinc-800 hover:border-[#f5f8a9]/40 transition-all flex flex-col justify-end p-6 transform-gpu will-change-transform"
-          >
-            <div className="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-transparent z-10" />
-            <div className="relative z-20 space-y-1">
-              <span className="text-[10px] font-mono text-[#f5f8a9] uppercase tracking-wider block">EXPRESSIVE SKETCHING</span>
-              <h4 className="font-bold text-white text-base">Charcoal Portraiture</h4>
-            </div>
-          </motion.div>
-
-          {/* Card 3 */}
-          <motion.div
-            initial={{ opacity: 0, y: 30 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, delay: 0.3, ease: "easeOut" }}
-            viewport={{ once: true, margin: "0px" }}
-            className="group relative h-64 rounded-2xl overflow-hidden bg-zinc-950 border border-zinc-800 hover:border-[#86f5f6]/40 transition-all flex flex-col justify-end p-6 transform-gpu will-change-transform"
-          >
-            <div className="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-transparent z-10" />
-            <div className="relative z-20 space-y-1">
-              <span className="text-[10px] font-mono text-[#86f5f6] uppercase tracking-wider block">OPEN AMPHITHEATRE</span>
-              <h4 className="font-bold text-white text-base">D Zone Stage Competitions</h4>
-            </div>
-          </motion.div>
-
-          {/* Card 4 */}
-          <motion.div
-            initial={{ opacity: 0, y: 30 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, delay: 0.4, ease: "easeOut" }}
-            viewport={{ once: true, margin: "0px" }}
-            className="group relative h-64 rounded-2xl overflow-hidden bg-zinc-950 border border-zinc-800 hover:border-[#f5f8a9]/40 transition-all flex flex-col justify-end p-6 transform-gpu will-change-transform"
-          >
-            <div className="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-transparent z-10" />
-            <div className="relative z-20 space-y-1">
-              <span className="text-[10px] font-mono text-[#f5f8a9] uppercase tracking-wider block">AWARD CEREMONY</span>
-              <h4 className="font-bold text-white text-base">Trophy & Prize Distribution</h4>
-            </div>
-          </motion.div>
-        </div>
+        {/* Interactive Photo Showcase Lightbox Gallery */}
+        <GalleryLightbox />
       </motion.section>
 
       {/* Floating Action Button (FAB) for Public Results Checking */}
