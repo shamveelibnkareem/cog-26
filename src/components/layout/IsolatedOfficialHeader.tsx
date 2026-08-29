@@ -1,6 +1,7 @@
 "use client";
 
 import { LogOut } from "lucide-react";
+import { createClient } from "@/lib/supabase/client";
 
 interface IsolatedOfficialHeaderProps {
   portalTitle: string;
@@ -14,11 +15,18 @@ export function IsolatedOfficialHeader({
   roleBadge,
   icon: Icon,
 }: IsolatedOfficialHeaderProps) {
-  const handleSignOut = () => {
+  const handleSignOut = async () => {
+    try {
+      const supabase = createClient();
+      await supabase.auth.signOut();
+    } catch {
+      // Ignore errors during sign-out if unauthenticated
+    }
     document.cookie = "mock_auth_role=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/";
     document.cookie = "mock_auth_authenticated=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/";
     window.location.href = "/login";
   };
+
 
   return (
     <header className="sticky top-0 z-50 border-b border-[#86f5f6]/20 bg-black/95 backdrop-blur-xl">

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useMemo, useRef } from "react";
+import { createPortal } from "react-dom";
 import { IsolatedOfficialHeader } from "@/components/layout/IsolatedOfficialHeader";
 import { DarkToast } from "@/components/ui/DarkToast";
 import {
@@ -21,6 +22,8 @@ import {
   insertRegistration,
   deleteRegistration,
   subscribeToRegistrations,
+  fetchPortalLockStatus,
+  subscribeToPortalLockStatus,
 } from "@/lib/supabaseData";
 import {
   Lock,
@@ -42,6 +45,9 @@ import {
   CalendarPlus,
   Square,
   CheckSquare,
+  MoreVertical,
+  Edit,
+  MapPin,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { QRCodeSVG } from "qrcode.react";
@@ -89,6 +95,8 @@ export default function TeamLeaderPortalPage() {
   const [registrations, setRegistrations] = useState<EventCandidate[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [selectedQrCandidate, setSelectedQrCandidate] = useState<{ name: string; chest_number: string; team_name: string; team_color?: string } | null>(null);
+  const [menuAnchor, setMenuAnchor] = useState<{ id: string; top: number; right: number } | null>(null);
+  const [editingCandidateId, setEditingCandidateId] = useState<string | null>(null);
 
   // Session authentication state
   const [activeTeamId, setActiveTeamId] = useState<string | null>(null);
@@ -109,6 +117,7 @@ export default function TeamLeaderPortalPage() {
 
   // Step 1: Candidate Onboarding Form State
   const [registerName, setRegisterName] = useState("");
+  const [registerPlace, setRegisterPlace] = useState("");
   const [registerSection, setRegisterSection] = useState<"Hizone" | "Pzone" | "Dzone">("Hizone");
 
   // Step 2 Mode Toggle: 'individual' vs 'group'
@@ -129,9 +138,13 @@ export default function TeamLeaderPortalPage() {
   const [groupCandidateSearchQuery, setGroupCandidateSearchQuery] = useState("");
   const groupCandidateComboRef = useRef<HTMLDivElement>(null);
 
+  // Portal Lock State from System Admin
+  const [isPortalLocked, setIsPortalLocked] = useState<boolean>(false);
+
   // Load session, candidates & registrations on mount + subscribe to Realtime
   useEffect(() => {
     let unsubscribe: (() => void) | undefined;
+    let unsubLock: (() => void) | undefined;
     let isMounted = true;
 
     async function loadData() {
@@ -142,6 +155,13 @@ export default function TeamLeaderPortalPage() {
           setActiveTeamId(storedTeamId);
         }
         setIsAuthLoaded(true);
+
+        const lockStatus = await fetchPortalLockStatus();
+        if (isMounted) setIsPortalLocked(lockStatus);
+
+        unsubLock = subscribeToPortalLockStatus((locked) => {
+          if (isMounted) setIsPortalLocked(locked);
+        });
 
         const [tms, evts, cands, regs] = await Promise.all([
           fetchTeams(),
@@ -178,13 +198,12 @@ export default function TeamLeaderPortalPage() {
 
     return () => {
       isMounted = false;
-      if (unsubscribe) {
-        unsubscribe();
-      }
+      if (unsubscribe) unsubscribe();
+      if (unsubLock) unsubLock();
     };
   }, []);
 
-  // Close ComboBox when clicking outside
+  // Close ComboBox when clicking outside & dismiss floating menu on scroll
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
       if (comboRef.current && !comboRef.current.contains(event.target as Node)) {
@@ -194,8 +213,20 @@ export default function TeamLeaderPortalPage() {
         setIsGroupCandidateComboOpen(false);
       }
     }
+
+    function handleScrollOrResize() {
+      setMenuAnchor(null);
+    }
+
     document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+    window.addEventListener("scroll", handleScrollOrResize, true);
+    window.addEventListener("resize", handleScrollOrResize);
+
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      window.removeEventListener("scroll", handleScrollOrResize, true);
+      window.removeEventListener("resize", handleScrollOrResize);
+    };
   }, []);
 
   const currentTeam: Team | undefined = teams.find((t) => t.id === activeTeamId);
@@ -345,8 +376,8 @@ export default function TeamLeaderPortalPage() {
   // Smart Encoded chest number calculation for Step 1
   const previewChestNumber = useMemo(() => {
     if (!currentTeam) return "COG4011";
-    return generateSmartChestNumber(registerSection, currentTeam, myTeamCandidates, teams);
-  }, [registerSection, currentTeam, myTeamCandidates, teams]);
+    return generateSmartChestNumber(registerSection, currentTeam, candidates, teams);
+  }, [registerSection, currentTeam, candidates, teams]);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -435,7 +466,12 @@ export default function TeamLeaderPortalPage() {
   // Step 1 Submit: Candidate Onboarding (Create Profile)
   const handleRegisterCandidateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!currentTeam || !registerName.trim() || isSubmitting) return;
+    if (!currentTeam || !registerName.trim() || isSubmitting || isPortalLocked) return;
+
+    if (!registerPlace.trim()) {
+      showToast(`Please enter the candidate's place / location!`);
+      return;
+    }
 
     const isDuplicate = myTeamCandidates.some(
       (c) => c.name.trim().toLowerCase() === registerName.trim().toLowerCase()
@@ -461,11 +497,13 @@ export default function TeamLeaderPortalPage() {
       team_name: currentTeam.name,
       team_color: currentTeam.color_hex || "#86f5f6",
       section: finalSection,
+      place: registerPlace.trim() || undefined,
     });
 
     setCandidates((prev) => [newCandidate, ...prev]);
     setSelectedCandidateIdForAssign(newCandidate.id);
     setRegisterName("");
+    setRegisterPlace("");
     setIsSubmitting(false);
 
     showToast(`✓ Onboarded ${newCandidate.name} [Chest No: ${newCandidate.chest_number}]! Now proceed to Step 2 to assign events.`);
@@ -474,7 +512,7 @@ export default function TeamLeaderPortalPage() {
   // Step 2 Submit: Batch Event Assignment (Mode 1 vs Mode 2)
   const handleAssignEventSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!currentTeam || isSubmitting) return;
+    if (!currentTeam || isSubmitting || isPortalLocked) return;
 
     if (assignMode === "group") {
       // Mode 2: Group Assignment Workflow
@@ -828,7 +866,26 @@ export default function TeamLeaderPortalPage() {
         </div>
       )}
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8 flex-1 w-full space-y-8">
+      <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 space-y-6">
+        {/* System Data Entry Lock Banner */}
+        {isPortalLocked && (
+          <div className="bg-rose-950/40 border border-rose-500/40 rounded-2xl p-5 flex items-start gap-4 text-rose-200 animate-fadeIn font-mono shadow-2xl">
+            <Lock className="w-6 h-6 text-rose-400 shrink-0 mt-0.5" />
+            <div className="space-y-1">
+              <h3 className="font-extrabold text-sm text-rose-300 flex items-center gap-2">
+                <span>Team Leader Portal Data Entry is Closed</span>
+                <span className="bg-rose-500/20 border border-rose-500/40 text-rose-300 text-[10px] uppercase px-2.5 py-0.5 rounded-full font-bold">
+                  Portal Locked
+                </span>
+              </h3>
+              <p className="text-xs text-rose-300/80 leading-relaxed font-sans">
+                Candidate onboarding and competition event mapping are currently closed by system administration.
+                All forms, candidate profile registration, and event assignments have been locked.
+              </p>
+            </div>
+          </div>
+        )}
+
         {/* Two-Step Workflow Container */}
         <div className="bg-zinc-950 rounded-2xl border border-zinc-800 p-6 md:p-8 space-y-6">
           {/* Subtab Navigation Buttons */}
@@ -888,6 +945,24 @@ export default function TeamLeaderPortalPage() {
                   </div>
                 </div>
 
+                {/* Candidate Place Input */}
+                <div className="space-y-2">
+                  <label className="text-xs font-bold text-zinc-300 block font-mono">
+                    Place / Location <span className="text-rose-400">*</span>
+                  </label>
+                  <div className="relative">
+                    <MapPin className="w-4 h-4 text-zinc-400 absolute left-3 top-3.5" />
+                    <input
+                      type="text"
+                      placeholder="Type candidate's place (e.g., Calicut, Malappuram)..."
+                      value={registerPlace}
+                      onChange={(e) => setRegisterPlace(e.target.value)}
+                      className="w-full bg-black border border-zinc-800 text-white rounded-xl pl-9 pr-4 py-3 text-sm font-semibold focus:border-[#86f5f6]/50 focus:outline-none font-sans"
+                      required
+                    />
+                  </div>
+                </div>
+
                 {/* Conditional Zone Selection Logic based on Team Name */}
                 <div className="space-y-2">
                   <label className="text-xs font-bold text-zinc-300 block font-mono">
@@ -942,10 +1017,10 @@ export default function TeamLeaderPortalPage() {
 
                 <button
                   type="submit"
-                  disabled={!registerName.trim() || isSubmitting}
+                  disabled={!registerName.trim() || isSubmitting || isPortalLocked}
                   className={cn(
                     "w-full py-4 rounded-xl font-extrabold text-sm transition-all shadow-lg flex items-center justify-center gap-2",
-                    !registerName.trim() || isSubmitting
+                    !registerName.trim() || isSubmitting || isPortalLocked
                       ? "bg-zinc-900 text-zinc-600 cursor-not-allowed border border-zinc-800"
                       : "bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black hover:scale-[1.01]"
                   )}
@@ -1180,10 +1255,10 @@ export default function TeamLeaderPortalPage() {
 
                       <button
                         type="submit"
-                        disabled={!selectedCandidateIdForAssign || selectedEventIdsForAssign.length === 0 || isSubmitting}
+                        disabled={!selectedCandidateIdForAssign || selectedEventIdsForAssign.length === 0 || isSubmitting || isPortalLocked}
                         className={cn(
                           "w-full py-4 rounded-xl font-extrabold text-sm transition-all shadow-lg flex items-center justify-center gap-2",
-                          !selectedCandidateIdForAssign || selectedEventIdsForAssign.length === 0 || isSubmitting
+                          !selectedCandidateIdForAssign || selectedEventIdsForAssign.length === 0 || isSubmitting || isPortalLocked
                             ? "bg-zinc-900 text-zinc-600 cursor-not-allowed border border-zinc-800"
                             : "bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black hover:scale-[1.01]"
                         )}
@@ -1367,10 +1442,10 @@ export default function TeamLeaderPortalPage() {
 
                       <button
                         type="submit"
-                        disabled={!selectedGroupEventObj || selectedGroupCandidateIds.length !== groupSizeLimit || isSubmitting}
+                        disabled={!selectedGroupEventObj || selectedGroupCandidateIds.length !== groupSizeLimit || isSubmitting || isPortalLocked}
                         className={cn(
                           "w-full py-4 rounded-xl font-extrabold text-sm transition-all shadow-lg flex items-center justify-center gap-2",
-                          !selectedGroupEventObj || selectedGroupCandidateIds.length !== groupSizeLimit || isSubmitting
+                          !selectedGroupEventObj || selectedGroupCandidateIds.length !== groupSizeLimit || isSubmitting || isPortalLocked
                             ? "bg-zinc-900 text-zinc-600 cursor-not-allowed border border-zinc-800"
                             : "bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black hover:scale-[1.01]"
                         )}
@@ -1451,91 +1526,116 @@ export default function TeamLeaderPortalPage() {
                     }).length;
 
                     return (
-                      <tr key={cand.id} className="hover:bg-black transition-colors">
+                      <tr key={cand.id} className={cn("hover:bg-black transition-colors", editingCandidateId === cand.id && "bg-[#86f5f6]/5")}>
                         <td className="py-4 px-4 font-mono font-bold text-sm text-white">
                           {cand.chest_number || "COG4011"}
                         </td>
                         <td className="py-4 px-4">
                           <span className="font-bold text-white text-sm block">{cand.name}</span>
+                          {cand.place && (
+                            <span className="text-[11px] text-zinc-400 font-mono block mt-0.5">{cand.place}</span>
+                          )}
                         </td>
                         <td className="py-4 px-4 font-mono text-xs text-zinc-300">
                           {getSectionLabel(cand.section)}
                         </td>
-                        <td className="py-4 px-4">
-                          {cand.mappedEvents.length === 0 ? (
-                            <div className="flex items-center gap-2">
-                              <span className="text-zinc-500 text-[11px]">No events assigned yet</span>
-                              <button
-                                onClick={() => {
-                                  setSelectedCandidateIdForAssign(cand.id);
-                                  setActiveWorkflowTab("assign");
-                                }}
-                                className="text-[10px] font-bold text-[#86f5f6] hover:underline"
-                              >
-                                + Assign Events
-                              </button>
+                        <td className="py-4 px-4 font-mono">
+                          {editingCandidateId === cand.id ? (
+                            <div className="space-y-2">
+                              {cand.mappedEvents.length === 0 ? (
+                                <span className="text-zinc-500 text-xs italic block">No events assigned yet</span>
+                              ) : (
+                                <div className="flex flex-wrap gap-1.5">
+                                  {cand.mappedEvents.map((evt) => (
+                                    <span
+                                      key={evt.registrationId}
+                                      className="inline-flex items-center gap-1.5 bg-zinc-900 border border-zinc-800 text-zinc-200 px-2.5 py-1 rounded-lg text-[11px]"
+                                    >
+                                      <span>{evt.eventName}</span>
+                                      <button
+                                        onClick={() => handleUnassignEvent(evt.registrationId, cand.name, evt.eventName)}
+                                        className="text-zinc-500 hover:text-rose-400 transition-colors"
+                                        title="Unassign Event"
+                                      >
+                                        <X className="w-3 h-3" />
+                                      </button>
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+                              <div className="flex items-center justify-between text-[10px]">
+                                <span className="text-zinc-500 font-mono">
+                                  {cand.mappedEvents.length} Events ({indivCount}/4 Individual)
+                                </span>
+                                <button
+                                  onClick={() => {
+                                    setSelectedCandidateIdForAssign(cand.id);
+                                    setActiveWorkflowTab("assign");
+                                  }}
+                                  className="text-[#86f5f6] font-bold hover:underline font-mono"
+                                >
+                                  + Map More Events
+                                </button>
+                              </div>
                             </div>
+                          ) : cand.mappedEvents.length === 0 ? (
+                            <span className="text-zinc-500 text-xs italic">No events assigned</span>
                           ) : (
                             <div className="space-y-1">
-                              <div className="flex flex-wrap gap-1.5">
-                                {cand.mappedEvents.map((evt) => (
-                                  <span
-                                    key={evt.registrationId}
-                                    className="inline-flex items-center gap-1.5 bg-zinc-900 border border-zinc-800 text-zinc-200 px-2.5 py-1 rounded-lg text-[11px]"
-                                  >
-                                    <span>{evt.eventName}</span>
-                                    <button
-                                      onClick={() => handleUnassignEvent(evt.registrationId, cand.name, evt.eventName)}
-                                      className="text-zinc-500 hover:text-rose-400 transition-colors"
-                                      title="Unassign Event"
-                                    >
-                                      <X className="w-3 h-3" />
-                                    </button>
-                                  </span>
-                                ))}
-                              </div>
-                              <span className="text-[10px] text-zinc-500 font-mono block">
+                              <span className="text-xs text-zinc-200 font-medium block leading-relaxed">
+                                {cand.mappedEvents.map((evt) => evt.eventName).join(", ")}
+                              </span>
+                              <span className="text-[10px] text-zinc-500 block">
                                 {cand.mappedEvents.length} Events ({indivCount}/4 Individual)
                               </span>
                             </div>
                           )}
                         </td>
-                      <td className="py-4 px-4 text-right">
-                        <div className="flex items-center justify-end gap-2">
-                          <button
-                            onClick={() => {
-                              setSelectedCandidateIdForAssign(cand.id);
-                              setActiveWorkflowTab("assign");
-                            }}
-                            disabled={cand.mappedEvents.length >= 4}
-                            className={cn(
-                              "p-2 rounded-xl border transition-all text-xs font-semibold inline-flex items-center gap-1 font-mono",
-                              cand.mappedEvents.length >= 4
-                                ? "bg-zinc-900 text-zinc-600 border-zinc-900 cursor-not-allowed"
-                                : "bg-zinc-900 text-zinc-300 hover:text-white hover:bg-zinc-800 border-zinc-800"
+                        <td className="py-4 px-4 text-right">
+                          <div className="flex items-center justify-end gap-2 relative font-mono">
+                            {editingCandidateId === cand.id ? (
+                              <button
+                                onClick={() => setEditingCandidateId(null)}
+                                className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold text-xs inline-flex items-center gap-1.5 shadow-md hover:scale-105 transition-all"
+                                title="Save & Exit Edit Mode"
+                              >
+                                <Check className="w-4 h-4 text-black" />
+                                <span>Done</span>
+                              </button>
+                            ) : (
+                              <>
+                                <button
+                                  onClick={() => setSelectedQrCandidate({ name: cand.name, chest_number: cand.chest_number, team_name: cand.team_name, team_color: cand.team_color })}
+                                  className="p-2 rounded-xl bg-[#86f5f6]/10 text-[#86f5f6] hover:bg-[#86f5f6]/20 border border-[#86f5f6]/30 transition-all text-xs font-semibold inline-flex items-center gap-1"
+                                  title="View Dynamic QR Pass"
+                                >
+                                  <QrCode className="w-3.5 h-3.5" />
+                                  <span>QR Pass</span>
+                                </button>
+
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    if (menuAnchor?.id === cand.id) {
+                                      setMenuAnchor(null);
+                                    } else {
+                                      const rect = e.currentTarget.getBoundingClientRect();
+                                      setMenuAnchor({
+                                        id: cand.id,
+                                        top: rect.bottom + 6,
+                                        right: window.innerWidth - rect.right,
+                                      });
+                                    }
+                                  }}
+                                  className="p-2 rounded-xl bg-black hover:bg-zinc-900 border border-zinc-800 text-zinc-300 hover:text-white transition-all flex items-center justify-center"
+                                  title="More Options"
+                                >
+                                  <MoreVertical className="w-4 h-4" />
+                                </button>
+                              </>
                             )}
-                            title={cand.mappedEvents.length >= 4 ? "Maximum 4 events reached" : "Assign Events"}
-                          >
-                            <CalendarPlus className="w-3.5 h-3.5 text-[#86f5f6]" />
-                            <span>{cand.mappedEvents.length >= 4 ? "Full (4/4)" : "Assign"}</span>
-                          </button>
-                          <button
-                            onClick={() => setSelectedQrCandidate({ name: cand.name, chest_number: cand.chest_number, team_name: cand.team_name, team_color: cand.team_color })}
-                            className="p-2 rounded-xl bg-[#86f5f6]/10 text-[#86f5f6] hover:bg-[#86f5f6]/20 border border-[#86f5f6]/30 transition-all text-xs font-semibold inline-flex items-center gap-1 font-mono"
-                            title="View Dynamic QR Pass"
-                          >
-                            <QrCode className="w-3.5 h-3.5" />
-                            <span>QR Pass</span>
-                          </button>
-                          <button
-                            onClick={() => handleDeleteCandidateProfile(cand.id, cand.name)}
-                            className="p-2 rounded-xl bg-rose-500/10 text-rose-400 hover:bg-rose-500/20 border border-rose-500/30 transition-all text-xs font-semibold inline-flex items-center gap-1"
-                            title="Delete Candidate Profile"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </td>
+                          </div>
+                        </td>
                     </tr>
                   );
                 })
@@ -1545,6 +1645,63 @@ export default function TeamLeaderPortalPage() {
           </div>
         </div>
       </main>
+
+      {/* Floating 3-Dots Action Menu Portal */}
+      {menuAnchor && typeof document !== "undefined" && createPortal(
+        <>
+          <div
+            className="fixed inset-0 z-[98]"
+            onClick={() => setMenuAnchor(null)}
+          />
+          <div
+            style={{
+              position: "fixed",
+              top: `${menuAnchor.top}px`,
+              right: `${menuAnchor.right}px`,
+            }}
+            className="z-[99] w-32 bg-zinc-950 border border-zinc-800 rounded-xl shadow-2xl py-1 font-mono text-xs text-left"
+          >
+            <button
+              onClick={() => {
+                if (isPortalLocked) {
+                  showToast("Team Leader Portal data entry is currently locked!");
+                  setMenuAnchor(null);
+                  return;
+                }
+                const candId = menuAnchor.id;
+                setMenuAnchor(null);
+                setEditingCandidateId(candId);
+              }}
+              disabled={isPortalLocked}
+              className={cn("w-full text-left px-3.5 py-2 text-zinc-300 hover:text-white hover:bg-zinc-900 flex items-center gap-2 font-medium transition-colors", isPortalLocked && "opacity-50 cursor-not-allowed")}
+            >
+              <Edit className="w-3.5 h-3.5 text-[#86f5f6]" />
+              <span>Edit</span>
+            </button>
+            <button
+              onClick={() => {
+                if (isPortalLocked) {
+                  showToast("Team Leader Portal data entry is currently locked!");
+                  setMenuAnchor(null);
+                  return;
+                }
+                const candId = menuAnchor.id;
+                const cand = candidatesDirectory.find((c) => c.id === candId);
+                setMenuAnchor(null);
+                if (cand) {
+                  handleDeleteCandidateProfile(cand.id, cand.name);
+                }
+              }}
+              disabled={isPortalLocked}
+              className={cn("w-full text-left px-3.5 py-2 text-rose-400 hover:text-rose-300 hover:bg-rose-950/30 flex items-center gap-2 font-medium transition-colors", isPortalLocked && "opacity-50 cursor-not-allowed")}
+            >
+              <Trash2 className="w-3.5 h-3.5 text-rose-400" />
+              <span>Delete</span>
+            </button>
+          </div>
+        </>,
+        document.body
+      )}
     </div>
   );
 }

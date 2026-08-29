@@ -6,6 +6,8 @@ import { useState, useEffect } from "react";
 import { IsolatedOfficialHeader } from "@/components/layout/IsolatedOfficialHeader";
 import { DarkToast } from "@/components/ui/DarkToast";
 import { CompetitionEvent, Team, Candidate, EventCandidate, PrizeClaim } from "@/lib/types";
+import { createClient } from "@/lib/supabase/client";
+import { togglePortalLockServerAction } from "@/app/actions/adminActions";
 import {
   fetchEvents,
   fetchTeams,
@@ -19,6 +21,9 @@ import {
   deletePrizeClaimsByEvent,
   publishEventResults,
   revokeEventPublication,
+  fetchPortalLockStatus,
+  updatePortalLockStatus,
+  subscribeToPortalLockStatus,
 } from "@/lib/supabaseData";
 import { calculateEventCandidatesResults } from "@/lib/pointCalculator";
 import {
@@ -65,6 +70,8 @@ export function AdminConsoleClient({
   initialPrizeClaims,
 }: AdminConsoleClientProps) {
   const router = useRouter();
+  const supabase = createClient();
+
   const [events, setEvents] = useState<CompetitionEvent[]>(initialEvents);
   const [teams, setTeams] = useState<Team[]>(initialTeams);
   const [candidates, setCandidates] = useState<Candidate[]>(initialCandidates);
@@ -80,6 +87,48 @@ export function AdminConsoleClient({
   const [adjustmentHistory, setAdjustmentHistory] = useState<PointAdjustmentLog[]>([]);
   const [customDeltaMap, setCustomDeltaMap] = useState<Record<string, string>>({});
   const [toastMessage, setToastMessage] = useState("");
+
+  // Team Leader Portal Lock State
+  const [isTlPortalLocked, setIsTlPortalLocked] = useState<boolean>(false);
+  const [isTogglingLock, setIsTogglingLock] = useState<boolean>(false);
+
+  useEffect(() => {
+    fetchPortalLockStatus(supabase).then((status) => setIsTlPortalLocked(status));
+    const unsub = subscribeToPortalLockStatus((status) => setIsTlPortalLocked(status), supabase);
+    return () => unsub();
+  }, [supabase]);
+
+  const handleTogglePortalLock = async () => {
+    setIsTogglingLock(true);
+    const nextStatus = !isTlPortalLocked;
+
+    // Immediate optimistic state & localStorage update for responsive UI toggling
+    setIsTlPortalLocked(nextStatus);
+    if (typeof window !== "undefined") {
+      localStorage.setItem("is_tl_portal_locked", nextStatus ? "true" : "false");
+    }
+
+    const res = await togglePortalLockServerAction(nextStatus);
+
+    if (res.success) {
+      showToast(
+        nextStatus
+          ? "🔒 Team Leader Portal is now LOCKED. Candidate onboarding & data entry disabled!"
+          : "🔓 Team Leader Portal is now UNLOCKED. Candidate onboarding & data entry enabled."
+      );
+      router.refresh();
+    } else {
+      // Revert local state if server action failed
+      setIsTlPortalLocked(!nextStatus);
+      if (typeof window !== "undefined") {
+        localStorage.setItem("is_tl_portal_locked", (!nextStatus) ? "true" : "false");
+      }
+      showToast(`⚠️ Failed to update portal lock: ${res.error || "Database error"}`);
+    }
+
+    setIsTogglingLock(false);
+  };
+
 
   useEffect(() => {
     setEvents(initialEvents);
@@ -339,6 +388,62 @@ export function AdminConsoleClient({
               <RotateCcw className="w-4 h-4 text-[#86f5f6]" /> Recalculate Ranks
             </button>
           </div>
+        </div>
+
+        {/* System Portal Control: Team Leader Portal Lock */}
+        <div className="bg-zinc-950 rounded-2xl border border-zinc-800 p-6 flex flex-col md:flex-row md:items-center justify-between gap-6 shadow-xl">
+          <div className="flex items-start gap-4">
+            <div className={cn(
+              "p-3.5 rounded-2xl border flex items-center justify-center shrink-0",
+              isTlPortalLocked
+                ? "bg-rose-500/10 border-rose-500/30 text-rose-400"
+                : "bg-[#86f5f6]/10 border-[#86f5f6]/30 text-[#86f5f6]"
+            )}>
+              {isTlPortalLocked ? <Lock className="w-6 h-6" /> : <Unlock className="w-6 h-6" />}
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h3 className="text-lg font-bold text-white">Team Leader Portal Data Entry Lock</h3>
+                <span className={cn(
+                  "text-[10px] font-extrabold uppercase font-mono px-2.5 py-0.5 rounded-full border",
+                  isTlPortalLocked
+                    ? "bg-rose-500/20 text-rose-300 border-rose-500/40"
+                    : "bg-emerald-500/20 text-emerald-300 border-emerald-500/40"
+                )}>
+                  {isTlPortalLocked ? "LOCKED (Data Entry Closed)" : "UNLOCKED (Open)"}
+                </span>
+              </div>
+              <p className="text-xs text-zinc-400 mt-1 max-w-xl">
+                Lock candidate onboarding and event mapping across all team leader accounts (`/teamleader`).
+                When active, team leaders will see a closed deadline notification and all inputs will be disabled.
+              </p>
+            </div>
+          </div>
+
+          <button
+            onClick={handleTogglePortalLock}
+            disabled={isTogglingLock}
+            className={cn(
+              "px-6 py-3 rounded-xl font-mono font-bold text-xs inline-flex items-center justify-center gap-2 transition-all shrink-0 shadow-lg",
+              isTlPortalLocked
+                ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-500/30"
+                : "bg-rose-500/20 text-rose-300 border border-rose-500/40 hover:bg-rose-500/30"
+            )}
+          >
+            {isTogglingLock ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : isTlPortalLocked ? (
+              <>
+                <Unlock className="w-4 h-4" />
+                <span>Unlock Team Leader Portal</span>
+              </>
+            ) : (
+              <>
+                <Lock className="w-4 h-4" />
+                <span>Lock Team Leader Portal</span>
+              </>
+            )}
+          </button>
         </div>
 
         {/* Tab Navigation */}

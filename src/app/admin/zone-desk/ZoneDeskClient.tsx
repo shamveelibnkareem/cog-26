@@ -17,6 +17,7 @@ import {
   fetchRegistrations,
   fetchCandidates,
   deleteRegistration,
+  deleteCandidate,
   subscribeToRegistrations,
   subscribeToCandidates,
   isSupabaseConfigured,
@@ -64,6 +65,7 @@ interface CandidateGroup {
   teamName: string;
   teamColor: string;
   registrations: EventCandidate[];
+  candidateId?: string;
 }
 
 interface ZoneDeskClientProps {
@@ -310,6 +312,22 @@ export function ZoneDeskClient({
     showToast(`✓ Restored candidate registration for ${pending.candidateName}`);
   };
 
+  // Completely Delete Candidate Profile & All Mapped Events
+  const handleAdminDeleteCandidate = async (group: CandidateGroup) => {
+    const confirmMsg = `Are you sure you want to completely delete candidate "${group.candidateName}" [Chest No: ${group.chestNumber}]?\n\nThis will permanently delete their candidate profile from the database and remove all ${group.registrations.length} assigned competition event(s).`;
+    if (!window.confirm(confirmMsg)) return;
+
+    const candId = group.candidateId || group.registrations[0]?.candidate_id || group.groupKey;
+    const chestNo = group.chestNumber;
+
+    // Optimistic UI updates
+    setCandidates((prev) => prev.filter((c) => c.id !== candId && c.chest_number !== chestNo));
+    setRegistrations((prev) => prev.filter((r) => r.candidate_id !== candId && r.chest_number !== chestNo));
+
+    await deleteCandidate(candId, chestNo);
+    showToast(`✓ Completely deleted candidate profile for "${group.candidateName}"!`);
+  };
+
   const toggleRowExpansion = (key: string) => {
     setExpandedRows((prev) => ({
       ...prev,
@@ -352,6 +370,7 @@ export function ZoneDeskClient({
         teamName: officialTeamName,
         teamColor: officialTeamColor,
         registrations: [],
+        candidateId: cand.id,
       });
     });
 
@@ -865,6 +884,15 @@ export function ZoneDeskClient({
                               >
                                 <QrCode className="w-3.5 h-3.5" />
                                 <span>QR Pass</span>
+                              </button>
+
+                              <button
+                                onClick={() => handleAdminDeleteCandidate(group)}
+                                className="p-2 rounded-xl bg-rose-500/10 text-rose-400 hover:bg-rose-500/20 border border-rose-500/30 transition-all text-xs font-semibold inline-flex items-center gap-1.5"
+                                title="Completely delete candidate profile & event mappings"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                                <span className="hidden md:inline">Delete Candidate</span>
                               </button>
 
                               <button

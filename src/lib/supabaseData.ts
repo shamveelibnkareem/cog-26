@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/client";
+import { togglePortalLockServerAction } from "@/app/actions/adminActions";
 import {
   Team,
   Candidate,
@@ -298,6 +299,7 @@ export async function fetchCandidates(): Promise<Candidate[]> {
           qr_hash: c.qr_hash || `qr_hash_${c.id}`,
           total_points: c.total_points || 0,
           section: (c.zone || c.section || "Hizone") as "Hizone" | "Pzone" | "Dzone",
+          place: c.place || undefined,
         }));
       }
     } catch (err) {
@@ -331,6 +333,9 @@ export async function fetchCandidates(): Promise<Candidate[]> {
 
 /**
  * Insert a new base candidate profile into Supabase `candidates` table.
+ * 
+ * SCHEMA NOTE: Remember to manually add a 'place' column (Type: text, nullable)
+ * to the 'candidates' table in your Supabase dashboard if it doesn't exist yet.
  */
 export async function insertCandidate(cand: {
   id?: string;
@@ -339,6 +344,7 @@ export async function insertCandidate(cand: {
   team_name: string;
   team_color?: string;
   section?: "Hizone" | "Pzone" | "Dzone";
+  place?: string;
 }): Promise<Candidate> {
   const generatedId =
     cand.id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cand.id)
@@ -358,6 +364,7 @@ export async function insertCandidate(cand: {
     qr_hash: `qr_hash_${generatedId}`,
     total_points: 0,
     section: cand.section || "Hizone",
+    place: cand.place || undefined,
   };
 
   if (isSupabaseConfigured()) {
@@ -370,6 +377,7 @@ export async function insertCandidate(cand: {
         team_color: cand.team_color || "#3B82F6",
         class_grade: "Grade 11-A",
         zone: cand.section || "Hizone",
+        place: cand.place || null,
       };
 
       // Only pass id in payload if it is a valid UUID
@@ -408,17 +416,23 @@ export async function insertCandidate(cand: {
 }
 
 /**
- * Delete a candidate profile and their event assignments from Supabase.
+ * Delete a candidate profile and all their event assignments from Supabase.
  */
-export async function deleteCandidate(candidateId: string): Promise<boolean> {
+export async function deleteCandidate(candidateId: string, chestNumber?: string): Promise<boolean> {
   if (!isSupabaseConfigured()) return true;
 
   try {
     const supabase = createClient();
-    const { error: err1 } = await supabase
-      .from("event_candidates")
-      .delete()
-      .eq("candidate_id", candidateId);
+    let query1 = supabase.from("event_candidates").delete();
+    if (chestNumber && candidateId) {
+      query1 = query1.or(`candidate_id.eq.${candidateId},chest_number.eq.${chestNumber}`);
+    } else if (chestNumber) {
+      query1 = query1.eq("chest_number", chestNumber);
+    } else {
+      query1 = query1.eq("candidate_id", candidateId);
+    }
+
+    const { error: err1 } = await query1;
     if (err1) {
       console.error(
         "[Supabase Delete Error (event_candidates)]:",
@@ -429,10 +443,16 @@ export async function deleteCandidate(candidateId: string): Promise<boolean> {
       );
     }
 
-    const { error: err2 } = await supabase
-      .from("candidates")
-      .delete()
-      .eq("id", candidateId);
+    let query2 = supabase.from("candidates").delete();
+    if (chestNumber && candidateId) {
+      query2 = query2.or(`id.eq.${candidateId},chest_no.eq.${chestNumber},chest_number.eq.${chestNumber}`);
+    } else if (chestNumber) {
+      query2 = query2.or(`chest_no.eq.${chestNumber},chest_number.eq.${chestNumber}`);
+    } else {
+      query2 = query2.eq("id", candidateId);
+    }
+
+    const { error: err2 } = await query2;
     if (err2) {
       console.error(
         "[Supabase Delete Error (candidates)]:",
@@ -1314,6 +1334,7 @@ export function subscribeToCandidates(
           qr_hash: c.qr_hash || `qr_hash_${c.id}`,
           total_points: c.total_points || 0,
           section: (c.zone || c.section || "Hizone") as "Hizone" | "Pzone" | "Dzone",
+          place: c.place || undefined,
         };
         onInsert(cand);
       }
@@ -1344,6 +1365,7 @@ export function subscribeToCandidates(
           qr_hash: c.qr_hash || `qr_hash_${c.id}`,
           total_points: c.total_points || 0,
           section: (c.zone || c.section || "Hizone") as "Hizone" | "Pzone" | "Dzone",
+          place: c.place || undefined,
         };
         onUpdate(cand);
       }
@@ -1826,3 +1848,101 @@ export async function cleanupDuplicateRegistrations(): Promise<{ deletedCount: n
     return { deletedCount: 0 };
   }
 }
+
+const PORTAL_LOCK_KEY = "is_tl_portal_locked";
+
+/**
+ * Fetch Team Leader Portal lock status from Supabase / localStorage.
+ * 
+ * SCHEMA NOTE: Remember to manually create table 'system_settings' (setting_key text primary key, setting_value text)
+ * in your Supabase dashboard if it doesn't exist yet.
+ */
+export async function fetchPortalLockStatus(customClient?: any): Promise<boolean> {
+  if (isSupabaseConfigured()) {
+    try {
+      const supabase = customClient || createClient();
+
+      const { data, error } = await supabase
+        .from("system_settings")
+        .select("setting_value")
+        .eq("setting_key", PORTAL_LOCK_KEY)
+        .maybeSingle();
+
+      if (!error && data && data.setting_value !== undefined && data.setting_value !== null) {
+        const isLocked = String(data.setting_value).trim() === "true" || data.setting_value === true;
+        if (typeof window !== "undefined") {
+          localStorage.setItem(PORTAL_LOCK_KEY, isLocked ? "true" : "false");
+        }
+        return isLocked;
+      }
+    } catch (err) {
+      console.error("Error fetching portal lock status from Supabase:", err);
+    }
+  }
+
+  if (typeof window !== "undefined") {
+    const local = localStorage.getItem(PORTAL_LOCK_KEY);
+    if (local !== null) {
+      return local === "true";
+    }
+  }
+
+  return false;
+}
+
+/**
+ * Update Team Leader Portal lock status in Supabase & localStorage using Next.js Server Action.
+ */
+export async function updatePortalLockStatus(isLocked: boolean, customClient?: any): Promise<boolean> {
+  if (typeof window !== "undefined") {
+    localStorage.setItem(PORTAL_LOCK_KEY, isLocked ? "true" : "false");
+  }
+
+  if (isSupabaseConfigured()) {
+    try {
+      const res = await togglePortalLockServerAction(isLocked);
+      if (!res.success && res.error) {
+        console.error("Error updating portal lock status via Server Action:", res.error);
+      }
+    } catch (err) {
+      console.error("Exception updating portal lock status:", err);
+    }
+  }
+
+  return isLocked;
+}
+
+
+/**
+ * Subscribe to real-time changes on Supabase `system_settings` table.
+ */
+export function subscribeToPortalLockStatus(onChange: (isLocked: boolean) => void, customClient?: any): () => void {
+  if (!isSupabaseConfigured()) {
+    return () => {};
+  }
+
+  const supabase = customClient || createClient();
+  const channel = supabase
+    .channel("realtime-system-settings")
+    .on(
+      "postgres_changes",
+      { event: "*", schema: "public", table: "system_settings" },
+      (payload: any) => {
+        const newRow = payload.new as any;
+        if (newRow && newRow.setting_key === PORTAL_LOCK_KEY) {
+          const isLocked = newRow.setting_value === "true";
+          if (typeof window !== "undefined") {
+            localStorage.setItem(PORTAL_LOCK_KEY, isLocked ? "true" : "false");
+          }
+          onChange(isLocked);
+        }
+      }
+    )
+    .subscribe();
+
+
+  return () => {
+    supabase.removeChannel(channel);
+  };
+}
+

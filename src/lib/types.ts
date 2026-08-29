@@ -39,6 +39,7 @@ export interface Candidate {
   qr_hash: string;
   total_points: number;
   section?: 'Hizone' | 'Pzone' | 'Dzone';
+  place?: string;
 }
 
 export interface CompetitionEvent {
@@ -283,6 +284,54 @@ export function getZoneCode(zone: string): string {
   return "40";
 }
 
+const DEFAULT_TEAM_INDEX_MAP: Record<string, number> = {
+  nablax: 1,
+  matrix: 2,
+  scalarx: 3,
+  deciphy: 4,
+  axiophy: 5,
+  ethophy: 6,
+  radiphy: 7,
+  nomophy: 8,
+  logiphy: 9,
+  metriphy: 10,
+};
+
+export function getTeamIndex(team: Team | string | undefined, allTeams: Team[] = []): number {
+  if (!team) return 1;
+
+  let teamObj: Team | undefined;
+  let teamNameStr = "";
+
+  if (typeof team === "string") {
+    teamNameStr = team;
+    teamObj = allTeams.find(
+      (t) => t.id.toLowerCase() === team.toLowerCase() || t.name.toLowerCase() === team.toLowerCase()
+    );
+  } else {
+    teamObj = team;
+    teamNameStr = team.name;
+  }
+
+  const nameKey = teamNameStr.toLowerCase().trim();
+  if (DEFAULT_TEAM_INDEX_MAP[nameKey]) {
+    return DEFAULT_TEAM_INDEX_MAP[nameKey];
+  }
+
+  if (teamObj && typeof teamObj.team_index === "number" && teamObj.team_index > 0) {
+    return teamObj.team_index;
+  }
+
+  if (allTeams.length > 0) {
+    const idx = allTeams.findIndex(
+      (t) => t.id === teamObj?.id || t.name.toLowerCase() === nameKey
+    );
+    if (idx !== -1) return idx + 1;
+  }
+
+  return 1;
+}
+
 export function generateSmartChestNumber(
   zone: string,
   team: Team | string,
@@ -290,23 +339,42 @@ export function generateSmartChestNumber(
   allTeams: Team[] = []
 ): string {
   const zoneCode = getZoneCode(zone);
+  const teamIndex = getTeamIndex(team, allTeams);
 
-  let teamObj: Team | undefined;
+  let teamName = "";
   if (typeof team === "string") {
-    teamObj = allTeams.find((t) => t.id === team || t.name === team);
-  } else {
-    teamObj = team;
+    teamName = team.toLowerCase().trim();
+  } else if (team && team.name) {
+    teamName = team.name.toLowerCase().trim();
   }
 
-  const teamIndex = teamObj?.team_index ?? 1;
-  const teamName = teamObj?.name;
+  // Filter items matching this specific team
+  const teamMembers = existingItems.filter((r) => {
+    if (!r) return false;
+    const rTeam = (r.team_name || "").toLowerCase().trim();
+    if (teamName) {
+      return rTeam === teamName;
+    }
+    return true;
+  });
 
-  const teamMembers = existingItems.filter((r) =>
-    teamName ? (r.team_name || "").toLowerCase() === teamName.toLowerCase() : true
-  );
+  // Find the highest existing numeric sequence for prefix COG + zoneCode + teamIndex
+  const prefix = `COG${zoneCode}${teamIndex}`;
+  let maxSeq = 0;
 
-  const memberSeq = teamMembers.length + 1;
-  return `COG${zoneCode}${teamIndex}${memberSeq}`;
+  for (const item of existingItems) {
+    const chest = (item.chest_number || "").trim().toUpperCase();
+    if (chest.startsWith(prefix)) {
+      const seqStr = chest.substring(prefix.length);
+      const seqNum = parseInt(seqStr, 10);
+      if (!isNaN(seqNum) && seqNum > maxSeq) {
+        maxSeq = seqNum;
+      }
+    }
+  }
+
+  const nextSeq = Math.max(maxSeq + 1, teamMembers.length + 1);
+  return `${prefix}${nextSeq}`;
 }
 
 export function getEventsBySection(

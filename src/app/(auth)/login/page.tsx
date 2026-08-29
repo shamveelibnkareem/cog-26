@@ -1,272 +1,142 @@
 "use client";
 
-import { useState, Suspense } from "react";
-import { useSearchParams } from "next/navigation";
+import Link from "next/link";
 import { Navbar } from "@/components/layout/Navbar";
 import {
   Shield,
-  KeyRound,
   ClipboardCheck,
   QrCode,
   Gift,
   ArrowRight,
   Lock,
-  AlertCircle,
-  CheckCircle2,
+  User,
+  Users,
+  Sparkles,
 } from "lucide-react";
-import { cn } from "@/lib/utils";
-import { MOCK_USER_CREDENTIALS } from "@/lib/types";
 
-function LoginForm() {
-  const searchParams = useSearchParams();
-  const redirectTo = searchParams?.get("redirectTo") || "";
-
-  const [selectedRole, setSelectedRole] = useState<
-    "admin" | "judge" | "invigilator" | "prize-team"
-  >("admin");
-  const [password, setPassword] = useState("");
-  const [errorMessage, setErrorMessage] = useState("");
-  const [successMessage, setSuccessMessage] = useState("");
-
-  const currentRoleInfo = MOCK_USER_CREDENTIALS[selectedRole];
-
-  const handleSelectRole = (
-    role: "admin" | "judge" | "invigilator" | "prize-team"
-  ) => {
-    setSelectedRole(role);
-    setErrorMessage("");
-    setPassword("");
-  };
-
-  const handleAutoFill = (
-    role: "admin" | "judge" | "invigilator" | "prize-team"
-  ) => {
-    setSelectedRole(role);
-    setPassword(MOCK_USER_CREDENTIALS[role].password);
-    setErrorMessage("");
-  };
-
-  const handleLoginSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    setErrorMessage("");
-
-    let authenticatedRole: string | null = null;
-
-    if (password.trim() === currentRoleInfo.password) {
-      authenticatedRole = selectedRole;
-    } else {
-      const matchedRoleEntry = Object.values(MOCK_USER_CREDENTIALS).find(
-        (cred) => cred.password === password.trim()
-      );
-      if (matchedRoleEntry) {
-        authenticatedRole = matchedRoleEntry.role;
-      }
-    }
-
-    if (!authenticatedRole) {
-      setErrorMessage(
-        `Invalid password for ${currentRoleInfo.roleName}. Use dummy password "${currentRoleInfo.password}"`
-      );
-      return;
-    }
-
-    const matchedCreds = MOCK_USER_CREDENTIALS[authenticatedRole];
-
-    document.cookie = `mock_auth_role=${authenticatedRole}; path=/; max-age=86400; SameSite=Lax`;
-    document.cookie = `mock_auth_authenticated=true; path=/; max-age=86400; SameSite=Lax`;
-
-    setSuccessMessage(`Access Granted! Redirecting to ${matchedCreds.roleName}...`);
-
-    setTimeout(() => {
-      if (redirectTo && redirectTo.startsWith("/")) {
-        window.location.href = redirectTo;
-      } else {
-        window.location.href = matchedCreds.portalPath;
-      }
-    }, 600);
-  };
-
-  const roleIcons: Record<
-    "admin" | "judge" | "invigilator" | "prize-team",
-    React.ElementType
-  > = {
-    admin: Shield,
-    judge: ClipboardCheck,
-    invigilator: QrCode,
-    "prize-team": Gift,
-  };
+export default function LoginPage() {
+  const portalRoutes = [
+    {
+      title: "Director & Admin Portal",
+      href: "/login/admin",
+      icon: Shield,
+      description: "Director operations, manual result publishing & house rank management",
+      badge: "Supabase Auth",
+      color: "from-[#86f5f6]/20 to-[#f5f8a9]/10",
+      accent: "text-[#86f5f6]",
+    },
+    {
+      title: "Digital Judge Portal",
+      href: "/login/judge",
+      icon: ClipboardCheck,
+      description: "Tablet score entry, criterion evaluation & live judging console",
+      badge: "Official Judge",
+      color: "from-[#86f5f6]/15 to-transparent",
+      accent: "text-[#86f5f6]",
+    },
+    {
+      title: "Venue Invigilator Desk",
+      href: "/login/invigilator",
+      icon: QrCode,
+      description: "Venue check-in desk, QR pass scanner & hall attendance",
+      badge: "Hall Security",
+      color: "from-[#f5f8a9]/15 to-transparent",
+      accent: "text-[#f5f8a9]",
+    },
+    {
+      title: "Prize & Ceremonies Desk",
+      href: "/login/prize-team",
+      icon: Gift,
+      description: "Physical medal claims, candidate logistics & award handovers",
+      badge: "Prize Logistics",
+      color: "from-[#86f5f6]/15 to-transparent",
+      accent: "text-[#86f5f6]",
+    },
+  ];
 
   return (
-    <div className="w-full max-w-lg bg-zinc-950 p-6 sm:p-8 rounded-3xl border border-[#86f5f6]/20 space-y-6">
-      {/* Header */}
-      <div className="text-center space-y-2">
-        <div className="w-12 h-12 rounded-2xl bg-[#86f5f6]/10 border border-[#86f5f6]/30 flex items-center justify-center text-[#86f5f6] mx-auto">
-          <Lock className="w-6 h-6" />
-        </div>
-        <h1 className="text-2xl font-bold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9]">
-          Official Portal Access
-        </h1>
-        <p className="text-xs text-zinc-400">
-          Select portal role and enter competition credentials
-        </p>
-      </div>
+    <div className="min-h-screen bg-black text-white flex flex-col font-sans">
+      <Navbar />
 
-      {redirectTo && (
-        <div className="p-3 bg-[#86f5f6]/10 border border-[#86f5f6]/30 rounded-2xl flex items-center gap-2.5 text-xs text-[#86f5f6]">
-          <AlertCircle className="w-4 h-4 shrink-0 text-[#86f5f6]" />
-          <span>
-            Authentication required to access <strong>{redirectTo}</strong>. Please sign in below.
-          </span>
-        </div>
-      )}
-
-      {/* Role Selector Grid */}
-      <div className="space-y-2">
-        <div className="flex items-center justify-between">
-          <span className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider block font-mono">
-            Select Official Portal Role
-          </span>
-          <span className="text-[10px] text-[#86f5f6] font-mono font-bold">
-            Mock Auth System
-          </span>
+      <main className="max-w-5xl mx-auto px-4 sm:px-6 py-12 flex-1 w-full flex flex-col items-center justify-center space-y-8">
+        {/* Header */}
+        <div className="text-center space-y-3 max-w-xl">
+          <div className="w-12 h-12 rounded-2xl bg-[#86f5f6]/10 border border-[#86f5f6]/30 flex items-center justify-center text-[#86f5f6] mx-auto">
+            <Lock className="w-6 h-6" />
+          </div>
+          <h1 className="text-3xl font-bold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9]">
+            Official Portal Directory
+          </h1>
+          <p className="text-xs text-zinc-400 font-mono">
+            Select your official festival role to access your dedicated security login portal.
+          </p>
         </div>
 
-        <div className="grid grid-cols-2 gap-2.5">
-          {(
-            Object.keys(MOCK_USER_CREDENTIALS) as Array<
-              keyof typeof MOCK_USER_CREDENTIALS
-            >
-          ).map((roleKey) => {
-            const role = roleKey as "admin" | "judge" | "invigilator" | "prize-team";
-            const cred = MOCK_USER_CREDENTIALS[role];
-            const Icon = roleIcons[role];
-            const isSelected = selectedRole === role;
-
+        {/* 4 Distinct Portal Entry Cards */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 w-full">
+          {portalRoutes.map((portal) => {
+            const Icon = portal.icon;
             return (
-              <button
-                key={role}
-                type="button"
-                onClick={() => handleSelectRole(role)}
-                className={cn(
-                  "p-3 rounded-2xl border text-left transition-all relative overflow-hidden group",
-                  isSelected
-                    ? "border-[#86f5f6] bg-gradient-to-r from-[#86f5f6]/20 to-[#f5f8a9]/20 text-white"
-                    : "border-zinc-800 bg-black hover:border-zinc-700 text-zinc-300"
-                )}
+              <Link
+                key={portal.href}
+                href={portal.href}
+                className="group p-6 rounded-3xl border border-zinc-800 bg-zinc-950 hover:border-[#86f5f6]/40 transition-all hover:scale-[1.01] flex flex-col justify-between space-y-4 shadow-xl relative overflow-hidden"
               >
-                <div className="flex items-center justify-between mb-1">
-                  <Icon
-                    className={cn(
-                      "w-4 h-4",
-                      isSelected ? "text-[#86f5f6]" : "text-zinc-400"
-                    )}
-                  />
-                  {isSelected && (
-                    <span className="w-2 h-2 rounded-full bg-[#86f5f6] animate-pulse" />
-                  )}
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div className="w-10 h-10 rounded-xl bg-black border border-zinc-800 flex items-center justify-center group-hover:border-[#86f5f6]/40 transition-colors">
+                      <Icon className={`w-5 h-5 ${portal.accent}`} />
+                    </div>
+                    <span className="text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-black border border-zinc-800 text-zinc-400 group-hover:text-white transition-colors">
+                      {portal.badge}
+                    </span>
+                  </div>
+
+                  <div>
+                    <h2 className="text-lg font-bold text-white group-hover:text-[#86f5f6] transition-colors flex items-center gap-2">
+                      {portal.title}
+                    </h2>
+                    <p className="text-xs text-zinc-400 mt-1 line-clamp-2">
+                      {portal.description}
+                    </p>
+                  </div>
                 </div>
-                <span className="text-xs font-bold block text-white">
-                  {cred.roleName}
-                </span>
-                <span className="text-[10px] text-zinc-500 line-clamp-1">
-                  {cred.description}
-                </span>
-              </button>
+
+                <div className="pt-3 border-t border-zinc-900 flex items-center justify-between text-xs font-mono font-bold text-[#86f5f6]">
+                  <span>Proceed to Login</span>
+                  <ArrowRight className="w-4 h-4 text-[#86f5f6] group-hover:translate-x-1 transition-transform" />
+                </div>
+              </Link>
             );
           })}
         </div>
-      </div>
 
-      {/* Credentials Hint Banner */}
-      <div className="p-3.5 bg-black rounded-2xl border border-zinc-800 space-y-2">
-        <div className="flex items-center justify-between text-xs">
-          <span className="text-zinc-400 font-semibold flex items-center gap-1.5">
-            <KeyRound className="w-3.5 h-3.5 text-[#86f5f6]" />
-            Password for <strong>{currentRoleInfo.roleName}</strong>:
+        {/* External / Public Portals Links */}
+        <div className="pt-4 border-t border-zinc-900 w-full max-w-xl text-center space-y-3">
+          <span className="text-xs text-zinc-500 font-mono block">
+            Public & Participant Portals:
           </span>
-          <code className="bg-[#86f5f6]/10 text-[#86f5f6] px-2 py-0.5 rounded font-mono text-xs font-bold border border-[#86f5f6]/30">
-            {currentRoleInfo.password}
-          </code>
+          <div className="flex flex-wrap justify-center gap-3">
+            <Link
+              href="/student"
+              className="inline-flex items-center gap-1.5 text-xs font-mono font-bold text-[#86f5f6] hover:text-white px-4 py-2 rounded-xl bg-zinc-950 border border-zinc-800 hover:border-[#86f5f6]/40 transition-all"
+            >
+              <User className="w-3.5 h-3.5" />
+              <span>Student Pass & Certificates (/student)</span>
+            </Link>
+
+            <Link
+              href="/teamleader"
+              className="inline-flex items-center gap-1.5 text-xs font-mono font-bold text-[#f5f8a9] hover:text-white px-4 py-2 rounded-xl bg-zinc-950 border border-zinc-800 hover:border-[#f5f8a9]/40 transition-all"
+            >
+              <Users className="w-3.5 h-3.5" />
+              <span>Team Leader Portal (/teamleader)</span>
+            </Link>
+          </div>
         </div>
-        <button
-          type="button"
-          onClick={() => handleAutoFill(selectedRole)}
-          className="w-full text-center text-[11px] font-bold text-[#86f5f6] hover:text-white py-1 rounded bg-zinc-950 border border-zinc-800 hover:border-[#86f5f6]/30 transition-all font-mono"
-        >
-          Auto-Fill Demo Password ({currentRoleInfo.password})
-        </button>
-      </div>
-
-      {/* Error & Success Messages */}
-      {errorMessage && (
-        <div className="p-3 bg-rose-500/10 border border-rose-500/30 rounded-2xl text-xs text-rose-300 flex items-center gap-2">
-          <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
-          <span>{errorMessage}</span>
-        </div>
-      )}
-
-      {successMessage && (
-        <div className="p-3 bg-emerald-500/10 border border-emerald-500/30 rounded-2xl text-xs text-emerald-300 flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
-          <span>{successMessage}</span>
-        </div>
-      )}
-
-      {/* Login Form */}
-      <form onSubmit={handleLoginSubmit} className="space-y-4">
-        <div>
-          <label className="text-xs font-bold text-zinc-400 block mb-1 font-mono">
-            Target Role Portal
-          </label>
-          <input
-            type="text"
-            readOnly
-            value={`${currentRoleInfo.roleName} (${currentRoleInfo.portalPath})`}
-            className="w-full bg-black border border-zinc-800 text-zinc-300 rounded-xl px-4 py-2.5 text-xs font-semibold focus:outline-none cursor-not-allowed font-mono"
-          />
-        </div>
-
-        <div>
-          <label className="text-xs font-bold text-zinc-400 block mb-1 font-mono">
-            Dummy Password
-          </label>
-          <input
-            type="password"
-            placeholder={`Enter password (e.g. ${currentRoleInfo.password})`}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            className="w-full bg-black border border-zinc-800 text-white rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-[#86f5f6]/50 font-mono"
-            required
-          />
-        </div>
-
-        <button
-          type="submit"
-          className="w-full py-3.5 rounded-xl font-extrabold text-sm bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black transition-all hover:scale-[1.01] flex items-center justify-center gap-2"
-        >
-          Authenticate & Enter {currentRoleInfo.roleName} <ArrowRight className="w-4 h-4 text-black" />
-        </button>
-      </form>
-    </div>
-  );
-}
-
-export default function LoginPage() {
-  return (
-    <div className="min-h-screen bg-black text-white flex flex-col">
-      <Navbar />
-
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-12 flex-1 w-full flex items-center justify-center">
-        <Suspense
-          fallback={
-            <div className="text-zinc-400 text-xs animate-pulse font-mono">
-              Loading portal security console...
-            </div>
-          }
-        >
-          <LoginForm />
-        </Suspense>
       </main>
     </div>
   );
 }
+
+
