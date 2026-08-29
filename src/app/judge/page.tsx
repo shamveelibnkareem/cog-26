@@ -23,15 +23,35 @@ export default function JudgePortalPage() {
     loadData();
   }, []);
 
-  const filteredEvents = events.filter((evt) => {
-    const q = searchQuery.toLowerCase().trim();
-    if (!q) return true;
-    return (
-      evt.name.toLowerCase().includes(q) ||
-      evt.category.toLowerCase().includes(q) ||
-      (evt.venue && evt.venue.toLowerCase().includes(q))
-    );
-  });
+  const statusPriority: Record<string, number> = {
+    live: 1,
+    LIVE: 1,
+    pending: 2,
+    PENDING: 2,
+    completed: 3,
+    COMPLETED: 3,
+    PUBLISHED: 4,
+    published: 4,
+  };
+
+  const filteredEvents = events
+    .filter((evt) => {
+      const q = searchQuery.toLowerCase().trim();
+      if (!q) return true;
+      return (
+        evt.name.toLowerCase().includes(q) ||
+        evt.category.toLowerCase().includes(q) ||
+        (evt.venue && evt.venue.toLowerCase().includes(q))
+      );
+    })
+    .sort((a, b) => {
+      const prioA = statusPriority[a.status] ?? 99;
+      const prioB = statusPriority[b.status] ?? 99;
+      if (prioA !== prioB) {
+        return prioA - prioB;
+      }
+      return a.name.localeCompare(b.name);
+    });
 
   if (isLoading) {
     return (
@@ -123,81 +143,83 @@ export default function JudgePortalPage() {
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
               {filteredEvents.map((evt) => {
-              const isLive = evt.status === "live";
-              const isCompleted = evt.status === "completed";
+                const isLive = evt.status === "live";
+                const isCompleted = evt.status === "completed" || evt.status === "PUBLISHED" || evt.publication_status === "published";
+                const isPending = evt.status === "pending" || (!isLive && !isCompleted);
 
-              return (
-                <div
-                  key={evt.id}
-                  className={cn(
-                    "p-6 rounded-2xl border transition-all flex flex-col justify-between space-y-6 bg-zinc-950",
-                    isLive
-                      ? "border-[#86f5f6]/50"
-                      : isCompleted
-                      ? "border-zinc-800 opacity-90"
-                      : "border-zinc-800"
-                  )}
-                >
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between">
-                      <span className="px-2.5 py-1 rounded-full text-[11px] font-mono font-bold uppercase tracking-wider bg-black text-[#86f5f6] border border-[#86f5f6]/30">
-                        {evt.category}
-                      </span>
-
-                      <span
-                        className={cn(
-                          "px-2.5 py-1 rounded-full text-xs font-mono font-bold uppercase tracking-wider flex items-center gap-1",
-                          isLive
-                            ? "bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/30"
-                            : isCompleted
-                            ? "bg-zinc-900 text-zinc-400 border border-zinc-800"
-                            : "bg-[#f5f8a9]/10 text-[#f5f8a9] border border-[#f5f8a9]/30"
-                        )}
-                      >
-                        {isLive && <span className="w-2 h-2 rounded-full bg-[#86f5f6] animate-pulse" />}
-                        {evt.status}
-                      </span>
-                    </div>
-
-                    <h3 className="text-xl font-bold text-white tracking-tight">{evt.name}</h3>
-
-                    <div className="space-y-1.5 text-xs text-zinc-400 pt-2 border-t border-zinc-900 font-mono">
-                      <div className="flex items-center gap-2">
-                        <MapPin className="w-4 h-4 text-[#86f5f6] shrink-0" />
-                        <span>{evt.venue}</span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <Users className="w-4 h-4 text-[#f5f8a9] shrink-0" />
-                        <span>{evt.enrolled_count} Enrolled Candidates</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <Link
-                    href={`/judge/${evt.id}`}
+                return (
+                  <div
+                    key={evt.id}
                     className={cn(
-                      "w-full py-3 px-4 rounded-xl font-extrabold text-center text-sm flex items-center justify-center gap-2 transition-all",
+                      "p-6 rounded-2xl border transition-all flex flex-col justify-between space-y-6 bg-zinc-950",
                       isLive
-                        ? "bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black hover:scale-[1.02]"
+                        ? "border-[#86f5f6]/50 shadow-lg shadow-[#86f5f6]/5"
                         : isCompleted
-                        ? "bg-black text-zinc-300 border border-zinc-800 hover:bg-zinc-900"
-                        : "bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black hover:scale-[1.02]"
+                        ? "border-zinc-800 opacity-90"
+                        : "border-zinc-900 opacity-75"
                     )}
                   >
-                    {isCompleted ? (
-                      <>
-                        <CheckCircle2 className="w-4 h-4 text-[#86f5f6]" /> Review Scores
-                      </>
-                    ) : (
-                      <>
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between">
+                        <span className="px-2.5 py-1 rounded-full text-[11px] font-mono font-bold uppercase tracking-wider bg-black text-[#86f5f6] border border-[#86f5f6]/30">
+                          {evt.category}
+                        </span>
+
+                        <span
+                          className={cn(
+                            "px-2.5 py-1 rounded-full text-xs font-mono font-bold uppercase tracking-wider flex items-center gap-1",
+                            isLive
+                              ? "bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/30"
+                              : isCompleted
+                              ? "bg-zinc-900 text-zinc-400 border border-zinc-800"
+                              : "bg-amber-500/10 text-amber-400 border border-amber-500/30"
+                          )}
+                        >
+                          {isLive && <span className="w-2 h-2 rounded-full bg-[#86f5f6] animate-pulse" />}
+                          {isPending ? "Pending" : evt.status}
+                        </span>
+                      </div>
+
+                      <h3 className="text-xl font-bold text-white tracking-tight">{evt.name}</h3>
+
+                      <div className="space-y-1.5 text-xs text-zinc-400 pt-2 border-t border-zinc-900 font-mono">
+                        <div className="flex items-center gap-2">
+                          <MapPin className="w-4 h-4 text-[#86f5f6] shrink-0" />
+                          <span>{evt.venue}</span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Users className="w-4 h-4 text-[#f5f8a9] shrink-0" />
+                          <span>{evt.enrolled_count} Enrolled Candidates</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {isLive ? (
+                      <Link
+                        href={`/judge/${evt.id}`}
+                        className="w-full py-3 px-4 rounded-xl font-extrabold text-center text-sm flex items-center justify-center gap-2 transition-all bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black hover:scale-[1.02] shadow-md"
+                      >
                         Start Judging Event <ArrowRight className="w-4 h-4 text-black" />
-                      </>
+                      </Link>
+                    ) : isCompleted ? (
+                      <Link
+                        href={`/judge/${evt.id}`}
+                        className="w-full py-3 px-4 rounded-xl font-extrabold text-center text-sm flex items-center justify-center gap-2 transition-all bg-black text-zinc-300 border border-zinc-800 hover:bg-zinc-900 font-mono text-xs"
+                      >
+                        <CheckCircle2 className="w-4 h-4 text-[#86f5f6]" /> Review Scores (Read-Only)
+                      </Link>
+                    ) : (
+                      <button
+                        disabled
+                        className="w-full py-3 px-4 rounded-xl font-bold text-center text-xs flex items-center justify-center gap-2 bg-zinc-900 text-zinc-500 border border-zinc-800/80 cursor-not-allowed opacity-60 font-mono"
+                      >
+                        <Clock className="w-4 h-4 text-zinc-500" /> Waiting for Invigilator (Pending)
+                      </button>
                     )}
-                  </Link>
-                </div>
-              );
-            })}
-          </div>
+                  </div>
+                );
+              })}
+            </div>
           )}
         </div>
       </main>

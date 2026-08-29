@@ -50,12 +50,13 @@ export interface CompetitionEvent {
   venue: string;
   scheduled_time: string;
   max_judges: number;
-  status: 'pending' | 'live' | 'completed' | 'PENDING_ADMIN_APPROVAL' | 'PUBLISHED';
+  status: 'pending' | 'live' | 'completed' | 'PENDING_ADMIN_APPROVAL' | 'PUBLISHED' | 'published';
   enrolled_count: number;
   event_type?: 'Individual' | 'Group';
   participant_count?: number;
   max_per_team?: number;
   publication_status?: 'draft' | 'pending' | 'submitted' | 'under_review' | 'published';
+  publish_sequence?: number;
   is_group_event?: boolean;
   group_size?: number;
 }
@@ -80,7 +81,7 @@ export interface EventCandidate {
   raw_judge_score?: number;
   admin_override_score?: number;
   publication_status?: 'draft' | 'pending' | 'submitted' | 'under_review' | 'published';
-  status?: 'pending' | 'PENDING_ADMIN_APPROVAL' | 'PUBLISHED';
+  status?: 'pending' | 'PENDING_ADMIN_APPROVAL' | 'PUBLISHED' | 'published';
   avg_score?: number;
   section?: 'Hizone' | 'Pzone' | 'Dzone';
 }

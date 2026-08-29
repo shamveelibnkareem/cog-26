@@ -22,6 +22,29 @@ export function isSupabaseConfigured(): boolean {
   );
 }
 
+/**
+ * Helper function to ensure an ID string matches a standard UUID RFC4122 v4 format.
+ * If the input string is invalid or prefixed (e.g., 'prize-123'), generates a clean valid UUID.
+ */
+export function toUUID(id?: string): string {
+  if (id) {
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id);
+    if (isUuid) return id;
+  }
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    try {
+      return crypto.randomUUID();
+    } catch {
+      // Fallback
+    }
+  }
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === "x" ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
+
 // Initial fallback seeds used solely for initial Supabase Postgres table seeding
 const INITIAL_SEED_TEAMS: Team[] = [
   { id: "team-nablax", name: "NABLAX", code: "NBL", houseCode: "NBL", passcode: "nablax@245", team_index: 1, color_hex: "#3B82F6", logo_symbol: "NBL", zone: "HI_ZONE", participating_zones: ["HI_ZONE_CAMPUS", "D_ZONE", "P_ZONE"], zone_points: { HI_ZONE_CAMPUS: 45, HI_ZONE_INTER: 0, D_ZONE: 42, P_ZONE: 35 }, total_points: 122, gold_count: 5, silver_count: 4, bronze_count: 3 },
@@ -189,6 +212,30 @@ export async function fetchPublishedRegistrations(): Promise<EventCandidate[]> {
 }
 
 /**
+ * Fetch events that are strictly PUBLISHED for public view.
+ * Excludes LIVE, PENDING, and COMPLETED (unapproved) events from public payloads.
+ */
+export async function fetchPublishedEvents(): Promise<CompetitionEvent[]> {
+  const events = await fetchEvents();
+  const published = events.filter(
+    (e) => e.status === "PUBLISHED" || e.publication_status === "published"
+  );
+  return published
+    .sort((a, b) => {
+      if (a.publish_sequence != null && b.publish_sequence != null) {
+        return a.publish_sequence - b.publish_sequence;
+      }
+      if (a.publish_sequence != null) return -1;
+      if (b.publish_sequence != null) return 1;
+      return a.name.localeCompare(b.name);
+    })
+    .map((e, idx) => ({
+      ...e,
+      publish_sequence: e.publish_sequence ?? (idx + 1),
+    }));
+}
+
+/**
  * Fetch teams from Supabase `teams` table.
  */
 export async function fetchTeams(): Promise<Team[]> {
@@ -247,32 +294,63 @@ export async function fetchTeams(): Promise<Team[]> {
 }
 
 /**
- * Fetch events from Supabase `events` table.
+ * Fetch events from Supabase `events` table with dynamic enrolled candidate count.
  */
 export async function fetchEvents(): Promise<CompetitionEvent[]> {
-  if (!isSupabaseConfigured()) return INITIAL_SEED_EVENTS;
+  if (!isSupabaseConfigured()) {
+    const regs = INITIAL_SEED_REGISTRATIONS;
+    const countsMap = new Map<string, number>();
+    regs.forEach((r) => {
+      if (r.event_id) countsMap.set(r.event_id, (countsMap.get(r.event_id) || 0) + 1);
+    });
+
+    return INITIAL_SEED_EVENTS.map((e) => ({
+      ...e,
+      enrolled_count: countsMap.get(e.id) ?? e.enrolled_count ?? 0,
+    }));
+  }
 
   try {
     const supabase = createClient();
 
-    const { data, error } = await supabase.from("events").select("*");
-    if (error || !data || data.length === 0) return INITIAL_SEED_EVENTS;
+    const [eventsRes, candsRes] = await Promise.all([
+      supabase.from("events").select("*"),
+      supabase.from("event_candidates").select("event_id"),
+    ]);
 
-    return data.map((e: any) => ({
-      id: e.id,
-      name: e.name,
-      category: e.category,
-      bucket: e.bucket,
-      venue: e.venue,
-      scheduled_time: e.scheduled_time,
-      max_judges: e.max_judges,
-      status: e.status,
-      enrolled_count: e.enrolled_count,
-      event_type: e.event_type || "Individual",
-      participant_count: e.participant_count || 1,
-      group_size: Number(e.group_size) || (e.event_type === "Group" ? 4 : 1),
-      max_per_team: Number(e.max_per_team) || (e.event_type === "Group" ? 1 : (e.category === "Off-Stage" ? 3 : 2)),
-    }));
+    if (eventsRes.error || !eventsRes.data || eventsRes.data.length === 0) {
+      return INITIAL_SEED_EVENTS;
+    }
+
+    const countsMap = new Map<string, number>();
+    if (candsRes.data) {
+      candsRes.data.forEach((c: any) => {
+        if (c.event_id) {
+          countsMap.set(c.event_id, (countsMap.get(c.event_id) || 0) + 1);
+        }
+      });
+    }
+
+    return eventsRes.data.map((e: any) => {
+      const realTimeCount = countsMap.get(e.id) ?? Number(e.enrolled_count) ?? 0;
+      return {
+        id: e.id,
+        name: e.name,
+        category: e.category,
+        bucket: e.bucket,
+        venue: e.venue,
+        scheduled_time: e.scheduled_time,
+        max_judges: e.max_judges,
+        status: e.status,
+        enrolled_count: realTimeCount,
+        event_type: e.event_type || "Individual",
+        participant_count: e.participant_count || 1,
+        group_size: Number(e.group_size) || (e.event_type === "Group" ? 4 : 1),
+        max_per_team: Number(e.max_per_team) || (e.event_type === "Group" ? 1 : (e.category === "Off-Stage" ? 3 : 2)),
+        publish_sequence: typeof e.publish_sequence === "number" ? e.publish_sequence : typeof e.publish_sequence === "string" ? parseInt(e.publish_sequence, 10) : undefined,
+        publication_status: e.publication_status,
+      };
+    });
   } catch (err) {
     console.error("Error fetching events from Supabase:", err);
     return INITIAL_SEED_EVENTS;
@@ -560,19 +638,15 @@ export async function fetchPrizeClaims(): Promise<PrizeClaim[]> {
 /**
  * Insert or update a prize claim record in Supabase `prize_claims` table.
  */
-export async function insertPrizeClaim(claim: PrizeClaim): Promise<boolean> {
+export async function insertPrizeClaim(claim: Partial<PrizeClaim>): Promise<boolean> {
   if (!isSupabaseConfigured()) return true;
 
   try {
     const supabase = createClient();
-    const generatedId =
-      claim.id ||
-      (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-        ? crypto.randomUUID()
-        : `prize-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`);
+    const validId = toUUID(claim.id);
 
-    const payload = {
-      id: generatedId,
+    const payload: Record<string, any> = {
+      id: validId,
       candidate_id: claim.candidate_id || "cand-1",
       candidate_name: claim.candidate_name || "Candidate",
       chest_number: claim.chest_number || "COG4011",
@@ -587,19 +661,24 @@ export async function insertPrizeClaim(claim: PrizeClaim): Promise<boolean> {
     const { error } = await supabase.from("prize_claims").upsert([payload]);
 
     if (error) {
-      const errorDetails = error.message || error.details || error.hint || error.code || JSON.stringify(error, null, 2);
-      console.error("Failed to insert prize claim into Supabase:", errorDetails, {
-        message: error.message,
-        details: error.details,
-        hint: error.hint,
-        code: error.code,
-      });
-      return false;
+      // Retry without explicit id so Postgres gen_random_uuid() can auto-assign
+      delete payload.id;
+      const { error: retryErr } = await supabase.from("prize_claims").insert([payload]);
+
+      if (retryErr) {
+        const errorDetails = retryErr.message || retryErr.details || retryErr.hint || retryErr.code || JSON.stringify(retryErr, null, 2);
+        console.error("Failed to insert prize claim into Supabase:", errorDetails, {
+          message: retryErr.message,
+          details: retryErr.details,
+          hint: retryErr.hint,
+          code: retryErr.code,
+        });
+        return false;
+      }
     }
     return true;
   } catch (err: any) {
-    const errMessage = err?.message || JSON.stringify(err);
-    console.error("Error inserting prize claim:", errMessage, err);
+    console.error("Error inserting prize claim into Supabase:", err?.message || err);
     return false;
   }
 }
@@ -1457,11 +1536,7 @@ export async function submitJudgeMarks(
         .eq("candidate_id", candidateId);
     }
 
-    // Set event status to PENDING_ADMIN_APPROVAL
-    await supabase
-      .from("events")
-      .update({ status: "PENDING_ADMIN_APPROVAL" })
-      .eq("id", eventId);
+    // Strictly DO NOT update events status! Event status in events table remains 'live' until Admin approves & publishes.
 
     return true;
   } catch (err) {
@@ -1490,8 +1565,9 @@ export async function publishEventResults(
   try {
     const supabase = createClient();
 
+    // 1. Update candidate results in event_candidates
     for (const cand of candidateCalculatedResults) {
-      const updateFields = {
+      const updateFields: any = {
         rank: cand.rank,
         grade: cand.grade,
         grade_points: cand.grade_points,
@@ -1500,36 +1576,110 @@ export async function publishEventResults(
         marks_out_of_100: cand.marks_out_of_100,
         avg_score: cand.marks_out_of_100,
         status: "PUBLISHED",
+        publication_status: "published",
       };
 
-      // Tier 1: Match strictly by primary row id
-      const { error, data } = await supabase
+      // Tier 1: Match by row id
+      const { error: err1, data } = await supabase
         .from("event_candidates")
         .update(updateFields)
         .eq("id", cand.candidate_id)
         .select("id");
 
-      if (!error && data && data.length > 0) continue;
+      if (!err1 && data && data.length > 0) continue;
 
       // Tier 2: Match by event_id + candidate_id
-      await supabase
+      const { error: err2 } = await supabase
         .from("event_candidates")
         .update(updateFields)
         .eq("event_id", eventId)
         .eq("candidate_id", cand.candidate_id);
+
+      if (err2) {
+        console.error("[Supabase Error] Candidate result update failed:", err2.message || err2);
+      }
     }
 
-    // Update event status to PUBLISHED
-    await supabase
+    // 2. Schema-resilient event status update with ENUM fallbacks
+    let evtError: any = null;
+
+    // Attempt A: Uppercase "PUBLISHED" with publication_status
+    const { error: errA } = await supabase
       .from("events")
-      .update({ status: "PUBLISHED" })
+      .update({
+        status: "PUBLISHED",
+        publication_status: "published",
+      })
       .eq("id", eventId);
 
-    // Recalculate team totals from published registrations
+    if (errA) {
+      // Attempt B: Uppercase "PUBLISHED" status alone
+      const { error: errB } = await supabase
+        .from("events")
+        .update({ status: "PUBLISHED" })
+        .eq("id", eventId);
+
+      if (errB) {
+        // Attempt C: Lowercase "published" status alone (if Postgres ENUM was created with lowercase 'published')
+        const { error: errC } = await supabase
+          .from("events")
+          .update({ status: "published" })
+          .eq("id", eventId);
+
+        if (errC) {
+          // Attempt D: Set publication_status = "published" (if status column ENUM is strict)
+          const { error: errD } = await supabase
+            .from("events")
+            .update({ publication_status: "published" })
+            .eq("id", eventId);
+
+          evtError = errD;
+        }
+      }
+    }
+
+    if (evtError) {
+      const errorMsg = evtError.message || evtError.details || evtError.hint || evtError.code || JSON.stringify(evtError, null, 2);
+      console.error("[Supabase Error] Event publish status update failed:", errorMsg, {
+        code: evtError.code,
+        message: evtError.message,
+        details: evtError.details,
+        hint: evtError.hint,
+      });
+      return false;
+    }
+
+    // 3. Upsert top 3 winners into prize_claims
+    const topWinners = candidateCalculatedResults.filter((c) => c.rank && c.rank <= 3);
+    const { data: eventRegs } = await supabase
+      .from("event_candidates")
+      .select("*")
+      .eq("event_id", eventId);
+
+    if (eventRegs && topWinners.length > 0) {
+      for (const winner of topWinners) {
+        const reg = eventRegs.find((r: any) => r.candidate_id === winner.candidate_id || String(r.id) === winner.candidate_id);
+        if (reg) {
+          await insertPrizeClaim({
+            candidate_id: winner.candidate_id,
+            candidate_name: reg.candidate_name,
+            chest_number: reg.chest_number || "COG4011",
+            team_name: reg.team_name,
+            team_color: reg.team_color,
+            total_points: winner.points_awarded,
+            prize_tier: winner.rank === 1 ? "Gold Champion Cup (25+ Pts)" : winner.rank === 2 ? "Silver Star (20+ Pts)" : "Bronze Medalist (15+ Pts)",
+            status: "Achieved",
+            updated_at: new Date().toISOString(),
+          });
+        }
+      }
+    }
+
+    // 4. Recalculate team totals from published registrations
     const { data: allPubCandidates } = await supabase
       .from("event_candidates")
-      .select("team_name, points_awarded, section, status")
-      .eq("status", "PUBLISHED");
+      .select("team_name, points_awarded, section, status, publication_status")
+      .or("status.eq.PUBLISHED,publication_status.eq.published");
 
     if (allPubCandidates) {
       const teamTotalsMap = new Map<string, { total: number; hizone: number; pzone: number; dzone: number }>();
@@ -1559,8 +1709,8 @@ export async function publishEventResults(
     }
 
     return true;
-  } catch (err) {
-    console.error("Error publishing event results:", err);
+  } catch (err: any) {
+    console.error("Error publishing event results:", err?.message || err);
     return false;
   }
 }
@@ -1628,13 +1778,7 @@ export async function submitJudgeRawScores(
       }
     }
 
-    await supabase
-      .from("events")
-      .update({
-        status: "completed",
-        publication_status: "submitted",
-      })
-      .eq("id", eventId);
+    // Strictly DO NOT update events status! Event status in events table remains 'live' until Admin approves & publishes.
 
     return true;
   } catch (err) {
@@ -1698,9 +1842,9 @@ export async function updateAdminScoreOverride(
 
 /**
  * Admin revokes published event results in Supabase.
- * Resets publication_status to 'pending' and status to 'live' on events table,
- * unlocks candidates for judging (publication_status = 'pending', status = 'pending'),
- * clears awarded rank & points, and recalculates team house total standings.
+ * SAFE & NON-DESTRUCTIVE: Un-publishes results and resets event status to 'live',
+ * while strictly PRESERVING all raw judge scores (raw_judge_score, marks_out_of_100, avg_score).
+ * Deletes public prize_claims and recalculates team standings from remaining published events.
  */
 export async function revokeEventPublication(eventId: string): Promise<boolean> {
   if (!isSupabaseConfigured()) return true;
@@ -1708,16 +1852,12 @@ export async function revokeEventPublication(eventId: string): Promise<boolean> 
   try {
     const supabase = createClient();
 
-    // 1. Reset candidate scores, locks, and publication status in event_candidates
+    // 1. SAFE candidate status update: Preserve raw_judge_score, marks_out_of_100, avg_score, admin_override_score!
     const { error: candErr } = await supabase
       .from("event_candidates")
       .update({
-        publication_status: "pending",
-        status: "pending",
-        raw_judge_score: null,
-        marks_out_of_100: 0,
-        avg_score: 0,
-        admin_override_score: null,
+        publication_status: "submitted",
+        status: "PENDING_ADMIN_APPROVAL",
         rank: null,
         grade: null,
         grade_points: 0,
@@ -1731,14 +1871,24 @@ export async function revokeEventPublication(eventId: string): Promise<boolean> 
       console.error("[Supabase Error] Revoke candidate status failed:", candErr.message, candErr.details, candErr.hint);
     }
 
-    // 2. Reset event status to 'live' and publication_status to 'pending' in events table
-    const { error: evtErr } = await supabase
+    // 2. Reset event status to 'live' in events table
+    let evtErr: any = null;
+    const { error: errA } = await supabase
       .from("events")
       .update({
-        publication_status: "pending",
+        publication_status: "submitted",
         status: "live",
       })
       .eq("id", eventId);
+
+    if (errA) {
+      const { error: errB } = await supabase
+        .from("events")
+        .update({ status: "live" })
+        .eq("id", eventId);
+
+      evtErr = errB;
+    }
 
     if (evtErr) {
       console.error("[Supabase Error] Revoke event status failed:", evtErr.message, evtErr.details, evtErr.hint);

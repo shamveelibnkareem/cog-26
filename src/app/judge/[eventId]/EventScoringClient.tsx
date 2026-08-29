@@ -39,25 +39,12 @@ export function EventScoringClient({
   });
   const [scoreHistoryMap, setScoreHistoryMap] = useState<Record<string, number[]>>({});
 
-  const [isSubmitted, setIsSubmitted] = useState<boolean>(() => {
-    let isAlreadySubmitted =
-      initialEvent?.status === "PENDING_ADMIN_APPROVAL" ||
-      initialEvent?.status === "PUBLISHED" ||
-      initialEvent?.publication_status === "submitted" ||
-      initialEvent?.publication_status === "published";
+  const isReadOnly =
+    initialEvent?.status === "completed" ||
+    initialEvent?.status === "PUBLISHED" ||
+    initialEvent?.publication_status === "published";
 
-    initialEventCandidates.forEach((cand) => {
-      if (
-        cand.publication_status === "submitted" ||
-        cand.publication_status === "published" ||
-        cand.status === "PENDING_ADMIN_APPROVAL" ||
-        cand.status === "PUBLISHED"
-      ) {
-        isAlreadySubmitted = true;
-      }
-    });
-    return isAlreadySubmitted;
-  });
+  const [isSubmitted, setIsSubmitted] = useState<boolean>(isReadOnly);
 
   const [showConfirmModal, setShowConfirmModal] = useState<boolean>(false);
   const [showSuccessToast, setShowSuccessToast] = useState<boolean>(false);
@@ -70,23 +57,12 @@ export function EventScoringClient({
       setSelectedCandidate(initialEventCandidates[0]);
     }
 
-    let isAlreadySubmitted =
-      initialEvent?.status === "PENDING_ADMIN_APPROVAL" ||
+    const readOnlyMode =
+      initialEvent?.status === "completed" ||
       initialEvent?.status === "PUBLISHED" ||
-      initialEvent?.publication_status === "submitted" ||
       initialEvent?.publication_status === "published";
 
-    initialEventCandidates.forEach((cand) => {
-      if (
-        cand.publication_status === "submitted" ||
-        cand.publication_status === "published" ||
-        cand.status === "PENDING_ADMIN_APPROVAL" ||
-        cand.status === "PUBLISHED"
-      ) {
-        isAlreadySubmitted = true;
-      }
-    });
-    setIsSubmitted(isAlreadySubmitted);
+    setIsSubmitted(readOnlyMode);
 
     const updatedDrafts: Record<string, number> = {};
     initialEventCandidates.forEach((cand) => {
@@ -164,7 +140,7 @@ export function EventScoringClient({
     });
 
     await submitJudgeRawScores(event.id, payload);
-    await updateEventStatus(event.id, "completed");
+    // Event status remains "live". Scores are saved in DB for Admin review & approval.
     setIsSubmitted(true);
     setIsSubmitting(false);
     setShowConfirmModal(false);

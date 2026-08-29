@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { IsolatedOfficialHeader } from "@/components/layout/IsolatedOfficialHeader";
 import { DarkToast } from "@/components/ui/DarkToast";
 import { CompetitionEvent, Team, Candidate, EventCandidate, PrizeClaim } from "@/lib/types";
@@ -42,6 +42,11 @@ import {
   Minus,
   Lock,
   Unlock,
+  Search,
+  ChevronDown,
+  ChevronUp,
+  Check,
+  X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -82,6 +87,53 @@ export function AdminConsoleClient({
 
   // Selected Event state
   const [selectedEventId, setSelectedEventId] = useState(() => (initialEvents.length > 0 ? initialEvents[0].id : ""));
+
+  // Searchable Event ComboBox State & Ref
+  const [eventComboSearch, setEventComboSearch] = useState<string>("");
+  const [isEventComboOpen, setIsEventComboOpen] = useState<boolean>(false);
+  const eventComboRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (eventComboRef.current && !eventComboRef.current.contains(event.target as Node)) {
+        setIsEventComboOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+    };
+  }, []);
+
+  const filteredComboEvents = useMemo(() => {
+    if (!eventComboSearch.trim()) return events;
+    const q = eventComboSearch.toLowerCase().trim();
+    return events.filter(
+      (e) =>
+        e.name.toLowerCase().includes(q) ||
+        e.category.toLowerCase().includes(q) ||
+        e.venue.toLowerCase().includes(q) ||
+        (e.event_type && e.event_type.toLowerCase().includes(q)) ||
+        (e.status && e.status.toLowerCase().includes(q))
+    );
+  }, [events, eventComboSearch]);
+
+  // Event Search & Filtering State
+  const [eventSearchQuery, setEventSearchQuery] = useState<string>("");
+
+  // Filtered Events list based on search query
+  const filteredEvents = useMemo(() => {
+    if (!eventSearchQuery.trim()) return events;
+    const q = eventSearchQuery.toLowerCase().trim();
+    return events.filter(
+      (evt) =>
+        evt.name.toLowerCase().includes(q) ||
+        evt.category.toLowerCase().includes(q) ||
+        evt.venue.toLowerCase().includes(q) ||
+        (evt.event_type && evt.event_type.toLowerCase().includes(q)) ||
+        (evt.status && evt.status.toLowerCase().includes(q))
+    );
+  }, [events, eventSearchQuery]);
 
   // Point adjustments & undo history state
   const [adjustmentHistory, setAdjustmentHistory] = useState<PointAdjustmentLog[]>([]);
@@ -179,7 +231,7 @@ export function AdminConsoleClient({
   const calculatedCandidates = calculateEventCandidatesResults(eventCandidates, currentPartCount);
 
   // Check if results are published
-  const isPublished = selectedEvent?.status === "PUBLISHED" || selectedEvent?.status === "completed";
+  const isPublished = selectedEvent?.status === "PUBLISHED" || selectedEvent?.publication_status === "published";
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -291,30 +343,64 @@ export function AdminConsoleClient({
         marks_out_of_100: c.marks,
       }));
 
-      await publishEventResults(selectedEventId, payload);
-      await reloadData();
-      showToast(`✓ Published Results & Points for ${selectedEvent?.name || "Event"}! Leaderboard updated.`);
-    } catch (err) {
+      const success = await publishEventResults(selectedEventId, payload);
+      if (success) {
+        // Immediately mutate local state reactively
+        setEvents((prev) =>
+          prev.map((e) =>
+            e.id === selectedEventId
+              ? { ...e, status: "PUBLISHED", publication_status: "published" }
+              : e
+          )
+        );
+        setRegistrations((prev) =>
+          prev.map((r) => {
+            if (r.event_id === selectedEventId) {
+              const calc = calculatedCandidates.find((c) => c.candidate_id === r.candidate_id || c.candidate_id === r.id);
+              if (calc) {
+                return {
+                  ...r,
+                  status: "PUBLISHED",
+                  publication_status: "published",
+                  rank: calc.rank,
+                  grade: calc.grade,
+                  grade_points: calc.gradePoints,
+                  position_points: calc.positionPoints,
+                  points_awarded: calc.totalPoints,
+                  marks_out_of_100: calc.marks,
+                };
+              }
+            }
+            return r;
+          })
+        );
+        await reloadData();
+        router.refresh();
+        showToast(`✓ Published Results & Points for ${selectedEvent?.name || "Event"}! Leaderboard updated.`);
+      } else {
+        showToast(`⚠️ Database publish failed! Check Supabase logs & schema cache.`);
+      }
+    } catch (err: any) {
       console.error("Error approving results:", err);
-      showToast("Error approving results. Please try again.");
+      showToast(`Error approving results: ${err?.message || "Failed"}`);
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  // Undo / Revoke Results Handler
+  // Undo / Revoke Results Handler (SAFE & NON-DESTRUCTIVE)
   const handleRevokeResults = async () => {
     if (!selectedEventId || isSubmitting) return;
-    if (!confirm(`Are you sure you want to revoke published results for "${selectedEvent?.name}"? Points will be removed from the leaderboard.`)) return;
+    if (!confirm(`Are you sure you want to unlock "${selectedEvent?.name}" for re-judging/review? Existing judge marks will be preserved.`)) return;
 
     setIsSubmitting(true);
 
     try {
-      // 1. Immediately mutate local state reactively to 'live' and 'pending'
+      // 1. Mutate local state reactively: Revert event status to 'live' without clearing candidate judge marks
       setEvents((prev) =>
         prev.map((e) =>
           e.id === selectedEventId
-            ? { ...e, status: "live", publication_status: "pending" }
+            ? { ...e, status: "live", publication_status: "submitted" }
             : e
         )
       );
@@ -324,30 +410,32 @@ export function AdminConsoleClient({
           r.event_id === selectedEventId
             ? {
                 ...r,
-                status: "pending",
-                publication_status: "pending",
-                raw_judge_score: undefined,
-                marks_out_of_100: 0,
-                avg_score: 0,
+                status: "PENDING_ADMIN_APPROVAL",
+                publication_status: "submitted",
                 rank: null,
                 grade: null,
                 grade_points: 0,
                 position_points: 0,
                 points_awarded: 0,
+                // Keeps raw_judge_score, marks_out_of_100, avg_score, admin_override_score intact!
               }
             : r
         )
       );
 
-      // 2. Perform database revoke & refresh cache
-      await revokeEventPublication(selectedEventId);
-      await reloadData();
-      router.refresh();
-
-      showToast(`⚠️ Revoked Published Results for "${selectedEvent?.name}". Leaderboard updated.`);
+      // 2. Perform non-destructive database revoke & refresh cache
+      const success = await revokeEventPublication(selectedEventId);
+      if (success) {
+        await reloadData();
+        router.refresh();
+        showToast(`🔓 Unlocked "${selectedEvent?.name}" for judging. Judge marks preserved & public results un-published.`);
+      } else {
+        showToast(`⚠️ Database unlock failed. Please check logs.`);
+        await reloadData();
+      }
     } catch (err) {
       console.error("[Admin Revoke Error]:", err);
-      showToast("Error revoking results. Please try again.");
+      showToast("Error unlocking event. Please try again.");
     } finally {
       setIsSubmitting(false);
     }
@@ -520,22 +608,136 @@ export function AdminConsoleClient({
               )}
             </div>
 
-            {/* Event Select */}
-            <div className="space-y-2">
-              <label className="text-xs font-bold uppercase tracking-wider text-zinc-300 font-mono">
-                Select Competition Event
-              </label>
-              <select
-                value={selectedEventId}
-                onChange={(e) => setSelectedEventId(e.target.value)}
-                className="w-full bg-black border border-zinc-800 text-white rounded-xl px-4 py-3 text-sm font-semibold focus:outline-none focus:border-[#86f5f6]/50"
+            {/* Searchable Event Selector (ComboBox) */}
+            <div className="space-y-2 relative" ref={eventComboRef}>
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-bold uppercase tracking-wider text-zinc-300 font-mono">
+                  Select Competition Event
+                </label>
+                <span className="text-[10px] font-mono text-zinc-400">
+                  Total Events: <strong className="text-[#86f5f6]">{events.length}</strong>
+                </span>
+              </div>
+
+              {/* Trigger Bar */}
+              <div
+                onClick={() => setIsEventComboOpen((prev) => !prev)}
+                className="bg-black border border-zinc-800 hover:border-[#86f5f6]/50 transition-colors text-white rounded-xl px-4 py-3 text-sm font-semibold flex items-center justify-between cursor-pointer shadow-lg min-h-[50px]"
               >
-                {events.map((e) => (
-                  <option key={e.id} value={e.id}>
-                    {e.name} ({e.category}) - Type: {e.event_type || 'Individual'} ({e.participant_count || 1} P) - Status: {e.status.toUpperCase()}
-                  </option>
-                ))}
-              </select>
+                {selectedEvent ? (
+                  <div className="flex items-center justify-between w-full pr-2">
+                    <div className="flex items-center gap-2.5 overflow-hidden">
+                      <span className="font-bold text-white font-mono truncate">{selectedEvent.name}</span>
+                      <span className="bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-[#86f5f6] text-[10px] font-mono px-2 py-0.5 rounded-full font-bold uppercase shrink-0">
+                        {selectedEvent.category}
+                      </span>
+                      <span className="text-xs text-zinc-400 font-mono hidden sm:inline shrink-0">
+                        ({selectedEvent.event_type || 'Individual'} • {selectedEvent.participant_count || 1} P)
+                      </span>
+                    </div>
+                    <span className={cn(
+                      "text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded shrink-0 ml-2",
+                      selectedEvent.status === "PUBLISHED" || selectedEvent.status === "completed"
+                        ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
+                        : "bg-amber-500/20 text-amber-300 border border-amber-500/40"
+                    )}>
+                      {selectedEvent.status.toUpperCase()}
+                    </span>
+                  </div>
+                ) : (
+                  <span className="text-zinc-500 text-xs font-mono">Select a competition event...</span>
+                )}
+                {isEventComboOpen ? (
+                  <ChevronUp className="w-4 h-4 text-[#86f5f6] shrink-0 ml-2" />
+                ) : (
+                  <ChevronDown className="w-4 h-4 text-zinc-400 shrink-0 ml-2" />
+                )}
+              </div>
+
+              {/* Popover Dropdown Menu */}
+              {isEventComboOpen && (
+                <div className="absolute left-0 right-0 top-full mt-2 bg-zinc-950 border border-zinc-800 rounded-2xl p-2.5 shadow-2xl z-50 space-y-2 font-mono text-xs max-h-80 overflow-hidden flex flex-col">
+                  {/* Search Bar inside Popover */}
+                  <div className="relative shrink-0">
+                    <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-2.5" />
+                    <input
+                      type="text"
+                      placeholder="Search events by name, category, venue..."
+                      value={eventComboSearch}
+                      onChange={(e) => setEventComboSearch(e.target.value)}
+                      onClick={(e) => e.stopPropagation()}
+                      autoFocus
+                      className="w-full bg-black border border-zinc-800 text-white rounded-xl pl-9 pr-8 py-2 text-xs focus:outline-none focus:border-[#86f5f6]/50"
+                    />
+                    {eventComboSearch && (
+                      <X
+                        className="w-3.5 h-3.5 text-zinc-400 hover:text-white absolute right-3 top-2.5 cursor-pointer"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setEventComboSearch("");
+                        }}
+                      />
+                    )}
+                  </div>
+
+                  {/* Filtered Event List */}
+                  <div className="overflow-y-auto max-h-60 space-y-1 pr-1 custom-scrollbar">
+                    {filteredComboEvents.length === 0 ? (
+                      <div className="p-4 text-center text-zinc-500 text-xs italic font-mono">
+                        No competition events found matching &quot;{eventComboSearch}&quot;
+                      </div>
+                    ) : (
+                      filteredComboEvents.map((evt) => {
+                        const isSelected = evt.id === selectedEventId;
+                        return (
+                          <div
+                            key={evt.id}
+                            onClick={() => {
+                              setSelectedEventId(evt.id);
+                              setIsEventComboOpen(false);
+                              setEventComboSearch("");
+                            }}
+                            className={cn(
+                              "p-2.5 rounded-xl cursor-pointer transition-all flex items-center justify-between gap-3 border",
+                              isSelected
+                                ? "bg-[#86f5f6]/10 border-[#86f5f6]/40 text-white font-bold"
+                                : "bg-black/50 border-zinc-900 text-zinc-300 hover:bg-zinc-900 hover:text-white"
+                            )}
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              {isSelected ? (
+                                <Check className="w-4 h-4 text-[#86f5f6] shrink-0" />
+                              ) : (
+                                <div className="w-4 h-4 shrink-0" />
+                              )}
+                              <div className="truncate">
+                                <span className="font-bold text-white block truncate">{evt.name}</span>
+                                <span className="text-[10px] text-zinc-400 font-mono block">
+                                  Category: {evt.category} • Venue: {evt.venue || 'Main Stage'}
+                                </span>
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-2 shrink-0 font-mono">
+                              <span className="text-[10px] bg-zinc-900 text-zinc-300 px-2 py-0.5 rounded border border-zinc-800">
+                                {evt.event_type || 'Individual'}
+                              </span>
+                              <span className={cn(
+                                "text-[9px] font-bold uppercase px-2 py-0.5 rounded",
+                                evt.status === "PUBLISHED" || evt.status === "completed"
+                                  ? "bg-emerald-500/20 text-emerald-300"
+                                  : "bg-amber-500/20 text-amber-300"
+                              )}>
+                                {evt.status}
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Evaluated Candidates List with Calculated Grades & Points */}
@@ -688,50 +890,71 @@ export function AdminConsoleClient({
         {/* Tab 2: Events Control */}
         {activeTab === "events" && (
           <div className="bg-zinc-950 rounded-2xl border border-zinc-800 p-6 space-y-6">
-            <div className="flex justify-between items-center pb-4 border-b border-zinc-900">
-              <h3 className="text-lg font-bold text-white">Event Status Controls</h3>
-              <span className="text-xs text-zinc-400 font-mono">Click button to advance event status state</span>
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 pb-4 border-b border-zinc-900">
+              <div>
+                <h3 className="text-lg font-bold text-white">Event Status Controls</h3>
+                <p className="text-xs text-zinc-400 font-mono mt-0.5">Click button to advance event status state</p>
+              </div>
+
+              {/* Search Bar Input */}
+              <div className="relative max-w-md w-full sm:w-80">
+                <Search className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={eventSearchQuery}
+                  onChange={(e) => setEventSearchQuery(e.target.value)}
+                  placeholder="Search events by name or type..."
+                  className="w-full bg-zinc-900 border border-zinc-800 text-white rounded-xl pl-10 pr-4 py-2 text-xs font-mono placeholder:text-zinc-500 focus:outline-none focus:border-[#86f5f6]/50 transition-all"
+                />
+              </div>
             </div>
 
-            <div className="divide-y divide-zinc-900">
-              {events.map((evt) => (
-                <div key={evt.id} className="py-4 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-                  <div>
-                    <span className="text-[10px] font-mono font-bold text-[#86f5f6] uppercase tracking-wider block">
-                      {evt.category} • {evt.venue}
-                    </span>
-                    <h4 className="font-bold text-white text-base mt-0.5">{evt.name}</h4>
-                    <span className="text-xs text-zinc-400 font-mono">
-                      Type: {evt.event_type || 'Individual'} ({evt.participant_count || 1} P) • Enrolled: {evt.enrolled_count} Candidates
-                    </span>
-                  </div>
+            {filteredEvents.length === 0 ? (
+              <div className="py-12 text-center space-y-2">
+                <p className="text-sm font-bold text-zinc-400 font-mono">No events found matching your search.</p>
+                <p className="text-xs text-zinc-500 font-mono">Try searching with a different name, category, or venue keyword.</p>
+              </div>
+            ) : (
+              <div className="divide-y divide-zinc-900">
+                {filteredEvents.map((evt) => (
+                  <div key={evt.id} className="py-4 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+                    <div>
+                      <span className="text-[10px] font-mono font-bold text-[#86f5f6] uppercase tracking-wider block">
+                        {evt.category} • {evt.venue}
+                      </span>
+                      <h4 className="font-bold text-white text-base mt-0.5">{evt.name}</h4>
+                      <span className="text-xs text-zinc-400 font-mono">
+                        Type: {evt.event_type || 'Individual'} ({evt.participant_count || 1} P) • Enrolled: {evt.enrolled_count} Candidates
+                      </span>
+                    </div>
 
-                  <div className="flex items-center gap-3">
-                    <span
-                      className={cn(
-                        "text-xs font-mono font-bold uppercase",
-                        evt.status === "completed" || evt.status === "PUBLISHED"
-                          ? "text-[#86f5f6]"
-                          : evt.status === "live"
-                          ? "text-[#f5f8a9]"
-                          : evt.status === "PENDING_ADMIN_APPROVAL"
-                          ? "text-amber-400"
-                          : "text-zinc-400"
-                      )}
-                    >
-                      {evt.status}
-                    </span>
+                    <div className="flex items-center gap-3">
+                      <span
+                        className={cn(
+                          "text-xs font-mono font-bold uppercase",
+                          evt.status === "completed" || evt.status === "PUBLISHED"
+                            ? "text-[#86f5f6]"
+                            : evt.status === "live"
+                            ? "text-[#f5f8a9]"
+                            : evt.status === "PENDING_ADMIN_APPROVAL"
+                            ? "text-amber-400"
+                            : "text-zinc-400"
+                        )}
+                      >
+                        {evt.status}
+                      </span>
 
-                    <button
-                      onClick={() => handleToggleEventStatus(evt.id)}
-                      className="px-3.5 py-1.5 rounded-xl text-xs font-extrabold bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-white transition-all flex items-center gap-1.5"
-                    >
-                      <RefreshCw className="w-3.5 h-3.5 text-[#86f5f6]" /> Advance State
-                    </button>
+                      <button
+                        onClick={() => handleToggleEventStatus(evt.id)}
+                        className="px-3.5 py-1.5 rounded-xl text-xs font-extrabold bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-white transition-all flex items-center gap-1.5"
+                      >
+                        <RefreshCw className="w-3.5 h-3.5 text-[#86f5f6]" /> Advance State
+                      </button>
+                    </div>
                   </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import Link from "next/link";
 import {
   Trophy,
   X,
@@ -14,7 +15,7 @@ import {
   Building2
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { fetchEvents, fetchRegistrations, fetchTeams } from "@/lib/supabaseData";
+import { fetchPublishedEvents, fetchPublishedRegistrations, fetchTeams } from "@/lib/supabaseData";
 import { CompetitionEvent, EventCandidate, Team } from "@/lib/types";
 
 interface CheckResultsModalProps {
@@ -38,8 +39,8 @@ export function CheckResultsModal({ isOpen, onClose }: CheckResultsModalProps) {
       setIsLoading(true);
       try {
         const [evtData, regData, teamData] = await Promise.all([
-          fetchEvents(),
-          fetchRegistrations(),
+          fetchPublishedEvents(),
+          fetchPublishedRegistrations(),
           fetchTeams(),
         ]);
         if (isMounted) {
@@ -62,9 +63,9 @@ export function CheckResultsModal({ isOpen, onClose }: CheckResultsModalProps) {
 
   if (!isOpen) return null;
 
-  // Filter published events
+  // Filter strictly published events
   const publishedEvents = events.filter(
-    (e) => e.status === "PUBLISHED" || e.status === "completed"
+    (e) => e.status === "PUBLISHED" || e.publication_status === "published"
   );
 
   // Group published registrations by event
@@ -213,66 +214,113 @@ export function CheckResultsModal({ isOpen, onClose }: CheckResultsModalProps) {
                         <h3 className="text-lg font-bold text-white mt-0.5">{event.name}</h3>
                       </div>
 
-                      <span className="text-xs text-[#86f5f6] font-bold uppercase">
-                        Published
-                      </span>
+                      <div className="flex items-center gap-2">
+                        {event.publish_sequence != null && (
+                          <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-extrabold bg-[#f5f8a9]/10 text-[#f5f8a9] border border-[#f5f8a9]/30">
+                            Result #{event.publish_sequence}
+                          </span>
+                        )}
+                        <span className="text-xs text-[#86f5f6] font-bold uppercase">
+                          Published
+                        </span>
+                      </div>
                     </div>
 
-                    {/* Winners Cards */}
+                    {/* Candidates & Winners Cards */}
                     {winners.length === 0 ? (
                       <p className="text-xs text-zinc-500 italic">No evaluated participants recorded for this event.</p>
-                    ) : (
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                        {winners.slice(0, 3).map((w, idx) => {
-                          const rank = w.rank || (idx + 1);
-                          return (
-                            <div
-                              key={w.id}
-                              className={cn(
-                                "p-3.5 rounded-xl border flex flex-col justify-between space-y-3 bg-black",
-                                rank === 1
-                                  ? "border-[#86f5f6]/50 bg-[#86f5f6]/5"
-                                  : rank === 2
-                                  ? "border-[#f5f8a9]/50 bg-[#f5f8a9]/5"
-                                  : "border-zinc-800"
-                              )}
-                            >
-                              <div className="flex items-center justify-between">
-                                <span
-                                  className={cn(
-                                    "text-[10px] font-black uppercase px-2 py-0.5 rounded",
-                                    rank === 1
-                                      ? "bg-[#86f5f6] text-black"
-                                      : rank === 2
-                                      ? "bg-[#f5f8a9] text-black"
-                                      : "bg-zinc-800 text-zinc-300"
-                                  )}
-                                >
-                                  {rank === 1 ? "1st Place" : rank === 2 ? "2nd Place" : "3rd Place"}
-                                </span>
-                                <span className="text-xs font-bold text-[#86f5f6]">
-                                  {w.chest_number}
-                                </span>
-                              </div>
+                    ) : (() => {
+                      const sortedWinners = [...winners].sort((a, b) => {
+                        const rankA = a.rank && a.rank <= 3 ? a.rank : 99;
+                        const rankB = b.rank && b.rank <= 3 ? b.rank : 99;
+                        if (rankA !== rankB) return rankA - rankB;
+                        const ptsA = Number(a.points_awarded || a.total_calculated_points || a.grade_points || 0);
+                        const ptsB = Number(b.points_awarded || b.total_calculated_points || b.grade_points || 0);
+                        return ptsB - ptsA;
+                      });
 
-                              <div>
-                                <h4 className="font-bold text-white text-sm">{w.candidate_name}</h4>
-                                <p className="text-xs text-zinc-400 mt-0.5">{w.team_name}</p>
-                              </div>
+                      const top3 = sortedWinners.filter((w) => w.rank === 1 || w.rank === 2 || w.rank === 3);
+                      const others = sortedWinners.filter((w) => !w.rank || w.rank > 3);
 
-                              <div className="pt-2 border-t border-zinc-900 flex items-center justify-between text-xs">
-                                <span className="text-zinc-500">
-                                  Grade: <strong className="text-white">{w.grade || "N/A"}</strong>
-                                </span>
-                                <span className="text-[#86f5f6] font-bold">
-                                  {w.marks_out_of_100 || w.raw_judge_score || 0} / 100
-                                </span>
+                      return (
+                        <div className="space-y-4">
+                          {top3.length > 0 && (
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                              {top3.map((w) => {
+                                const rank = w.rank;
+                                return (
+                                  <div
+                                    key={w.id}
+                                    className={cn(
+                                      "p-3.5 rounded-xl border flex flex-col justify-between space-y-3 bg-black",
+                                      rank === 1
+                                        ? "border-[#86f5f6]/50 bg-[#86f5f6]/5"
+                                        : rank === 2
+                                        ? "border-[#f5f8a9]/50 bg-[#f5f8a9]/5"
+                                        : "border-zinc-800"
+                                    )}
+                                  >
+                                    <div className="flex items-center justify-between">
+                                      <span
+                                        className={cn(
+                                          "text-[10px] font-black uppercase px-2 py-0.5 rounded",
+                                          rank === 1
+                                            ? "bg-[#86f5f6] text-black"
+                                            : rank === 2
+                                            ? "bg-[#f5f8a9] text-black"
+                                            : "bg-zinc-800 text-zinc-300"
+                                        )}
+                                      >
+                                        {rank === 1 ? "1st Place" : rank === 2 ? "2nd Place" : "3rd Place"}
+                                      </span>
+                                      <span className="text-xs font-bold text-[#86f5f6]">
+                                        +{w.points_awarded || 0} Pts
+                                      </span>
+                                    </div>
+
+                                    <div>
+                                      <h4 className="font-bold text-white text-sm">{w.candidate_name}</h4>
+                                      <p className="text-xs text-zinc-400 mt-0.5">{w.team_name}</p>
+                                    </div>
+
+                                    <div className="pt-2 border-t border-zinc-900 flex items-center justify-between text-xs font-mono">
+                                      <span className="text-zinc-400">
+                                        Grade: <strong className="text-white">{w.grade || "A"}</strong>
+                                      </span>
+                                      <span className="text-zinc-300 font-bold">
+                                        Awarded
+                                      </span>
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+
+                          {others.length > 0 && (
+                            <div className="space-y-2 pt-2 border-t border-zinc-900">
+                              <span className="text-[11px] font-mono font-bold text-zinc-400 uppercase tracking-wider block">
+                                Other Participants ({others.length})
+                              </span>
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs font-mono">
+                                {others.map((cand) => (
+                                  <div key={cand.id} className="p-2.5 bg-black border border-zinc-900 rounded-lg flex items-center justify-between">
+                                    <div>
+                                      <span className="font-bold text-white block">{cand.candidate_name}</span>
+                                      <span className="text-zinc-400 text-[10px]">{cand.team_name}</span>
+                                    </div>
+                                    <div className="flex items-center gap-2">
+                                      <span className="px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-zinc-300">Grade: {cand.grade || "A"}</span>
+                                      <span className="text-[#f5f8a9] font-bold">+{cand.points_awarded || 0} Pts</span>
+                                    </div>
+                                  </div>
+                                ))}
                               </div>
                             </div>
-                          );
-                        })}
-                      </div>
-                    )}
+                          )}
+                        </div>
+                      );
+                    })()}
                   </div>
                 ))}
               </div>
@@ -306,10 +354,18 @@ export function CheckResultsModal({ isOpen, onClose }: CheckResultsModalProps) {
         </div>
 
         {/* Modal Footer */}
-        <div className="p-4 border-t border-zinc-900 bg-zinc-950/80 text-center shrink-0">
-          <p className="text-xs text-zinc-500 font-mono">
-            Verified official competition marks & grades. Live results updated in real time.
+        <div className="p-4 border-t border-zinc-900 bg-zinc-950 flex flex-col sm:flex-row items-center justify-between gap-3 shrink-0 font-mono">
+          <p className="text-xs text-zinc-500 text-center sm:text-left">
+            Verified official competition grades & team standings.
           </p>
+          <Link
+            href="/results"
+            onClick={onClose}
+            className="w-full sm:w-auto px-5 py-2.5 rounded-xl text-xs font-extrabold bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black transition-all hover:scale-105 flex items-center justify-center gap-1.5 shadow-lg"
+          >
+            <span>View Full Results Page</span>
+            <ChevronRight className="w-4 h-4 text-black" />
+          </Link>
         </div>
       </div>
     </div>

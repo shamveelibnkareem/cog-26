@@ -256,12 +256,20 @@ export default function TeamLeaderPortalPage() {
     );
   }, [candidates, currentTeam]);
 
-  // Event assignments belonging to logged-in team
+  // Event assignments belonging to logged-in team (Deduplicated)
   const myTeamRegistrations = useMemo(() => {
     if (!currentTeam) return [];
-    return registrations.filter(
-      (r) => r.team_name.toLowerCase() === currentTeam.name.toLowerCase()
+    const teamRegs = registrations.filter(
+      (r) => r.team_name && r.team_name.toLowerCase() === currentTeam.name.toLowerCase()
     );
+
+    const seen = new Set<string>();
+    return teamRegs.filter((r) => {
+      const key = r.id ? String(r.id) : `${r.candidate_id}-${r.event_id}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
   }, [registrations, currentTeam]);
 
   // Available events for selected assign section
@@ -670,7 +678,17 @@ export default function TeamLeaderPortalPage() {
 
     return filteredCands.map((cand) => {
       const candRegs = myTeamRegistrations.filter((r) => r.candidate_id === cand.id);
-      const mappedEvents = candRegs.map((r) => {
+      
+      // Deduplicate candidate registrations by registration ID & event ID
+      const seenRegKeys = new Set<string>();
+      const uniqueCandRegs = candRegs.filter((r) => {
+        const key = r.id ? String(r.id) : `${r.event_id}-${r.candidate_id}`;
+        if (seenRegKeys.has(key)) return false;
+        seenRegKeys.add(key);
+        return true;
+      });
+
+      const mappedEvents = uniqueCandRegs.map((r) => {
         const evt = events.find((e) => e.id === r.event_id);
         return {
           registrationId: r.id,
@@ -1545,9 +1563,9 @@ export default function TeamLeaderPortalPage() {
                                 <span className="text-zinc-500 text-xs italic block">No events assigned yet</span>
                               ) : (
                                 <div className="flex flex-wrap gap-1.5">
-                                  {cand.mappedEvents.map((evt) => (
+                                  {cand.mappedEvents.map((evt, index) => (
                                     <span
-                                      key={evt.registrationId}
+                                      key={`${evt.registrationId || evt.eventId}-${index}`}
                                       className="inline-flex items-center gap-1.5 bg-zinc-900 border border-zinc-800 text-zinc-200 px-2.5 py-1 rounded-lg text-[11px]"
                                     >
                                       <span>{evt.eventName}</span>
