@@ -93,10 +93,21 @@ export function AdminConsoleClient({
   const [isTogglingLock, setIsTogglingLock] = useState<boolean>(false);
 
   useEffect(() => {
-    fetchPortalLockStatus(supabase).then((status) => setIsTlPortalLocked(status));
-    const unsub = subscribeToPortalLockStatus((status) => setIsTlPortalLocked(status), supabase);
-    return () => unsub();
-  }, [supabase]);
+    let isMounted = true;
+
+    fetchPortalLockStatus(supabase).then((status) => {
+      if (isMounted) setIsTlPortalLocked(status);
+    });
+
+    const unsub = subscribeToPortalLockStatus((status) => {
+      if (isMounted) setIsTlPortalLocked(status);
+    }, supabase);
+
+    return () => {
+      isMounted = false;
+      if (unsub) unsub();
+    };
+  }, []);
 
   const handleTogglePortalLock = async () => {
     setIsTogglingLock(true);

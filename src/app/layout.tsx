@@ -3,8 +3,13 @@ import "./globals.css";
 import Footer from "@/components/layout/Footer";
 
 export const metadata: Metadata = {
-  title: "ArtFest Arena - Multi-Role Festival Platform",
-  description: "Digital Platform for Art Exhibitions, Digital Judging, QR Entry Check-In, and Live Standings",
+  title: "COGNIZIUM | Zarrah Horizon",
+  description: "Official Digital Platform for Cognizium 26 - Zarrah Horizon.",
+  icons: {
+    icon: "/favicon.ico.png",
+    shortcut: "/favicon.ico.png",
+    apple: "/favicon.ico.png",
+  },
 };
 
 export default function RootLayout({
@@ -15,7 +20,7 @@ export default function RootLayout({
   return (
     <html lang="en" className="scroll-smooth">
       <body className="antialiased bg-black text-slate-100 min-h-screen flex flex-col justify-between">
-        <div className="flex-1">{children}</div>
+        <div className="flex-1 w-full">{children}</div>
         <Footer />
       </body>
     </html>

@@ -1922,8 +1922,14 @@ export function subscribeToPortalLockStatus(onChange: (isLocked: boolean) => voi
   }
 
   const supabase = customClient || createClient();
+  const channelId =
+    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
+  const channelName = `realtime-system-settings-${channelId}`;
+
   const channel = supabase
-    .channel("realtime-system-settings")
+    .channel(channelName)
     .on(
       "postgres_changes",
       { event: "*", schema: "public", table: "system_settings" },
@@ -1940,9 +1946,12 @@ export function subscribeToPortalLockStatus(onChange: (isLocked: boolean) => voi
     )
     .subscribe();
 
-
   return () => {
-    supabase.removeChannel(channel);
+    try {
+      supabase.removeChannel(channel);
+    } catch (err) {
+      console.error("Error removing realtime-system-settings channel:", err);
+    }
   };
 }
 

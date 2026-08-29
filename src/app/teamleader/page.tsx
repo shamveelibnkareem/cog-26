@@ -144,8 +144,11 @@ export default function TeamLeaderPortalPage() {
   // Load session, candidates & registrations on mount + subscribe to Realtime
   useEffect(() => {
     let unsubscribe: (() => void) | undefined;
-    let unsubLock: (() => void) | undefined;
     let isMounted = true;
+
+    const unsubLock = subscribeToPortalLockStatus((locked) => {
+      if (isMounted) setIsPortalLocked(locked);
+    });
 
     async function loadData() {
       setIsLoading(true);
@@ -158,10 +161,6 @@ export default function TeamLeaderPortalPage() {
 
         const lockStatus = await fetchPortalLockStatus();
         if (isMounted) setIsPortalLocked(lockStatus);
-
-        unsubLock = subscribeToPortalLockStatus((locked) => {
-          if (isMounted) setIsPortalLocked(locked);
-        });
 
         const [tms, evts, cands, regs] = await Promise.all([
           fetchTeams(),

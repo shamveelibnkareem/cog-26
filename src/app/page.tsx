@@ -22,27 +22,105 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { CheckResultsModal } from "@/components/ui/CheckResultsModal";
+import { fetchTeams } from "@/lib/supabaseData";
+
+const DEFAULT_TICKER_MESSAGES = [
+  "NABLAX LEADS OVERALL CHAMPIONSHIP WITH 122 POINTS",
+  "SCALARX & MATRIX IN TIGHT RACE FOR TOP CHAMPIONSHIP TITLE",
+  "DECIPHY LEADS HI ZONE INTER CAMPUS LEADERBOARD WITH 84 PTS",
+  "NOMOPHY TOPS D ZONE CAMPUS STANDINGS WITH 68 PTS",
+  "STUDENT DIGITAL ENTRY QR PASSES READY IN PARTICIPANT PORTAL",
+  "LIVE EVENT SCORING ACTIVE ACROSS ALL 3 COMPETITION ZONES"
+];
 
 export default function Home() {
-  // Real-time updates for typewriter/terminal ticker
-  const updateMessages = [
-    "NABLAX LEADS OVERALL CHAMPIONSHIP WITH 122 POINTS",
-    "SCALARX & MATRIX IN TIGHT RACE FOR TOP CHAMPIONSHIP TITLE",
-    "DECIPHY LEADS HI ZONE INTER CAMPUS LEADERBOARD WITH 84 PTS",
-    "NOMOPHY TOPS D ZONE CAMPUS STANDINGS WITH 68 PTS",
-    "STUDENT DIGITAL ENTRY QR PASSES READY IN PARTICIPANT PORTAL",
-    "LIVE EVENT SCORING ACTIVE ACROSS ALL 3 COMPETITION ZONES"
-  ];
-
+  const [tickerMessages, setTickerMessages] = useState<string[]>(DEFAULT_TICKER_MESSAGES);
   const [currentMsgIndex, setCurrentMsgIndex] = useState(0);
-  const [displayText, setDisplayText] = useState(updateMessages[0]);
+  const [displayText, setDisplayText] = useState("");
   const [isDeleting, setIsDeleting] = useState(false);
-  const [typingSpeed, setTypingSpeed] = useState(60);
+  const [typingSpeed, setTypingSpeed] = useState(40);
   const [isResultsModalOpen, setIsResultsModalOpen] = useState(false);
 
   // Mobile Scroll Reveal State for Text Content
   const [textInView, setTextInView] = useState(false);
   const textRef = useRef<HTMLDivElement>(null);
+
+  // Dynamic Data Connection: Fetch latest standings from Supabase
+  useEffect(() => {
+    async function loadLiveStandingsData() {
+      try {
+        const teams = await fetchTeams();
+        if (teams && teams.length > 0) {
+          const sorted = [...teams].sort((a, b) => b.total_points - a.total_points);
+          const leader = sorted[0];
+          const second = sorted[1];
+          const third = sorted[2];
+
+          const liveMsgs: string[] = [];
+          if (leader) {
+            liveMsgs.push(`${leader.name.toUpperCase()} LEADS OVERALL CHAMPIONSHIP WITH ${leader.total_points} POINTS`);
+          }
+          if (second && third) {
+            liveMsgs.push(`${second.name.toUpperCase()} (${second.total_points} PTS) & ${third.name.toUpperCase()} (${third.total_points} PTS) IN TIGHT RACE FOR TOP CHAMPIONSHIP TITLE`);
+          }
+
+          const hiZoneCampusLeader = [...teams]
+            .filter((t) => t.zone_points?.HI_ZONE_CAMPUS)
+            .sort((a, b) => (b.zone_points?.HI_ZONE_CAMPUS || 0) - (a.zone_points?.HI_ZONE_CAMPUS || 0))[0];
+          if (hiZoneCampusLeader) {
+            liveMsgs.push(`${hiZoneCampusLeader.name.toUpperCase()} LEADS HI ZONE CAMPUS LEADERBOARD WITH ${hiZoneCampusLeader.zone_points.HI_ZONE_CAMPUS} PTS`);
+          }
+
+          const dZoneLeader = [...teams]
+            .filter((t) => t.zone_points?.D_ZONE)
+            .sort((a, b) => (b.zone_points?.D_ZONE || 0) - (a.zone_points?.D_ZONE || 0))[0];
+          if (dZoneLeader) {
+            liveMsgs.push(`${dZoneLeader.name.toUpperCase()} TOPS D ZONE CAMPUS STANDINGS WITH ${dZoneLeader.zone_points.D_ZONE} PTS`);
+          }
+
+          liveMsgs.push("STUDENT DIGITAL ENTRY QR PASSES READY IN PARTICIPANT PORTAL");
+          liveMsgs.push("LIVE EVENT SCORING ACTIVE ACROSS ALL 3 COMPETITION ZONES");
+
+          if (liveMsgs.length > 0) {
+            setTickerMessages(liveMsgs);
+          }
+        }
+      } catch (e) {
+        console.error("Failed to fetch dynamic ticker data from Supabase:", e);
+      }
+    }
+    loadLiveStandingsData();
+  }, []);
+
+  // Typewriter Terminal Animation Loop
+  useEffect(() => {
+    if (!tickerMessages || tickerMessages.length === 0) return;
+
+    const fullText = tickerMessages[currentMsgIndex % tickerMessages.length] || "";
+
+    const timer = setTimeout(() => {
+      if (!isDeleting) {
+        setDisplayText(fullText.substring(0, displayText.length + 1));
+        if (displayText.length + 1 === fullText.length) {
+          setTypingSpeed(2500);
+          setIsDeleting(true);
+        } else {
+          setTypingSpeed(40);
+        }
+      } else {
+        setDisplayText(fullText.substring(0, displayText.length - 1));
+        if (displayText.length === 0) {
+          setIsDeleting(false);
+          setCurrentMsgIndex((prev) => (prev + 1) % tickerMessages.length);
+          setTypingSpeed(500);
+        } else {
+          setTypingSpeed(20);
+        }
+      }
+    }, typingSpeed);
+
+    return () => clearTimeout(timer);
+  }, [displayText, isDeleting, currentMsgIndex, typingSpeed, tickerMessages]);
 
   useEffect(() => {
     const observer = new IntersectionObserver(
@@ -61,35 +139,8 @@ export default function Home() {
     return () => observer.disconnect();
   }, []);
 
-  useEffect(() => {
-    const fullText = updateMessages[currentMsgIndex];
-
-    const timer = setTimeout(() => {
-      if (!isDeleting) {
-        setDisplayText(fullText.substring(0, displayText.length + 1));
-        if (displayText.length + 1 === fullText.length) {
-          setTypingSpeed(2500);
-          setIsDeleting(true);
-        } else {
-          setTypingSpeed(40);
-        }
-      } else {
-        setDisplayText(fullText.substring(0, displayText.length - 1));
-        if (displayText.length === 0) {
-          setIsDeleting(false);
-          setCurrentMsgIndex((prev) => (prev + 1) % updateMessages.length);
-          setTypingSpeed(500);
-        } else {
-          setTypingSpeed(20);
-        }
-      }
-    }, typingSpeed);
-
-    return () => clearTimeout(timer);
-  }, [displayText, isDeleting, currentMsgIndex, typingSpeed, updateMessages]);
-
   return (
-    <div className="relative min-h-screen bg-black text-white selection:bg-[#86f5f6] selection:text-black overflow-x-hidden">
+    <div className="relative min-h-screen bg-black text-white selection:bg-[#86f5f6] selection:text-black">
       {/* Navbar Slide-Down */}
       <div className="animate-slide-down-navbar">
         <Navbar />
@@ -101,17 +152,17 @@ export default function Home() {
           <div className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/30 font-bold shrink-0">
             <Terminal className="w-3.5 h-3.5" /> LIVE UPDATES
           </div>
-          <div className="text-[#86f5f6] tracking-wide truncate">
+          <div className="text-[#86f5f6] tracking-wide truncate flex items-center">
             <span>{displayText}</span>
-            <span className="inline-block w-2 h-4 bg-[#86f5f6] ml-1 animate-pulse" />
+            <span className="inline-block w-2 h-4 bg-[#86f5f6] ml-1.5 animate-pulse shrink-0" />
           </div>
         </div>
       </div>
 
       {/* ========================================================================= */}
-      {/* 1. HERO SECTION (Splash Screen on Mobile / Split Layout on Desktop) */}
+      {/* 1. HERO SECTION (Clean Native Scroll, No Viewport Trapping) */}
       {/* ========================================================================= */}
-      <section className="relative min-h-svh lg:min-h-[calc(100vh-80px)] flex flex-col justify-between pt-2 lg:pt-0 pb-16 lg:pb-6 px-4 sm:px-6 md:px-12 border-b border-[#86f5f6]/20 bg-black overflow-hidden">
+      <section className="relative py-12 lg:py-16 px-4 sm:px-6 md:px-12 border-b border-[#86f5f6]/20 bg-black">
         
         <div className="max-w-7xl mx-auto w-full my-auto flex flex-col lg:grid lg:grid-cols-2 gap-8 lg:gap-8 items-center relative z-10 py-4 lg:py-2">
           
@@ -201,9 +252,9 @@ export default function Home() {
               <div className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/30 font-bold shrink-0">
                 <Terminal className="w-3.5 h-3.5" /> LIVE UPDATES
               </div>
-              <div className="text-[#86f5f6] tracking-wide truncate">
+              <div className="text-[#86f5f6] tracking-wide truncate flex items-center">
                 <span>{displayText}</span>
-                <span className="inline-block w-2 h-4 bg-[#86f5f6] ml-1 animate-pulse" />
+                <span className="inline-block w-2 h-4 bg-[#86f5f6] ml-1.5 animate-pulse shrink-0" />
               </div>
             </div>
           </div>
