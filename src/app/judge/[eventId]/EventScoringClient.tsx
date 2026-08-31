@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
 import { IsolatedOfficialHeader } from "@/components/layout/IsolatedOfficialHeader";
 import { DarkToast } from "@/components/ui/DarkToast";
@@ -50,11 +50,37 @@ export function EventScoringClient({
   const [showSuccessToast, setShowSuccessToast] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
+  const isGroupEvent = event?.event_type === "Group" || event?.is_group_event === true;
+
+  const displayCandidates = useMemo(() => {
+    if (!isGroupEvent) return eventCandidates;
+
+    const teamMap = new Map<string, EventCandidate & { member_count: number; member_ids: string[] }>();
+
+    eventCandidates.forEach((cand) => {
+      const tName = cand.team_name || "House";
+      const existing = teamMap.get(tName);
+      if (!existing) {
+        teamMap.set(tName, {
+          ...cand,
+          member_count: 1,
+          member_ids: [cand.id, cand.candidate_id].filter(Boolean),
+        });
+      } else {
+        existing.member_count += 1;
+        if (cand.id) existing.member_ids.push(cand.id);
+        if (cand.candidate_id) existing.member_ids.push(cand.candidate_id);
+      }
+    });
+
+    return Array.from(teamMap.values());
+  }, [eventCandidates, isGroupEvent]);
+
   useEffect(() => {
     setEvent(initialEvent);
     setEventCandidates(initialEventCandidates);
-    if (initialEventCandidates.length > 0 && !selectedCandidate) {
-      setSelectedCandidate(initialEventCandidates[0]);
+    if (displayCandidates.length > 0 && !selectedCandidate) {
+      setSelectedCandidate(displayCandidates[0]);
     }
 
     const readOnlyMode =
@@ -71,57 +97,52 @@ export function EventScoringClient({
       if (cand.candidate_id) updatedDrafts[cand.candidate_id] = rawScore;
     });
     setDraftScores(updatedDrafts);
-  }, [initialEvent, initialEventCandidates]);
+  }, [initialEvent, initialEventCandidates, displayCandidates]);
 
   const currentCandId = selectedCandidate?.id || selectedCandidate?.candidate_id || "";
   const currentScore = draftScores[selectedCandidate?.id || ""] ?? draftScores[selectedCandidate?.candidate_id || ""] ?? selectedCandidate?.raw_judge_score ?? selectedCandidate?.marks_out_of_100 ?? selectedCandidate?.avg_score ?? 0;
   const currentHistory = scoreHistoryMap[currentCandId] || [];
 
-  const handleAddScore = (amount: number) => {
-    if (isSubmitted || !selectedCandidate) return;
-    const nextScore = Math.min(100, Math.max(0, currentScore + amount));
-    const candId = selectedCandidate.id || selectedCandidate.candidate_id;
-    const altCandId = selectedCandidate.candidate_id;
-    setScoreHistoryMap((prev) => ({
-      ...prev,
-      [candId]: [...(prev[candId] || []), currentScore],
-    }));
-    setDraftScores((prev) => ({
-      ...prev,
-      [candId]: nextScore,
-      ...(altCandId ? { [altCandId]: nextScore } : {}),
-    }));
-  };
-
   const handleSetScore = (val: number) => {
     if (isSubmitted || !selectedCandidate) return;
     const nextScore = Math.min(100, Math.max(0, val));
-    const candId = selectedCandidate.id || selectedCandidate.candidate_id;
-    const altCandId = selectedCandidate.candidate_id;
+    
+    let idsToUpdate = [selectedCandidate.id, selectedCandidate.candidate_id].filter(Boolean);
+    if (isGroupEvent) {
+      const currentTeam = selectedCandidate.team_name;
+      const teamMembers = eventCandidates.filter((c) => c.team_name === currentTeam);
+      idsToUpdate = teamMembers.flatMap((c) => [c.id, c.candidate_id]).filter(Boolean);
+    }
+
+    const key = selectedCandidate.id || selectedCandidate.candidate_id;
     setScoreHistoryMap((prev) => ({
       ...prev,
-      [candId]: [...(prev[candId] || []), currentScore],
+      [key]: [...(prev[key] || []), currentScore],
     }));
-    setDraftScores((prev) => ({
-      ...prev,
-      [candId]: nextScore,
-      ...(altCandId ? { [altCandId]: nextScore } : {}),
-    }));
+
+    setDraftScores((prev) => {
+      const next = { ...prev };
+      idsToUpdate.forEach((id) => {
+        next[id] = nextScore;
+      });
+      return next;
+    });
+  };
+
+  const handleAddScore = (amount: number) => {
+    if (isSubmitted || !selectedCandidate) return;
+    const nextScore = Math.min(100, Math.max(0, currentScore + amount));
+    handleSetScore(nextScore);
   };
 
   const handleUndoScore = () => {
     if (isSubmitted || !selectedCandidate || currentHistory.length === 0) return;
     const previousScore = currentHistory[currentHistory.length - 1];
-    const candId = selectedCandidate.id || selectedCandidate.candidate_id;
-    const altCandId = selectedCandidate.candidate_id;
+    handleSetScore(previousScore);
+    const key = selectedCandidate.id || selectedCandidate.candidate_id;
     setScoreHistoryMap((prev) => ({
       ...prev,
-      [candId]: (prev[candId] || []).slice(0, -1),
-    }));
-    setDraftScores((prev) => ({
-      ...prev,
-      [candId]: previousScore,
-      ...(altCandId ? { [altCandId]: previousScore } : {}),
+      [key]: (prev[key] || []).slice(0, -1),
     }));
   };
 
@@ -209,17 +230,18 @@ export function EventScoringClient({
               </p>
 
               <div className="max-h-60 overflow-y-auto space-y-2 pr-1">
-                {eventCandidates.map((cand) => {
-                  const score = draftScores[cand.candidate_id] ?? 0;
+                {displayCandidates.map((cand, idx) => {
+                  const score = draftScores[cand.candidate_id] ?? draftScores[cand.id] ?? 0;
+                  const codeLabel = cand.secret_code || `Code ${String.fromCharCode(65 + (idx % 26))}`;
                   return (
                     <div
                       key={cand.id}
                       className="p-3 rounded-xl bg-black border border-zinc-900 flex items-center justify-between text-xs"
                     >
                       <div className="flex items-center gap-2">
-                        <span className="font-mono font-bold text-[#86f5f6]">{cand.chest_number}</span>
-                        <span className="font-bold text-white">{cand.candidate_name}</span>
-                        <span className="text-zinc-500">({cand.team_name})</span>
+                        <span className="font-mono font-bold text-[#86f5f6]">
+                          Participant {codeLabel} {isGroupEvent ? `(Group - ${(cand as any).member_count || 1} Members)` : ""}
+                        </span>
                       </div>
                       <span className="font-mono font-bold px-2.5 py-1 rounded bg-zinc-900 border border-zinc-800 text-[#f5f8a9]">
                         {score} / 100 pts
@@ -267,8 +289,8 @@ export function EventScoringClient({
             <ArrowLeft className="w-4 h-4" /> Back to Events
           </Link>
 
-          <span className="px-3 py-1 rounded-full text-xs font-mono font-bold bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-[#86f5f6]">
-            Raw Score Touch Console Active
+          <span className="px-3 py-1 rounded-full text-xs font-mono font-bold bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-[#86f5f6] flex items-center gap-1.5">
+            <Lock className="w-3.5 h-3.5 text-[#86f5f6]" /> Blind Judging Active • {isGroupEvent ? "Group Entries (1 Score per Team)" : "Participant Codes Only"}
           </span>
         </div>
 
@@ -276,7 +298,7 @@ export function EventScoringClient({
         <div className="bg-zinc-950 p-6 rounded-2xl border border-[#86f5f6]/20 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
           <div>
             <span className="text-xs uppercase font-mono font-bold text-[#86f5f6] tracking-wider">
-              Category: {event.category}
+              Category: {event.category} • Type: {isGroupEvent ? "Group Event" : "Individual Event"}
             </span>
             <h1 className="text-2xl md:text-3xl font-extrabold text-white mt-1">
               {event.name}
@@ -286,7 +308,7 @@ export function EventScoringClient({
 
           <div className="flex items-center gap-3">
             <span className="text-xs text-zinc-300 font-mono font-semibold bg-black px-3 py-1.5 rounded-lg border border-zinc-800">
-              Evaluated: {evaluatedCount} / {eventCandidates.length} Candidates
+              Evaluated: {displayCandidates.filter(c => (draftScores[c.id] ?? draftScores[c.candidate_id] ?? 0) > 0).length} / {displayCandidates.length} {isGroupEvent ? "Group Entries" : "Candidates"}
             </span>
 
             {!isSubmitted ? (
@@ -327,15 +349,16 @@ export function EventScoringClient({
           {/* Candidate Selection List (Left Column) */}
           <div className="lg:col-span-4 space-y-3">
             <h3 className="text-sm font-bold text-zinc-300 uppercase tracking-wider px-1 font-mono flex items-center justify-between">
-              <span>Select Candidate</span>
+              <span>{isGroupEvent ? "Select Group Entry" : "Select Candidate"}</span>
               <span className="text-xs text-zinc-500 font-normal">Tap to Edit Draft</span>
             </h3>
 
             <div className="space-y-2.5">
-              {eventCandidates.map((cand) => {
+              {displayCandidates.map((cand, idx) => {
                 const isSelected = selectedCandidate.candidate_id === cand.candidate_id || selectedCandidate.id === cand.id;
                 const score = draftScores[cand.candidate_id] ?? draftScores[cand.id] ?? cand.raw_judge_score ?? cand.marks_out_of_100 ?? cand.avg_score ?? 0;
                 const hasScore = score > 0;
+                const codeLabel = cand.secret_code || `Code ${String.fromCharCode(65 + (idx % 26))}`;
 
                 return (
                   <button
@@ -350,17 +373,13 @@ export function EventScoringClient({
                   >
                     <div>
                       <div className="flex items-center gap-2">
-                        <span className="font-bold text-base text-white">{cand.candidate_name}</span>
+                        <span className="font-bold text-base text-white">Participant {codeLabel}</span>
                         {hasScore && (
                           <CheckCircle2 className="w-4 h-4 text-[#86f5f6] shrink-0" />
                         )}
                       </div>
-                      <div className="text-xs text-zinc-400 mt-1 flex items-center gap-2">
-                        <span className="font-mono text-[#86f5f6] font-bold">{cand.chest_number}</span>
-                        <span>•</span>
-                        <span style={{ color: cand.team_color }} className="font-semibold">
-                          {cand.team_name}
-                        </span>
+                      <div className="text-xs text-zinc-500 mt-1 font-mono">
+                        <span>{isGroupEvent ? `Group Entry (${(cand as any).member_count || 1} Members)` : "Blind Participant"}</span>
                       </div>
                     </div>
 
@@ -385,7 +404,7 @@ export function EventScoringClient({
               <div>
                 <div className="flex items-center gap-2">
                   <span className="text-xs font-mono font-bold uppercase text-[#86f5f6] tracking-wider">
-                    Candidate Evaluation
+                    Blind Candidate Evaluation
                   </span>
                   {isSubmitted && (
                     <span className="inline-flex items-center gap-1 text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
@@ -394,12 +413,10 @@ export function EventScoringClient({
                   )}
                 </div>
                 <h2 className="text-3xl font-extrabold text-white mt-1">
-                  {selectedCandidate.candidate_name}
+                  Participant {selectedCandidate.secret_code || "Code A"}
                 </h2>
                 <div className="flex items-center gap-3 text-xs text-zinc-400 mt-1 font-mono">
-                  <span>Chest No: <strong className="text-white">{selectedCandidate.chest_number}</strong></span>
-                  <span>•</span>
-                  <span>House: <strong style={{ color: selectedCandidate.team_color }}>{selectedCandidate.team_name}</strong></span>
+                  <span>Secret Identity Code: <strong className="text-[#86f5f6]">{selectedCandidate.secret_code || "Code A"}</strong></span>
                 </div>
               </div>
 

@@ -441,8 +441,11 @@ export default function InvigilatorPortalPage() {
                     )}
                   >
                     <div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
                         <h4 className="font-bold text-white text-sm">{cand?.name || ec.candidate_name}</h4>
+                        <span className="px-2.5 py-0.5 rounded-lg text-xs font-mono font-extrabold bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/40 shadow-sm">
+                          {ec.secret_code || "Code A"}
+                        </span>
                         <span
                           className="px-2 py-0.5 rounded text-[10px] font-bold text-white"
                           style={{ backgroundColor: cand?.team_color || ec.team_color || '#86f5f6' }}
@@ -450,7 +453,7 @@ export default function InvigilatorPortalPage() {
                           {cand?.team_name || ec.team_name}
                         </span>
                       </div>
-                      <div className="text-xs text-zinc-400 mt-1">
+                      <div className="text-xs text-zinc-400 mt-1 font-mono">
                         Chest No: <strong className="text-white font-mono">{cand?.chest_number || ec.chest_number}</strong>
                         {isCheckedIn && (
                           <span className="ml-3 text-[#86f5f6] font-mono font-semibold">

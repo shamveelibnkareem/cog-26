@@ -84,6 +84,7 @@ export interface EventCandidate {
   status?: 'pending' | 'PENDING_ADMIN_APPROVAL' | 'PUBLISHED' | 'published';
   avg_score?: number;
   section?: 'Hizone' | 'Pzone' | 'Dzone';
+  secret_code?: string;
 }
 
 export interface JudgeScore {

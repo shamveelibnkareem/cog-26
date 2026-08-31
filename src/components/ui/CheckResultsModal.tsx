@@ -70,14 +70,35 @@ export function CheckResultsModal({ isOpen, onClose }: CheckResultsModalProps) {
 
   // Group published registrations by event
   const publishedResultsByEvent = publishedEvents.map((evt) => {
-    const eventRegs = registrations
-      .filter((r) => r.event_id === evt.id)
-      .sort((a, b) => {
-        if (a.rank && b.rank) return a.rank - b.rank;
-        if (a.rank) return -1;
-        if (b.rank) return 1;
-        return (b.marks_out_of_100 || b.raw_judge_score || 0) - (a.marks_out_of_100 || a.raw_judge_score || 0);
+    const isGroup = evt.event_type === "Group" || evt.is_group_event === true;
+    let eventRegs = registrations.filter((r) => r.event_id === evt.id);
+
+    if (isGroup) {
+      const teamMap = new Map<string, { rep: EventCandidate; count: number }>();
+      eventRegs.forEach((r) => {
+        const tName = r.team_name || "House";
+        const existing = teamMap.get(tName);
+        if (!existing) {
+          teamMap.set(tName, { rep: r, count: 1 });
+        } else {
+          existing.count += 1;
+        }
       });
+      eventRegs = Array.from(teamMap.values()).map(({ rep, count }) => {
+        const firstCandName = rep.candidate_name || rep.team_name || "Participant";
+        return {
+          ...rep,
+          candidate_name: `${firstCandName} & Team`,
+        };
+      });
+    }
+
+    eventRegs.sort((a, b) => {
+      if (a.rank && b.rank) return a.rank - b.rank;
+      if (a.rank) return -1;
+      if (b.rank) return 1;
+      return (b.marks_out_of_100 || b.raw_judge_score || 0) - (a.marks_out_of_100 || a.raw_judge_score || 0);
+    });
 
     return {
       event: evt,

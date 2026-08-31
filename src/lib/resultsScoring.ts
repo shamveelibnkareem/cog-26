@@ -53,10 +53,10 @@ export function getGradePoints(grade: GradeKey, isGroupEvent: boolean): number {
 /**
  * Calculates Positional Points awarded based on candidate rank (1st, 2nd, 3rd) and team/group size.
  * Group Size Matrix:
- * - Size 1 (Single): 1st = 5, 2nd = 3, 3rd = 1
- * - Size 2 (Duo):    1st = 7, 2nd = 5, 3rd = 3
- * - Size 3-4 (Small): 1st = 10, 2nd = 7, 3rd = 5
- * - Size 5+ (Large): 1st = 15, 2nd = 10, 3rd = 7
+ * - Size 1 (Single): 1st = 3, 2nd = 2, 3rd = 1
+ * - Size 2 (Duo):    1st = 5, 2nd = 3, 3rd = 2
+ * - Size 3-4 (Small): 1st = 10, 2nd = 6, 3rd = 4
+ * - Size 5+ (Large): 1st = 15, 2nd = 10, 3rd = 5
  */
 export function getPositionPoints(rank: number, groupSize: number): number {
   if (rank < 1 || rank > 3) return 0;
@@ -64,21 +64,21 @@ export function getPositionPoints(rank: number, groupSize: number): number {
   const size = Math.max(1, groupSize || 1);
 
   if (size === 1) {
-    if (rank === 1) return 5;
-    if (rank === 2) return 3;
+    if (rank === 1) return 3;
+    if (rank === 2) return 2;
     if (rank === 3) return 1;
   } else if (size === 2) {
-    if (rank === 1) return 7;
-    if (rank === 2) return 5;
-    if (rank === 3) return 3;
+    if (rank === 1) return 5;
+    if (rank === 2) return 3;
+    if (rank === 3) return 2;
   } else if (size >= 3 && size <= 4) {
     if (rank === 1) return 10;
-    if (rank === 2) return 7;
-    if (rank === 3) return 5;
+    if (rank === 2) return 6;
+    if (rank === 3) return 4;
   } else if (size >= 5) {
     if (rank === 1) return 15;
     if (rank === 2) return 10;
-    if (rank === 3) return 7;
+    if (rank === 3) return 5;
   }
 
   return 0;

@@ -227,8 +227,9 @@ export function AdminConsoleClient({
   const selectedEvent = events.find((e) => e.id === selectedEventId);
   const eventCandidates = registrations.filter((r) => r.event_id === selectedEventId);
 
-  const currentPartCount = selectedEvent?.participant_count || 1;
-  const calculatedCandidates = calculateEventCandidatesResults(eventCandidates, currentPartCount);
+  const isGroupEvent = selectedEvent?.is_group_event || selectedEvent?.event_type === "Group";
+  const currentPartCount = selectedEvent?.participant_count || (isGroupEvent ? 4 : 1);
+  const calculatedCandidates = calculateEventCandidatesResults(eventCandidates, currentPartCount, isGroupEvent);
 
   // Check if results are published
   const isPublished = selectedEvent?.status === "PUBLISHED" || selectedEvent?.publication_status === "published";
@@ -333,15 +334,32 @@ export function AdminConsoleClient({
     setIsSubmitting(true);
 
     try {
-      const payload = calculatedCandidates.map((c) => ({
-        candidate_id: c.candidate_id,
-        rank: c.rank,
-        grade: c.grade,
-        grade_points: c.gradePoints,
-        position_points: c.positionPoints,
-        points_awarded: c.totalPoints,
-        marks_out_of_100: c.marks,
-      }));
+      const payload: any[] = [];
+      calculatedCandidates.forEach((c) => {
+        if (c.isGroupEntry && c.member_ids) {
+          c.member_ids.forEach((id: string) => {
+            payload.push({
+              candidate_id: id,
+              rank: c.rank,
+              grade: c.grade,
+              grade_points: c.gradePoints,
+              position_points: c.positionPoints,
+              points_awarded: c.totalPoints,
+              marks_out_of_100: c.marks,
+            });
+          });
+        } else {
+          payload.push({
+            candidate_id: c.candidate_id,
+            rank: c.rank,
+            grade: c.grade,
+            grade_points: c.gradePoints,
+            position_points: c.positionPoints,
+            points_awarded: c.totalPoints,
+            marks_out_of_100: c.marks,
+          });
+        }
+      });
 
       const success = await publishEventResults(selectedEventId, payload);
       if (success) {
@@ -356,7 +374,7 @@ export function AdminConsoleClient({
         setRegistrations((prev) =>
           prev.map((r) => {
             if (r.event_id === selectedEventId) {
-              const calc = calculatedCandidates.find((c) => c.candidate_id === r.candidate_id || c.candidate_id === r.id);
+              const calc = calculatedCandidates.find((c) => (c.member_ids && c.member_ids.includes(r.id || r.candidate_id)) || c.candidate_id === r.candidate_id || c.candidate_id === r.id || c.team_name === r.team_name);
               if (calc) {
                 return {
                   ...r,
@@ -774,6 +792,11 @@ export function AdminConsoleClient({
                       <div>
                         <div className="flex items-center gap-2">
                           <span className="font-bold text-white text-base">{cand.candidate_name}</span>
+                          {cand.secret_code && (
+                            <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-zinc-900 text-[#86f5f6] border border-[#86f5f6]/30">
+                              ({cand.secret_code})
+                            </span>
+                          )}
                           {cand.rank && (
                             <span className={cn(
                               "text-[10px] font-black px-2 py-0.5 rounded font-mono uppercase",

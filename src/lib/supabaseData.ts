@@ -122,11 +122,97 @@ export async function seedInitialSupabaseData(): Promise<void> {
 }
 
 /**
+ * Helper to generate sequential secret code letters for blind judging (0 -> Code A, 1 -> Code B, ..., 25 -> Code Z, 26 -> Code AA)
+ */
+export function getSecretCodeLetter(index: number): string {
+  let code = "";
+  let i = index;
+  while (i >= 0) {
+    code = String.fromCharCode(65 + (i % 26)) + code;
+    i = Math.floor(i / 26) - 1;
+  }
+  return `Code ${code}`;
+}
+
+/**
+ * Helper to get or assign secret_code during registration or check-in.
+ * For Group events: verifies if any other candidate from the SAME team has already been checked into or assigned a code for this specific event.
+ * If yes, reuses their existing secret_code. If no, generates the next available code letter.
+ * For Individual events: each candidate gets a unique code letter.
+ */
+export async function getOrAssignSecretCode(
+  supabase: any,
+  eventId: string,
+  teamName: string,
+  existingSecretCode?: string
+): Promise<string> {
+  if (existingSecretCode && existingSecretCode.trim()) {
+    return existingSecretCode;
+  }
+
+  try {
+    const { data: evt } = await supabase
+      .from("events")
+      .select("event_type, is_group_event")
+      .eq("id", eventId)
+      .maybeSingle();
+
+    const isGroupEvent = evt?.event_type === "Group" || evt?.is_group_event === true;
+
+    if (isGroupEvent && teamName) {
+      // Check if any teammate from the same team in this event already has a secret_code
+      const { data: teamTeammates } = await supabase
+        .from("event_candidates")
+        .select("secret_code")
+        .eq("event_id", eventId)
+        .ilike("team_name", teamName.trim())
+        .not("secret_code", "is", null)
+        .limit(1);
+
+      if (teamTeammates && teamTeammates.length > 0 && teamTeammates[0].secret_code) {
+        return teamTeammates[0].secret_code;
+      }
+
+      // If no teammate has a code yet, count distinct group secret_codes in this event
+      const { data: allRegs } = await supabase
+        .from("event_candidates")
+        .select("secret_code")
+        .eq("event_id", eventId)
+        .not("secret_code", "is", null);
+
+      const uniqueCodes = new Set((allRegs || []).map((r: any) => r.secret_code).filter(Boolean));
+      return getSecretCodeLetter(uniqueCodes.size);
+    }
+
+    // Individual Event
+    const { data: allRegs } = await supabase
+      .from("event_candidates")
+      .select("secret_code")
+      .eq("event_id", eventId)
+      .not("secret_code", "is", null);
+
+    const count = allRegs ? allRegs.length : 0;
+    return getSecretCodeLetter(count);
+  } catch (err) {
+    console.error("Error in getOrAssignSecretCode:", err);
+    return getSecretCodeLetter(0);
+  }
+}
+
+/**
  * Fetch all registrations from Supabase `event_candidates` table.
  */
 export async function fetchRegistrations(): Promise<EventCandidate[]> {
   if (!isSupabaseConfigured()) {
-    return INITIAL_SEED_REGISTRATIONS;
+    const eventCountMap = new Map<string, number>();
+    return INITIAL_SEED_REGISTRATIONS.map((r) => {
+      const idx = eventCountMap.get(r.event_id) || 0;
+      eventCountMap.set(r.event_id, idx + 1);
+      return {
+        ...r,
+        secret_code: r.secret_code || getSecretCodeLetter(idx),
+      };
+    });
   }
 
   try {
@@ -173,6 +259,7 @@ export async function fetchRegistrations(): Promise<EventCandidate[]> {
         avg_score: avgScore,
         chest_number: item.chest_number || "COG4011",
         section: item.section as "Hizone" | "Pzone" | "Dzone",
+        secret_code: item.secret_code || undefined,
       };
 
       const chest = (reg.chest_number || "").trim().toUpperCase();
@@ -193,7 +280,42 @@ export async function fetchRegistrations(): Promise<EventCandidate[]> {
       }
     });
 
-    return Array.from(seenMap.values());
+    const finalRegs = Array.from(seenMap.values());
+    const eventCountMap = new Map<string, number>();
+    const teamGroupCodeMap = new Map<string, string>(); // `${eventId}::${teamName}` -> secretCode
+
+    // Collect existing team secret codes saved in DB per team for Group events
+    finalRegs.forEach((reg) => {
+      if (reg.team_name && reg.secret_code) {
+        const teamKey = `${reg.event_id}::${reg.team_name.trim().toLowerCase()}`;
+        if (!teamGroupCodeMap.has(teamKey)) {
+          teamGroupCodeMap.set(teamKey, reg.secret_code);
+        }
+      }
+    });
+
+    return finalRegs.map((reg) => {
+      const evtId = reg.event_id;
+      const teamKey = reg.team_name ? `${evtId}::${reg.team_name.trim().toLowerCase()}` : "";
+
+      let secretCode = reg.secret_code;
+
+      if (!secretCode && teamKey && teamGroupCodeMap.has(teamKey)) {
+        secretCode = teamGroupCodeMap.get(teamKey);
+      }
+
+      if (!secretCode) {
+        const idx = eventCountMap.get(evtId) || 0;
+        eventCountMap.set(evtId, idx + 1);
+        secretCode = getSecretCodeLetter(idx);
+        if (teamKey) teamGroupCodeMap.set(teamKey, secretCode);
+      }
+
+      return {
+        ...reg,
+        secret_code: secretCode,
+      };
+    });
   } catch (err) {
     console.error("Unexpected error fetching registrations:", err);
     return [];
@@ -768,6 +890,12 @@ export async function insertRegistration(reg: EventCandidate): Promise<EventCand
       };
     }
 
+    // Generate or reuse team secret_code if not provided
+    let secretCode = reg.secret_code;
+    if (!secretCode) {
+      secretCode = await getOrAssignSecretCode(supabase, reg.event_id, reg.team_name, reg.secret_code);
+    }
+
     const payload: Record<string, any> = {
       event_id: reg.event_id,
       candidate_id: generatedCandId,
@@ -781,6 +909,7 @@ export async function insertRegistration(reg: EventCandidate): Promise<EventCand
       avg_score: reg.avg_score || null,
       chest_number: reg.chest_number,
       section: reg.section || "Hizone",
+      secret_code: secretCode,
     };
 
     if (generatedId) {
@@ -919,9 +1048,32 @@ export async function updateCheckinStatus(candidateId: string, eventId: string, 
 
   try {
     const supabase = createClient();
+
+    // Query candidate details to check existing team_name and secret_code
+    const { data: currentReg } = await supabase
+      .from("event_candidates")
+      .select("*")
+      .eq("candidate_id", candidateId)
+      .eq("event_id", eventId)
+      .maybeSingle();
+
+    let secretCode = currentReg?.secret_code;
+    if (status === "checked_in" && currentReg) {
+      secretCode = await getOrAssignSecretCode(supabase, eventId, currentReg.team_name, currentReg.secret_code);
+    }
+
+    const checkinTime = new Date().toISOString();
+    const updatePayload: Record<string, any> = {
+      checkin_status: status,
+      checked_in_at: status === "checked_in" ? checkinTime : null,
+    };
+    if (secretCode) {
+      updatePayload.secret_code = secretCode;
+    }
+
     const { error } = await supabase
       .from("event_candidates")
-      .update({ checkin_status: status, checked_in_at: new Date().toISOString() })
+      .update(updatePayload)
       .eq("candidate_id", candidateId)
       .eq("event_id", eventId);
 
@@ -929,6 +1081,19 @@ export async function updateCheckinStatus(candidateId: string, eventId: string, 
       console.error("Failed to update checkin status:", error);
       return false;
     }
+
+    // If Group Event, ensure all teammates in this event share the same secret_code
+    if (status === "checked_in" && currentReg?.team_name && secretCode) {
+      const { data: evt } = await supabase.from("events").select("event_type, is_group_event").eq("id", eventId).maybeSingle();
+      if (evt?.event_type === "Group" || evt?.is_group_event === true) {
+        await supabase
+          .from("event_candidates")
+          .update({ secret_code: secretCode })
+          .eq("event_id", eventId)
+          .ilike("team_name", currentReg.team_name.trim());
+      }
+    }
+
     return true;
   } catch (err) {
     console.error("Error updating checkin status:", err);
@@ -1060,12 +1225,22 @@ export async function verifyAndCheckinCandidate(
       }
 
       const checkinTime = new Date().toISOString();
+      let secretCode = matchingReg.secret_code;
+      if (!secretCode) {
+        secretCode = await getOrAssignSecretCode(supabase, matchingReg.event_id, matchingReg.team_name, matchingReg.secret_code);
+      }
+
+      const updatePayload: Record<string, any> = {
+        checkin_status: "checked_in",
+        checked_in_at: checkinTime,
+      };
+      if (secretCode) {
+        updatePayload.secret_code = secretCode;
+      }
+
       const { error: updateErr } = await supabase
         .from("event_candidates")
-        .update({
-          checkin_status: "checked_in",
-          checked_in_at: checkinTime,
-        })
+        .update(updatePayload)
         .eq("id", matchingReg.id);
 
       if (updateErr) {
@@ -1076,6 +1251,18 @@ export async function verifyAndCheckinCandidate(
           message: "Failed to update check-in status in database",
           candidate: candidateObj,
         };
+      }
+
+      // Sync secret_code to all teammates for Group events
+      if (secretCode && matchingReg.team_name) {
+        const { data: evt } = await supabase.from("events").select("event_type, is_group_event").eq("id", matchingReg.event_id).maybeSingle();
+        if (evt?.event_type === "Group" || evt?.is_group_event === true) {
+          await supabase
+            .from("event_candidates")
+            .update({ secret_code: secretCode })
+            .eq("event_id", matchingReg.event_id)
+            .ilike("team_name", matchingReg.team_name.trim());
+        }
       }
 
       return {

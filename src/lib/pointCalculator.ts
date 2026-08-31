@@ -94,27 +94,73 @@ export function getCandidateMarks(cand: any): number {
 }
 
 /**
+ * Group candidates by team for Group events.
+ * Returns array of representative Group objects per team.
+ */
+export function groupCandidatesByTeam<T extends { id: string; team_name?: string; team_color?: string; secret_code?: string; candidate_name?: string }>(
+  candidates: T[]
+): Array<T & { isGroupEntry: true; group_size: number; member_ids: string[]; member_names: string[] }> {
+  const teamMap = new Map<string, {
+    rep: T;
+    members: T[];
+  }>();
+
+  candidates.forEach((cand) => {
+    const tName = (cand.team_name || "House").trim();
+    if (!teamMap.has(tName)) {
+      teamMap.set(tName, { rep: cand, members: [cand] });
+    } else {
+      teamMap.get(tName)!.members.push(cand);
+    }
+  });
+
+  return Array.from(teamMap.values()).map(({ rep, members }) => {
+    const size = members.length;
+    const memberIds = members.map((m) => m.id);
+    const memberNames = members.map((m) => m.candidate_name || "Student").filter(Boolean);
+    const firstCandName = members[0]?.candidate_name || rep.candidate_name || rep.team_name || "Participant";
+
+    return {
+      ...rep,
+      candidate_name: `${firstCandName} & Team`,
+      isGroupEntry: true as const,
+      group_size: size,
+      member_ids: memberIds,
+      member_names: memberNames,
+    };
+  });
+}
+
+/**
  * Calculate complete result breakdown for a set of candidate evaluation marks.
  * Ranks candidates by marks descending, computes Grade Points + Position Points.
  */
-export function calculateEventCandidatesResults<T extends { id: string; marks_out_of_100?: number; raw_judge_score?: number; admin_override_score?: number; avg_score?: number }>(
+export function calculateEventCandidatesResults<T extends { id: string; team_name?: string; marks_out_of_100?: number; raw_judge_score?: number; admin_override_score?: number; avg_score?: number }>(
   candidates: T[],
-  participantCount: number = 1
-): Array<T & CalculationResult> {
+  participantCount: number = 1,
+  isGroupEvent: boolean = false
+): Array<T & CalculationResult & { isGroupEntry?: boolean; group_size?: number; member_ids?: string[] }> {
+  let targetList: any[] = candidates;
+
+  if (isGroupEvent) {
+    targetList = groupCandidatesByTeam(candidates);
+  }
+
   // Sort candidates by marks descending using full score fallback chain
-  const sorted = [...candidates].sort((a, b) => getCandidateMarks(b) - getCandidateMarks(a));
+  const sorted = [...targetList].sort((a, b) => getCandidateMarks(b) - getCandidateMarks(a));
 
   return sorted.map((cand, index) => {
     const marks = getCandidateMarks(cand);
     const grade = calculateGrade(marks);
-    const gradePoints = getGradePoints(grade, participantCount);
+    const effectivePartCount = isGroupEvent ? (cand.group_size || participantCount || 2) : participantCount;
+    const gradePoints = getGradePoints(grade, effectivePartCount);
 
     let rank: 1 | 2 | 3 | null = null;
     if (marks > 0 && index < 3) {
       rank = (index + 1) as 1 | 2 | 3;
     }
 
-    const positionPoints = getPositionPoints(rank, participantCount);
+    const positionPoints = getPositionPoints(rank, effectivePartCount);
     const totalPoints = gradePoints + positionPoints;
 
     return {

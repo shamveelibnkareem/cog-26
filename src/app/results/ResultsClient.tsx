@@ -84,16 +84,48 @@ export function ResultsClient({ initialEvents, initialCandidates }: ResultsClien
               </div>
 
               {/* Winners & Participants Grid */}
-              {publishedCandidates.filter((ec) => ec.event_id === posterEvent.id).length === 0 ? (
-                <p className="text-xs text-zinc-500 italic">No evaluated participants recorded for this event.</p>
-              ) : (
-                <div className="space-y-4">
-                  {/* Top 3 Podium */}
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
-                    {publishedCandidates
-                      .filter((ec) => ec.event_id === posterEvent.id && ec.rank && ec.rank <= 3)
-                      .sort((a, b) => (a.rank || 0) - (b.rank || 0))
-                      .map((w) => (
+              {(() => {
+                const eventCands = publishedCandidates.filter((ec) => ec.event_id === posterEvent.id);
+                const isGroup = posterEvent.event_type === "Group" || posterEvent.is_group_event === true;
+
+                let displayCands = eventCands;
+                if (isGroup) {
+                  const teamMap = new Map<string, { rep: EventCandidate; count: number }>();
+                  eventCands.forEach((ec) => {
+                    const tName = ec.team_name || "House";
+                    const existing = teamMap.get(tName);
+                    if (!existing) {
+                      teamMap.set(tName, { rep: ec, count: 1 });
+                    } else {
+                      existing.count += 1;
+                    }
+                  });
+                  displayCands = Array.from(teamMap.values()).map(({ rep, count }) => {
+                    const firstCandName = rep.candidate_name || rep.team_name || "Participant";
+                    return {
+                      ...rep,
+                      candidate_name: `${firstCandName} & Team`,
+                    };
+                  });
+                }
+
+                if (displayCands.length === 0) {
+                  return <p className="text-xs text-zinc-500 italic">No evaluated participants recorded for this event.</p>;
+                }
+
+                const winners = displayCands
+                  .filter((ec) => ec.rank && ec.rank <= 3)
+                  .sort((a, b) => (a.rank || 0) - (b.rank || 0));
+
+                const others = displayCands
+                  .filter((ec) => !ec.rank || ec.rank > 3)
+                  .sort((a, b) => (b.points_awarded || 0) - (a.points_awarded || 0));
+
+                return (
+                  <div className="space-y-4">
+                    {/* Top 3 Podium */}
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
+                      {winners.map((w) => (
                         <div
                           key={w.id}
                           className={cn(
@@ -119,29 +151,27 @@ export function ResultsClient({ initialEvents, initialCandidates }: ResultsClien
                           </div>
                         </div>
                       ))}
-                  </div>
+                    </div>
 
-                  {/* Poster Others Section */}
-                  {publishedCandidates.filter((ec) => ec.event_id === posterEvent.id && (!ec.rank || ec.rank > 3)).length > 0 && (
-                    <div className="pt-3 border-t border-zinc-900 text-left space-y-2 font-mono">
-                      <span className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider block text-center">
-                        Other Participants
-                      </span>
-                      <div className="grid grid-cols-2 gap-2 text-xs">
-                        {publishedCandidates
-                          .filter((ec) => ec.event_id === posterEvent.id && (!ec.rank || ec.rank > 3))
-                          .sort((a, b) => (b.points_awarded || 0) - (a.points_awarded || 0))
-                          .map((cand) => (
+                    {/* Poster Others Section */}
+                    {others.length > 0 && (
+                      <div className="pt-3 border-t border-zinc-900 text-left space-y-2 font-mono">
+                        <span className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider block text-center">
+                          Other Participants
+                        </span>
+                        <div className="grid grid-cols-2 gap-2 text-xs">
+                          {others.map((cand) => (
                             <div key={cand.id} className="p-2 bg-zinc-950 border border-zinc-900 rounded-lg flex items-center justify-between">
                               <span className="font-bold text-white truncate">{cand.candidate_name}</span>
                               <span className="text-zinc-400 text-[10px]">Grade: {cand.grade || "A"} ({cand.points_awarded || 0} Pts)</span>
                             </div>
                           ))}
+                        </div>
                       </div>
-                    </div>
-                  )}
-                </div>
-              )}
+                    )}
+                  </div>
+                );
+              })()}
 
               <div className="pt-4 border-t border-zinc-900 flex justify-between items-center text-[10px] text-zinc-500 uppercase font-mono">
                 <span>Verified by Festival Director</span>

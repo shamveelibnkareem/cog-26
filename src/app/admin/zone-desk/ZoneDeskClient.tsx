@@ -21,13 +21,8 @@ import {
   subscribeToRegistrations,
   subscribeToCandidates,
   isSupabaseConfigured,
-  updateAdminScoreOverride,
-  publishEventResults,
-  revokeEventPublication,
 } from "@/lib/supabaseData";
-import {
-  calculateCandidateResult,
-} from "@/lib/resultsScoring";
+import { CandidateIdCardsSubportal } from "@/components/admin/CandidateIdCardsSubportal";
 import {
   Users,
   Search,
@@ -38,14 +33,11 @@ import {
   RotateCcw,
   QrCode,
   X,
-  ShieldCheck,
-  Send,
-  Award,
   Loader2,
   ChevronDown,
   ChevronUp,
   Radio,
-  Unlock,
+  CreditCard,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { QRCodeSVG } from "qrcode.react";
@@ -89,19 +81,7 @@ export function ZoneDeskClient({
   const [isLoaded, setIsLoaded] = useState(true);
   const [isRealtimeActive, setIsRealtimeActive] = useState(false);
   const [selectedQrCandidate, setSelectedQrCandidate] = useState<EventCandidate | null>(null);
-
-  // Verification & Publishing Portal State
-  const [selectedPublishEventId, setSelectedPublishEventId] = useState<string>("ALL");
-  const [adminOverrides, setAdminOverrides] = useState<Record<string, number>>(() => {
-    const initial: Record<string, number> = {};
-    initialRegistrations.forEach((r) => {
-      if (typeof r.admin_override_score === "number") {
-        initial[r.candidate_id] = r.admin_override_score;
-      }
-    });
-    return initial;
-  });
-  const [isPublishing, setIsPublishing] = useState<boolean>(false);
+  const [showIdCardPortal, setShowIdCardPortal] = useState(false);
 
   // Filters
   const [searchQuery, setSearchQuery] = useState("");
@@ -182,95 +162,6 @@ export function ZoneDeskClient({
         t.code.toLowerCase() === clean ||
         (t.houseCode && t.houseCode.toLowerCase() === clean)
     );
-  };
-
-  const handleAdminOverrideChange = async (candidateId: string, eventId: string, valStr: string) => {
-    const val = valStr.trim() === "" ? NaN : Number(valStr);
-    if (isNaN(val)) {
-      setAdminOverrides((prev) => {
-        const next = { ...prev };
-        delete next[candidateId];
-        return next;
-      });
-      return;
-    }
-
-    const clamped = Math.min(100, Math.max(0, val));
-    setAdminOverrides((prev) => ({
-      ...prev,
-      [candidateId]: clamped,
-    }));
-
-    await updateAdminScoreOverride(candidateId, eventId, clamped);
-    showToast(`Saved admin override score of ${clamped} for candidate.`);
-  };
-
-  const handlePublishEvent = async (eventId: string) => {
-    if (!eventId || eventId === "ALL" || isPublishing) return;
-    setIsPublishing(true);
-
-    try {
-      const targetEvt = events.find((e) => e.id === eventId);
-      if (!targetEvt) return;
-
-      const targetCands = registrations.filter((r) => r.event_id === eventId);
-      const isGroupEvent = targetEvt.is_group_event || targetEvt.event_type === "Group";
-      const groupSize = targetEvt.group_size || targetEvt.participant_count || 1;
-
-      const scoredItems = targetCands.map((c) => {
-        const rawScore = adminOverrides[c.candidate_id] ?? c.raw_judge_score ?? c.marks_out_of_100 ?? c.avg_score ?? 0;
-        return { candidate: c, rawScore };
-      });
-
-      scoredItems.sort((a, b) => b.rawScore - a.rawScore);
-
-      const calculatedResults = scoredItems.map((item, idx) => {
-        const rankNum = idx + 1;
-        const effectiveRank = rankNum <= 3 ? (rankNum as 1 | 2 | 3) : 99;
-        const breakdown = calculateCandidateResult(item.rawScore, effectiveRank, isGroupEvent, groupSize);
-        return {
-          candidate_id: item.candidate.candidate_id,
-          rank: (rankNum <= 3 ? rankNum : null) as 1 | 2 | 3 | null,
-          grade: (breakdown.grade === "NO_GRADE" ? null : breakdown.grade) as "A+" | "A" | "B" | "C" | null,
-          grade_points: breakdown.gradePoints,
-          position_points: breakdown.positionPoints,
-          points_awarded: breakdown.totalPoints,
-          marks_out_of_100: item.rawScore,
-        };
-      });
-
-      const success = await publishEventResults(eventId, calculatedResults);
-      if (success) {
-        showToast(`✓ Published official event results & updated team leaderboard!`);
-        router.refresh();
-      } else {
-        showToast(`Error publishing results. Please try again.`);
-      }
-    } catch (err: any) {
-      showToast(`Error publishing results: ${err?.message || "Failed"}`);
-    } finally {
-      setIsPublishing(false);
-    }
-  };
-
-  const handleRevokeEventResults = async (eventId: string) => {
-    if (!eventId || eventId === "ALL" || isPublishing) return;
-    if (!confirm("Are you sure you want to revoke published results for this event? Points will be deducted from house leaderboards.")) return;
-
-    setIsPublishing(true);
-    try {
-      const success = await revokeEventPublication(eventId);
-      if (success) {
-        showToast("⚠️ Revoked event publication. Leaderboards updated.");
-        router.refresh();
-      } else {
-        showToast(`Error revoking publication.`);
-      }
-    } catch (err: any) {
-      showToast(`Error revoking publication: ${err?.message || "Failed"}`);
-    } finally {
-      setIsPublishing(false);
-    }
   };
 
   // Safety Remove with 5-Second Undo Window
@@ -490,6 +381,12 @@ export function ZoneDeskClient({
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
+            <button
+              onClick={() => setShowIdCardPortal(true)}
+              className="inline-flex items-center gap-2 text-xs font-extrabold px-4 py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-[#86f5f6] border border-[#86f5f6]/30 transition-all hover:scale-105"
+            >
+              <CreditCard className="w-4 h-4 text-[#86f5f6]" /> Generate Candidate ID Cards
+            </button>
             <Link
               href="/admin"
               className="inline-flex items-center gap-2 text-xs font-extrabold px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black transition-all hover:scale-105"
@@ -542,189 +439,7 @@ export function ZoneDeskClient({
           </div>
         </div>
 
-        {/* Admin Event Results Verification & Publishing Portal */}
-        <div className="bg-zinc-950 rounded-2xl border border-[#86f5f6]/30 p-6 space-y-6">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-zinc-900">
-            <div>
-              <div className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-[#86f5f6] text-[10px] font-mono font-bold uppercase tracking-wider mb-1">
-                <ShieldCheck className="w-3 h-3" /> Result Publishing Audit Portal
-              </div>
-              <h3 className="text-xl font-bold text-white flex items-center gap-2">
-                <Award className="w-5 h-5 text-[#f5f8a9]" /> Event Results Verification & Publishing
-              </h3>
-              <p className="text-xs text-zinc-400 mt-0.5">
-                Audit raw judge scores, apply optional admin overrides, and publish verified results to public leaderboards.
-              </p>
-            </div>
 
-            <div className="w-full md:w-72">
-              <select
-                value={selectedPublishEventId}
-                onChange={(e) => setSelectedPublishEventId(e.target.value)}
-                className="w-full bg-black border border-zinc-800 text-white rounded-xl px-3 py-2.5 text-xs font-semibold focus:outline-none focus:border-[#86f5f6]/50 font-mono"
-              >
-                <option value="ALL">Select Event to Verify & Publish...</option>
-                {events.map((evt) => (
-                  <option key={evt.id} value={evt.id}>
-                    {evt.name} ({evt.status === "PUBLISHED" ? "PUBLISHED" : "Awaiting Publish"})
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          {selectedPublishEventId === "ALL" ? (
-            <div className="py-8 text-center text-zinc-500 text-xs font-mono">
-              Please select an event from the dropdown above to audit scores and publish results.
-            </div>
-          ) : (
-            (() => {
-              const targetEvt = events.find((e) => e.id === selectedPublishEventId);
-              if (!targetEvt) return null;
-
-              const targetCands = registrations.filter((r) => r.event_id === selectedPublishEventId);
-              const isGroupEvent = targetEvt.is_group_event || targetEvt.event_type === "Group";
-              const groupSize = targetEvt.group_size || targetEvt.participant_count || 1;
-              const isAlreadyPublished = targetEvt.status === "PUBLISHED" || targetEvt.publication_status === "published";
-
-              // Map scored items using raw_judge_score (fallback to marks_out_of_100 or avg_score)
-              const scoredItems = targetCands.map((c) => {
-                const rawScore = c.raw_judge_score ?? c.marks_out_of_100 ?? c.avg_score ?? 0;
-                return { candidate: c, rawScore };
-              });
-
-              // Auto-sort strictly by raw_judge_score descending (highest to lowest)
-              scoredItems.sort((a, b) => b.rawScore - a.rawScore);
-
-              return (
-                <div className="space-y-6">
-                  <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center bg-black p-4 rounded-xl border border-zinc-900 gap-4">
-                    <div>
-                      <span className="text-xs font-mono font-bold text-[#86f5f6] uppercase">
-                        Event: {targetEvt.name}
-                      </span>
-                      <div className="text-xs text-zinc-400 mt-0.5">
-                        Category: <strong>{targetEvt.category}</strong> • Bucket: <strong className="text-[#f5f8a9]">{targetEvt.bucket}</strong> • Type: <strong>{isGroupEvent ? `Group (${groupSize} members)` : "Individual"}</strong>
-                      </div>
-                    </div>
-
-                    {!isAlreadyPublished ? (
-                      <div className="flex flex-wrap items-center gap-3">
-                        <button
-                          onClick={() => handlePublishEvent(selectedPublishEventId)}
-                          disabled={isPublishing}
-                          className="px-6 py-3 rounded-xl font-extrabold text-xs bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black transition-all hover:scale-105 flex items-center gap-2 shadow-lg"
-                        >
-                          {isPublishing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-                          Approve & Publish Results to Public
-                        </button>
-
-                        <button
-                          onClick={() => handleRevokeEventResults(selectedPublishEventId)}
-                          disabled={isPublishing}
-                          className="px-4 py-3 rounded-xl font-bold text-xs bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 transition-all flex items-center gap-1.5"
-                          title="Revert event status to LIVE and unlock scoring console for judges"
-                        >
-                          {isPublishing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Unlock className="w-4 h-4 text-amber-400" />}
-                          Unlock Event for Judging
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="flex flex-wrap items-center gap-3">
-                        <span className="px-4 py-2 rounded-xl text-xs font-mono font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 flex items-center gap-1.5">
-                          <CheckCircle2 className="w-4 h-4 text-emerald-400" /> Published to Public
-                        </span>
-                        <button
-                          onClick={() => handleRevokeEventResults(selectedPublishEventId)}
-                          disabled={isPublishing}
-                          className="px-4 py-2.5 rounded-xl text-xs font-mono font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30 hover:bg-rose-500/30 transition-all flex items-center gap-1.5"
-                        >
-                          {isPublishing ? <Loader2 className="w-4 h-4 animate-spin" /> : <RotateCcw className="w-4 h-4" />}
-                          Undo / Revoke Published Results
-                        </button>
-                        <button
-                          onClick={() => handleRevokeEventResults(selectedPublishEventId)}
-                          disabled={isPublishing}
-                          className="px-4 py-2.5 rounded-xl text-xs font-mono font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30 hover:bg-amber-500/30 transition-all flex items-center gap-1.5"
-                          title="Revert event status to LIVE and unlock scoring console for judges"
-                        >
-                          {isPublishing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Unlock className="w-4 h-4 text-amber-400" />}
-                          Unlock Event for Judging
-                        </button>
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left text-xs border-collapse font-mono">
-                      <thead>
-                        <tr className="border-b border-zinc-900 text-zinc-400 font-bold uppercase tracking-wider">
-                          <th className="py-3 px-3">Rank / Position</th>
-                          <th className="py-3 px-3">Candidate</th>
-                          <th className="py-3 px-3">House / Team</th>
-                          <th className="py-3 px-3">Marks (0-100)</th>
-                          <th className="py-3 px-3">Grade</th>
-                          <th className="py-3 px-3">Grade Pts</th>
-                          <th className="py-3 px-3">Pos Pts</th>
-                          <th className="py-3 px-3 text-right">Total Points</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-zinc-900">
-                        {scoredItems.map((item, idx) => {
-                          const rankNum = idx + 1;
-                          const positionLabel = rankNum === 1 ? "1st Place" : rankNum === 2 ? "2nd Place" : rankNum === 3 ? "3rd Place" : "-";
-                          const effectiveRank = rankNum <= 3 ? (rankNum as 1 | 2 | 3) : 99;
-                          const breakdown = calculateCandidateResult(item.rawScore, effectiveRank, isGroupEvent, groupSize);
-
-                          return (
-                            <tr key={item.candidate.id} className="hover:bg-black transition-colors">
-                              <td className="py-3 px-3 font-bold">
-                                {rankNum <= 3 ? (
-                                  <span className={cn(
-                                    "px-2.5 py-0.5 rounded-md font-black text-xs inline-flex items-center gap-1",
-                                    rankNum === 1 && "bg-amber-500/20 text-amber-300 border border-amber-500/40",
-                                    rankNum === 2 && "bg-slate-300/20 text-slate-200 border border-slate-300/40",
-                                    rankNum === 3 && "bg-amber-700/20 text-amber-400 border border-amber-700/40"
-                                  )}>
-                                    {positionLabel}
-                                  </span>
-                                ) : (
-                                  <span className="text-zinc-500 px-2 py-0.5">-</span>
-                                )}
-                              </td>
-                              <td className="py-3 px-3 font-bold text-white">
-                                <div>{item.candidate.candidate_name}</div>
-                                <div className="text-[10px] text-[#86f5f6] font-mono">{item.candidate.chest_number}</div>
-                              </td>
-                              <td className="py-3 px-3 font-bold" style={{ color: item.candidate.team_color }}>
-                                {item.candidate.team_name}
-                              </td>
-                              <td className="py-3 px-3 font-bold text-[#86f5f6]">
-                                <span className="px-2.5 py-1 rounded-lg bg-zinc-900 border border-zinc-800 text-sm">
-                                  {item.rawScore} / 100
-                                </span>
-                              </td>
-                              <td className="py-3 px-3 font-bold">
-                                <span className="px-2.5 py-1 rounded bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/30 text-xs">
-                                  {breakdown.grade}
-                                </span>
-                              </td>
-                              <td className="py-3 px-3 font-bold text-[#f5f8a9]">{breakdown.gradePoints} Pts</td>
-                              <td className="py-3 px-3 font-bold text-[#86f5f6]">{breakdown.positionPoints} Pts</td>
-                              <td className="py-3 px-3 text-right font-black text-white text-sm">
-                                {breakdown.totalPoints} Pts
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              );
-            })()
-          )}
-        </div>
 
         {/* Global Directory Section (Expandable Row Accordion Architecture) */}
         <div className="bg-zinc-950 rounded-2xl border border-zinc-800 p-6 space-y-6">
@@ -1062,6 +777,15 @@ export function ZoneDeskClient({
           </div>
         </div>
       )}
+
+      {/* Candidate ID Cards & Badges Generator Subportal */}
+      <CandidateIdCardsSubportal
+        isOpen={showIdCardPortal}
+        onClose={() => setShowIdCardPortal(false)}
+        candidateGroups={groupedCandidates}
+        candidates={candidates}
+        teams={teams}
+      />
     </div>
   );
 }

@@ -21,60 +21,24 @@ export interface GalleryItem {
   title: string;
 }
 
+/**
+ * INSTRUCTIONS FOR ADDING LOCAL GALLERY IMAGES:
+ * 1. Place your photo files inside the /public directory (e.g. public/gallery-1.jpg or public/gallery/stage.png).
+ * 2. Reference them in the DEFAULT_GALLERY_IMAGES array below using root-relative paths (e.g. src: "/gallery-1.jpg").
+ * 3. Specify a unique id, alt text, and title for each photo.
+ */
 export const DEFAULT_GALLERY_IMAGES: GalleryItem[] = [
   {
-    id: "1001367779",
-    src: "https://images.unsplash.com/photo-1544717305-2782549b5136?auto=format&fit=crop&w=1200&q=80",
-    alt: "Fine Arts & Stage Performance Showcase",
-    title: "Fine Arts Studio Showcase",
-  },
-  {
-    id: "1001367780",
-    src: "https://images.unsplash.com/photo-1513364776144-60967b0f800f?auto=format&fit=crop&w=1200&q=80",
-    alt: "Expressive Charcoal & Canvas Art Arena",
-    title: "Charcoal & Canvas Art Arena",
-  },
-  {
-    id: "1001367781",
-    src: "https://images.unsplash.com/photo-1460723237483-7a6dc9d0b212?auto=format&fit=crop&w=1200&q=80",
-    alt: "Stage Performance & Cultural Auditorium",
-    title: "Stage Performance Arena",
-  },
-  {
-    id: "1001367782",
+    id: "cognizium-title-banner",
     src: "/title.webp",
     alt: "Cognizium 2026 Zarrah Horizon Title Banner",
     title: "Cognizium 2026 Title Showcase",
   },
   {
-    id: "1001367783",
+    id: "hida-official-emblem",
     src: "/hidalogo.webp",
     alt: "HIDA Official Festival Emblem",
     title: "HIDA Official Emblem",
-  },
-  {
-    id: "1001367784",
-    src: "https://images.unsplash.com/photo-1511578314322-379afb476865?auto=format&fit=crop&w=1200&q=80",
-    alt: "Open Air Amphitheatre Competitions",
-    title: "Open Air Amphitheatre",
-  },
-  {
-    id: "1001367785",
-    src: "https://images.unsplash.com/photo-1531058020387-3be344556be6?auto=format&fit=crop&w=1200&q=80",
-    alt: "Calligraphy & Graphic Design Studio",
-    title: "Calligraphy Studio",
-  },
-  {
-    id: "1001367786",
-    src: "https://images.unsplash.com/photo-1567427017947-545c5f8d16ad?auto=format&fit=crop&w=1200&q=80",
-    alt: "Official Trophy & Award Distribution Ceremony",
-    title: "Official Award Ceremony",
-  },
-  {
-    id: "1001367787",
-    src: "https://images.unsplash.com/photo-1517457373958-b7bdd4587205?auto=format&fit=crop&w=1200&q=80",
-    alt: "Sahityotsav Grand Inauguration Gathering",
-    title: "Grand Inauguration Gathering",
   },
 ];
 
@@ -238,8 +202,8 @@ export function GalleryLightbox({ images = DEFAULT_GALLERY_IMAGES }: GalleryLigh
     <>
       <DarkToast message={toastMsg} onClose={() => setToastMsg("")} />
 
-      {/* 3-Column Clean Gallery Grid Layout */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+      {/* Clean Gallery Grid Layout (Responsive & Auto-Centering for any image count) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 max-w-5xl mx-auto">
         {images.map((item, idx) => (
           <motion.div
             key={item.id}
@@ -248,14 +212,14 @@ export function GalleryLightbox({ images = DEFAULT_GALLERY_IMAGES }: GalleryLigh
             transition={{ duration: 0.5, delay: idx * 0.05, ease: "easeOut" }}
             viewport={{ once: true, margin: "0px" }}
             onClick={() => setSelectedIndex(idx)}
-            className="group relative h-64 rounded-lg overflow-hidden bg-zinc-950 border border-zinc-800/80 hover:border-zinc-500 cursor-pointer transition-all duration-300 shadow-md transform-gpu will-change-transform"
+            className="group relative h-64 rounded-xl overflow-hidden bg-zinc-950 border border-zinc-800/80 hover:border-[#86f5f6]/40 cursor-pointer transition-all duration-300 shadow-md transform-gpu will-change-transform flex items-center justify-center p-6"
           >
             {/* Image Thumbnail */}
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={item.src}
               alt={item.alt}
-              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 ease-out"
+              className="max-w-full max-h-full object-contain group-hover:scale-105 transition-transform duration-500 ease-out"
               loading="lazy"
             />
           </motion.div>
