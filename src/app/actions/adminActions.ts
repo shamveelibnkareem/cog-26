@@ -83,3 +83,61 @@ export async function togglePortalLockServerAction(
     return { success: false, error: err?.message || "Unexpected server error" };
   }
 }
+
+/**
+ * Server Action: Revoke published event results and set status to COMPLETED (keeps Judge panel locked).
+ */
+export async function revokeResultsServerAction(
+  eventId: string
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    const { revalidatePath } = await import("next/cache");
+    const { revokeEventPublication } = await import("@/lib/supabaseData");
+
+    const success = await revokeEventPublication(eventId, "completed");
+    if (!success) {
+      return { success: false, error: "Failed to revoke published results" };
+    }
+
+    revalidatePath("/admin");
+    revalidatePath("/admin/zone-desk");
+    revalidatePath("/results");
+    revalidatePath("/standings");
+    revalidatePath("/judge");
+    revalidatePath(`/judge/${eventId}`);
+
+    return { success: true };
+  } catch (err: any) {
+    console.error("[Server Action Error] Revoke results failed:", err);
+    return { success: false, error: err?.message || "Unexpected server error" };
+  }
+}
+
+/**
+ * Server Action: Unlock event for judging and set status to LIVE (re-opens Judge scoring panel).
+ */
+export async function unlockEventServerAction(
+  eventId: string
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    const { revalidatePath } = await import("next/cache");
+    const { unlockEventForJudging } = await import("@/lib/supabaseData");
+
+    const success = await unlockEventForJudging(eventId);
+    if (!success) {
+      return { success: false, error: "Failed to unlock event for judging" };
+    }
+
+    revalidatePath("/admin");
+    revalidatePath("/admin/zone-desk");
+    revalidatePath("/results");
+    revalidatePath("/standings");
+    revalidatePath("/judge");
+    revalidatePath(`/judge/${eventId}`);
+
+    return { success: true };
+  } catch (err: any) {
+    console.error("[Server Action Error] Unlock event failed:", err);
+    return { success: false, error: err?.message || "Unexpected server error" };
+  }
+}

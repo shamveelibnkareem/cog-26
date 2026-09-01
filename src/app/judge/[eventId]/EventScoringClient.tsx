@@ -289,7 +289,7 @@ export function EventScoringClient({
             <ArrowLeft className="w-4 h-4" /> Back to Events
           </Link>
 
-          <span className="px-3 py-1 rounded-full text-xs font-mono font-bold bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-[#86f5f6] flex items-center gap-1.5">
+          <span className="px-3 py-1 rounded-lg text-xs font-mono font-bold bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-[#86f5f6] flex items-center gap-1.5">
             <Lock className="w-3.5 h-3.5 text-[#86f5f6]" /> Blind Judging Active • {isGroupEvent ? "Group Entries (1 Score per Team)" : "Participant Codes Only"}
           </span>
         </div>
@@ -338,7 +338,7 @@ export function EventScoringClient({
                 </p>
               </div>
             </div>
-            <span className="text-xs font-mono font-bold px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+            <span className="text-xs font-mono font-bold px-3 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
               Read-Only
             </span>
           </div>

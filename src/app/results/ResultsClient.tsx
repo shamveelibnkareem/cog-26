@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { Navbar } from "@/components/layout/Navbar";
 import { CompetitionEvent, EventCandidate } from "@/lib/types";
-import { Activity, Search, Printer, X, Image as ImageIcon, MapPin } from "lucide-react";
+import { Activity, Search, Printer, X, Image as ImageIcon, MapPin, Clock } from "lucide-react";
 import { cn, formatCandidateNameWithPlace } from "@/lib/utils";
 
 interface ResultsClientProps {
@@ -187,7 +187,7 @@ export function ResultsClient({ initialEvents, initialCandidates }: ResultsClien
         {/* Header Title Section */}
         <div className="bg-zinc-950 p-6 md:p-8 rounded-2xl border border-[#86f5f6]/20 flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
           <div>
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-[#86f5f6] text-xs font-mono uppercase tracking-wider mb-2">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-[#86f5f6] text-xs font-mono uppercase tracking-wider mb-2">
               <Activity className="w-3.5 h-3.5 text-[#86f5f6]" /> Competition Results & Scorecards
             </div>
             <h1 className="text-3xl md:text-4xl font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9]">
@@ -233,6 +233,7 @@ export function ResultsClient({ initialEvents, initialCandidates }: ResultsClien
         {/* Event Scorecards List */}
         <div className="space-y-6">
           {filteredEvents.map((evt) => {
+            const isEventPublished = evt.status === "PUBLISHED" || evt.publication_status === "published";
             const eventCandidatesList = publishedCandidates.filter((ec) => ec.event_id === evt.id);
             const sortedCandidates = [...eventCandidatesList].sort((a, b) => {
               const rankA = a.rank && a.rank <= 3 ? a.rank : 99;
@@ -263,133 +264,162 @@ export function ResultsClient({ initialEvents, initialCandidates }: ResultsClien
                   </div>
 
                   <div className="flex items-center gap-3">
-                    {evt.publish_sequence != null && (
-                      <span className="px-3 py-1 rounded-full text-xs font-mono font-extrabold bg-[#f5f8a9]/10 text-[#f5f8a9] border border-[#f5f8a9]/30 flex items-center gap-1">
-                        Result #{evt.publish_sequence}
+                    {isEventPublished ? (
+                      <>
+                        {evt.publish_sequence != null && (
+                          <span className="px-3 py-1 rounded-xl text-xs font-mono font-extrabold bg-[#f5f8a9]/10 text-[#f5f8a9] border border-[#f5f8a9]/30 flex items-center gap-1">
+                            Result #{evt.publish_sequence}
+                          </span>
+                        )}
+                        <button
+                          onClick={() => setPosterEvent(evt)}
+                          className="px-4 py-2 rounded-xl text-xs font-extrabold bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black transition-all flex items-center gap-1.5 hover:scale-105"
+                        >
+                          <ImageIcon className="w-3.5 h-3.5 text-black" /> View Result Poster
+                        </button>
+                        <span
+                          className="px-3 py-1 rounded-xl text-xs font-bold uppercase tracking-wider font-mono bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/30"
+                        >
+                          Official Results Declared
+                        </span>
+                      </>
+                    ) : (
+                      <span className="px-3 py-1 rounded-xl text-xs font-bold uppercase tracking-wider font-mono bg-zinc-900 text-zinc-400 border border-zinc-800 flex items-center gap-1.5">
+                        <Clock className="w-3.5 h-3.5 text-amber-400" /> Awaiting Admin Approval
                       </span>
                     )}
-                    <button
-                      onClick={() => setPosterEvent(evt)}
-                      className="px-4 py-2 rounded-xl text-xs font-extrabold bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black transition-all flex items-center gap-1.5 hover:scale-105"
-                    >
-                      <ImageIcon className="w-3.5 h-3.5 text-black" /> View Result Poster
-                    </button>
-                    <span
-                      className="px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider font-mono bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/30"
-                    >
-                      Official Results Declared
-                    </span>
                   </div>
                 </div>
 
-                {/* Top 3 Podium Winners */}
-                {top3.length > 0 && (
-                  <div className="px-6 pt-2 pb-2 grid grid-cols-1 md:grid-cols-3 gap-4">
-                    {top3.map((win) => {
-                      const isGold = win.rank === 1;
-                      const isSilver = win.rank === 2;
+                {isEventPublished ? (
+                  <>
+                    {/* Top 3 Podium Winners */}
+                    {top3.length > 0 && (
+                      <div className="px-6 pt-2 pb-2 grid grid-cols-1 md:grid-cols-3 gap-4">
+                        {top3.map((win) => {
+                          const isGold = win.rank === 1;
+                          const isSilver = win.rank === 2;
 
-                      return (
-                        <div
-                          key={win.id}
-                          className={cn(
-                            "p-5 rounded-2xl border flex flex-col justify-between space-y-3 bg-black",
-                            isGold
-                              ? "border-[#86f5f6]/50 bg-[#86f5f6]/5"
-                              : isSilver
-                              ? "border-[#f5f8a9]/40 bg-[#f5f8a9]/5"
-                              : "border-zinc-800"
-                          )}
-                        >
-                          <div className="flex justify-between items-center">
-                            <span
+                          return (
+                            <div
+                              key={win.id}
                               className={cn(
-                                "px-2.5 py-1 rounded-full text-xs font-black uppercase tracking-wider font-mono",
+                                "p-5 rounded-2xl border flex flex-col justify-between space-y-3 bg-black",
                                 isGold
-                                  ? "bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black"
+                                  ? "border-[#86f5f6]/50 bg-[#86f5f6]/5"
                                   : isSilver
-                                  ? "bg-[#f5f8a9]/20 text-[#f5f8a9] border border-[#f5f8a9]/30"
-                                  : "bg-zinc-900 text-zinc-300 border border-zinc-800"
+                                  ? "border-[#f5f8a9]/40 bg-[#f5f8a9]/5"
+                                  : "border-zinc-800"
                               )}
                             >
-                              {win.rank === 1 ? "1st Place" : win.rank === 2 ? "2nd Place" : "3rd Place"}
-                            </span>
+                              <div className="flex justify-between items-center">
+                                <span
+                                  className={cn(
+                                    "px-2.5 py-1 rounded-xl text-xs font-black uppercase tracking-wider font-mono",
+                                    isGold
+                                      ? "bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black"
+                                      : isSilver
+                                      ? "bg-[#f5f8a9]/20 text-[#f5f8a9] border border-[#f5f8a9]/30"
+                                      : "bg-zinc-900 text-zinc-300 border border-zinc-800"
+                                  )}
+                                >
+                                  {win.rank === 1 ? "1st Place" : win.rank === 2 ? "2nd Place" : "3rd Place"}
+                                </span>
 
-                            <span className="text-xs font-mono font-bold text-[#86f5f6]">
-                              +{win.points_awarded || 0} Pts
-                            </span>
-                          </div>
+                                <span className="text-xs font-mono font-bold text-[#86f5f6]">
+                                  +{win.points_awarded || 0} Pts
+                                </span>
+                              </div>
 
-                          <div>
-                            <h4 className="font-bold text-white text-lg">{formatCandidateNameWithPlace(win.candidate_name, win.place)}</h4>
-                            <div className="mt-2 flex items-center gap-2">
-                              <span
-                                className="w-3 h-3 rounded-full"
-                                style={{ backgroundColor: win.team_color }}
-                              />
-                              <span className="text-xs font-semibold text-zinc-200 font-mono">
-                                {win.team_name}
-                              </span>
+                              <div>
+                                <h4 className="font-bold text-white text-lg">{formatCandidateNameWithPlace(win.candidate_name, win.place)}</h4>
+                                <div className="mt-2 flex items-center gap-2">
+                                  <span
+                                    className="w-3 h-3 rounded-xl"
+                                    style={{ backgroundColor: win.team_color }}
+                                  />
+                                  <span className="text-xs font-semibold text-zinc-200 font-mono">
+                                    {win.team_name}
+                                  </span>
+                                </div>
+                              </div>
+
+                              <div className="pt-3 border-t border-zinc-900 flex justify-between items-center text-xs font-mono">
+                                <span className="text-zinc-400">Awarded Grade</span>
+                                <span className="font-bold text-[#86f5f6] text-sm">
+                                  Grade: {win.grade || "A"}
+                                </span>
+                              </div>
                             </div>
-                          </div>
+                          );
+                        })}
+                      </div>
+                    )}
 
-                          <div className="pt-3 border-t border-zinc-900 flex justify-between items-center text-xs font-mono">
-                            <span className="text-zinc-400">Awarded Grade</span>
-                            <span className="font-bold text-[#86f5f6] text-sm">
-                              Grade: {win.grade || "A"}
-                            </span>
-                          </div>
+                    {/* Others Section (4th Place Onwards / Non-podium Participants) */}
+                    {others.length > 0 && (
+                      <div className="px-6 pb-6 space-y-3">
+                        <div className="border-t border-zinc-900 pt-4">
+                          <span className="text-xs font-mono font-bold text-zinc-400 uppercase tracking-wider">
+                            Other Evaluated Participants ({others.length})
+                          </span>
                         </div>
-                      );
-                    })}
-                  </div>
-                )}
 
-                {/* Others Section (4th Place Onwards / Non-podium Participants) */}
-                {others.length > 0 && (
-                  <div className="px-6 pb-6 space-y-3">
-                    <div className="border-t border-zinc-900 pt-4">
-                      <span className="text-xs font-mono font-bold text-zinc-400 uppercase tracking-wider">
-                        Other Evaluated Participants ({others.length})
-                      </span>
-                    </div>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                          {others.map((cand) => (
+                            <div
+                              key={cand.id}
+                              className="p-3.5 rounded-xl border border-zinc-900 bg-black flex items-center justify-between gap-3 font-mono text-xs"
+                            >
+                              <div>
+                                <div className="flex items-center gap-2">
+                                  <span className="font-bold text-white text-sm">{formatCandidateNameWithPlace(cand.candidate_name, cand.place)}</span>
+                                </div>
+                                <div className="flex items-center gap-2 mt-1">
+                                  <span
+                                    className="w-2.5 h-2.5 rounded-xl shrink-0"
+                                    style={{ backgroundColor: cand.team_color }}
+                                  />
+                                  <span className="text-[#86f5f6] font-semibold text-[11px]">{cand.team_name}</span>
+                                </div>
+                              </div>
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                      {others.map((cand) => (
-                        <div
-                          key={cand.id}
-                          className="p-3.5 rounded-xl border border-zinc-900 bg-black flex items-center justify-between gap-3 font-mono text-xs"
-                        >
-                          <div>
-                            <div className="flex items-center gap-2">
-                              <span className="font-bold text-white text-sm">{formatCandidateNameWithPlace(cand.candidate_name, cand.place)}</span>
+                              <div className="flex items-center gap-3 shrink-0">
+                                <span className="px-2 py-1 rounded bg-zinc-900 border border-zinc-800 text-zinc-300 font-bold">
+                                  Grade: {cand.grade || "A"}
+                                </span>
+                                <span className="font-bold text-[#f5f8a9]">
+                                  +{cand.points_awarded || 0} Pts
+                                </span>
+                              </div>
                             </div>
-                            <div className="flex items-center gap-2 mt-1">
-                              <span
-                                className="w-2.5 h-2.5 rounded-full shrink-0"
-                                style={{ backgroundColor: cand.team_color }}
-                              />
-                              <span className="text-[#86f5f6] font-semibold text-[11px]">{cand.team_name}</span>
-                            </div>
-                          </div>
-
-                          <div className="flex items-center gap-3 shrink-0">
-                            <span className="px-2 py-1 rounded bg-zinc-900 border border-zinc-800 text-zinc-300 font-bold">
-                              Grade: {cand.grade || "A"}
-                            </span>
-                            <span className="font-bold text-[#f5f8a9]">
-                              +{cand.points_awarded || 0} Pts
-                            </span>
-                          </div>
+                          ))}
                         </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
+                      </div>
+                    )}
 
-                {eventCandidatesList.length === 0 && (
-                  <div className="p-8 text-center text-zinc-500 text-sm font-mono">
-                    No participant scores recorded for this event.
+                    {eventCandidatesList.length === 0 && (
+                      <div className="p-8 text-center text-zinc-500 text-sm font-mono">
+                        No participant scores recorded for this event.
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <div className="p-8 sm:p-12 text-center space-y-3 bg-black/60 border border-zinc-900 rounded-xl m-6">
+                    <div className="w-12 h-12 rounded-2xl bg-zinc-900 border border-zinc-800 flex items-center justify-center mx-auto text-amber-400 shadow-inner">
+                      <Clock className="w-6 h-6 animate-pulse" />
+                    </div>
+                    <div className="space-y-1">
+                      <h4 className="font-bold text-white text-base font-mono">Results Not Published Yet</h4>
+                      <p className="text-xs text-zinc-400 max-w-sm mx-auto font-mono">
+                        Official scorecards for "{evt.name}" are currently under administrative review. Final scores will appear here once approved.
+                      </p>
+                    </div>
+                    <div className="inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-zinc-900 border border-zinc-800 text-[10px] font-mono text-zinc-400 uppercase">
+                      <span>Status: {evt.status?.toUpperCase() || "LIVE"}</span>
+                      <span>•</span>
+                      <span>Category: {evt.category}</span>
+                    </div>
                   </div>
                 )}
               </div>

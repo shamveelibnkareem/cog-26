@@ -10,6 +10,7 @@ import {
   ZonePoints,
 } from "@/lib/types";
 import { calculateCandidateResult } from "@/lib/resultsScoring";
+import { calculateTeamTotalsFromCandidates } from "@/lib/pointCalculator";
 
 export function isSupabaseConfigured(): boolean {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -1890,24 +1891,18 @@ export async function publishEventResults(
       }
     }
 
-    // 4. Recalculate team totals from published registrations
+    // 4. Recalculate team totals from published registrations (with Group Event deduplication)
     const { data: allPubCandidates } = await supabase
       .from("event_candidates")
-      .select("team_name, points_awarded, section, status, publication_status")
+      .select("event_id, candidate_id, team_name, points_awarded, section, status, publication_status")
       .or("status.eq.PUBLISHED,publication_status.eq.published");
 
+    const { data: allEvents } = await supabase
+      .from("events")
+      .select("id, event_type, is_group_event, group_size");
+
     if (allPubCandidates) {
-      const teamTotalsMap = new Map<string, { total: number; hizone: number; pzone: number; dzone: number }>();
-      allPubCandidates.forEach((c) => {
-        const name = c.team_name;
-        if (!name) return;
-        const current = teamTotalsMap.get(name) || { total: 0, hizone: 0, pzone: 0, dzone: 0 };
-        current.total += Number(c.points_awarded) || 0;
-        if (c.section === "Hizone") current.hizone += Number(c.points_awarded) || 0;
-        else if (c.section === "Pzone") current.pzone += Number(c.points_awarded) || 0;
-        else if (c.section === "Dzone") current.dzone += Number(c.points_awarded) || 0;
-        teamTotalsMap.set(name, current);
-      });
+      const teamTotalsMap = calculateTeamTotalsFromCandidates(allPubCandidates, allEvents || []);
 
       for (const [teamName, totals] of teamTotalsMap.entries()) {
         const { data: teamRow } = await supabase.from("teams").select("id, zone_points").ilike("name", teamName).maybeSingle();
@@ -2057,11 +2052,14 @@ export async function updateAdminScoreOverride(
 
 /**
  * Admin revokes published event results in Supabase.
- * SAFE & NON-DESTRUCTIVE: Un-publishes results and resets event status to 'live',
+ * SAFE & NON-DESTRUCTIVE: Un-publishes results and sets event status to targetStatus ('completed' or 'live'),
  * while strictly PRESERVING all raw judge scores (raw_judge_score, marks_out_of_100, avg_score).
  * Deletes public prize_claims and recalculates team standings from remaining published events.
  */
-export async function revokeEventPublication(eventId: string): Promise<boolean> {
+export async function revokeEventPublication(
+  eventId: string,
+  targetStatus: 'completed' | 'live' = 'completed'
+): Promise<boolean> {
   if (!isSupabaseConfigured()) return true;
 
   try {
@@ -2086,20 +2084,20 @@ export async function revokeEventPublication(eventId: string): Promise<boolean> 
       console.error("[Supabase Error] Revoke candidate status failed:", candErr.message, candErr.details, candErr.hint);
     }
 
-    // 2. Reset event status to 'live' in events table
+    // 2. Set event status to targetStatus ('completed' or 'live') in events table
     let evtErr: any = null;
     const { error: errA } = await supabase
       .from("events")
       .update({
         publication_status: "submitted",
-        status: "live",
+        status: targetStatus,
       })
       .eq("id", eventId);
 
     if (errA) {
       const { error: errB } = await supabase
         .from("events")
-        .update({ status: "live" })
+        .update({ status: targetStatus })
         .eq("id", eventId);
 
       evtErr = errB;
@@ -2122,26 +2120,17 @@ export async function revokeEventPublication(eventId: string): Promise<boolean> 
       }
     }
 
-    // 4. Recalculate team house totals from remaining PUBLISHED events
+    // 4. Recalculate team house totals from remaining PUBLISHED events (with Group Event deduplication)
     const { data: allPubCandidates } = await supabase
       .from("event_candidates")
-      .select("team_name, points_awarded, section, status, publication_status")
+      .select("event_id, candidate_id, team_name, points_awarded, section, status, publication_status")
       .or("publication_status.eq.published,status.eq.PUBLISHED");
 
-    const teamTotalsMap = new Map<string, { total: number; hizone: number; pzone: number; dzone: number }>();
+    const { data: allEvents } = await supabase
+      .from("events")
+      .select("id, event_type, is_group_event, group_size");
 
-    if (allPubCandidates) {
-      allPubCandidates.forEach((c) => {
-        const name = c.team_name;
-        if (!name) return;
-        const current = teamTotalsMap.get(name) || { total: 0, hizone: 0, pzone: 0, dzone: 0 };
-        current.total += Number(c.points_awarded) || 0;
-        if (c.section === "Hizone") current.hizone += Number(c.points_awarded) || 0;
-        else if (c.section === "Pzone") current.pzone += Number(c.points_awarded) || 0;
-        else if (c.section === "Dzone") current.dzone += Number(c.points_awarded) || 0;
-        teamTotalsMap.set(name, current);
-      });
-    }
+    const teamTotalsMap = calculateTeamTotalsFromCandidates(allPubCandidates || [], allEvents || []);
 
     // Update all teams in Supabase
     const { data: allTeams } = await supabase.from("teams").select("id, name, zone_points");
@@ -2163,6 +2152,14 @@ export async function revokeEventPublication(eventId: string): Promise<boolean> 
     console.error("[Supabase Exception] Revoke event publication failed:", err?.message || err);
     return false;
   }
+}
+
+/**
+ * Admin unlocks an event for judging in Supabase.
+ * Sets event status strictly to 'live' so judges can re-evaluate/edit marks.
+ */
+export async function unlockEventForJudging(eventId: string): Promise<boolean> {
+  return revokeEventPublication(eventId, "live");
 }
 
 /**

@@ -174,3 +174,82 @@ export function calculateEventCandidatesResults<T extends { id: string; team_nam
     };
   });
 }
+
+export interface TeamScoreBreakdown {
+  total: number;
+  hizone: number;
+  pzone: number;
+  dzone: number;
+}
+
+/**
+ * Recalculate team total scores and zone point breakdowns from published candidate results.
+ * Deduplicates Group event points so that awarded points for a Group event are added to
+ * a Team's overall score ONLY ONCE per winning event, regardless of how many candidates
+ * from that team participated in it.
+ */
+export function calculateTeamTotalsFromCandidates<
+  T extends {
+    event_id: string;
+    team_name?: string;
+    points_awarded?: number;
+    section?: string;
+    rank?: number | null;
+    isGroupEntry?: boolean;
+    group_size?: number;
+  },
+  E extends {
+    id: string;
+    event_type?: string;
+    is_group_event?: boolean;
+    group_size?: number;
+  }
+>(
+  publishedCandidates: T[],
+  events: E[] = []
+): Map<string, TeamScoreBreakdown> {
+  const eventGroupMap = new Map<string, boolean>();
+  events.forEach((evt) => {
+    const isGroup =
+      evt.event_type === "Group" ||
+      evt.is_group_event === true ||
+      (typeof evt.group_size === "number" && evt.group_size > 1);
+    eventGroupMap.set(evt.id, isGroup);
+  });
+
+  const processedGroupTeamEvents = new Set<string>();
+  const teamTotalsMap = new Map<string, TeamScoreBreakdown>();
+
+  publishedCandidates.forEach((cand) => {
+    const rawTeamName = cand.team_name?.trim();
+    if (!rawTeamName) return;
+
+    const pts = Number(cand.points_awarded) || 0;
+    if (pts <= 0) return;
+
+    const eventId = cand.event_id;
+    let isGroup = eventGroupMap.get(eventId);
+    if (isGroup === undefined) {
+      isGroup = Boolean(cand.isGroupEntry || (cand.group_size && cand.group_size > 1));
+    }
+
+    if (isGroup) {
+      const groupKey = `${eventId}::${rawTeamName.toLowerCase()}`;
+      if (processedGroupTeamEvents.has(groupKey)) {
+        return;
+      }
+      processedGroupTeamEvents.add(groupKey);
+    }
+
+    const current = teamTotalsMap.get(rawTeamName) || { total: 0, hizone: 0, pzone: 0, dzone: 0 };
+    current.total += pts;
+
+    if (cand.section === "Hizone") current.hizone += pts;
+    else if (cand.section === "Pzone") current.pzone += pts;
+    else if (cand.section === "Dzone") current.dzone += pts;
+
+    teamTotalsMap.set(rawTeamName, current);
+  });
+
+  return teamTotalsMap;
+}

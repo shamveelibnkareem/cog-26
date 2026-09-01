@@ -89,7 +89,7 @@ export default function PrizeTeamPortalPage() {
         {/* Header */}
         <div className="bg-zinc-950 p-6 md:p-8 rounded-2xl border border-[#86f5f6]/20 flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
           <div>
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-[#86f5f6] text-xs font-mono uppercase tracking-wider mb-2">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-[#86f5f6] text-xs font-mono uppercase tracking-wider mb-2">
               <Gift className="w-3.5 h-3.5 text-[#86f5f6]" /> Prize Management Desk
             </div>
             <h1 className="text-3xl md:text-4xl font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9]">
@@ -199,7 +199,7 @@ export default function PrizeTeamPortalPage() {
                     </div>
 
                     <div className="pt-1">
-                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-mono font-bold bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-[#86f5f6]">
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-mono font-bold bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-[#86f5f6]">
                         <Award className="w-3.5 h-3.5" /> Tier: {item.prize_tier}
                       </span>
                     </div>
@@ -209,7 +209,7 @@ export default function PrizeTeamPortalPage() {
                   <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 w-full md:w-auto justify-end font-mono">
                     <span
                       className={cn(
-                        "px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider",
+                        "px-3 py-1 rounded-xl text-xs font-bold uppercase tracking-wider",
                         isClaimed
                           ? "bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/30"
                           : isAchieved

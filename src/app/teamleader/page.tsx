@@ -896,7 +896,7 @@ export default function TeamLeaderPortalPage() {
             <div className="space-y-1">
               <h3 className="font-extrabold text-sm text-rose-300 flex items-center gap-2">
                 <span>Team Leader Portal Data Entry is Closed</span>
-                <span className="bg-rose-500/20 border border-rose-500/40 text-rose-300 text-[10px] uppercase px-2.5 py-0.5 rounded-full font-bold">
+                <span className="bg-rose-500/20 border border-rose-500/40 text-rose-300 text-[10px] uppercase px-2.5 py-0.5 rounded-xl font-bold">
                   Portal Locked
                 </span>
               </h3>

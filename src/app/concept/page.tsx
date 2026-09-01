@@ -20,7 +20,7 @@ export default function ConceptPage() {
 
         {/* Hero Section */}
         <section className="space-y-6 text-left border-b border-[#86f5f6]/20 pb-12">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-[#86f5f6] text-xs font-mono font-bold uppercase tracking-widest">
+          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-xl bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-[#86f5f6] text-xs font-mono font-bold uppercase tracking-widest">
             <Sparkles className="w-3.5 h-3.5 text-[#86f5f6]" /> CONCEPT NOTE 2026
           </div>
 
@@ -174,16 +174,16 @@ export default function ConceptPage() {
             </p>
 
             <div className="flex flex-wrap justify-center gap-3 text-xs font-mono text-[#86f5f6]">
-              <span className="px-3 py-1 rounded-full bg-[#86f5f6]/10 border border-[#86f5f6]/30">
+              <span className="px-3 py-1 rounded-xl bg-[#86f5f6]/10 border border-[#86f5f6]/30">
                 #DecimalVoices
               </span>
-              <span className="px-3 py-1 rounded-full bg-[#f5f8a9]/10 border border-[#f5f8a9]/30 text-[#f5f8a9]">
+              <span className="px-3 py-1 rounded-xl bg-[#f5f8a9]/10 border border-[#f5f8a9]/30 text-[#f5f8a9]">
                 #TheNextDecimal
               </span>
-              <span className="px-3 py-1 rounded-full bg-[#86f5f6]/10 border border-[#86f5f6]/30">
+              <span className="px-3 py-1 rounded-xl bg-[#86f5f6]/10 border border-[#86f5f6]/30">
                 #CosmicPrecision
               </span>
-              <span className="px-3 py-1 rounded-full bg-[#f5f8a9]/10 border border-[#f5f8a9]/30 text-[#f5f8a9]">
+              <span className="px-3 py-1 rounded-xl bg-[#f5f8a9]/10 border border-[#f5f8a9]/30 text-[#f5f8a9]">
                 #Cognizium2026
               </span>
             </div>

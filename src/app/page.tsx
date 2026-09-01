@@ -75,8 +75,10 @@ export default function Home() {
                 (r.team_name && r.team_name.trim().toLowerCase() === team.name.trim().toLowerCase()) ||
                 (r.team_name && r.team_name.trim().toLowerCase() === team.code.trim().toLowerCase())
             );
-            const goldCount = teamRegs.filter((r) => r.rank === 1).length;
-            const silverCount = teamRegs.filter((r) => r.rank === 2).length;
+            const uniqueGoldEvents = new Set(teamRegs.filter((r) => r.rank === 1).map((r) => r.event_id));
+            const uniqueSilverEvents = new Set(teamRegs.filter((r) => r.rank === 2).map((r) => r.event_id));
+            const goldCount = uniqueGoldEvents.size;
+            const silverCount = uniqueSilverEvents.size;
 
             return {
               id: team.id,
@@ -401,7 +403,7 @@ export default function Home() {
       >
         <div className="flex flex-col lg:grid lg:grid-cols-12 gap-8 lg:gap-12 items-center">
           <div className="lg:col-span-7 space-y-6 w-full">
-            <div className="inline-block px-3 py-1 rounded-full bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-[#86f5f6] text-xs font-mono font-bold uppercase tracking-widest">
+            <div className="inline-block px-3 py-1 rounded-xl bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-[#86f5f6] text-xs font-mono font-bold uppercase tracking-widest">
               FESTIVAL CONCEPT & THEME
             </div>
 

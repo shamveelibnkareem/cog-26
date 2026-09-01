@@ -7,7 +7,11 @@ import { IsolatedOfficialHeader } from "@/components/layout/IsolatedOfficialHead
 import { DarkToast } from "@/components/ui/DarkToast";
 import { CompetitionEvent, Team, Candidate, EventCandidate, PrizeClaim } from "@/lib/types";
 import { createClient } from "@/lib/supabase/client";
-import { togglePortalLockServerAction } from "@/app/actions/adminActions";
+import {
+  togglePortalLockServerAction,
+  revokeResultsServerAction,
+  unlockEventServerAction,
+} from "@/app/actions/adminActions";
 import {
   fetchEvents,
   fetchTeams,
@@ -21,6 +25,7 @@ import {
   deletePrizeClaimsByEvent,
   publishEventResults,
   revokeEventPublication,
+  unlockEventForJudging,
   fetchPortalLockStatus,
   updatePortalLockStatus,
   subscribeToPortalLockStatus,
@@ -135,6 +140,24 @@ export function AdminConsoleClient({
     );
   }, [events, eventSearchQuery]);
 
+  // Priority Action / Notification Queue: Events ready for Admin Review & Approval
+  const pendingApprovalEvents = useMemo(() => {
+    return events.filter((evt) => {
+      const statusLower = (evt.status || "").toLowerCase();
+      const pubStatusLower = (evt.publication_status || "").toLowerCase();
+
+      const isJudgeCompleted = statusLower === "completed" || statusLower === "judged";
+      const isNotPublished = statusLower !== "published" && pubStatusLower !== "published";
+
+      return isJudgeCompleted && isNotPublished;
+    });
+  }, [events]);
+
+  // Leaderboard Sorted Teams (Highest Points First)
+  const sortedTeams = useMemo(() => {
+    return [...teams].sort((a, b) => (b.total_points || 0) - (a.total_points || 0));
+  }, [teams]);
+
   // Point adjustments & undo history state
   const [adjustmentHistory, setAdjustmentHistory] = useState<PointAdjustmentLog[]>([]);
   const [customDeltaMap, setCustomDeltaMap] = useState<Record<string, string>>({});
@@ -231,8 +254,9 @@ export function AdminConsoleClient({
   const currentPartCount = selectedEvent?.participant_count || (isGroupEvent ? 4 : 1);
   const calculatedCandidates = calculateEventCandidatesResults(eventCandidates, currentPartCount, isGroupEvent);
 
-  // Check if results are published
+  // Check if results are published or completed
   const isPublished = selectedEvent?.status === "PUBLISHED" || selectedEvent?.publication_status === "published";
+  const isCompleted = selectedEvent?.status === "completed";
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -406,15 +430,79 @@ export function AdminConsoleClient({
     }
   };
 
-  // Undo / Revoke Results Handler (SAFE & NON-DESTRUCTIVE)
+  // Undo / Revoke Results Handler (PUBLISHED -> COMPLETED: keeps Judge panel locked)
   const handleRevokeResults = async () => {
     if (!selectedEventId || isSubmitting) return;
-    if (!confirm(`Are you sure you want to unlock "${selectedEvent?.name}" for re-judging/review? Existing judge marks will be preserved.`)) return;
+    if (
+      !confirm(
+        `Are you sure you want to revoke published results for "${selectedEvent?.name}"?\n\nPublic leaderboard results will be removed, and event status set to COMPLETED (Judge scoring panel remains locked).`
+      )
+    )
+      return;
 
     setIsSubmitting(true);
 
     try {
-      // 1. Mutate local state reactively: Revert event status to 'live' without clearing candidate judge marks
+      // 1. Mutate local state reactively: Set event status to 'completed'
+      setEvents((prev) =>
+        prev.map((e) =>
+          e.id === selectedEventId
+            ? { ...e, status: "completed", publication_status: "submitted" }
+            : e
+        )
+      );
+
+      setRegistrations((prev) =>
+        prev.map((r) =>
+          r.event_id === selectedEventId
+            ? {
+                ...r,
+                status: "PENDING_ADMIN_APPROVAL",
+                publication_status: "submitted",
+                rank: null,
+                grade: null,
+                grade_points: 0,
+                position_points: 0,
+                points_awarded: 0,
+              }
+            : r
+        )
+      );
+
+      // 2. Perform database revoke & refresh cache
+      const res = await revokeResultsServerAction(selectedEventId);
+      if (res.success) {
+        await reloadData();
+        router.refresh();
+        showToast(
+          `↩️ Revoked published results for "${selectedEvent?.name}". Status is now COMPLETED (Public results removed, Judge panel remains locked).`
+        );
+      } else {
+        showToast(`⚠️ Database revoke failed: ${res.error || "Check logs"}`);
+        await reloadData();
+      }
+    } catch (err) {
+      console.error("[Admin Revoke Error]:", err);
+      showToast("Error revoking published results. Please try again.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  // Unlock Event for Judging Handler (COMPLETED / PUBLISHED -> LIVE: re-opens Judge panel)
+  const handleUnlockEvent = async () => {
+    if (!selectedEventId || isSubmitting) return;
+    if (
+      !confirm(
+        `Are you sure you want to unlock "${selectedEvent?.name}" for judging?\n\nEvent status will be set to LIVE and judges will be able to edit raw scores again.`
+      )
+    )
+      return;
+
+    setIsSubmitting(true);
+
+    try {
+      // 1. Mutate local state reactively: Set event status to 'live'
       setEvents((prev) =>
         prev.map((e) =>
           e.id === selectedEventId
@@ -435,25 +523,26 @@ export function AdminConsoleClient({
                 grade_points: 0,
                 position_points: 0,
                 points_awarded: 0,
-                // Keeps raw_judge_score, marks_out_of_100, avg_score, admin_override_score intact!
               }
             : r
         )
       );
 
-      // 2. Perform non-destructive database revoke & refresh cache
-      const success = await revokeEventPublication(selectedEventId);
-      if (success) {
+      // 2. Perform database unlock & refresh cache
+      const res = await unlockEventServerAction(selectedEventId);
+      if (res.success) {
         await reloadData();
         router.refresh();
-        showToast(`🔓 Unlocked "${selectedEvent?.name}" for judging. Judge marks preserved & public results un-published.`);
+        showToast(
+          `🔓 Unlocked "${selectedEvent?.name}" for judging. Status is now LIVE and judge scoring panel is open.`
+        );
       } else {
-        showToast(`⚠️ Database unlock failed. Please check logs.`);
+        showToast(`⚠️ Database unlock failed: ${res.error || "Check logs"}`);
         await reloadData();
       }
     } catch (err) {
-      console.error("[Admin Revoke Error]:", err);
-      showToast("Error unlocking event. Please try again.");
+      console.error("[Admin Unlock Error]:", err);
+      showToast("Error unlocking event for judging. Please try again.");
     } finally {
       setIsSubmitting(false);
     }
@@ -522,7 +611,7 @@ export function AdminConsoleClient({
               <div className="flex items-center gap-2">
                 <h3 className="text-lg font-bold text-white">Team Leader Portal Data Entry Lock</h3>
                 <span className={cn(
-                  "text-[10px] font-extrabold uppercase font-mono px-2.5 py-0.5 rounded-full border",
+                  "text-[10px] font-extrabold uppercase font-mono px-2.5 py-0.5 rounded-lg border",
                   isTlPortalLocked
                     ? "bg-rose-500/20 text-rose-300 border-rose-500/40"
                     : "bg-emerald-500/20 text-emerald-300 border-emerald-500/40"
@@ -646,7 +735,7 @@ export function AdminConsoleClient({
                   <div className="flex items-center justify-between w-full pr-2">
                     <div className="flex items-center gap-2.5 overflow-hidden">
                       <span className="font-bold text-white font-mono truncate">{selectedEvent.name}</span>
-                      <span className="bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-[#86f5f6] text-[10px] font-mono px-2 py-0.5 rounded-full font-bold uppercase shrink-0">
+                      <span className="bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-[#86f5f6] text-[10px] font-mono px-2 py-0.5 rounded-lg font-bold uppercase shrink-0">
                         {selectedEvent.category}
                       </span>
                       <span className="text-xs text-zinc-400 font-mono hidden sm:inline shrink-0">
@@ -758,6 +847,83 @@ export function AdminConsoleClient({
               )}
             </div>
 
+            {/* Priority Action Queue: Pending Admin Approvals */}
+            <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-4 space-y-3 font-mono shadow-md">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  {pendingApprovalEvents.length > 0 ? (
+                    <div className="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse shrink-0" />
+                  ) : (
+                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                  )}
+                  <span className="text-xs font-bold uppercase tracking-wider text-zinc-300">
+                    Priority Action Queue
+                  </span>
+                </div>
+
+                <span className={cn(
+                  "text-[10px] font-bold px-2.5 py-0.5 rounded-full border",
+                  pendingApprovalEvents.length > 0
+                    ? "bg-amber-500/10 text-amber-300 border-amber-500/30"
+                    : "bg-emerald-500/10 text-emerald-400 border-emerald-500/30"
+                )}>
+                  {pendingApprovalEvents.length > 0
+                    ? `${pendingApprovalEvents.length} Awaiting Approval`
+                    : "All Up-to-Date"}
+                </span>
+              </div>
+
+              {pendingApprovalEvents.length === 0 ? (
+                <div className="p-3 bg-black/60 border border-zinc-900 rounded-xl text-xs text-zinc-500 flex items-center justify-between">
+                  <span className="flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+                    All judged event scores have been reviewed and published.
+                  </span>
+                  <span className="text-[10px] text-zinc-600">No pending approvals</span>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <p className="text-[11px] text-zinc-400">
+                    Click a pending competition event below to inspect scores and publish official results:
+                  </p>
+                  <div className="flex flex-wrap gap-2 max-h-36 overflow-y-auto pr-1 custom-scrollbar">
+                    {pendingApprovalEvents.map((evt) => {
+                      const isSelected = evt.id === selectedEventId;
+
+                      return (
+                        <button
+                          key={evt.id}
+                          type="button"
+                          onClick={() => {
+                            setSelectedEventId(evt.id);
+                            setIsEventComboOpen(false);
+                          }}
+                          className={cn(
+                            "group px-3 py-2 rounded-xl text-xs font-bold transition-all border flex items-center gap-2 cursor-pointer text-left shadow-sm",
+                            isSelected
+                              ? "bg-amber-500/20 border-amber-400 text-amber-200 shadow-[0_0_12px_rgba(245,158,11,0.25)]"
+                              : "bg-amber-500/5 hover:bg-amber-500/15 border-amber-500/30 text-amber-300/90 hover:text-amber-200 hover:border-amber-400/60"
+                          )}
+                        >
+                          <AlertTriangle className={cn(
+                            "w-3.5 h-3.5 shrink-0 transition-transform group-hover:scale-110",
+                            isSelected ? "text-amber-300" : "text-amber-400"
+                          )} />
+                          <div className="flex items-center gap-1.5 font-mono">
+                            <span className="font-bold text-white group-hover:underline">{evt.name}</span>
+                            <span className="text-[10px] text-amber-300/80 font-normal">({evt.category})</span>
+                            <span className="text-[10px] font-bold uppercase text-amber-400 bg-amber-500/20 px-1.5 py-0.5 rounded border border-amber-500/30 ml-1">
+                              Ready for Approval
+                            </span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+
             {/* Evaluated Candidates List with Calculated Grades & Points */}
             <div className="space-y-4">
               <div className="flex items-center justify-between">
@@ -841,7 +1007,38 @@ export function AdminConsoleClient({
             </div>
 
             {/* Action Buttons: Publish, Unlock for Judging, or Undo/Revoke */}
-            {!isPublished ? (
+            {isPublished ? (
+              <div className="flex flex-col sm:flex-row gap-3">
+                <button
+                  onClick={handleRevokeResults}
+                  disabled={isSubmitting}
+                  className="flex-1 py-4 rounded-xl font-extrabold text-sm bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/40 shadow-xl transition-all flex items-center justify-center gap-2 hover:scale-[1.01]"
+                  title="Revoke published results from public leaderboard and set status to COMPLETED (keeps Judge panel locked)"
+                >
+                  {isSubmitting ? (
+                    <>
+                      <Loader2 className="w-5 h-5 animate-spin text-rose-400" />
+                      <span>Revoking Published Results...</span>
+                    </>
+                  ) : (
+                    <>
+                      <RotateCcw className="w-5 h-5 text-rose-400" />
+                      <span>Undo / Revoke Published Results</span>
+                    </>
+                  )}
+                </button>
+
+                <button
+                  onClick={handleUnlockEvent}
+                  disabled={isSubmitting}
+                  className="px-6 py-4 rounded-xl font-bold text-sm bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 transition-all flex items-center justify-center gap-2"
+                  title="Re-open event status to LIVE and unlock scoring console for judges to edit raw marks"
+                >
+                  <Unlock className="w-4 h-4 text-amber-400" />
+                  <span>Unlock Event for Judging</span>
+                </button>
+              </div>
+            ) : isCompleted ? (
               <div className="flex flex-col sm:flex-row gap-3">
                 <button
                   onClick={handleApproveAndPublishResults}
@@ -867,10 +1064,10 @@ export function AdminConsoleClient({
                 </button>
 
                 <button
-                  onClick={handleRevokeResults}
+                  onClick={handleUnlockEvent}
                   disabled={isSubmitting}
                   className="px-6 py-4 rounded-xl font-bold text-sm bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 transition-all flex items-center justify-center gap-2"
-                  title="Revert event status to LIVE and unlock scoring console for judges"
+                  title="Re-open event status to LIVE and unlock scoring console for judges to edit raw marks"
                 >
                   <Unlock className="w-4 h-4 text-amber-400" />
                   <span>Unlock Event for Judging</span>
@@ -879,31 +1076,26 @@ export function AdminConsoleClient({
             ) : (
               <div className="flex flex-col sm:flex-row gap-3">
                 <button
-                  onClick={handleRevokeResults}
-                  disabled={isSubmitting}
-                  className="flex-1 py-4 rounded-xl font-extrabold text-sm bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/40 shadow-xl transition-all flex items-center justify-center gap-2 hover:scale-[1.01]"
+                  onClick={handleApproveAndPublishResults}
+                  disabled={calculatedCandidates.length === 0 || isSubmitting}
+                  className={cn(
+                    "flex-1 py-4 rounded-xl font-extrabold text-sm shadow-xl transition-all flex items-center justify-center gap-2",
+                    calculatedCandidates.length === 0 || isSubmitting
+                      ? "bg-zinc-900 text-zinc-600 cursor-not-allowed border border-zinc-800"
+                      : "bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black hover:scale-[1.01]"
+                  )}
                 >
                   {isSubmitting ? (
                     <>
-                      <Loader2 className="w-5 h-5 animate-spin text-rose-400" />
-                      <span>Revoking Published Results...</span>
+                      <Loader2 className="w-5 h-5 animate-spin text-black" />
+                      <span>Publishing to Public Leaderboard...</span>
                     </>
                   ) : (
                     <>
-                      <RotateCcw className="w-5 h-5 text-rose-400" />
-                      <span>Undo / Revoke Published Results</span>
+                      <CheckCircle2 className="w-5 h-5 text-black" />
+                      <span>Approve & Publish Results</span>
                     </>
                   )}
-                </button>
-
-                <button
-                  onClick={handleRevokeResults}
-                  disabled={isSubmitting}
-                  className="px-6 py-4 rounded-xl font-bold text-sm bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 transition-all flex items-center justify-center gap-2"
-                  title="Revert event status to LIVE and unlock scoring console for judges"
-                >
-                  <Unlock className="w-4 h-4 text-amber-400" />
-                  <span>Unlock Event for Judging</span>
                 </button>
               </div>
             )}
@@ -1004,85 +1196,106 @@ export function AdminConsoleClient({
               )}
             </div>
 
-            {/* Team Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {teams.map((t) => {
+            {/* Team Leaderboard List View (Sorted by Points Descending) */}
+            <div className="space-y-3 font-mono">
+              {sortedTeams.map((t, index) => {
                 const customDelta = customDeltaMap[t.id] || "";
+                const rank = index + 1;
 
                 return (
                   <div
                     key={t.id}
-                    className="p-5 rounded-2xl border border-zinc-800 bg-black flex flex-col justify-between space-y-4 hover:border-[#86f5f6]/40 transition-all"
+                    className={cn(
+                      "p-4 rounded-2xl border bg-black flex flex-col md:flex-row md:items-center justify-between gap-4 transition-all hover:border-[#86f5f6]/50",
+                      rank === 1
+                        ? "border-[#86f5f6]/40 bg-[#86f5f6]/5"
+                        : rank === 2
+                        ? "border-[#f5f8a9]/40 bg-[#f5f8a9]/5"
+                        : rank === 3
+                        ? "border-zinc-700 bg-zinc-950"
+                        : "border-zinc-800"
+                    )}
                   >
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-3">
-                        <div
-                          className="w-10 h-10 rounded-xl flex items-center justify-center font-bold text-white text-sm"
-                          style={{ backgroundColor: t.color_hex }}
-                        >
-                          {t.logo_symbol}
-                        </div>
-                        <div>
-                          <h4 className="font-bold text-white text-base">{t.name}</h4>
-                          <span className="text-[10px] text-zinc-400 font-mono">Code: {t.code} • Zone: {t.zone}</span>
-                        </div>
+                    {/* Rank Badge + Team Avatar & Info */}
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      {/* Rank Indicator */}
+                      <div
+                        className={cn(
+                          "w-8 h-8 rounded-xl flex items-center justify-center text-xs font-black shrink-0 font-mono",
+                          rank === 1
+                            ? "bg-[#86f5f6] text-black shadow-md shadow-[#86f5f6]/20"
+                            : rank === 2
+                            ? "bg-[#f5f8a9] text-black shadow-md shadow-[#f5f8a9]/20"
+                            : rank === 3
+                            ? "bg-zinc-800 text-zinc-200 border border-zinc-700"
+                            : "bg-zinc-900 text-zinc-500 border border-zinc-850"
+                        )}
+                      >
+                        #{rank}
                       </div>
 
-                      <div className="text-right">
-                        <span className="text-2xl font-black font-mono text-[#86f5f6]">
+                      {/* Team Logo Symbol Avatar */}
+                      <div
+                        className="w-10 h-10 rounded-xl flex items-center justify-center font-bold text-white text-sm shrink-0 shadow-sm"
+                        style={{ backgroundColor: t.color_hex }}
+                      >
+                        {t.logo_symbol}
+                      </div>
+
+                      {/* Team Name & Zone Meta */}
+                      <div className="min-w-0">
+                        <h4 className="font-bold text-white text-base truncate flex items-center gap-2">
+                          <span>{t.name}</span>
+                          {rank <= 3 && (
+                            <span className={cn(
+                              "text-[9px] font-black uppercase px-2 py-0.5 rounded font-mono",
+                              rank === 1 ? "bg-[#86f5f6]/20 text-[#86f5f6] border border-[#86f5f6]/30" : rank === 2 ? "bg-[#f5f8a9]/20 text-[#f5f8a9] border border-[#f5f8a9]/30" : "bg-zinc-800 text-zinc-300"
+                            )}>
+                              {rank === 1 ? "1st Place" : rank === 2 ? "2nd Place" : "3rd Place"}
+                            </span>
+                          )}
+                        </h4>
+                        <span className="text-[11px] text-zinc-400 font-mono block">
+                          House Code: <strong className="text-zinc-200">{t.code}</strong> • Zone: <strong className="text-zinc-200">{t.zone}</strong>
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Total Points Display & Custom Adjustment Input */}
+                    <div className="flex items-center justify-between md:justify-end gap-5 shrink-0 pt-2 md:pt-0 border-t md:border-t-0 border-zinc-900">
+                      {/* Total Points */}
+                      <div className="text-left md:text-right pr-2 font-mono">
+                        <span className="text-2xl font-black text-[#86f5f6] block leading-none">
                           {t.total_points}
                         </span>
-                        <span className="text-[10px] text-zinc-400 block font-mono">Total Points</span>
+                        <span className="text-[10px] text-zinc-500 font-bold uppercase tracking-wider block mt-0.5">Total Points</span>
                       </div>
-                    </div>
 
-                    {/* Quick Delta Buttons (+5, +10, -5) */}
-                    <div className="grid grid-cols-3 gap-2 pt-2 border-t border-zinc-900">
-                      <button
-                        onClick={() => handleManualTeamPointAdjust(t, 5)}
-                        className="py-2 rounded-lg bg-[#86f5f6]/10 hover:bg-[#86f5f6]/20 border border-[#86f5f6]/30 text-[#86f5f6] text-xs font-bold font-mono transition-all flex items-center justify-center gap-1"
-                      >
-                        <Plus className="w-3 h-3 text-[#86f5f6]" /> +5 Pts
-                      </button>
-
-                      <button
-                        onClick={() => handleManualTeamPointAdjust(t, 10)}
-                        className="py-2 rounded-lg bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black text-xs font-extrabold font-mono transition-all flex items-center justify-center gap-1"
-                      >
-                        <Plus className="w-3 h-3 text-black" /> +10 Pts
-                      </button>
-
-                      <button
-                        onClick={() => handleManualTeamPointAdjust(t, -5)}
-                        className="py-2 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 text-xs font-bold font-mono transition-all flex items-center justify-center gap-1"
-                      >
-                        <Minus className="w-3 h-3 text-zinc-400" /> -5 Pts
-                      </button>
-                    </div>
-
-                    {/* Custom Delta Input */}
-                    <div className="flex items-center gap-2 pt-1">
-                      <input
-                        type="number"
-                        placeholder="Custom +/-"
-                        value={customDelta}
-                        onChange={(e) =>
-                          setCustomDeltaMap((prev) => ({ ...prev, [t.id]: e.target.value }))
-                        }
-                        className="w-full bg-zinc-950 border border-zinc-800 text-white text-xs rounded-lg px-3 py-2 focus:outline-none focus:border-[#86f5f6] font-mono"
-                      />
-                      <button
-                        onClick={() => {
-                          const val = Number(customDelta);
-                          if (!isNaN(val) && val !== 0) {
-                            handleManualTeamPointAdjust(t, val);
-                            setCustomDeltaMap((prev) => ({ ...prev, [t.id]: "" }));
+                      {/* Custom Delta Input & Apply Button */}
+                      <div className="flex items-center gap-2 font-mono">
+                        <input
+                          type="number"
+                          placeholder="Custom +/-"
+                          value={customDelta}
+                          onChange={(e) =>
+                            setCustomDeltaMap((prev) => ({ ...prev, [t.id]: e.target.value }))
                           }
-                        }}
-                        className="px-3 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-white text-xs font-bold font-mono shrink-0"
-                      >
-                        Apply
-                      </button>
+                          className="w-28 bg-zinc-950 border border-zinc-800 text-white text-xs rounded-xl px-3 py-2.5 focus:outline-none focus:border-[#86f5f6] placeholder:text-zinc-600"
+                        />
+                        <button
+                          onClick={() => {
+                            const val = Number(customDelta);
+                            if (!isNaN(val) && val !== 0) {
+                              handleManualTeamPointAdjust(t, val);
+                              setCustomDeltaMap((prev) => ({ ...prev, [t.id]: "" }));
+                            }
+                          }}
+                          disabled={!customDelta || isNaN(Number(customDelta)) || Number(customDelta) === 0}
+                          className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black hover:scale-105 text-xs font-extrabold transition-all disabled:opacity-40 disabled:hover:scale-100 disabled:cursor-not-allowed shrink-0 shadow-md"
+                        >
+                          Apply
+                        </button>
+                      </div>
                     </div>
                   </div>
                 );

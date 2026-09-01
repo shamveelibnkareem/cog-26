@@ -375,7 +375,7 @@ export function ZoneDeskClient({
         {/* Header & Return Bar */}
         <div className="bg-zinc-950 p-6 md:p-8 rounded-2xl border border-[#86f5f6]/20 flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
           <div>
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-[#86f5f6] text-xs font-mono uppercase tracking-wider mb-2">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-[#86f5f6] text-xs font-mono uppercase tracking-wider mb-2">
               <Layers className="w-3.5 h-3.5 text-[#86f5f6]" /> Central Lineup Dashboard
             </div>
             <h1 className="text-3xl md:text-4xl font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9]">
@@ -572,7 +572,7 @@ export function ZoneDeskClient({
                           <td className="py-4 px-4">
                             <span
                               className={cn(
-                                "inline-block text-[9px] font-black px-2.5 py-0.5 rounded-full uppercase tracking-wider border font-mono",
+                                "inline-block text-[9px] font-black px-2.5 py-0.5 rounded-lg uppercase tracking-wider border font-mono",
                                 group.section === "Hizone" && "bg-[#86f5f6]/10 text-[#86f5f6] border-[#86f5f6]/30",
                                 group.section === "Pzone" && "bg-[#f5f8a9]/10 text-[#f5f8a9] border-[#f5f8a9]/30",
                                 group.section === "Dzone" && "bg-[#86f5f6]/10 text-[#86f5f6] border-[#86f5f6]/30"
@@ -584,7 +584,7 @@ export function ZoneDeskClient({
                           <td className="py-4 px-4">
                             <div className="flex items-center space-x-2">
                               <span
-                                className="w-2.5 h-2.5 rounded-full"
+                                className="w-2.5 h-2.5 rounded-lg"
                                 style={{ backgroundColor: group.teamColor }}
                               />
                               <span className="font-bold text-zinc-200">{group.teamName}</span>
@@ -693,7 +693,7 @@ export function ZoneDeskClient({
                                           <div className="flex items-center gap-3 w-full sm:w-auto justify-between sm:justify-end">
                                             <span
                                               className={cn(
-                                                "px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider inline-flex items-center gap-1 font-mono border",
+                                                "px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider inline-flex items-center gap-1 font-mono border",
                                                 item.checkin_status === "checked_in"
                                                   ? "bg-[#86f5f6]/10 text-[#86f5f6] border-[#86f5f6]/30"
                                                   : "bg-[#f5f8a9]/10 text-[#f5f8a9] border-[#f5f8a9]/30"
@@ -736,13 +736,13 @@ export function ZoneDeskClient({
           <div className="bg-[#000000] border border-[#86f5f6]/20 rounded-3xl max-w-sm w-full p-6 text-center space-y-5 relative font-mono shadow-none">
             <button
               onClick={() => setSelectedQrCandidate(null)}
-              className="absolute top-4 right-4 p-2 text-zinc-400 hover:text-white rounded-full bg-black border border-[#86f5f6]/20 transition-colors"
+              className="absolute top-4 right-4 p-2 text-zinc-400 hover:text-white rounded-lg bg-black border border-[#86f5f6]/20 transition-colors"
             >
               <X className="w-4 h-4 text-[#86f5f6]" />
             </button>
 
             <div className="space-y-1.5">
-              <span className="text-[10px] uppercase tracking-widest text-[#86f5f6] bg-[#86f5f6]/10 px-3 py-1 rounded-full border border-[#86f5f6]/20 inline-block font-bold">
+              <span className="text-[10px] uppercase tracking-widest text-[#86f5f6] bg-[#86f5f6]/10 px-3 py-1 rounded-lg border border-[#86f5f6]/20 inline-block font-bold">
                 Admin Zone Desk Gate Verification
               </span>
               <h2 className="text-xl font-bold text-white pt-1 font-serif">

@@ -247,7 +247,7 @@ export default function StudentPortalPage() {
           <div className="w-full max-w-md bg-zinc-950 border border-[#86f5f6]/20 rounded-3xl p-8 space-y-6">
             {/* Header */}
             <div className="text-center space-y-2">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-[#86f5f6] text-xs font-mono uppercase tracking-wider">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-[#86f5f6] text-xs font-mono uppercase tracking-wider">
                 <Lock className="w-3.5 h-3.5 text-[#86f5f6]" /> Student Portal Login
               </div>
               <h1 className="text-3xl font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9]">
@@ -299,7 +299,7 @@ export default function StudentPortalPage() {
           {/* Header & Sign Out Bar */}
           <div className="bg-zinc-950 p-6 md:p-8 rounded-2xl border border-[#86f5f6]/20 flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
             <div>
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-[#86f5f6] text-xs font-mono uppercase tracking-wider mb-2">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-[#86f5f6] text-xs font-mono uppercase tracking-wider mb-2">
                 <User className="w-3.5 h-3.5 text-[#86f5f6]" /> Student Candidate Dashboard
               </div>
               <h1 className="text-3xl md:text-4xl font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9]">
@@ -352,7 +352,7 @@ export default function StudentPortalPage() {
                 <div className="flex items-center gap-3">
                   <h2 className="text-2xl font-bold text-white">{activeStudent.name}</h2>
                   <span
-                    className="px-2.5 py-0.5 rounded-full text-xs font-bold text-white"
+                    className="px-2.5 py-0.5 rounded-xl text-xs font-bold text-white"
                     style={{ backgroundColor: activeStudent.team_color }}
                   >
                     {activeStudent.team_name}
@@ -387,7 +387,7 @@ export default function StudentPortalPage() {
                   <span className="text-xs font-bold text-[#86f5f6] uppercase tracking-wider font-mono">
                     Digital Candidate Gate Pass
                   </span>
-                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/30">
+                  <span className="px-2.5 py-0.5 rounded-xl text-[10px] font-mono font-bold bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/30">
                     {activeStudent.chest_number || "COG4011"}
                   </span>
                 </div>
@@ -580,7 +580,7 @@ export default function StudentPortalPage() {
                           <span className="block text-[10px] uppercase font-bold text-zinc-500 font-mono">Verification ID</span>
                           <span className="font-mono font-bold text-white">{selectedCert.certificate_number}</span>
                         </div>
-                        <div className="w-14 h-14 rounded-full border border-[#86f5f6]/40 bg-[#86f5f6]/10 flex items-center justify-center text-[#86f5f6] font-mono font-black text-xs">
+                        <div className="w-14 h-14 rounded-xl border border-[#86f5f6]/40 bg-[#86f5f6]/10 flex items-center justify-center text-[#86f5f6] font-mono font-black text-xs">
                           SEAL
                         </div>
                         <div className="text-right">

@@ -84,7 +84,7 @@ export default function JudgePortalPage() {
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8 flex-1 w-full space-y-8">
         {/* Header */}
         <div className="bg-zinc-950 p-6 md:p-8 rounded-2xl border border-[#86f5f6]/20">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-[#86f5f6] text-xs font-mono uppercase tracking-wider mb-3">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-[#86f5f6] text-xs font-mono uppercase tracking-wider mb-3">
             <ClipboardCheck className="w-3.5 h-3.5 text-[#86f5f6]" /> Digital Judging Console
           </div>
           <h1 className="text-3xl md:text-4xl font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9]">
@@ -161,13 +161,13 @@ export default function JudgePortalPage() {
                   >
                     <div className="space-y-3">
                       <div className="flex items-center justify-between">
-                        <span className="px-2.5 py-1 rounded-full text-[11px] font-mono font-bold uppercase tracking-wider bg-black text-[#86f5f6] border border-[#86f5f6]/30">
+                        <span className="px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold uppercase tracking-wider bg-black text-[#86f5f6] border border-[#86f5f6]/30">
                           {evt.category}
                         </span>
 
                         <span
                           className={cn(
-                            "px-2.5 py-1 rounded-full text-xs font-mono font-bold uppercase tracking-wider flex items-center gap-1",
+                            "px-2.5 py-1 rounded-lg text-xs font-mono font-bold uppercase tracking-wider flex items-center gap-1",
                             isLive
                               ? "bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/30"
                               : isCompleted
@@ -175,7 +175,7 @@ export default function JudgePortalPage() {
                               : "bg-amber-500/10 text-amber-400 border border-amber-500/30"
                           )}
                         >
-                          {isLive && <span className="w-2 h-2 rounded-full bg-[#86f5f6] animate-pulse" />}
+                          {isLive && <span className="w-2 h-2 rounded-lg bg-[#86f5f6] animate-pulse" />}
                           {isPending ? "Pending" : evt.status}
                         </span>
                       </div>

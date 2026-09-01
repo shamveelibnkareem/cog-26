@@ -174,7 +174,7 @@ export function CandidateIdCardsSubportal({
       <div id="id-cards-subportal-root" className="flex flex-col h-full">
         <div className="p-4 sm:p-6 bg-zinc-950 border-b border-zinc-900 flex flex-col md:flex-row justify-between items-start md:items-center gap-4 shrink-0 no-print">
           <div>
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-[#86f5f6] text-xs font-mono uppercase tracking-wider mb-1">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-[#86f5f6] text-xs font-mono uppercase tracking-wider mb-1">
               <CreditCard className="w-3.5 h-3.5 text-[#86f5f6]" /> Official Event Credential Subportal
             </div>
             <h2 className="text-2xl md:text-3xl font-extrabold text-white tracking-tight">

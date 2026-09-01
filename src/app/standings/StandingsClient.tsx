@@ -280,7 +280,7 @@ export function StandingsClient({ initialTeams }: StandingsClientProps) {
 
                       <span
                         className={cn(
-                          "px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider",
+                          "px-3 py-1 rounded-xl text-xs font-black uppercase tracking-wider",
                           isFirst
                             ? "bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black"
                             : isSecond
@@ -350,9 +350,9 @@ export function StandingsClient({ initialTeams }: StandingsClientProps) {
                     {/* Progress Bar & Final Total Points */}
                     <div className="flex items-center gap-6 justify-end">
                       <div className="w-32 sm:w-48 hidden sm:block">
-                        <div className="h-2.5 bg-black rounded-full overflow-hidden border border-zinc-800">
+                        <div className="h-2.5 bg-black rounded-xl overflow-hidden border border-zinc-800">
                           <div
-                            className="h-full rounded-full transition-all duration-500 bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9]"
+                            className="h-full rounded-xl transition-all duration-500 bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9]"
                             style={{
                               width: `${percentage}%`,
                             }}

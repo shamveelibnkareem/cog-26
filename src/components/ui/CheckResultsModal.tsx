@@ -142,7 +142,7 @@ export function CheckResultsModal({ isOpen, onClose }: CheckResultsModalProps) {
 
           <button
             onClick={onClose}
-            className="p-2.5 rounded-full bg-zinc-900 text-zinc-400 hover:text-white hover:bg-zinc-800 border border-zinc-800 transition-colors"
+            className="p-2.5 rounded-xl bg-zinc-900 text-zinc-400 hover:text-white hover:bg-zinc-800 border border-zinc-800 transition-colors"
             title="Close results modal"
           >
             <X className="w-5 h-5" />
@@ -237,7 +237,7 @@ export function CheckResultsModal({ isOpen, onClose }: CheckResultsModalProps) {
 
                       <div className="flex items-center gap-2">
                         {event.publish_sequence != null && (
-                          <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-extrabold bg-[#f5f8a9]/10 text-[#f5f8a9] border border-[#f5f8a9]/30">
+                          <span className="px-2.5 py-0.5 rounded-xl text-[11px] font-mono font-extrabold bg-[#f5f8a9]/10 text-[#f5f8a9] border border-[#f5f8a9]/30">
                             Result #{event.publish_sequence}
                           </span>
                         )}
