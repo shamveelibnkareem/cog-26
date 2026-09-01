@@ -847,8 +847,8 @@ export async function deletePrizeClaimsByEvent(eventId: string, candidateIds?: s
 /**
  * Insert a new registration into Supabase `event_candidates` table.
  */
-export async function insertRegistration(reg: EventCandidate): Promise<EventCandidate> {
-  if (!isSupabaseConfigured()) return reg;
+export async function insertRegistration(reg: EventCandidate): Promise<{ success: boolean; data?: EventCandidate; error?: string }> {
+  if (!isSupabaseConfigured()) return { success: true, data: reg };
 
   try {
     const supabase = createClient();
@@ -885,8 +885,11 @@ export async function insertRegistration(reg: EventCandidate): Promise<EventCand
     if (existingRows && existingRows.length > 0) {
       console.warn(`[insertRegistration] Skip duplicate insert for candidate "${reg.candidate_name}" in event "${reg.event_id}".`);
       return {
-        ...reg,
-        id: String(existingRows[0].id),
+        success: true,
+        data: {
+          ...reg,
+          id: String(existingRows[0].id),
+        },
       };
     }
 
@@ -907,7 +910,7 @@ export async function insertRegistration(reg: EventCandidate): Promise<EventCand
       rank: reg.rank || null,
       points_awarded: reg.points_awarded || 0,
       avg_score: reg.avg_score || null,
-      chest_number: reg.chest_number,
+      chest_number: reg.chest_number || "COG4011",
       section: reg.section || "Hizone",
       secret_code: secretCode,
     };
@@ -933,21 +936,34 @@ export async function insertRegistration(reg: EventCandidate): Promise<EventCand
         hint: error.hint,
         code: error.code,
       });
-      return reg;
+      return {
+        success: false,
+        error: `Supabase insert error: ${error.message || errorDetails}`,
+      };
     }
 
     if (data) {
       return {
-        ...reg,
-        id: data.id,
+        success: true,
+        data: {
+          ...reg,
+          id: String(data.id),
+        },
       };
     }
   } catch (err: any) {
     const errMessage = err?.message || JSON.stringify(err);
     console.error("Failed to insert registration into Supabase:", errMessage, err);
+    return {
+      success: false,
+      error: `Exception inserting registration: ${errMessage}`,
+    };
   }
 
-  return reg;
+  return {
+    success: false,
+    error: "Unknown error during registration insert",
+  };
 }
 
 /**

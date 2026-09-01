@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import { Navbar } from "@/components/layout/Navbar";
 import { CompetitionEvent, EventCandidate } from "@/lib/types";
 import { Activity, Search, Printer, X, Image as ImageIcon, MapPin } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, formatCandidateNameWithPlace } from "@/lib/utils";
 
 interface ResultsClientProps {
   initialEvents: CompetitionEvent[];
@@ -140,7 +140,7 @@ export function ResultsClient({ initialEvents, initialCandidates }: ResultsClien
                           <span className="text-xs font-black uppercase text-[#86f5f6] font-mono">
                             {w.rank === 1 ? "1st Place" : w.rank === 2 ? "2nd Place" : "3rd Place"}
                           </span>
-                          <h4 className="font-bold text-white text-sm">{w.candidate_name}</h4>
+                          <h4 className="font-bold text-white text-sm">{formatCandidateNameWithPlace(w.candidate_name, w.place)}</h4>
                           <span className="text-[10px] font-semibold px-2 py-0.5 rounded text-white font-mono" style={{ backgroundColor: w.team_color }}>
                             {w.team_name}
                           </span>
@@ -162,7 +162,7 @@ export function ResultsClient({ initialEvents, initialCandidates }: ResultsClien
                         <div className="grid grid-cols-2 gap-2 text-xs">
                           {others.map((cand) => (
                             <div key={cand.id} className="p-2 bg-zinc-950 border border-zinc-900 rounded-lg flex items-center justify-between">
-                              <span className="font-bold text-white truncate">{cand.candidate_name}</span>
+                              <span className="font-bold text-white truncate">{formatCandidateNameWithPlace(cand.candidate_name, cand.place)}</span>
                               <span className="text-zinc-400 text-[10px]">Grade: {cand.grade || "A"} ({cand.points_awarded || 0} Pts)</span>
                             </div>
                           ))}
@@ -321,7 +321,7 @@ export function ResultsClient({ initialEvents, initialCandidates }: ResultsClien
                           </div>
 
                           <div>
-                            <h4 className="font-bold text-white text-lg">{win.candidate_name}</h4>
+                            <h4 className="font-bold text-white text-lg">{formatCandidateNameWithPlace(win.candidate_name, win.place)}</h4>
                             <div className="mt-2 flex items-center gap-2">
                               <span
                                 className="w-3 h-3 rounded-full"
@@ -362,7 +362,7 @@ export function ResultsClient({ initialEvents, initialCandidates }: ResultsClien
                         >
                           <div>
                             <div className="flex items-center gap-2">
-                              <span className="font-bold text-white text-sm">{cand.candidate_name}</span>
+                              <span className="font-bold text-white text-sm">{formatCandidateNameWithPlace(cand.candidate_name, cand.place)}</span>
                             </div>
                             <div className="flex items-center gap-2 mt-1">
                               <span

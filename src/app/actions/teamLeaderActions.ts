@@ -1,0 +1,258 @@
+"use server";
+
+import { createServerClient } from "@supabase/ssr";
+import { createClient } from "@supabase/supabase-js";
+import { cookies } from "next/headers";
+import { revalidatePath } from "next/cache";
+import { EventCandidate } from "@/lib/types";
+
+export interface EnrollCandidatePayload {
+  id?: string;
+  event_id: string;
+  candidate_id: string;
+  candidate_name: string;
+  chest_number: string;
+  team_name: string;
+  team_color?: string;
+  section?: string;
+  secret_code?: string;
+}
+
+export interface EnrollCandidateResult {
+  success: boolean;
+  data?: EventCandidate;
+  error?: string;
+}
+
+/**
+ * Server Action: Enroll candidate into a competition event.
+ * Performs strict error checking against Supabase and triggers Next.js path revalidation.
+ */
+export async function enrollCandidateServerAction(
+  payload: EnrollCandidatePayload
+): Promise<EnrollCandidateResult> {
+  try {
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+    if (!supabaseUrl || !anonKey || supabaseUrl.includes("your-supabase-project-ref")) {
+      return {
+        success: false,
+        error: "Supabase database environment variables are not configured.",
+      };
+    }
+
+    // Use Service Role Key client if available to bypass RLS restrictions on server side,
+    // otherwise fallback to anon key server client.
+    let supabase: any;
+    if (serviceRoleKey && !serviceRoleKey.includes("your-supabase")) {
+      supabase = createClient(supabaseUrl, serviceRoleKey, {
+        auth: { persistSession: false, autoRefreshToken: false },
+      });
+    } else {
+      const cookieStore = await cookies();
+      supabase = createServerClient(supabaseUrl, anonKey, {
+        cookies: {
+          getAll() {
+            return cookieStore.getAll();
+          },
+          setAll(cookiesToSet: { name: string; value: string; options?: any }[]) {
+            try {
+              cookiesToSet.forEach(({ name, value, options }) =>
+                cookieStore.set(name, value, options)
+              );
+            } catch {
+              // Ignore cookie write errors when called from Server Component / Action
+            }
+          },
+        },
+      });
+    }
+
+    // Generate clean UUID id for event_candidate row if not valid
+    const isUuid = payload.id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(payload.id);
+    const rowId = isUuid ? payload.id : crypto.randomUUID();
+
+    // Check for duplicate registration in event_candidates
+    let checkQuery = supabase
+      .from("event_candidates")
+      .select("id, candidate_name, event_id")
+      .eq("event_id", payload.event_id);
+
+    if (payload.chest_number && payload.chest_number !== "COG4011") {
+      checkQuery = checkQuery.eq("chest_number", payload.chest_number);
+    } else if (payload.candidate_id) {
+      checkQuery = checkQuery.eq("candidate_id", payload.candidate_id);
+    } else {
+      checkQuery = checkQuery
+        .eq("candidate_name", payload.candidate_name)
+        .ilike("team_name", payload.team_name);
+    }
+
+    const { data: existingRows, error: checkError } = await checkQuery;
+    if (checkError) {
+      console.error("[enrollCandidateServerAction Check Error]:", checkError);
+    }
+
+    if (existingRows && existingRows.length > 0) {
+      return {
+        success: true,
+        data: {
+          id: String(existingRows[0].id),
+          event_id: payload.event_id,
+          candidate_id: payload.candidate_id,
+          candidate_name: payload.candidate_name,
+          chest_number: payload.chest_number || "COG4011",
+          team_name: payload.team_name,
+          team_color: payload.team_color || "#3B82F6",
+          checkin_status: "pending",
+          points_awarded: 0,
+          section: (payload.section || "Hizone") as any,
+          secret_code: payload.secret_code,
+        },
+      };
+    }
+
+    const insertPayload: Record<string, any> = {
+      id: rowId,
+      event_id: payload.event_id,
+      candidate_id: payload.candidate_id,
+      candidate_name: payload.candidate_name,
+      team_name: payload.team_name,
+      team_color: payload.team_color || "#3B82F6",
+      checkin_status: "pending",
+      checked_in_at: null,
+      rank: null,
+      points_awarded: 0,
+      avg_score: null,
+      chest_number: payload.chest_number || "COG4011",
+      section: payload.section || "Hizone",
+      secret_code: payload.secret_code || null,
+    };
+
+    const { data, error } = await supabase
+      .from("event_candidates")
+      .insert([insertPayload])
+      .select("*")
+      .single();
+
+    if (error) {
+      const errorMsg = error.message || error.details || error.hint || error.code || JSON.stringify(error);
+      console.error("[enrollCandidateServerAction Insert Error]:", errorMsg, error);
+      return {
+        success: false,
+        error: `Supabase insert failed: ${errorMsg}`,
+      };
+    }
+
+    // Revalidate paths across all portals so Team Leader and Zone Desk receive fresh data
+    try {
+      revalidatePath("/teamleader");
+      revalidatePath("/admin/zone-desk");
+      revalidatePath("/checkin");
+      revalidatePath("/invigilator");
+      revalidatePath("/results");
+    } catch (revalErr) {
+      console.warn("[enrollCandidateServerAction Revalidate Warning]:", revalErr);
+    }
+
+    const createdReg: EventCandidate = {
+      id: String(data.id),
+      event_id: data.event_id,
+      candidate_id: data.candidate_id,
+      candidate_name: data.candidate_name,
+      chest_number: data.chest_number || payload.chest_number || "COG4011",
+      team_name: data.team_name,
+      team_color: data.team_color,
+      checkin_status: data.checkin_status || "pending",
+      points_awarded: data.points_awarded || 0,
+      section: data.section || payload.section || "Hizone",
+      secret_code: data.secret_code || payload.secret_code,
+    };
+
+    return {
+      success: true,
+      data: createdReg,
+    };
+  } catch (err: any) {
+    const message = err?.message || JSON.stringify(err);
+    console.error("[enrollCandidateServerAction Exception]:", message, err);
+    return {
+      success: false,
+      error: `Server action error: ${message}`,
+    };
+  }
+}
+
+/**
+ * Server Action: Unassign candidate from event.
+ */
+export async function unassignCandidateServerAction(
+  registrationId: string,
+  chestNumber?: string
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+    if (!supabaseUrl || !anonKey || supabaseUrl.includes("your-supabase-project-ref")) {
+      return { success: true };
+    }
+
+    let supabase: any;
+    if (serviceRoleKey && !serviceRoleKey.includes("your-supabase")) {
+      supabase = createClient(supabaseUrl, serviceRoleKey, {
+        auth: { persistSession: false, autoRefreshToken: false },
+      });
+    } else {
+      const cookieStore = await cookies();
+      supabase = createServerClient(supabaseUrl, anonKey, {
+        cookies: {
+          getAll() {
+            return cookieStore.getAll();
+          },
+          setAll(cookiesToSet: { name: string; value: string; options?: any }[]) {
+            try {
+              cookiesToSet.forEach(({ name, value, options }) =>
+                cookieStore.set(name, value, options)
+              );
+            } catch {}
+          },
+        },
+      });
+    }
+
+    const isIntegerId = /^\d+$/.test(String(registrationId));
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(registrationId));
+
+    let deleteQuery = supabase.from("event_candidates").delete();
+    if (isIntegerId) {
+      deleteQuery = deleteQuery.eq("id", Number(registrationId));
+    } else if (isUuid) {
+      deleteQuery = deleteQuery.eq("id", String(registrationId));
+    } else if (chestNumber) {
+      deleteQuery = deleteQuery.eq("chest_number", chestNumber);
+    } else {
+      deleteQuery = deleteQuery.eq("id", String(registrationId));
+    }
+
+    const { error } = await deleteQuery;
+    if (error) {
+      console.error("[unassignCandidateServerAction Delete Error]:", error);
+      return { success: false, error: error.message };
+    }
+
+    try {
+      revalidatePath("/teamleader");
+      revalidatePath("/admin/zone-desk");
+      revalidatePath("/checkin");
+    } catch {}
+
+    return { success: true };
+  } catch (err: any) {
+    console.error("[unassignCandidateServerAction Exception]:", err);
+    return { success: false, error: err?.message || "Failed to unassign candidate" };
+  }
+}

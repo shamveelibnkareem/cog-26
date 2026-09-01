@@ -1,9 +1,11 @@
 "use client";
 
 import { useState, useEffect, useMemo, useRef } from "react";
+import { useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
 import { IsolatedOfficialHeader } from "@/components/layout/IsolatedOfficialHeader";
 import { DarkToast } from "@/components/ui/DarkToast";
+import { enrollCandidateServerAction, unassignCandidateServerAction } from "@/app/actions/teamLeaderActions";
 import {
   Team,
   Candidate,
@@ -49,7 +51,7 @@ import {
   Edit,
   MapPin,
 } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, formatCandidateNameWithPlace } from "@/lib/utils";
 import { QRCodeSVG } from "qrcode.react";
 
 const TL_SESSION_KEY = "tl_active_team_id";
@@ -88,6 +90,8 @@ function getSectionLabel(section?: string): string {
 }
 
 export default function TeamLeaderPortalPage() {
+  const router = useRouter();
+
   // Supabase Live Data State
   const [teams, setTeams] = useState<Team[]>([]);
   const [events, setEvents] = useState<CompetitionEvent[]>([]);
@@ -534,6 +538,7 @@ export default function TeamLeaderPortalPage() {
 
       setIsSubmitting(true);
       const newRegistrationsBatch: EventCandidate[] = [];
+      let hasError = false;
 
       for (const candId of selectedGroupCandidateIds) {
         const candObj = myTeamCandidates.find((c) => c.id === candId);
@@ -544,35 +549,34 @@ export default function TeamLeaderPortalPage() {
         );
         if (exists) continue;
 
-        const generatedRegId =
-          typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-            ? crypto.randomUUID()
-            : `ec-reg-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
-
-        const newReg: EventCandidate = {
-          id: generatedRegId,
+        const result = await enrollCandidateServerAction({
           event_id: selectedGroupEventObj.id,
           candidate_id: candObj.id,
           candidate_name: candObj.name,
           chest_number: candObj.chest_number,
           team_name: currentTeam.name,
           team_color: currentTeam.color_hex || "#86f5f6",
-          checkin_status: "pending",
-          points_awarded: 0,
           section: assignSection,
-        };
+        });
 
-        newRegistrationsBatch.push(newReg);
-        await insertRegistration(newReg);
+        if (!result.success || !result.data) {
+          hasError = true;
+          showToast(`❌ Enrollment Failed for "${candObj.name}": ${result.error || "Database error"}`);
+          break;
+        }
+
+        newRegistrationsBatch.push(result.data);
       }
 
-      setRegistrations((prev) => [...newRegistrationsBatch, ...prev]);
-      const count = newRegistrationsBatch.length;
-      setSelectedGroupCandidateIds([]);
-      setIsGroupCandidateComboOpen(false);
+      if (!hasError && newRegistrationsBatch.length > 0) {
+        setRegistrations((prev) => [...newRegistrationsBatch, ...prev]);
+        const count = newRegistrationsBatch.length;
+        setSelectedGroupCandidateIds([]);
+        setIsGroupCandidateComboOpen(false);
+        showToast(`✓ Successfully registered group of ${count} candidate(s) to "${selectedGroupEventObj.name}"!`);
+        router.refresh();
+      }
       setIsSubmitting(false);
-
-      showToast(`✓ Successfully registered group of ${count} candidate(s) to "${selectedGroupEventObj.name}"!`);
     } else {
       // Mode 1: Individual Assignment Workflow
       if (!selectedCandidateForAssign) {
@@ -592,6 +596,7 @@ export default function TeamLeaderPortalPage() {
 
       setIsSubmitting(true);
       const newRegistrationsBatch: EventCandidate[] = [];
+      let hasError = false;
 
       for (const eventId of selectedEventIdsForAssign) {
         if (candidateExistingEventIds.has(eventId)) continue;
@@ -605,43 +610,43 @@ export default function TeamLeaderPortalPage() {
           continue;
         }
 
-        const generatedRegId =
-          typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-            ? crypto.randomUUID()
-            : `ec-reg-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
-
-        const newReg: EventCandidate = {
-          id: generatedRegId,
+        const result = await enrollCandidateServerAction({
           event_id: eventId,
           candidate_id: selectedCandidateForAssign.id,
           candidate_name: selectedCandidateForAssign.name,
           chest_number: selectedCandidateForAssign.chest_number,
           team_name: currentTeam.name,
           team_color: currentTeam.color_hex || "#86f5f6",
-          checkin_status: "pending",
-          points_awarded: 0,
           section: assignSection,
-        };
+        });
 
-        newRegistrationsBatch.push(newReg);
-        await insertRegistration(newReg);
+        if (!result.success || !result.data) {
+          hasError = true;
+          showToast(`❌ Enrollment Failed for "${targetEvent?.name || eventId}": ${result.error || "Database error"}`);
+          break;
+        }
+
+        newRegistrationsBatch.push(result.data);
       }
 
-      setRegistrations((prev) => [...newRegistrationsBatch, ...prev]);
-      const count = newRegistrationsBatch.length;
-      setSelectedEventIdsForAssign([]);
-      setIsComboOpen(false);
+      if (!hasError && newRegistrationsBatch.length > 0) {
+        setRegistrations((prev) => [...newRegistrationsBatch, ...prev]);
+        const count = newRegistrationsBatch.length;
+        setSelectedEventIdsForAssign([]);
+        setIsComboOpen(false);
+        showToast(`✓ Candidate ${selectedCandidateForAssign.name} successfully mapped to ${count} individual event(s)!`);
+        router.refresh();
+      }
       setIsSubmitting(false);
-
-      showToast(`✓ Candidate ${selectedCandidateForAssign.name} successfully mapped to ${count} individual event(s)!`);
     }
   };
 
   // Unassign specific event from candidate
   const handleUnassignEvent = async (registrationId: string, candName: string, evtName: string) => {
     setRegistrations((prev) => prev.filter((r) => r.id !== registrationId));
-    await deleteRegistration(registrationId);
+    await unassignCandidateServerAction(registrationId);
     showToast(`Unassigned ${candName} from ${evtName}`);
+    router.refresh();
   };
 
   // Delete candidate profile completely
@@ -1361,7 +1366,7 @@ export default function TeamLeaderPortalPage() {
                                     key={candId}
                                     className="inline-flex items-center gap-1.5 bg-[#f5f8a9]/10 border border-[#f5f8a9]/30 text-[#f5f8a9] px-2.5 py-1 rounded-lg text-xs font-mono font-bold"
                                   >
-                                    <span>{cand?.name || candId} [{cand?.chest_number}]</span>
+                                    <span>{formatCandidateNameWithPlace(cand?.name, cand?.place) || candId} [{cand?.chest_number}]</span>
                                     <X
                                       className="w-3 h-3 cursor-pointer hover:text-rose-400 transition-colors"
                                       onClick={(e) => {
@@ -1406,7 +1411,8 @@ export default function TeamLeaderPortalPage() {
                                   const q = groupCandidateSearchQuery.toLowerCase().trim();
                                   return (
                                     c.name.toLowerCase().includes(q) ||
-                                    c.chest_number.toLowerCase().includes(q)
+                                    c.chest_number.toLowerCase().includes(q) ||
+                                    (c.place && c.place.toLowerCase().includes(q))
                                   );
                                 })
                                 .map((c) => {
@@ -1435,7 +1441,7 @@ export default function TeamLeaderPortalPage() {
                                           <Square className="w-4 h-4 text-zinc-600 shrink-0" />
                                         )}
                                         <div>
-                                          <span className="font-bold block">{c.name}</span>
+                                          <span className="font-bold block">{formatCandidateNameWithPlace(c.name, c.place)}</span>
                                           <span className="text-[10px] text-zinc-400">Chest No: {c.chest_number}</span>
                                         </div>
                                       </div>
@@ -1548,10 +1554,7 @@ export default function TeamLeaderPortalPage() {
                           {cand.chest_number || "COG4011"}
                         </td>
                         <td className="py-4 px-4">
-                          <span className="font-bold text-white text-sm block">{cand.name}</span>
-                          {cand.place && (
-                            <span className="text-[11px] text-zinc-400 font-mono block mt-0.5">{cand.place}</span>
-                          )}
+                          <span className="font-bold text-white text-sm block">{formatCandidateNameWithPlace(cand.name, cand.place)}</span>
                         </td>
                         <td className="py-4 px-4 font-mono text-xs text-zinc-300">
                           {getSectionLabel(cand.section)}

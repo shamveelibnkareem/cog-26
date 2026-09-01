@@ -14,7 +14,7 @@ import {
   Loader2,
   Building2
 } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, formatCandidateNameWithPlace } from "@/lib/utils";
 import { fetchPublishedEvents, fetchPublishedRegistrations, fetchTeams } from "@/lib/supabaseData";
 import { CompetitionEvent, EventCandidate, Team } from "@/lib/types";
 
@@ -300,7 +300,7 @@ export function CheckResultsModal({ isOpen, onClose }: CheckResultsModalProps) {
                                     </div>
 
                                     <div>
-                                      <h4 className="font-bold text-white text-sm">{w.candidate_name}</h4>
+                                      <h4 className="font-bold text-white text-sm">{formatCandidateNameWithPlace(w.candidate_name, w.place)}</h4>
                                       <p className="text-xs text-zinc-400 mt-0.5">{w.team_name}</p>
                                     </div>
 
@@ -327,7 +327,7 @@ export function CheckResultsModal({ isOpen, onClose }: CheckResultsModalProps) {
                                 {others.map((cand) => (
                                   <div key={cand.id} className="p-2.5 bg-black border border-zinc-900 rounded-lg flex items-center justify-between">
                                     <div>
-                                      <span className="font-bold text-white block">{cand.candidate_name}</span>
+                                      <span className="font-bold text-white block">{formatCandidateNameWithPlace(cand.candidate_name, cand.place)}</span>
                                       <span className="text-zinc-400 text-[10px]">{cand.team_name}</span>
                                     </div>
                                     <div className="flex items-center gap-2">

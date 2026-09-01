@@ -48,7 +48,7 @@ import {
   Check,
   X,
 } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, formatCandidateNameWithPlace } from "@/lib/utils";
 
 interface PointAdjustmentLog {
   teamId: string;
@@ -791,7 +791,7 @@ export function AdminConsoleClient({
                     >
                       <div>
                         <div className="flex items-center gap-2">
-                          <span className="font-bold text-white text-base">{cand.candidate_name}</span>
+                          <span className="font-bold text-white text-base">{formatCandidateNameWithPlace(cand.candidate_name, cand.place)}</span>
                           {cand.secret_code && (
                             <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-zinc-900 text-[#86f5f6] border border-[#86f5f6]/30">
                               ({cand.secret_code})

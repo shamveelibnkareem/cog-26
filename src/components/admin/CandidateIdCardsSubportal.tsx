@@ -2,9 +2,9 @@
 
 import { useState, useMemo } from "react";
 import { QRCodeSVG } from "qrcode.react";
-import { X, Printer, Search, CreditCard, Sparkles, Filter, CheckCircle2 } from "lucide-react";
-import { cn } from "@/lib/utils";
-import { Candidate, Team, EventCandidate } from "@/lib/types";
+import { X, Printer, Search, CreditCard, QrCode } from "lucide-react";
+import { cn, formatCandidateNameWithPlace } from "@/lib/utils";
+import { Candidate, Team } from "@/lib/types";
 
 export interface IdCardData {
   id: string;
@@ -25,6 +25,7 @@ interface CandidateGroupLike {
   teamName: string;
   teamColor: string;
   candidateId?: string;
+  place?: string;
 }
 
 interface CandidateIdCardsSubportalProps {
@@ -45,6 +46,7 @@ export function CandidateIdCardsSubportal({
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedSection, setSelectedSection] = useState<"ALL" | "Hizone" | "Pzone" | "Dzone">("ALL");
   const [selectedTeam, setSelectedTeam] = useState<string>("ALL");
+  const [imgErrorMap, setImgErrorMap] = useState<Record<string, boolean>>({});
 
   // Consolidate candidate data across onboarded candidates and event registrations
   const allCards = useMemo(() => {
@@ -69,7 +71,7 @@ export function CandidateIdCardsSubportal({
         chestNumber: cand.chest_number || "COG4011",
         place: cand.place || "Main Campus",
         teamName: teamObj ? teamObj.name : (cand.team_name || "NABLAX"),
-        teamColor: teamObj ? (teamObj.color_hex || "#3B82F6") : (cand.team_color || "#3B82F6"),
+        teamColor: teamObj ? (teamObj.color_hex || "#86f5f6") : (cand.team_color || "#86f5f6"),
         section: sectionLabel,
         qrPayload: cand.chest_number || cand.qr_hash || cand.id,
       });
@@ -89,7 +91,7 @@ export function CandidateIdCardsSubportal({
         id: group.candidateId || group.groupKey,
         name: group.candidateName,
         chestNumber: group.chestNumber || "COG4011",
-        place: "Main Campus",
+        place: group.place || "Main Campus",
         teamName: group.teamName,
         teamColor: group.teamColor,
         section: group.section || "Hizone",
@@ -129,8 +131,10 @@ export function CandidateIdCardsSubportal({
       <style jsx global>{`
         @media print {
           body {
-            background-color: white !important;
-            color: black !important;
+            background-color: black !important;
+            color: white !important;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
           }
           .no-print, header, nav, footer, button, .dark-toast {
             display: none !important;
@@ -141,25 +145,27 @@ export function CandidateIdCardsSubportal({
             left: 0 !important;
             width: 100% !important;
             height: auto !important;
-            background: white !important;
+            background: black !important;
             overflow: visible !important;
             padding: 0 !important;
           }
           #printable-cards-grid {
             display: grid !important;
             grid-template-columns: repeat(2, 2.9in) !important;
-            gap: 0.25in !important;
-            padding: 0.25in !important;
+            gap: 0.2in !important;
+            padding: 0.2in !important;
             margin: 0 auto !important;
             width: 100% !important;
+            background: black !important;
           }
           .id-card-badge {
             break-inside: avoid !important;
             page-break-inside: avoid !important;
             -webkit-print-color-adjust: exact !important;
             print-color-adjust: exact !important;
+            background-color: #0a0a0a !important;
+            border: 2px solid rgba(134, 245, 246, 0.4) !important;
             box-shadow: none !important;
-            border-color: #000 !important;
           }
         }
       `}</style>
@@ -175,7 +181,7 @@ export function CandidateIdCardsSubportal({
               Candidate ID Card & Badge Generator
             </h2>
             <p className="text-xs text-zinc-400 mt-0.5 font-mono">
-              Generate, preview, and print CR-80 standard ID cards (<span className="text-[#86f5f6]">2.9 in × 4.1 in</span>) for all participants.
+              Generate, preview, and print CR-80 standard ID badges (<span className="text-[#86f5f6]">2.9 in × 4.1 in</span>) matching official QR pass specifications.
             </p>
           </div>
 
@@ -250,7 +256,7 @@ export function CandidateIdCardsSubportal({
         </div>
 
         {/* Printable ID Cards Grid Container */}
-        <div className="flex-1 overflow-y-auto p-6 bg-zinc-900/40">
+        <div className="flex-1 overflow-y-auto p-6 bg-black">
           {filteredCards.length === 0 ? (
             <div className="py-24 text-center text-zinc-500 font-mono text-sm border border-dashed border-zinc-800 rounded-3xl p-8 max-w-md mx-auto no-print">
               No candidates match the selected search or filter criteria.
@@ -260,64 +266,63 @@ export function CandidateIdCardsSubportal({
               id="printable-cards-grid"
               className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-6 justify-items-center"
             >
-              {filteredCards.map((card) => (
-                <div
-                  key={card.id}
-                  className="id-card-badge printable-id-card w-[2.9in] h-[4.1in] bg-zinc-950 border-2 border-[#86f5f6]/40 rounded-2xl p-3 flex flex-col justify-between items-center text-center relative overflow-hidden shadow-2xl font-sans"
-                >
-                  {/* Card Header Branding */}
-                  <div className="w-full space-y-1">
-                    <div className="flex items-center justify-between text-[9px] font-mono font-bold uppercase tracking-wider text-[#86f5f6] border-b border-zinc-800 pb-1">
-                      <span>ART FESTIVAL 2026</span>
-                      <span>OFFICIAL BADGE</span>
-                    </div>
+              {filteredCards.map((card) => {
+                const displayNameWithPlace = formatCandidateNameWithPlace(card.name, card.place);
 
-                    {/* Prominent Chest Number */}
-                    <div className="bg-black border border-[#86f5f6]/40 rounded-xl py-1 px-2 w-full text-center">
-                      <span className="text-[9px] font-mono text-zinc-400 block uppercase">Chest Number</span>
-                      <span className="text-xl font-black font-mono tracking-widest text-[#86f5f6]">
-                        {card.chestNumber}
+                return (
+                  <div
+                    key={card.id}
+                    className="id-card-badge printable-id-card w-[2.9in] h-[4.1in] bg-[#0a0a0a] border border-[#86f5f6]/30 rounded-3xl p-5 flex flex-col justify-between items-center text-center relative overflow-hidden shadow-2xl font-sans"
+                  >
+                    {/* Top Branding & Candidate Header */}
+                    <div className="w-full flex flex-col items-center">
+                      {!imgErrorMap[card.id] ? (
+                        /* eslint-disable-next-line @next/next/no-img-element */
+                        <img
+                          src="/title.webp"
+                          alt="Cognizium Title"
+                          onError={() => setImgErrorMap((prev) => ({ ...prev, [card.id]: true }))}
+                          className="h-8 max-w-[130px] object-contain mx-auto"
+                        />
+                      ) : (
+                        <div className="w-8 h-8 rounded-xl bg-[#86f5f6]/10 border border-[#86f5f6]/30 flex items-center justify-center text-[#86f5f6] mx-auto shadow-sm">
+                          <QrCode className="w-4 h-4" />
+                        </div>
+                      )}
+
+                      {/* Subtitle */}
+                      <span className="text-[10px] font-mono font-bold tracking-[0.25em] text-[#86f5f6] uppercase block mt-1">
+                        OFFICIAL QR PASS
                       </span>
-                    </div>
-                  </div>
 
-                  {/* Central QR Code Component */}
-                  <div className="bg-white p-2 rounded-xl border-2 border-[#86f5f6]/30 my-1 shadow-inner flex items-center justify-center">
-                    <QRCodeSVG
-                      value={card.qrPayload}
-                      size={105}
-                      level="H"
-                      includeMargin={false}
-                    />
-                  </div>
+                      {/* Candidate Name & Place */}
+                      <h3 className="font-extrabold text-base text-white tracking-tight leading-snug px-1 mt-2 uppercase max-h-12 overflow-hidden text-ellipsis line-clamp-2">
+                        {displayNameWithPlace}
+                      </h3>
 
-                  {/* Candidate Details */}
-                  <div className="w-full space-y-1 text-center">
-                    {/* Candidate Name */}
-                    <h3 className="font-extrabold text-sm text-white tracking-tight truncate px-1">
-                      {card.name}
-                    </h3>
-
-                    {/* Candidate Place */}
-                    <span className="text-[11px] font-mono font-semibold text-zinc-400 block truncate">
-                      📍 {card.place}
-                    </span>
-
-                    {/* Team Badge & Section */}
-                    <div className="flex items-center justify-center gap-2 pt-1 border-t border-zinc-900">
-                      <span
-                        className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase text-white font-mono shadow-sm"
-                        style={{ backgroundColor: card.teamColor }}
-                      >
+                      {/* Team Name */}
+                      <span className="text-xs font-mono font-bold text-[#f5f8a9] uppercase tracking-wider block mt-1">
                         {card.teamName}
                       </span>
-                      <span className="text-[10px] font-mono font-bold uppercase text-zinc-400 px-2 py-0.5 rounded bg-zinc-900 border border-zinc-800">
-                        {card.section}
-                      </span>
+
+                      {/* Chest Number */}
+                      <div className="text-xs font-mono text-zinc-400 mt-1">
+                        Chest No: <strong className="text-white font-bold tracking-wider">{card.chestNumber}</strong>
+                      </div>
+                    </div>
+
+                    {/* Central Large QR Code Container */}
+                    <div className="bg-white p-3.5 rounded-3xl mx-auto my-1 border border-[#86f5f6]/30 shadow-lg flex items-center justify-center shrink-0">
+                      <QRCodeSVG
+                        value={card.qrPayload}
+                        size={135}
+                        level="H"
+                        includeMargin={false}
+                      />
                     </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>

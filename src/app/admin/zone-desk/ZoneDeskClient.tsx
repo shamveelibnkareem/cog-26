@@ -39,7 +39,7 @@ import {
   Radio,
   CreditCard,
 } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, formatCandidateNameWithPlace } from "@/lib/utils";
 import { QRCodeSVG } from "qrcode.react";
 
 interface PendingRemoval {
@@ -58,6 +58,7 @@ interface CandidateGroup {
   teamColor: string;
   registrations: EventCandidate[];
   candidateId?: string;
+  place?: string;
 }
 
 interface ZoneDeskClientProps {
@@ -262,6 +263,7 @@ export function ZoneDeskClient({
         teamColor: officialTeamColor,
         registrations: [],
         candidateId: cand.id,
+        place: cand.place,
       });
     });
 
@@ -275,6 +277,9 @@ export function ZoneDeskClient({
 
       const existingGroup = groupsMap.get(key);
       if (existingGroup) {
+        if (!existingGroup.place && (reg as any).place) {
+          existingGroup.place = (reg as any).place;
+        }
         // Strict unique check: Candidate can never have the same event twice
         if (!existingGroup.registrations.some((r) => r.event_id === reg.event_id)) {
           existingGroup.registrations.push(reg);
@@ -288,6 +293,7 @@ export function ZoneDeskClient({
           teamName: officialTeamName,
           teamColor: officialTeamColor,
           registrations: [reg],
+          place: (reg as any).place,
         });
       }
     });
@@ -561,7 +567,7 @@ export function ZoneDeskClient({
                             </span>
                           </td>
                           <td className="py-4 px-4 font-bold text-white text-sm">
-                            {group.candidateName}
+                            {formatCandidateNameWithPlace(group.candidateName, group.place)}
                           </td>
                           <td className="py-4 px-4">
                             <span

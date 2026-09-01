@@ -85,6 +85,7 @@ export interface EventCandidate {
   avg_score?: number;
   section?: 'Hizone' | 'Pzone' | 'Dzone';
   secret_code?: string;
+  place?: string;
 }
 
 export interface JudgeScore {
