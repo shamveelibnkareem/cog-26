@@ -922,11 +922,23 @@ export async function insertRegistration(reg: EventCandidate): Promise<{ success
     // Explicitly omit registration_no to match updated schema
     delete payload.registration_no;
 
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from("event_candidates")
       .insert([payload])
       .select("*")
       .single();
+
+    if (error && (error.message?.includes("secret_code") || error.details?.includes("secret_code") || error.code === "PGRST204")) {
+      console.warn("[insertRegistration]: Retrying insert without secret_code due to missing DB column / schema cache.");
+      delete payload.secret_code;
+      const retryRes = await supabase
+        .from("event_candidates")
+        .insert([payload])
+        .select("*")
+        .single();
+      data = retryRes.data;
+      error = retryRes.error;
+    }
 
     if (error) {
       const errorDetails = error.message || error.details || error.hint || error.code || JSON.stringify(error, null, 2);

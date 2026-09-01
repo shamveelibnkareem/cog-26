@@ -193,6 +193,7 @@ export interface Database {
           avg_score: number | null
           chest_number: string
           section: CompetitionSection
+          secret_code: string | null
           created_at: string
         }
         Insert: {
@@ -209,6 +210,7 @@ export interface Database {
           avg_score?: number | null
           chest_number: string
           section: CompetitionSection
+          secret_code?: string | null
           created_at?: string
         }
         Update: {
@@ -225,6 +227,7 @@ export interface Database {
           avg_score?: number | null
           chest_number?: string
           section?: CompetitionSection
+          secret_code?: string | null
           created_at?: string
         }
       }

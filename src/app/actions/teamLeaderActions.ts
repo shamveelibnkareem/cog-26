@@ -5,6 +5,7 @@ import { createClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { EventCandidate } from "@/lib/types";
+import { getOrAssignSecretCode } from "@/lib/supabaseData";
 
 export interface EnrollCandidatePayload {
   id?: string;
@@ -74,10 +75,20 @@ export async function enrollCandidateServerAction(
     const isUuid = payload.id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(payload.id);
     const rowId = isUuid ? payload.id : crypto.randomUUID();
 
+    // Generate or reuse blind judging secret_code if not passed explicitly
+    let secretCode = payload.secret_code;
+    if (!secretCode) {
+      try {
+        secretCode = await getOrAssignSecretCode(supabase, payload.event_id, payload.team_name, payload.secret_code);
+      } catch (scErr) {
+        console.warn("[enrollCandidateServerAction Secret Code Warning]:", scErr);
+      }
+    }
+
     // Check for duplicate registration in event_candidates
     let checkQuery = supabase
       .from("event_candidates")
-      .select("id, candidate_name, event_id")
+      .select("id, candidate_name, event_id, secret_code")
       .eq("event_id", payload.event_id);
 
     if (payload.chest_number && payload.chest_number !== "COG4011") {
@@ -109,7 +120,7 @@ export async function enrollCandidateServerAction(
           checkin_status: "pending",
           points_awarded: 0,
           section: (payload.section || "Hizone") as any,
-          secret_code: payload.secret_code,
+          secret_code: existingRows[0].secret_code || secretCode,
         },
       };
     }
@@ -128,14 +139,27 @@ export async function enrollCandidateServerAction(
       avg_score: null,
       chest_number: payload.chest_number || "COG4011",
       section: payload.section || "Hizone",
-      secret_code: payload.secret_code || null,
+      secret_code: secretCode || null,
     };
 
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from("event_candidates")
       .insert([insertPayload])
       .select("*")
       .single();
+
+    // If Supabase fails because secret_code column is not in schema cache, fallback to insert without secret_code
+    if (error && (error.message?.includes("secret_code") || error.details?.includes("secret_code") || error.code === "PGRST204")) {
+      console.warn("[enrollCandidateServerAction]: Retrying insert without secret_code due to missing DB column / schema cache.");
+      delete insertPayload.secret_code;
+      const retryRes = await supabase
+        .from("event_candidates")
+        .insert([insertPayload])
+        .select("*")
+        .single();
+      data = retryRes.data;
+      error = retryRes.error;
+    }
 
     if (error) {
       const errorMsg = error.message || error.details || error.hint || error.code || JSON.stringify(error);
