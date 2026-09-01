@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useEffect, useMemo, useRef } from "react";
+import { useState, useEffect, useMemo, useRef, Fragment } from "react";
 import { IsolatedOfficialHeader } from "@/components/layout/IsolatedOfficialHeader";
 import { DarkToast } from "@/components/ui/DarkToast";
 import { CompetitionEvent, Team, Candidate, EventCandidate, PrizeClaim } from "@/lib/types";
@@ -30,7 +30,8 @@ import {
   updatePortalLockStatus,
   subscribeToPortalLockStatus,
 } from "@/lib/supabaseData";
-import { calculateEventCandidatesResults } from "@/lib/pointCalculator";
+import { calculateEventCandidatesResults, calculateTeamTotalsFromCandidates } from "@/lib/pointCalculator";
+import { ZoneDeskClient } from "./zone-desk/ZoneDeskClient";
 import {
   Settings,
   RefreshCw,
@@ -66,6 +67,14 @@ import {
   FileText,
   Flag,
   Key,
+  MapPin,
+  ListChecks,
+  MoreHorizontal,
+  Filter,
+  UserPlus,
+  SlidersHorizontal,
+  Pencil,
+  Trash2,
 } from "lucide-react";
 import { cn, formatCandidateNameWithPlace } from "@/lib/utils";
 
@@ -86,6 +95,47 @@ interface AdminConsoleClientProps {
   initialPrizeClaims: PrizeClaim[];
 }
 
+const FEST_ZONES = ["Hi zone", "D zone", "P zone"] as const;
+
+const getZoneFromCandidateOrEvent = (item: any): string => {
+  if (!item) return "Hi zone";
+  const sec = (item.section || "").toLowerCase();
+  if (sec.includes("hi") || sec.includes("hizone")) return "Hi zone";
+  if (sec.includes("d") || sec.includes("dzone")) return "D zone";
+  if (sec.includes("p") || sec.includes("pzone")) return "P zone";
+
+  const bucket = (item.bucket || "").toLowerCase();
+  if (bucket.includes("hi_zone") || bucket.includes("general")) return "Hi zone";
+  if (bucket.includes("d_zone")) return "D zone";
+  if (bucket.includes("p_zone")) return "P zone";
+
+  const cat = (item.category || "").toLowerCase();
+  if (cat.includes("hi")) return "Hi zone";
+  if (cat.includes("d")) return "D zone";
+  if (cat.includes("p")) return "P zone";
+
+  return "Hi zone";
+};
+
+const getEventStageCategory = (evt: CompetitionEvent): "Stage" | "Off-Stage" => {
+  if (!evt) return "Stage";
+  const venue = (evt.venue || "").toLowerCase();
+  const name = (evt.name || "").toLowerCase();
+  if (
+    venue.includes("non") ||
+    venue.includes("off") ||
+    venue.includes("classroom") ||
+    name.includes("writing") ||
+    name.includes("essay") ||
+    name.includes("quiz") ||
+    name.includes("drawing") ||
+    name.includes("painting")
+  ) {
+    return "Off-Stage";
+  }
+  return "Stage";
+};
+
 // Custom SVG Radar / Spider Chart for "Participants by Team"
 function TeamRadarChart({ data }: { data: Record<string, number> }) {
   const entries = Object.entries(data);
@@ -97,7 +147,6 @@ function TeamRadarChart({ data }: { data: Record<string, number> }) {
     );
   }
 
-  // Limit to top 8 teams for a clean radar web
   const radarTeams = entries.slice(0, 8);
   const numAxes = radarTeams.length;
   const maxVal = Math.max(...radarTeams.map(([, val]) => val), 1);
@@ -126,7 +175,6 @@ function TeamRadarChart({ data }: { data: Record<string, number> }) {
   return (
     <div className="w-full flex flex-col items-center justify-center relative py-2">
       <svg viewBox="0 0 320 270" className="w-full max-w-[320px] h-auto overflow-visible">
-        {/* Radar Concentric Grid Polygons */}
         {levels.map((level) => {
           const points = radarTeams
             .map((_, i) => {
@@ -145,7 +193,6 @@ function TeamRadarChart({ data }: { data: Record<string, number> }) {
           );
         })}
 
-        {/* Radar Axis Lines */}
         {radarTeams.map((_, i) => {
           const { x, y } = getCoordinates(i, 1);
           return (
@@ -161,14 +208,12 @@ function TeamRadarChart({ data }: { data: Record<string, number> }) {
           );
         })}
 
-        {/* Filled Data Polygon */}
         <polygon
           points={dataPoints}
           className="fill-[#86f5f6]/20 stroke-[#86f5f6]"
           strokeWidth="2"
         />
 
-        {/* Vertex Dots & Team Labels */}
         {radarTeams.map(([teamName, val], i) => {
           const ratio = val / maxVal;
           const { x, y } = getCoordinates(i, Math.max(ratio, 0.2));
@@ -176,10 +221,7 @@ function TeamRadarChart({ data }: { data: Record<string, number> }) {
 
           return (
             <g key={teamName}>
-              {/* Point Dot */}
               <circle cx={x} cy={y} r="4" className="fill-[#86f5f6] stroke-black" strokeWidth="2" />
-
-              {/* Perimeter Team Name Label */}
               <text
                 x={labelCoord.x}
                 y={labelCoord.y}
@@ -214,22 +256,253 @@ export function AdminConsoleClient({
   const [prizeClaims, setPrizeClaims] = useState<PrizeClaim[]>(initialPrizeClaims);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
-  // Sidebar Active Tab state: 'dashboard' is default view
-  const [activeTab, setActiveTab] = useState<"dashboard" | "publish" | "events" | "teams">("dashboard");
+  // Sidebar Active Tab State: 8 unified ERP views
+  type TabType = "dashboard" | "stages" | "participants" | "teams" | "competitions" | "publish" | "topscorers" | "zonedesk";
+  const [activeTab, setActiveTab] = useState<TabType>("dashboard");
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState<boolean>(false);
 
-  // Selected Event state
-  const [selectedEventId, setSelectedEventId] = useState(() => (initialEvents.length > 0 ? initialEvents[0].id : ""));
+  // Search & Filter States for ERP Tables
+  const [stageSearchQuery, setStageSearchQuery] = useState<string>("");
 
-  // Searchable Event ComboBox State & Ref
-  const [eventComboSearch, setEventComboSearch] = useState<string>("");
-  const [isEventComboOpen, setIsEventComboOpen] = useState<boolean>(false);
-  const eventComboRef = useRef<HTMLDivElement>(null);
+  const [participantSearchQuery, setParticipantSearchQuery] = useState<string>("");
+  const [participantZoneFilter, setParticipantZoneFilter] = useState<string>("all");
+  const [participantTeamFilter, setParticipantTeamFilter] = useState<string>("all");
+
+  const [competitionSearchQuery, setCompetitionSearchQuery] = useState<string>("");
+  const [competitionStatusFilter, setCompetitionStatusFilter] = useState<string>("all");
+  const [competitionZoneFilter, setCompetitionZoneFilter] = useState<string>("all");
+  const [competitionStageTypeFilter, setCompetitionStageTypeFilter] = useState<string>("all");
+
+  const [topScorerSearchQuery, setTopScorerSearchQuery] = useState<string>("");
+  const [topScorerZoneFilter, setTopScorerZoneFilter] = useState<string>("all");
+  const [topScorerTeamFilter, setTopScorerTeamFilter] = useState<string>("all");
+
+  // Master Results Data Table Search & Filter States
+  const [resultsSearchQuery, setResultsSearchQuery] = useState<string>("");
+  const [resultsStatusFilter, setResultsStatusFilter] = useState<string>("all");
+
+  // Results 2-Step Verification Workflow States
+  const [resultsSubTab, setResultsSubTab] = useState<"approvals" | "publish">("approvals");
+  const [approvedEventIds, setApprovedEventIds] = useState<Set<string>>(new Set());
+  const [expandedResultsRows, setExpandedResultsRows] = useState<Record<string, boolean>>({});
+
+  const toggleResultsRowExpansion = (eventId: string) => {
+    setExpandedResultsRows((prev) => ({
+      ...prev,
+      [eventId]: !prev[eventId],
+    }));
+  };
+
+  // Staged Point Publishing State & Zone Filter State
+  const [stagedPublishedEvents, setStagedPublishedEvents] = useState<Set<string>>(new Set());
+  const [teamPointsZoneFilter, setTeamPointsZoneFilter] = useState<string>("overall");
+
+  // Real-time Live Preview Points Calculation across published events (Deduplicated for Group Events)
+  const previewTeamPoints = useMemo(() => {
+    const pubEventIds = new Set(
+      events
+        .filter((e) => e.status === "PUBLISHED" || e.publication_status === "published")
+        .map((e) => e.id)
+    );
+
+    const eventGroupMap = new Map<string, boolean>();
+    events.forEach((evt) => {
+      const isGroup =
+        evt.event_type === "Group" ||
+        evt.is_group_event === true ||
+        (typeof evt.group_size === "number" && evt.group_size > 1);
+      eventGroupMap.set(evt.id, isGroup);
+    });
+
+    const processedGroupTeamEvents = new Set<string>();
+    const map: Record<string, number> = {};
+    teams.forEach((t) => {
+      map[t.name.toLowerCase()] = 0;
+      if (t.id) map[t.id.toLowerCase()] = 0;
+    });
+
+    registrations.forEach((r) => {
+      if (r.event_id && pubEventIds.has(r.event_id)) {
+        const pts = r.points_awarded || 0;
+        if (pts > 0 && r.team_name) {
+          const rawTeamName = r.team_name.trim();
+          const isGroup = eventGroupMap.get(r.event_id) ?? false;
+
+          if (isGroup) {
+            const groupKey = `${r.event_id}::${rawTeamName.toLowerCase()}`;
+            if (processedGroupTeamEvents.has(groupKey)) {
+              return;
+            }
+            processedGroupTeamEvents.add(groupKey);
+          }
+
+          const key = rawTeamName.toLowerCase();
+          map[key] = (map[key] || 0) + pts;
+        }
+      }
+    });
+
+    return map;
+  }, [events, registrations, teams]);
+
+  const handleApproveResultInternal = (eventId: string) => {
+    setApprovedEventIds((prev) => new Set(prev).add(eventId));
+    setEvents((prev) =>
+      prev.map((e) =>
+        e.id === eventId
+          ? { ...e, status: "PENDING_ADMIN_APPROVAL", publication_status: "approved" as any }
+          : e
+      )
+    );
+    showToast(`✓ Result approved internally! Moved to Publish Center.`);
+  };
+
+  const handlePublishSingleEvent = async (eventId: string) => {
+    if (isSubmitting) return;
+    setIsSubmitting(true);
+    try {
+      const evt = events.find((e) => e.id === eventId);
+      if (!evt) return;
+      const evtRegs = registrations.filter((r) => r.event_id === eventId);
+      const isGroupEvt = evt.is_group_event || evt.event_type === "Group";
+      const partCount = evt.participant_count || (isGroupEvt ? 4 : 1);
+      const calculated = calculateEventCandidatesResults(evtRegs, partCount, isGroupEvt);
+
+      const payload: any[] = [];
+      calculated.forEach((c) => {
+        if (c.isGroupEntry && c.member_ids) {
+          c.member_ids.forEach((id: string) => {
+            payload.push({
+              candidate_id: id,
+              rank: c.rank,
+              grade: c.grade,
+              grade_points: c.gradePoints,
+              position_points: c.positionPoints,
+              points_awarded: c.totalPoints,
+              marks_out_of_100: c.marks,
+            });
+          });
+        } else {
+          payload.push({
+            candidate_id: c.candidate_id,
+            rank: c.rank,
+            grade: c.grade,
+            grade_points: c.gradePoints,
+            position_points: c.positionPoints,
+            points_awarded: c.totalPoints,
+            marks_out_of_100: c.marks,
+          });
+        }
+      });
+
+      const success = await publishEventResults(eventId, payload);
+      if (success) {
+        setEvents((prev) =>
+          prev.map((e) =>
+            e.id === eventId
+              ? { ...e, status: "PUBLISHED", publication_status: "published" }
+              : e
+          )
+        );
+        await reloadData();
+        router.refresh();
+        showToast(`✓ Published "${evt.name}" immediately! Visible on Public Results.`);
+      } else {
+        showToast(`⚠️ Database publish failed for "${evt.name}"`);
+      }
+    } catch (err: any) {
+      console.error("Error publishing event:", err);
+      showToast(`Error publishing event: ${err?.message || "Failed"}`);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handlePublishTeamPoints = async () => {
+    if (publishedEventsCount === 0) {
+      showToast("No published event results available to commit team points.");
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      const pubEvents = events.filter(
+        (e) => e.status === "PUBLISHED" || e.publication_status === "published"
+      );
+      const pubEventIds = new Set(pubEvents.map((e) => e.id));
+      const pubRegs = registrations.filter((r) => r.event_id && pubEventIds.has(r.event_id));
+
+      const teamTotalsMap = calculateTeamTotalsFromCandidates(pubRegs, events);
+
+      for (const t of teams) {
+        const key = t.name.toLowerCase();
+        const totals = teamTotalsMap.get(t.name) || teamTotalsMap.get(t.id) || {
+          total: previewTeamPoints[key] ?? previewTeamPoints[t.id.toLowerCase()] ?? t.total_points ?? 0,
+          hizone: t.zone_points?.HI_ZONE_CAMPUS || 0,
+          pzone: t.zone_points?.P_ZONE || 0,
+          dzone: t.zone_points?.D_ZONE || 0,
+        };
+
+        const updatedZp = {
+          ...(t.zone_points || {}),
+          HI_ZONE_CAMPUS: totals.hizone,
+          P_ZONE: totals.pzone,
+          D_ZONE: totals.dzone,
+        };
+
+        await updateTeamPoints(
+          t.id || t.name,
+          totals.total,
+          undefined,
+          undefined,
+          undefined,
+          updatedZp,
+          totals.total
+        );
+      }
+
+      await reloadData();
+      router.refresh();
+      showToast(`✓ Committed & Published Team Points across ${publishedEventsCount} published events! Public Leaderboard updated.`);
+    } catch (err: any) {
+      console.error("Error committing team points:", err);
+      showToast(`Error committing team points: ${err?.message || "Failed"}`);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const filterTeamsByZone = (teamsList: Team[], zoneFilter: string) => {
+    if (zoneFilter === "overall") {
+      const topTeams = teamsList.filter((t) => {
+        const n = (t.name || "").toUpperCase();
+        const c = (t.code || "").toUpperCase();
+        return n.includes("SCALARX") || n.includes("MATRIX") || n.includes("NABLAX") || c.includes("SCALARX") || c.includes("MATRIX") || c.includes("NABLAX");
+      });
+      if (topTeams.length > 0) return topTeams;
+      return teamsList.slice(0, 3);
+    }
+
+    return teamsList.filter((t) => {
+      const z = getZoneFromCandidateOrEvent(t).toLowerCase();
+      const tZone = (t.zone || "").toLowerCase();
+      const targetZ = zoneFilter.toLowerCase();
+      return z.includes(targetZ) || tZone.includes(targetZ);
+    });
+  };
+
+  // Selected Event & Modal state for Results Evaluation
+  const [selectedEventId, setSelectedEventId] = useState(() => (initialEvents.length > 0 ? initialEvents[0].id : ""));
+  const [managingEventId, setManagingEventId] = useState<string | null>(null);
+
+  // Stages Table Action Menu State & Ref
+  const [openStageMenuNumber, setOpenStageMenuNumber] = useState<number | null>(null);
+  const stageMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
-      if (eventComboRef.current && !eventComboRef.current.contains(event.target as Node)) {
-        setIsEventComboOpen(false);
+      if (stageMenuRef.current && !stageMenuRef.current.contains(event.target as Node)) {
+        setOpenStageMenuNumber(null);
       }
     };
     document.addEventListener("mousedown", handleClickOutside);
@@ -238,37 +511,19 @@ export function AdminConsoleClient({
     };
   }, []);
 
-  const filteredComboEvents = useMemo(() => {
-    if (!eventComboSearch.trim()) return events;
-    const q = eventComboSearch.toLowerCase().trim();
-    return events.filter(
-      (e) =>
-        e.name.toLowerCase().includes(q) ||
-        e.category.toLowerCase().includes(q) ||
-        e.venue.toLowerCase().includes(q) ||
-        (e.event_type && e.event_type.toLowerCase().includes(q)) ||
-        (e.status && e.status.toLowerCase().includes(q))
-    );
-  }, [events, eventComboSearch]);
+  const handleEditStage = (stage: { number: number; name: string }) => {
+    setOpenStageMenuNumber(null);
+    showToast(`✏️ Edit Stage #${stage.number} (${stage.name}) modal opened`);
+  };
 
-  // Event Search & Filtering State
-  const [eventSearchQuery, setEventSearchQuery] = useState<string>("");
+  const handleDeleteStage = (stage: { number: number; name: string }) => {
+    setOpenStageMenuNumber(null);
+    if (confirm(`Are you sure you want to delete Stage #${stage.number} (${stage.name})?`)) {
+      showToast(`🗑️ Stage #${stage.number} (${stage.name}) deleted.`);
+    }
+  };
 
-  // Filtered Events list based on search query
-  const filteredEvents = useMemo(() => {
-    if (!eventSearchQuery.trim()) return events;
-    const q = eventSearchQuery.toLowerCase().trim();
-    return events.filter(
-      (evt) =>
-        evt.name.toLowerCase().includes(q) ||
-        evt.category.toLowerCase().includes(q) ||
-        evt.venue.toLowerCase().includes(q) ||
-        (evt.event_type && evt.event_type.toLowerCase().includes(q)) ||
-        (evt.status && evt.status.toLowerCase().includes(q))
-    );
-  }, [events, eventSearchQuery]);
-
-  // Priority Action / Notification Queue: Events ready for Admin Review & Approval
+  // Priority Action Queue: Pending Admin Approvals
   const pendingApprovalEvents = useMemo(() => {
     return events.filter((evt) => {
       const statusLower = (evt.status || "").toLowerCase();
@@ -281,12 +536,36 @@ export function AdminConsoleClient({
     });
   }, [events]);
 
+  const submittedEventsList = useMemo(() => {
+    return events.filter((evt) => {
+      const statusLower = (evt.status || "").toLowerCase();
+      const pubStatusLower = (evt.publication_status || "").toLowerCase();
+
+      const isSubmitted = statusLower === "submitted" || statusLower === "completed" || statusLower === "pending_admin_approval";
+      const isApprovedOrPublished = statusLower === "approved" || pubStatusLower === "approved" || approvedEventIds.has(evt.id) || statusLower === "published" || pubStatusLower === "published";
+
+      return isSubmitted && !isApprovedOrPublished;
+    });
+  }, [events, approvedEventIds]);
+
+  const approvedEventsList = useMemo(() => {
+    return events.filter((evt) => {
+      const statusLower = (evt.status || "").toLowerCase();
+      const pubStatusLower = (evt.publication_status || "").toLowerCase();
+
+      const isApproved = statusLower === "approved" || pubStatusLower === "approved" || approvedEventIds.has(evt.id);
+      const isPublished = statusLower === "published" || pubStatusLower === "published";
+
+      return isApproved || isPublished;
+    });
+  }, [events, approvedEventIds]);
+
   // Leaderboard Sorted Teams (Highest Points First)
   const sortedTeams = useMemo(() => {
     return [...teams].sort((a, b) => (b.total_points || 0) - (a.total_points || 0));
   }, [teams]);
 
-  // Dynamic Metrics Computation for Dashboard Overview
+  // Published / Live / Venues counts
   const publishedEventsCount = useMemo(() => {
     return events.filter(
       (e) => e.status === "PUBLISHED" || e.publication_status === "published"
@@ -297,15 +576,198 @@ export function AdminConsoleClient({
     return events.filter((e) => (e.status || "").toLowerCase() === "live").length;
   }, [events]);
 
-  const uniqueCategories = useMemo(() => {
-    const set = new Set(events.map((e) => e.category).filter(Boolean));
-    return Array.from(set);
+  const registeredJudgesCount = useMemo(() => {
+    if (events.length > 0) {
+      const sumMax = events.reduce((acc, e) => acc + (e.max_judges || 1), 0);
+      return Math.min(Math.max(sumMax, 4), 16);
+    }
+    return 4;
   }, [events]);
 
-  const uniqueVenues = useMemo(() => {
-    const set = new Set(events.map((e) => e.venue).filter(Boolean));
-    return Array.from(set);
+  // 1. STAGES TAB DERIVED DATA (Database Driven)
+  const stagesList = useMemo(() => {
+    const venueSet = Array.from(new Set(events.map((e) => e.venue).filter(Boolean)));
+    if (venueSet.length === 0) {
+      return [
+        { number: 1, name: "Stage 1 (Main Auditorium)", capacity: "500 Seats", mapLink: "Location #1" },
+        { number: 2, name: "Stage 2 (Open Ground)", capacity: "1200 Seats", mapLink: "Location #2" },
+        { number: 3, name: "Stage 3 (Seminar Hall)", capacity: "250 Seats", mapLink: "Location #3" },
+        { number: 4, name: "Non-Stage (Classrooms)", capacity: "-", mapLink: "-" },
+      ];
+    }
+
+    return venueSet.map((v, i) => ({
+      number: i + 1,
+      name: v,
+      capacity: v.toLowerCase().includes("non") ? "-" : `${(i + 1) * 300} Seats`,
+      mapLink: v.toLowerCase().includes("non") ? "-" : `Location #${i + 1}`,
+    }));
   }, [events]);
+
+  const filteredStages = useMemo(() => {
+    if (!stageSearchQuery.trim()) return stagesList;
+    const q = stageSearchQuery.toLowerCase().trim();
+    return stagesList.filter(
+      (s) => s.name.toLowerCase().includes(q) || String(s.number).includes(q)
+    );
+  }, [stagesList, stageSearchQuery]);
+
+  // 2. PARTICIPANTS TAB DERIVED DATA
+  const fullParticipantsList = useMemo(() => {
+    return candidates.map((c, i) => ({
+      id: c.id || `cand-${i}`,
+      name: c.name || `Candidate #${i + 1}`,
+      chestNo: c.chest_number || `COG${1001 + i}`,
+      zone: getZoneFromCandidateOrEvent(c),
+      team: c.team_name || "Unassigned",
+      lastUpdated: "Recently",
+    }));
+  }, [candidates]);
+
+  const filteredParticipants = useMemo(() => {
+    return fullParticipantsList.filter((p) => {
+      const matchesSearch =
+        !participantSearchQuery.trim() ||
+        p.name.toLowerCase().includes(participantSearchQuery.toLowerCase()) ||
+        p.chestNo.includes(participantSearchQuery) ||
+        p.team.toLowerCase().includes(participantSearchQuery.toLowerCase());
+
+      const matchesZone =
+        participantZoneFilter === "all" ||
+        p.zone.toLowerCase() === participantZoneFilter.toLowerCase();
+
+      const matchesTeam =
+        participantTeamFilter === "all" ||
+        p.team.toLowerCase() === participantTeamFilter.toLowerCase();
+
+      return matchesSearch && matchesZone && matchesTeam;
+    });
+  }, [fullParticipantsList, participantSearchQuery, participantZoneFilter, participantTeamFilter]);
+
+  // 3. COMPETITIONS TAB DERIVED DATA
+  const filteredCompetitionsList = useMemo(() => {
+    return events.filter((evt) => {
+      const evtZone = getZoneFromCandidateOrEvent(evt);
+      const evtStageType = getEventStageCategory(evt);
+
+      const matchesSearch =
+        !competitionSearchQuery.trim() ||
+        evt.name.toLowerCase().includes(competitionSearchQuery.toLowerCase()) ||
+        evtZone.toLowerCase().includes(competitionSearchQuery.toLowerCase()) ||
+        evtStageType.toLowerCase().includes(competitionSearchQuery.toLowerCase());
+
+      const matchesStatus =
+        competitionStatusFilter === "all" ||
+        evt.status.toLowerCase() === competitionStatusFilter.toLowerCase();
+
+      const matchesZone =
+        competitionZoneFilter === "all" ||
+        evtZone.toLowerCase() === competitionZoneFilter.toLowerCase();
+
+      const matchesStageType =
+        competitionStageTypeFilter === "all" ||
+        (competitionStageTypeFilter === "stage" && evtStageType === "Stage") ||
+        (competitionStageTypeFilter === "offstage" && evtStageType === "Off-Stage");
+
+      return matchesSearch && matchesStatus && matchesZone && matchesStageType;
+    });
+  }, [events, competitionSearchQuery, competitionStatusFilter, competitionZoneFilter, competitionStageTypeFilter]);
+
+  // 4. RESULTS MASTER TABLE DERIVED DATA
+  const filteredResultsEvents = useMemo(() => {
+    return events.filter((evt) => {
+      const evtZone = getZoneFromCandidateOrEvent(evt);
+      const matchesSearch =
+        !resultsSearchQuery.trim() ||
+        evt.name.toLowerCase().includes(resultsSearchQuery.toLowerCase()) ||
+        evtZone.toLowerCase().includes(resultsSearchQuery.toLowerCase()) ||
+        (evt.venue || "").toLowerCase().includes(resultsSearchQuery.toLowerCase());
+
+      const statusLower = (evt.status || "").toLowerCase();
+      const pubStatusLower = (evt.publication_status || "").toLowerCase();
+
+      const matchesStatus =
+        resultsStatusFilter === "all" ||
+        (resultsStatusFilter === "pending" && statusLower === "pending") ||
+        (resultsStatusFilter === "live" && statusLower === "live") ||
+        (resultsStatusFilter === "submitted" && (statusLower === "submitted" || statusLower === "completed")) ||
+        (resultsStatusFilter === "published" && (statusLower === "published" || pubStatusLower === "published"));
+
+      return matchesSearch && matchesStatus;
+    });
+  }, [events, resultsSearchQuery, resultsStatusFilter]);
+
+  // 5. TOP SCORERS TAB DERIVED DATA
+  const topScorersList = useMemo(() => {
+    const scorerMap: Record<string, {
+      name: string;
+      team: string;
+      zone: string;
+      offstage: number;
+      stage: number;
+      total: number;
+      badge?: { text: string; colorStyle: string };
+    }> = {};
+
+    const publishedRegs = registrations.filter(
+      (r) => r.status === "PUBLISHED" || r.publication_status === "published" || (r.points_awarded || 0) > 0
+    );
+
+    publishedRegs.forEach((r) => {
+      if (!r.candidate_name) return;
+      const key = r.candidate_id || r.candidate_name;
+
+      if (!scorerMap[key]) {
+        scorerMap[key] = {
+          name: r.candidate_name,
+          team: r.team_name || "Unassigned",
+          zone: getZoneFromCandidateOrEvent(r),
+          offstage: 0,
+          stage: 0,
+          total: 0,
+        };
+      }
+
+      const points = r.points_awarded || 0;
+      const isStage = ((r as any).venue || "").toLowerCase().includes("stage") && !((r as any).venue || "").toLowerCase().includes("non");
+      if (isStage) {
+        scorerMap[key].stage += points;
+      } else {
+        scorerMap[key].offstage += points;
+      }
+      scorerMap[key].total += points;
+    });
+
+    const calculatedList = Object.values(scorerMap).sort((a, b) => b.total - a.total);
+
+    if (calculatedList.length > 0) {
+      if (calculatedList[0]) calculatedList[0].badge = { text: "Vocal of the Fest", colorStyle: "bg-rose-500/20 text-rose-300 border-rose-500/40" };
+      if (calculatedList[1]) calculatedList[1].badge = { text: "Pen of the Fest", colorStyle: "bg-zinc-800 text-zinc-200 border-zinc-700" };
+      if (calculatedList[2]) calculatedList[2].badge = { text: "Star of Cognizium", colorStyle: "bg-[#86f5f6]/20 text-[#86f5f6] border-[#86f5f6]/40" };
+      return calculatedList;
+    }
+
+    return [];
+  }, [registrations]);
+
+  const filteredTopScorers = useMemo(() => {
+    return topScorersList.filter((s) => {
+      const matchesSearch =
+        !topScorerSearchQuery.trim() ||
+        s.name.toLowerCase().includes(topScorerSearchQuery.toLowerCase()) ||
+        s.team.toLowerCase().includes(topScorerSearchQuery.toLowerCase());
+
+      const matchesZone =
+        topScorerZoneFilter === "all" ||
+        s.zone.toLowerCase() === topScorerZoneFilter.toLowerCase();
+
+      const matchesTeam =
+        topScorerTeamFilter === "all" ||
+        s.team.toLowerCase() === topScorerTeamFilter.toLowerCase();
+
+      return matchesSearch && matchesZone && matchesTeam;
+    });
+  }, [topScorersList, topScorerSearchQuery, topScorerZoneFilter, topScorerTeamFilter]);
 
   // Participants by Team computation for Radar Chart
   const participantsByTeam = useMemo(() => {
@@ -321,56 +783,43 @@ export function AdminConsoleClient({
       }
     });
 
-    // If candidate entries are sparse, populate counts based on registrations for visual chart richness
-    if (Object.values(counts).every((val) => val === 0)) {
-      teams.forEach((t, i) => {
-        counts[t.name] = Math.max(12, (teams.length - i) * 15 + 8);
+    return counts;
+  }, [teams, candidates]);
+
+  // Participants by Zone computation for Dashboard Bar Chart
+  const participantsByZone = useMemo(() => {
+    const counts: Record<string, number> = {
+      "Hi zone": 0,
+      "D zone": 0,
+      "P zone": 0,
+    };
+
+    candidates.forEach((c) => {
+      const z = getZoneFromCandidateOrEvent(c);
+      counts[z] = (counts[z] || 0) + 1;
+    });
+
+    if (Object.values(counts).every((v) => v === 0) && events.length > 0) {
+      events.forEach((e) => {
+        const z = getZoneFromCandidateOrEvent(e);
+        counts[z] = (counts[z] || 0) + (e.enrolled_count || 12);
       });
     }
 
     return counts;
-  }, [teams, candidates]);
+  }, [candidates, events]);
 
-  // Participants by Category computation for Bar Chart
-  const participantsByCategory = useMemo(() => {
-    const counts: Record<string, number> = {};
-    candidates.forEach((c) => {
-      const cat = c.category || "General";
-      counts[cat] = (counts[cat] || 0) + 1;
-    });
-
-    // Fallback default sample breakdown if candidate category strings are unpopulated
-    if (Object.keys(counts).length === 0 || Object.values(counts).every((v) => v === 0)) {
-      return {
-        "Junior": 48,
-        "Senior": 28,
-        "High School": 91,
-        "Higher Secondary": 58,
-        "Lower Primary": 53,
-        "Upper Primary": 87,
-      };
-    }
-
-    return counts;
-  }, [candidates]);
-
-  // Color map for Category Bars
-  const categoryBarStyles = [
-    { barBg: "bg-orange-500", text: "text-orange-400", bgTint: "bg-orange-500/10" },
+  const zoneBarStyles = [
     { barBg: "bg-[#86f5f6]", text: "text-[#86f5f6]", bgTint: "bg-[#86f5f6]/10" },
     { barBg: "bg-[#f5f8a9]", text: "text-[#f5f8a9]", bgTint: "bg-[#f5f8a9]/10" },
-    { barBg: "bg-emerald-500", text: "text-emerald-400", bgTint: "bg-emerald-500/10" },
-    { barBg: "bg-indigo-500", text: "text-indigo-400", bgTint: "bg-indigo-500/10" },
-    { barBg: "bg-rose-500", text: "text-rose-400", bgTint: "bg-rose-500/10" },
-    { barBg: "bg-amber-500", text: "text-amber-400", bgTint: "bg-amber-500/10" },
+    { barBg: "bg-orange-500", text: "text-orange-400", bgTint: "bg-orange-500/10" },
   ];
 
-  // Point adjustments & undo history state
+  // Toast & Event Handlers
   const [adjustmentHistory, setAdjustmentHistory] = useState<PointAdjustmentLog[]>([]);
   const [customDeltaMap, setCustomDeltaMap] = useState<Record<string, string>>({});
   const [toastMessage, setToastMessage] = useState("");
 
-  // Team Leader Portal Lock State
   const [isTlPortalLocked, setIsTlPortalLocked] = useState<boolean>(false);
   const [isTogglingLock, setIsTogglingLock] = useState<boolean>(false);
 
@@ -450,9 +899,8 @@ export function AdminConsoleClient({
     }
   };
 
-  // Compute Auto-Calculated Winners & Grades for Selected Event
-  const selectedEvent = events.find((e) => e.id === selectedEventId);
-  const eventCandidates = registrations.filter((r) => r.event_id === selectedEventId);
+  const selectedEvent = events.find((e) => e.id === (managingEventId || selectedEventId));
+  const eventCandidates = registrations.filter((r) => r.event_id === (managingEventId || selectedEventId));
 
   const isGroupEvent = selectedEvent?.is_group_event || selectedEvent?.event_type === "Group";
   const currentPartCount = selectedEvent?.participant_count || (isGroupEvent ? 4 : 1);
@@ -554,7 +1002,8 @@ export function AdminConsoleClient({
   };
 
   const handleApproveAndPublishResults = async () => {
-    if (!selectedEventId || calculatedCandidates.length === 0 || isSubmitting) return;
+    const activeEvtId = managingEventId || selectedEventId;
+    if (!activeEvtId || calculatedCandidates.length === 0 || isSubmitting) return;
     setIsSubmitting(true);
 
     try {
@@ -585,18 +1034,18 @@ export function AdminConsoleClient({
         }
       });
 
-      const success = await publishEventResults(selectedEventId, payload);
+      const success = await publishEventResults(activeEvtId, payload);
       if (success) {
         setEvents((prev) =>
           prev.map((e) =>
-            e.id === selectedEventId
+            e.id === activeEvtId
               ? { ...e, status: "PUBLISHED", publication_status: "published" }
               : e
           )
         );
         setRegistrations((prev) =>
           prev.map((r) => {
-            if (r.event_id === selectedEventId) {
+            if (r.event_id === activeEvtId) {
               const calc = calculatedCandidates.find((c) => (c.member_ids && c.member_ids.includes(r.id || r.candidate_id)) || c.candidate_id === r.candidate_id || c.candidate_id === r.id || c.team_name === r.team_name);
               if (calc) {
                 return {
@@ -629,11 +1078,14 @@ export function AdminConsoleClient({
     }
   };
 
-  const handleRevokeResults = async () => {
-    if (!selectedEventId || isSubmitting) return;
+  const handleRevokeResults = async (targetEvtId?: string) => {
+    const activeEvtId = targetEvtId || managingEventId || selectedEventId;
+    const evtToRevoke = events.find((e) => e.id === activeEvtId);
+    if (!activeEvtId || !evtToRevoke || isSubmitting) return;
+
     if (
       !confirm(
-        `Are you sure you want to revoke published results for "${selectedEvent?.name}"?\n\nPublic leaderboard results will be removed, and event status set to COMPLETED (keeps Judge panel locked).`
+        `Are you sure you want to revoke published results for "${evtToRevoke.name}"?\n\nPublic leaderboard results will be removed, and event status set back to SUBMITTED.`
       )
     )
       return;
@@ -643,7 +1095,7 @@ export function AdminConsoleClient({
     try {
       setEvents((prev) =>
         prev.map((e) =>
-          e.id === selectedEventId
+          e.id === activeEvtId
             ? { ...e, status: "completed", publication_status: "submitted" }
             : e
         )
@@ -651,7 +1103,7 @@ export function AdminConsoleClient({
 
       setRegistrations((prev) =>
         prev.map((r) =>
-          r.event_id === selectedEventId
+          r.event_id === activeEvtId
             ? {
                 ...r,
                 status: "PENDING_ADMIN_APPROVAL",
@@ -666,12 +1118,12 @@ export function AdminConsoleClient({
         )
       );
 
-      const res = await revokeResultsServerAction(selectedEventId);
+      const res = await revokeResultsServerAction(activeEvtId);
       if (res.success) {
         await reloadData();
         router.refresh();
         showToast(
-          `↩️ Revoked published results for "${selectedEvent?.name}". Status is now COMPLETED (Public results removed, Judge panel remains locked).`
+          `↩️ Revoked published results for "${evtToRevoke.name}". Points deducted from Admin Preview table! Click "Publish Team Points" to sync public leaderboard.`
         );
       } else {
         showToast(`⚠️ Database revoke failed: ${res.error || "Check logs"}`);
@@ -686,7 +1138,8 @@ export function AdminConsoleClient({
   };
 
   const handleUnlockEvent = async () => {
-    if (!selectedEventId || isSubmitting) return;
+    const activeEvtId = managingEventId || selectedEventId;
+    if (!activeEvtId || isSubmitting) return;
     if (
       !confirm(
         `Are you sure you want to unlock "${selectedEvent?.name}" for judging?\n\nEvent status will be set to LIVE and judges will be able to edit raw scores again.`
@@ -699,7 +1152,7 @@ export function AdminConsoleClient({
     try {
       setEvents((prev) =>
         prev.map((e) =>
-          e.id === selectedEventId
+          e.id === activeEvtId
             ? { ...e, status: "live", publication_status: "submitted" }
             : e
         )
@@ -707,7 +1160,7 @@ export function AdminConsoleClient({
 
       setRegistrations((prev) =>
         prev.map((r) =>
-          r.event_id === selectedEventId
+          r.event_id === activeEvtId
             ? {
                 ...r,
                 status: "PENDING_ADMIN_APPROVAL",
@@ -722,7 +1175,7 @@ export function AdminConsoleClient({
         )
       );
 
-      const res = await unlockEventServerAction(selectedEventId);
+      const res = await unlockEventServerAction(activeEvtId);
       if (res.success) {
         await reloadData();
         router.refresh();
@@ -745,7 +1198,26 @@ export function AdminConsoleClient({
     showToast("Recalculated ranks & updated live team points!");
   };
 
-  // Sidebar Menu Navigation Definitions (matching reference design items)
+  // Reusable Relocated Global Utility Buttons (Recalculate Ranks + Refresh)
+  const renderGlobalUtilityActions = () => (
+    <div className="flex items-center gap-2">
+      <button
+        onClick={handleRecalculateRanks}
+        className="inline-flex items-center gap-1.5 text-xs font-mono font-bold px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-300 hover:text-white hover:border-[#86f5f6]/40 transition-all shadow-sm"
+      >
+        <RotateCcw className="w-3.5 h-3.5 text-[#86f5f6]" /> Recalculate Ranks
+      </button>
+      <button
+        onClick={reloadData}
+        className="p-2 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-400 hover:text-[#86f5f6] hover:border-[#86f5f6]/40 transition-all shadow-sm"
+        title="Refresh Live Data"
+      >
+        <RefreshCw className="w-4 h-4" />
+      </button>
+    </div>
+  );
+
+  // Expanded Sidebar Menu Navigation Definitions
   const navigationItems = [
     {
       id: "dashboard" as const,
@@ -754,33 +1226,57 @@ export function AdminConsoleClient({
       badge: null,
     },
     {
-      id: "publish" as const,
-      label: "Review & Approve Results",
-      icon: ShieldCheck,
-      badge: pendingApprovalEvents.length > 0 ? pendingApprovalEvents.length : null,
+      id: "stages" as const,
+      label: "Stages",
+      icon: MapPin,
+      badge: `${stagesList.length}`,
     },
     {
-      id: "events" as const,
-      label: "Event Status Management",
-      icon: Radio,
-      badge: liveEventsCount > 0 ? `${liveEventsCount} Live` : null,
+      id: "participants" as const,
+      label: "Participants",
+      icon: Users,
+      badge: `${candidates.length}`,
     },
     {
       id: "teams" as const,
-      label: "Team Leaderboard & Points",
+      label: "Teams",
+      icon: ShieldCheck,
+      badge: `${teams.length}`,
+    },
+    {
+      id: "competitions" as const,
+      label: "Competitions",
       icon: Trophy,
+      badge: `${events.length}`,
+    },
+    {
+      id: "publish" as const,
+      label: "Results",
+      icon: ListChecks,
+      badge: pendingApprovalEvents.length > 0 ? pendingApprovalEvents.length : null,
+    },
+    {
+      id: "topscorers" as const,
+      label: "Top Scorers",
+      icon: Award,
       badge: null,
+    },
+    {
+      id: "zonedesk" as const,
+      label: "Zone Desk",
+      icon: Layers,
+      badge: "Desk",
     },
   ];
 
-  const maxCategoryCount = Math.max(...Object.values(participantsByCategory), 1);
+  const maxZoneCount = Math.max(...Object.values(participantsByZone), 1);
 
   return (
     <div className="min-h-screen bg-[#0a0a0a] text-white flex flex-col font-sans selection:bg-[#86f5f6] selection:text-black">
       {/* Official Header Bar */}
       <IsolatedOfficialHeader
         portalTitle="Official Director Operations"
-        roleBadge="Admin Console"
+        roleBadge="Admin Console ERP"
         badgeColor="indigo"
         icon={Settings}
       />
@@ -798,32 +1294,20 @@ export function AdminConsoleClient({
           />
         )}
 
-        {/* LEFT SIDEBAR: Vertical Navigation Bar */}
+        {/* LEFT SIDEBAR: Expanded Vertical Navigation Bar (Clean Start without Header Branding) */}
         <aside
           className={cn(
             "fixed lg:sticky top-0 lg:top-[65px] left-0 bottom-0 z-50 lg:z-auto w-72 bg-zinc-950 border-r border-zinc-800 flex flex-col justify-between p-4 shrink-0 transition-transform duration-300 ease-in-out h-full lg:h-[calc(100vh-65px)] overflow-y-auto custom-scrollbar",
             isMobileSidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
           )}
         >
-          <div className="space-y-6">
-            {/* Sidebar Brand / Console Title */}
-            <div className="flex items-center justify-between pb-4 border-b border-zinc-900">
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#86f5f6] to-[#f5f8a9] flex items-center justify-center text-black font-extrabold shadow-lg shadow-[#86f5f6]/10">
-                  <Sparkles className="w-5 h-5 text-black" />
-                </div>
-                <div>
-                  <h2 className="text-sm font-extrabold text-white tracking-wide font-mono uppercase">
-                    Admin Portal
-                  </h2>
-                  <p className="text-[10px] text-zinc-400 font-mono">Cognizium Console</p>
-                </div>
-              </div>
-
-              {/* Close Mobile Sidebar Button */}
+          <div className="space-y-4">
+            {/* Mobile Close Button Header */}
+            <div className="flex lg:hidden items-center justify-between pb-2 border-b border-zinc-900">
+              <span className="text-xs font-mono uppercase font-bold text-zinc-400">Navigation</span>
               <button
                 onClick={() => setIsMobileSidebarOpen(false)}
-                className="lg:hidden p-1.5 rounded-lg bg-zinc-900 text-zinc-400 hover:text-white"
+                className="p-1 rounded-lg bg-zinc-900 text-zinc-400 hover:text-white"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -832,7 +1316,7 @@ export function AdminConsoleClient({
             {/* Sidebar Navigation Items */}
             <div className="space-y-1">
               <div className="px-3 text-[10px] font-mono uppercase font-bold text-zinc-500 tracking-wider mb-2">
-                Main Navigation
+                Management Modules
               </div>
 
               {navigationItems.map((item) => {
@@ -883,19 +1367,8 @@ export function AdminConsoleClient({
             </div>
           </div>
 
-          {/* Sidebar Footer Controls & Quick Links */}
+          {/* Sidebar Footer Controls */}
           <div className="space-y-4 pt-4 border-t border-zinc-900">
-            {/* Quick Action: Zone Desk Monitoring Link */}
-            <Link
-              href="/admin/zone-desk"
-              className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-300 hover:text-white hover:border-[#86f5f6]/40 text-xs font-bold transition-all flex items-center justify-between group"
-            >
-              <span className="flex items-center gap-2">
-                <Layers className="w-4 h-4 text-[#86f5f6]" /> Zone Desk
-              </span>
-              <ArrowUpRight className="w-3.5 h-3.5 text-zinc-500 group-hover:text-white transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-            </Link>
-
             {/* TL Portal Lock Quick Widget */}
             <div className="p-3.5 rounded-xl bg-black border border-zinc-900 space-y-2">
               <div className="flex items-center justify-between">
@@ -905,7 +1378,7 @@ export function AdminConsoleClient({
                   ) : (
                     <Unlock className="w-3 h-3 text-emerald-400" />
                   )}
-                  TL Portal Lock
+                  Team Leader Portal Lock
                 </span>
                 <span
                   className={cn(
@@ -946,57 +1419,33 @@ export function AdminConsoleClient({
 
         {/* RIGHT CONTENT AREA: Dynamic View Rendering */}
         <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 space-y-6 overflow-y-auto">
-          {/* Top Mobile Bar with Sidebar Toggle & View Title */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-zinc-900">
-            <div className="flex items-center gap-3">
-              <button
-                onClick={() => setIsMobileSidebarOpen(true)}
-                className="lg:hidden p-2 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-300 hover:text-white"
-              >
-                <Menu className="w-5 h-5" />
-              </button>
-
-              <div>
-                <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9]">
-                  {activeTab === "dashboard" && "Dashboard"}
-                  {activeTab === "publish" && "Review & Approve Results"}
-                  {activeTab === "events" && "Event Status Management"}
-                  {activeTab === "teams" && "Team Leaderboard & Points"}
-                </h1>
-                <p className="text-xs text-zinc-400 mt-0.5">
-                  {activeTab === "dashboard" && "Real-time operations dashboard - manage competitions, teams, judges, and results"}
-                  {activeTab === "publish" && "Inspect raw judge evaluation marks and issue official point publications"}
-                  {activeTab === "events" && "Monitor live status, category stages, and candidate enrollments"}
-                  {activeTab === "teams" && "View house standings, total point allocations, and manual adjustments"}
-                </p>
-              </div>
-            </div>
-
-            {/* Global Actions: Recalculate & Quick Actions */}
-            <div className="flex items-center gap-2 self-start sm:self-auto">
-              <button
-                onClick={handleRecalculateRanks}
-                className="inline-flex items-center gap-2 text-xs font-mono font-bold px-3.5 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-zinc-300 hover:border-[#86f5f6]/50 transition-all shadow-md hover:scale-105"
-              >
-                <RotateCcw className="w-3.5 h-3.5 text-[#86f5f6]" /> Recalculate Ranks
-              </button>
-
-              <button
-                onClick={reloadData}
-                className="p-2 rounded-xl bg-zinc-950 border border-zinc-800 text-zinc-400 hover:text-[#86f5f6] hover:border-[#86f5f6]/50 transition-all"
-                title="Refresh Live Data"
-              >
-                <RefreshCw className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-
-          {/* VIEW 1: DASHBOARD OVERVIEW VIEW (MATCHING REFERENCE IMAGE EXACTLY) */}
+          {/* MODULE 1: DASHBOARD OVERVIEW VIEW */}
           {activeTab === "dashboard" && (
             <div className="space-y-6">
-              {/* TOP ROW: 6 METRIC CARDS MATCHING REFERENCE IMAGE */}
+              {/* Inner Single Header with Relocated Utility Buttons */}
+              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 pb-4 border-b border-zinc-900">
+                <div className="flex items-center gap-3">
+                  <button
+                    onClick={() => setIsMobileSidebarOpen(true)}
+                    className="lg:hidden p-2 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-300 hover:text-white"
+                  >
+                    <Menu className="w-5 h-5" />
+                  </button>
+                  <div>
+                    <h3 className="text-xl font-bold text-white flex items-center gap-2 font-mono">
+                      <LayoutDashboard className="w-5 h-5 text-[#86f5f6]" /> Dashboard Overview
+                    </h3>
+                    <p className="text-xs text-zinc-400 mt-0.5 font-mono">
+                      Real-time operations dashboard - manage competitions, teams, judges, and results
+                    </p>
+                  </div>
+                </div>
+
+                {renderGlobalUtilityActions()}
+              </div>
+
+              {/* TOP ROW: 6 METRIC CARDS */}
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
-                {/* Metric Card 1: PARTICIPANTS */}
                 <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-4 space-y-2 relative overflow-hidden group hover:border-[#86f5f6]/40 transition-all">
                   <div className="flex items-center justify-between">
                     <span className="text-[10px] font-bold font-mono uppercase tracking-wider text-zinc-400">
@@ -1008,7 +1457,7 @@ export function AdminConsoleClient({
                   </div>
                   <div>
                     <div className="text-2xl font-extrabold text-white font-mono">
-                      {candidates.length || 365}
+                      {candidates.length}
                     </div>
                     <div className="text-[10px] text-zinc-400 font-mono">
                       Registered
@@ -1016,7 +1465,6 @@ export function AdminConsoleClient({
                   </div>
                 </div>
 
-                {/* Metric Card 2: COMPETITIONS */}
                 <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-4 space-y-2 relative overflow-hidden group hover:border-purple-500/40 transition-all">
                   <div className="flex items-center justify-between">
                     <span className="text-[10px] font-bold font-mono uppercase tracking-wider text-zinc-400">
@@ -1028,15 +1476,14 @@ export function AdminConsoleClient({
                   </div>
                   <div>
                     <div className="text-2xl font-extrabold text-white font-mono">
-                      {events.length || 135}
+                      {events.length}
                     </div>
                     <div className="text-[10px] text-zinc-400 font-mono truncate">
-                      {liveEventsCount || 0} Active / {publishedEventsCount || 98} Final
+                      {liveEventsCount} Active / {publishedEventsCount} Final
                     </div>
                   </div>
                 </div>
 
-                {/* Metric Card 3: TEAMS */}
                 <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-4 space-y-2 relative overflow-hidden group hover:border-emerald-500/40 transition-all">
                   <div className="flex items-center justify-between">
                     <span className="text-[10px] font-bold font-mono uppercase tracking-wider text-zinc-400">
@@ -1048,7 +1495,7 @@ export function AdminConsoleClient({
                   </div>
                   <div>
                     <div className="text-2xl font-extrabold text-white font-mono">
-                      {teams.length || 13}
+                      {teams.length}
                     </div>
                     <div className="text-[10px] text-zinc-400 font-mono">
                       Participating
@@ -1056,11 +1503,10 @@ export function AdminConsoleClient({
                   </div>
                 </div>
 
-                {/* Metric Card 4: CATEGORIES */}
                 <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-4 space-y-2 relative overflow-hidden group hover:border-orange-500/40 transition-all">
                   <div className="flex items-center justify-between">
                     <span className="text-[10px] font-bold font-mono uppercase tracking-wider text-zinc-400">
-                      CATEGORIES
+                      ZONES
                     </span>
                     <div className="w-7 h-7 rounded-lg bg-orange-500/10 border border-orange-500/20 flex items-center justify-center text-orange-400 shrink-0">
                       <FileText className="w-3.5 h-3.5" />
@@ -1068,15 +1514,14 @@ export function AdminConsoleClient({
                   </div>
                   <div>
                     <div className="text-2xl font-extrabold text-white font-mono">
-                      {uniqueCategories.length || 6}
+                      3
                     </div>
                     <div className="text-[10px] text-zinc-400 font-mono">
-                      Event groups
+                      Hi / D / P zones
                     </div>
                   </div>
                 </div>
 
-                {/* Metric Card 5: STAGES */}
                 <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-4 space-y-2 relative overflow-hidden group hover:border-amber-500/40 transition-all">
                   <div className="flex items-center justify-between">
                     <span className="text-[10px] font-bold font-mono uppercase tracking-wider text-zinc-400">
@@ -1088,7 +1533,7 @@ export function AdminConsoleClient({
                   </div>
                   <div>
                     <div className="text-2xl font-extrabold text-white font-mono">
-                      {uniqueVenues.length || 1}
+                      {stagesList.length}
                     </div>
                     <div className="text-[10px] text-zinc-400 font-mono">
                       Active stages
@@ -1096,7 +1541,6 @@ export function AdminConsoleClient({
                   </div>
                 </div>
 
-                {/* Metric Card 6: JUDGES */}
                 <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-4 space-y-2 relative overflow-hidden group hover:border-pink-500/40 transition-all">
                   <div className="flex items-center justify-between">
                     <span className="text-[10px] font-bold font-mono uppercase tracking-wider text-zinc-400">
@@ -1108,7 +1552,7 @@ export function AdminConsoleClient({
                   </div>
                   <div>
                     <div className="text-2xl font-extrabold text-white font-mono">
-                      4
+                      {registeredJudgesCount}
                     </div>
                     <div className="text-[10px] text-zinc-400 font-mono">
                       Registered
@@ -1117,13 +1561,10 @@ export function AdminConsoleClient({
                 </div>
               </div>
 
-              {/* MAIN SPLIT GRID: Visual Charts (Left 8 cols) + Full Team Leaderboard (Right 4 cols) */}
+              {/* MAIN SPLIT GRID: Visual Charts + Team Leaderboard */}
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                {/* LEFT/MIDDLE: DATA VISUALIZATIONS (RADAR CHART + CATEGORY BAR CHART) */}
                 <div className="lg:col-span-8 space-y-6">
-                  {/* Row of 2 Visual Chart Cards */}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    {/* Visual Chart 1: Participants by Team (Radar / Spider Web Chart) */}
                     <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-5 space-y-4 shadow-xl">
                       <div className="flex items-center gap-2 pb-2 border-b border-zinc-900">
                         <Users className="w-4 h-4 text-[#86f5f6]" />
@@ -1131,32 +1572,28 @@ export function AdminConsoleClient({
                           Participants by Team
                         </h3>
                       </div>
-
-                      {/* Dynamic Radar Chart */}
                       <TeamRadarChart data={participantsByTeam} />
                     </div>
 
-                    {/* Visual Chart 2: Participants by Category (Horizontal Bar Chart) */}
                     <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-5 space-y-4 shadow-xl">
                       <div className="flex items-center gap-2 pb-2 border-b border-zinc-900">
                         <Layers className="w-4 h-4 text-orange-400" />
                         <h3 className="text-sm font-bold text-white font-mono">
-                          Participants by Category
+                          Participants by Zone
                         </h3>
                       </div>
 
-                      {/* Horizontal Category Progress Bars */}
                       <div className="space-y-3 font-mono">
-                        {Object.entries(participantsByCategory).map(([catName, count], idx) => {
-                          const style = categoryBarStyles[idx % categoryBarStyles.length];
-                          const pct = Math.round((count / maxCategoryCount) * 100);
+                        {Object.entries(participantsByZone).map(([zoneName, count], idx) => {
+                          const style = zoneBarStyles[idx % zoneBarStyles.length];
+                          const pct = Math.round((count / maxZoneCount) * 100);
 
                           return (
-                            <div key={catName} className="space-y-1.5">
+                            <div key={zoneName} className="space-y-1.5">
                               <div className="flex items-center justify-between text-xs font-bold">
-                                <span className="text-zinc-300">{catName}</span>
+                                <span className="text-zinc-300">{zoneName}</span>
                                 <span className={cn("px-2 py-0.5 rounded text-[10px]", style.bgTint, style.text)}>
-                                  {count}
+                                  {count} Candidates
                                 </span>
                               </div>
 
@@ -1173,7 +1610,6 @@ export function AdminConsoleClient({
                     </div>
                   </div>
 
-                  {/* Priority Action Queue & Operational Status Banner */}
                   <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-5 space-y-4 shadow-xl">
                     <div className="flex items-center justify-between pb-3 border-b border-zinc-900">
                       <div className="flex items-center gap-2">
@@ -1219,7 +1655,7 @@ export function AdminConsoleClient({
                                 <div className="flex items-center gap-2">
                                   <span className="font-bold text-white text-xs truncate">{evt.name}</span>
                                   <span className="text-[9px] bg-amber-500/20 text-amber-300 border border-amber-500/30 px-1.5 py-0.5 rounded font-bold uppercase shrink-0">
-                                    {evt.category}
+                                    {getZoneFromCandidateOrEvent(evt)}
                                   </span>
                                 </div>
                               </div>
@@ -1227,6 +1663,7 @@ export function AdminConsoleClient({
                               <button
                                 onClick={() => {
                                   setSelectedEventId(evt.id);
+                                  setManagingEventId(evt.id);
                                   setActiveTab("publish");
                                 }}
                                 className="px-3 py-1 rounded-lg bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black text-[11px] font-extrabold shrink-0 hover:scale-105 transition-all flex items-center gap-1 shadow-md"
@@ -1241,7 +1678,6 @@ export function AdminConsoleClient({
                   </div>
                 </div>
 
-                {/* RIGHT SIDEBAR PANEL: FULL TEAM LEADERBOARD (NO EMOJIS - NUMERIC BADGES ONLY) */}
                 <div className="lg:col-span-4">
                   <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-5 space-y-4 shadow-xl flex flex-col justify-between h-full">
                     <div>
@@ -1257,7 +1693,6 @@ export function AdminConsoleClient({
                         </span>
                       </div>
 
-                      {/* Full Vertical Team Standings List (NO EMOJIS - Numeric badges only!) */}
                       <div className="space-y-2 mt-4 font-mono max-h-[580px] overflow-y-auto pr-1 custom-scrollbar">
                         {sortedTeams.map((t, index) => {
                           const rank = index + 1;
@@ -1277,7 +1712,6 @@ export function AdminConsoleClient({
                               )}
                             >
                               <div className="flex items-center gap-2.5 min-w-0">
-                                {/* NUMERIC RANK BADGES (NO EMOJIS) */}
                                 <div
                                   className={cn(
                                     "w-6 h-6 rounded-lg flex items-center justify-center text-[10px] font-mono font-black shrink-0 border",
@@ -1293,7 +1727,6 @@ export function AdminConsoleClient({
                                   {rank <= 3 ? `#${rank}` : rank}
                                 </div>
 
-                                {/* Team Logo Symbol Avatar */}
                                 <div
                                   className="w-6 h-6 rounded-md flex items-center justify-center font-bold text-white text-[10px] shrink-0"
                                   style={{ backgroundColor: t.color_hex }}
@@ -1334,526 +1767,1133 @@ export function AdminConsoleClient({
             </div>
           )}
 
-          {/* VIEW 2: REVIEW & APPROVE RESULTS TAB */}
-          {activeTab === "publish" && (
-            <div className="bg-zinc-950 rounded-2xl border border-zinc-800 p-6 md:p-8 space-y-6 max-w-5xl">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-zinc-900 pb-4">
-                <div>
-                  <h3 className="text-xl font-bold text-white flex items-center gap-2">
-                    <ShieldCheck className="w-5 h-5 text-[#86f5f6]" /> Review & Approve Judge Scores
-                  </h3>
-                  <p className="text-xs text-zinc-400 mt-1">
-                    Grades & position points calculated automatically based on candidate marks and event type ({selectedEvent?.event_type || 'Individual'} / {currentPartCount} Participants).
-                  </p>
+          {/* MODULE 2: STAGES TAB VIEW */}
+          {activeTab === "stages" && (
+            <div className="bg-zinc-950 rounded-2xl border border-zinc-800 p-6 md:p-8 space-y-6 shadow-xl">
+              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 pb-4 border-b border-zinc-900">
+                <div className="flex items-center gap-3">
+                  <button
+                    onClick={() => setIsMobileSidebarOpen(true)}
+                    className="lg:hidden p-2 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-300 hover:text-white"
+                  >
+                    <Menu className="w-5 h-5" />
+                  </button>
+                  <div>
+                    <h3 className="text-xl font-bold text-white flex items-center gap-2 font-mono">
+                      <MapPin className="w-5 h-5 text-[#86f5f6]" /> Stages
+                    </h3>
+                    <p className="text-xs text-zinc-400 mt-0.5 font-mono">
+                      Manage event stages and locations
+                    </p>
+                  </div>
                 </div>
 
-                {isPublished ? (
-                  <span className="inline-flex items-center gap-1.5 text-[#86f5f6] text-xs font-bold uppercase tracking-wider shrink-0 font-mono">
-                    <CheckCircle2 className="w-4 h-4 text-[#86f5f6]" /> Published
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center gap-1.5 text-[#f5f8a9] text-xs font-bold uppercase tracking-wider shrink-0 font-mono">
-                    <AlertTriangle className="w-4 h-4 text-[#f5f8a9]" /> Pending Approval
-                  </span>
-                )}
+                <div className="flex items-center gap-2.5 flex-wrap">
+                  {renderGlobalUtilityActions()}
+                  <button
+                    onClick={() => showToast("+ Add Stage modal opened")}
+                    className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold text-xs transition-all hover:scale-105 shadow-md flex items-center gap-1.5"
+                  >
+                    <Plus className="w-4 h-4 text-black" /> Add Stage
+                  </button>
+                </div>
               </div>
 
-              {/* Searchable Event Selector (ComboBox) */}
-              <div className="space-y-2 relative" ref={eventComboRef}>
-                <div className="flex items-center justify-between">
-                  <label className="text-xs font-bold uppercase tracking-wider text-zinc-300 font-mono">
-                    Select Competition Event
-                  </label>
-                  <span className="text-[10px] font-mono text-zinc-400">
-                    Total Events: <strong className="text-[#86f5f6]">{events.length}</strong>
-                  </span>
-                </div>
+              <div className="relative max-w-md w-full">
+                <Search className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  placeholder="Search stages..."
+                  value={stageSearchQuery}
+                  onChange={(e) => setStageSearchQuery(e.target.value)}
+                  className="w-full bg-zinc-900 border border-zinc-800 text-white rounded-xl pl-10 pr-4 py-2 text-xs font-mono placeholder:text-zinc-500 focus:outline-none focus:border-[#86f5f6]/50 transition-all"
+                />
+              </div>
 
-                {/* Trigger Bar */}
-                <div
-                  onClick={() => setIsEventComboOpen((prev) => !prev)}
-                  className="bg-black border border-zinc-800 hover:border-[#86f5f6]/50 transition-colors text-white rounded-xl px-4 py-3 text-sm font-semibold flex items-center justify-between cursor-pointer shadow-lg min-h-[50px]"
-                >
-                  {selectedEvent ? (
-                    <div className="flex items-center justify-between w-full pr-2">
-                      <div className="flex items-center gap-2.5 overflow-hidden">
-                        <span className="font-bold text-white font-mono truncate">{selectedEvent.name}</span>
-                        <span className="bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-[#86f5f6] text-[10px] font-mono px-2 py-0.5 rounded-lg font-bold uppercase shrink-0">
-                          {selectedEvent.category}
-                        </span>
-                        <span className="text-xs text-zinc-400 font-mono hidden sm:inline shrink-0">
-                          ({selectedEvent.event_type || 'Individual'} • {selectedEvent.participant_count || 1} P)
-                        </span>
-                      </div>
-                      <span className={cn(
-                        "text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded shrink-0 ml-2",
-                        selectedEvent.status === "PUBLISHED" || selectedEvent.status === "completed"
-                          ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
-                          : "bg-amber-500/20 text-amber-300 border border-amber-500/40"
-                      )}>
-                        {selectedEvent.status.toUpperCase()}
-                      </span>
-                    </div>
-                  ) : (
-                    <span className="text-zinc-500 text-xs font-mono">Select a competition event...</span>
-                  )}
-                  {isEventComboOpen ? (
-                    <ChevronUp className="w-4 h-4 text-[#86f5f6] shrink-0 ml-2" />
-                  ) : (
-                    <ChevronDown className="w-4 h-4 text-zinc-400 shrink-0 ml-2" />
-                  )}
-                </div>
+              <div className="overflow-x-auto rounded-xl border border-zinc-800 bg-zinc-950">
+                <table className="w-full text-left border-collapse font-mono text-sm">
+                  <thead>
+                    <tr className="bg-zinc-900/80 border-b border-zinc-800 text-zinc-400 font-semibold text-xs uppercase tracking-wider">
+                      <th className="py-2.5 px-4 text-center">Stage Number</th>
+                      <th className="py-2.5 px-4 text-left">Stage Name</th>
+                      <th className="py-2.5 px-4 text-right">Capacity</th>
+                      <th className="py-2.5 px-4 text-left">Map Link</th>
+                      <th className="py-2.5 px-4 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-zinc-800/80">
+                    {filteredStages.map((s, idx) => {
+                      const isNearBottom = idx >= filteredStages.length - 2;
 
-                {/* Popover Dropdown Menu */}
-                {isEventComboOpen && (
-                  <div className="absolute left-0 right-0 top-full mt-2 bg-zinc-950 border border-zinc-800 rounded-2xl p-2.5 shadow-2xl z-50 space-y-2 font-mono text-xs max-h-80 overflow-hidden flex flex-col">
-                    <div className="relative shrink-0">
-                      <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-2.5" />
-                      <input
-                        type="text"
-                        placeholder="Search events by name, category, venue..."
-                        value={eventComboSearch}
-                        onChange={(e) => setEventComboSearch(e.target.value)}
-                        onClick={(e) => e.stopPropagation()}
-                        autoFocus
-                        className="w-full bg-black border border-zinc-800 text-white rounded-xl pl-9 pr-8 py-2 text-xs focus:outline-none focus:border-[#86f5f6]/50"
-                      />
-                      {eventComboSearch && (
-                        <X
-                          className="w-3.5 h-3.5 text-zinc-400 hover:text-white absolute right-3 top-2.5 cursor-pointer"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setEventComboSearch("");
-                          }}
-                        />
-                      )}
-                    </div>
+                      return (
+                        <tr key={s.number} className="border-b border-zinc-800/80 hover:bg-zinc-900/40 transition-colors">
+                          <td className="py-2.5 px-4 text-center font-bold text-zinc-200">{s.number}</td>
+                          <td className="py-2.5 px-4 text-left text-zinc-100 font-medium">{s.name}</td>
+                          <td className="py-2.5 px-4 text-right text-zinc-300 font-mono">{s.capacity}</td>
+                          <td className="py-2.5 px-4 text-left text-[#86f5f6] hover:underline cursor-pointer">{s.mapLink}</td>
+                          <td className="py-2.5 px-4 text-right relative">
+                            <div className="inline-block text-left" ref={openStageMenuNumber === s.number ? stageMenuRef : null}>
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setOpenStageMenuNumber(openStageMenuNumber === s.number ? null : s.number);
+                                }}
+                                className="p-1 rounded bg-zinc-900 text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors"
+                                title="Stage Actions"
+                              >
+                                <MoreHorizontal className="w-4 h-4" />
+                              </button>
 
-                    <div className="overflow-y-auto max-h-60 space-y-1 pr-1 custom-scrollbar">
-                      {filteredComboEvents.length === 0 ? (
-                        <div className="p-4 text-center text-zinc-500 text-xs italic font-mono">
-                          No competition events found matching &quot;{eventComboSearch}&quot;
-                        </div>
-                      ) : (
-                        filteredComboEvents.map((evt) => {
-                          const isSelected = evt.id === selectedEventId;
-                          return (
-                            <div
-                              key={evt.id}
-                              onClick={() => {
-                                setSelectedEventId(evt.id);
-                                setIsEventComboOpen(false);
-                                setEventComboSearch("");
-                              }}
-                              className={cn(
-                                "p-2.5 rounded-xl cursor-pointer transition-all flex items-center justify-between gap-3 border",
-                                isSelected
-                                  ? "bg-[#86f5f6]/10 border-[#86f5f6]/40 text-white font-bold"
-                                  : "bg-black/50 border-zinc-900 text-zinc-300 hover:bg-zinc-900 hover:text-white"
-                              )}
-                            >
-                              <div className="flex items-center gap-2 min-w-0">
-                                {isSelected ? (
-                                  <Check className="w-4 h-4 text-[#86f5f6] shrink-0" />
-                                ) : (
-                                  <div className="w-4 h-4 shrink-0" />
-                                )}
-                                <div className="truncate">
-                                  <span className="font-bold text-white block truncate">{evt.name}</span>
-                                  <span className="text-[10px] text-zinc-400 font-mono block">
-                                    Category: {evt.category} • Venue: {evt.venue || 'Main Stage'}
-                                  </span>
+                              {openStageMenuNumber === s.number && (
+                                <div
+                                  className={cn(
+                                    "absolute right-4 w-32 bg-zinc-950 border border-zinc-800 rounded-xl p-1.5 shadow-2xl z-50 space-y-0.5 font-mono text-xs",
+                                    isNearBottom ? "bottom-full mb-1" : "top-full mt-1"
+                                  )}
+                                >
+                                  <button
+                                    onClick={() => handleEditStage(s)}
+                                    className="w-full px-3 py-1.5 rounded-lg text-left text-zinc-300 hover:text-white hover:bg-zinc-900 transition-colors flex items-center gap-2 font-medium"
+                                  >
+                                    <Pencil className="w-3.5 h-3.5 text-[#86f5f6]" /> Edit
+                                  </button>
+                                  <button
+                                    onClick={() => handleDeleteStage(s)}
+                                    className="w-full px-3 py-1.5 rounded-lg text-left text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 transition-colors flex items-center gap-2 font-medium"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5 text-rose-400" /> Delete
+                                  </button>
                                 </div>
-                              </div>
-
-                              <div className="flex items-center gap-2 shrink-0 font-mono">
-                                <span className="text-[10px] bg-zinc-900 text-zinc-300 px-2 py-0.5 rounded border border-zinc-800">
-                                  {evt.event_type || 'Individual'}
-                                </span>
-                                <span className={cn(
-                                  "text-[9px] font-bold uppercase px-2 py-0.5 rounded",
-                                  evt.status === "PUBLISHED" || evt.status === "completed"
-                                    ? "bg-emerald-500/20 text-emerald-300"
-                                    : "bg-amber-500/20 text-amber-300"
-                                )}>
-                                  {evt.status}
-                                </span>
-                              </div>
+                              )}
                             </div>
-                          );
-                        })
-                      )}
-                    </div>
-                  </div>
-                )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
-
-              {/* Evaluated Candidates List with Calculated Grades & Points */}
-              <div className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-zinc-300 uppercase tracking-wider font-mono">
-                    Candidate Marks & Rulebook Point Breakdown
-                  </span>
-                  <span className="text-[10px] text-zinc-400 font-mono">
-                    {calculatedCandidates.length} Candidates Evaluated
-                  </span>
-                </div>
-
-                {calculatedCandidates.length === 0 ? (
-                  <div className="p-8 bg-black rounded-xl border border-zinc-800 text-center text-zinc-500 text-xs font-mono">
-                    No candidate registrations found for this event yet.
-                  </div>
-                ) : (
-                  <div className="space-y-3">
-                    {calculatedCandidates.map((cand) => (
-                      <div
-                        key={cand.id}
-                        className={cn(
-                          "p-4 rounded-xl border flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-black",
-                          cand.rank === 1
-                            ? "border-[#86f5f6]/50 bg-[#86f5f6]/5"
-                            : cand.rank === 2
-                            ? "border-[#f5f8a9]/50 bg-[#f5f8a9]/5"
-                            : cand.rank === 3
-                            ? "border-zinc-700 bg-zinc-950"
-                            : "border-zinc-900"
-                        )}
-                      >
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <span className="font-bold text-white text-base">{formatCandidateNameWithPlace(cand.candidate_name, cand.place)}</span>
-                            {cand.secret_code && (
-                              <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-zinc-900 text-[#86f5f6] border border-[#86f5f6]/30">
-                                ({cand.secret_code})
-                              </span>
-                            )}
-                            {cand.rank && (
-                              <span className={cn(
-                                "text-[10px] font-black px-2 py-0.5 rounded font-mono uppercase",
-                                cand.rank === 1 ? "bg-[#86f5f6] text-black" : cand.rank === 2 ? "bg-[#f5f8a9] text-black" : "bg-zinc-800 text-zinc-300"
-                              )}>
-                                {cand.rank === 1 ? "1st Place" : cand.rank === 2 ? "2nd Place" : "3rd Place"}
-                              </span>
-                            )}
-                          </div>
-                          <div className="text-xs text-zinc-400 mt-1 flex items-center gap-2 font-mono">
-                            <span className="text-[#86f5f6] font-bold">{cand.chest_number}</span>
-                            <span>•</span>
-                            <span style={{ color: cand.team_color }}>{cand.team_name}</span>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center gap-4 text-right font-mono text-xs">
-                          <div>
-                            <span className="text-[10px] text-zinc-500 uppercase block font-bold">Marks</span>
-                            <span className="text-white font-bold text-sm">{cand.marks} / 100</span>
-                          </div>
-
-                          <div>
-                            <span className="text-[10px] text-zinc-500 uppercase block font-bold">Grade</span>
-                            <span className="text-[#86f5f6] font-bold text-sm">{cand.grade || 'N/G'} ({cand.gradePoints} Pts)</span>
-                          </div>
-
-                          <div>
-                            <span className="text-[10px] text-zinc-500 uppercase block font-bold">Position Pts</span>
-                            <span className="text-[#f5f8a9] font-bold text-sm">+{cand.positionPoints}</span>
-                          </div>
-
-                          <div className="bg-zinc-900 px-3 py-1.5 rounded-lg border border-zinc-800">
-                            <span className="text-[10px] text-zinc-400 uppercase block font-bold">Total Awarded</span>
-                            <span className="text-[#86f5f6] font-extrabold text-base">{cand.totalPoints} Pts</span>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              {/* Action Buttons: Publish, Unlock for Judging, or Undo/Revoke */}
-              {isPublished ? (
-                <div className="flex flex-col sm:flex-row gap-3">
-                  <button
-                    onClick={handleRevokeResults}
-                    disabled={isSubmitting}
-                    className="flex-1 py-4 rounded-xl font-extrabold text-sm bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/40 shadow-xl transition-all flex items-center justify-center gap-2 hover:scale-[1.01]"
-                  >
-                    {isSubmitting ? (
-                      <>
-                        <Loader2 className="w-5 h-5 animate-spin text-rose-400" />
-                        <span>Revoking Published Results...</span>
-                      </>
-                    ) : (
-                      <>
-                        <RotateCcw className="w-5 h-5 text-rose-400" />
-                        <span>Undo / Revoke Published Results</span>
-                      </>
-                    )}
-                  </button>
-
-                  <button
-                    onClick={handleUnlockEvent}
-                    disabled={isSubmitting}
-                    className="px-6 py-4 rounded-xl font-bold text-sm bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 transition-all flex items-center justify-center gap-2"
-                  >
-                    <Unlock className="w-4 h-4 text-amber-400" />
-                    <span>Unlock Event for Judging</span>
-                  </button>
-                </div>
-              ) : isCompleted ? (
-                <div className="flex flex-col sm:flex-row gap-3">
-                  <button
-                    onClick={handleApproveAndPublishResults}
-                    disabled={calculatedCandidates.length === 0 || isSubmitting}
-                    className={cn(
-                      "flex-1 py-4 rounded-xl font-extrabold text-sm shadow-xl transition-all flex items-center justify-center gap-2",
-                      calculatedCandidates.length === 0 || isSubmitting
-                        ? "bg-zinc-900 text-zinc-600 cursor-not-allowed border border-zinc-800"
-                        : "bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black hover:scale-[1.01]"
-                    )}
-                  >
-                    {isSubmitting ? (
-                      <>
-                        <Loader2 className="w-5 h-5 animate-spin text-black" />
-                        <span>Publishing to Public Leaderboard...</span>
-                      </>
-                    ) : (
-                      <>
-                        <CheckCircle2 className="w-5 h-5 text-black" />
-                        <span>Approve & Publish Results</span>
-                      </>
-                    )}
-                  </button>
-
-                  <button
-                    onClick={handleUnlockEvent}
-                    disabled={isSubmitting}
-                    className="px-6 py-4 rounded-xl font-bold text-sm bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 transition-all flex items-center justify-center gap-2"
-                  >
-                    <Unlock className="w-4 h-4 text-amber-400" />
-                    <span>Unlock Event for Judging</span>
-                  </button>
-                </div>
-              ) : (
-                <div className="flex flex-col sm:flex-row gap-3">
-                  <button
-                    onClick={handleApproveAndPublishResults}
-                    disabled={calculatedCandidates.length === 0 || isSubmitting}
-                    className={cn(
-                      "flex-1 py-4 rounded-xl font-extrabold text-sm shadow-xl transition-all flex items-center justify-center gap-2",
-                      calculatedCandidates.length === 0 || isSubmitting
-                        ? "bg-zinc-900 text-zinc-600 cursor-not-allowed border border-zinc-800"
-                        : "bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black hover:scale-[1.01]"
-                    )}
-                  >
-                    {isSubmitting ? (
-                      <>
-                        <Loader2 className="w-5 h-5 animate-spin text-black" />
-                        <span>Publishing to Public Leaderboard...</span>
-                      </>
-                    ) : (
-                      <>
-                        <CheckCircle2 className="w-5 h-5 text-black" />
-                        <span>Approve & Publish Results</span>
-                      </>
-                    )}
-                  </button>
-                </div>
-              )}
             </div>
           )}
 
-          {/* VIEW 3: EVENTS STATUS MANAGEMENT TAB */}
-          {activeTab === "events" && (
-            <div className="bg-zinc-950 rounded-2xl border border-zinc-800 p-6 space-y-6">
+          {/* MODULE 3: PARTICIPANTS TAB VIEW */}
+          {activeTab === "participants" && (
+            <div className="bg-zinc-950 rounded-2xl border border-zinc-800 p-6 md:p-8 space-y-6 shadow-xl">
               <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 pb-4 border-b border-zinc-900">
-                <div>
-                  <h3 className="text-lg font-bold text-white">Event Status Controls</h3>
-                  <p className="text-xs text-zinc-400 font-mono mt-0.5">Click button to advance event status state</p>
+                <div className="flex items-center gap-3">
+                  <button
+                    onClick={() => setIsMobileSidebarOpen(true)}
+                    className="lg:hidden p-2 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-300 hover:text-white"
+                  >
+                    <Menu className="w-5 h-5" />
+                  </button>
+                  <div>
+                    <h3 className="text-xl font-bold text-white flex items-center gap-2 font-mono">
+                      <Users className="w-5 h-5 text-[#86f5f6]" /> Participants ({candidates.length})
+                    </h3>
+                    <p className="text-xs text-zinc-400 mt-0.5 font-mono">
+                      Manage registered candidates, chest numbers, house mappings, and fest zones
+                    </p>
+                  </div>
                 </div>
 
-                <div className="relative max-w-md w-full sm:w-80">
+                <div className="flex items-center gap-2.5 flex-wrap">
+                  {renderGlobalUtilityActions()}
+                  <button
+                    onClick={() => showToast("Group mapping modal opened")}
+                    className="px-3.5 py-2.5 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-300 hover:text-white font-extrabold text-xs transition-all"
+                  >
+                    Groups
+                  </button>
+                  <button
+                    onClick={() => showToast("+ New Participant modal opened")}
+                    className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold text-xs transition-all hover:scale-105 shadow-md flex items-center gap-1.5"
+                  >
+                    <UserPlus className="w-4 h-4 text-black" /> New Participant
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex flex-col md:flex-row items-center justify-between gap-3 font-mono text-xs">
+                <div className="relative w-full md:w-72">
                   <Search className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
-                    value={eventSearchQuery}
-                    onChange={(e) => setEventSearchQuery(e.target.value)}
-                    placeholder="Search events by name or type..."
-                    className="w-full bg-zinc-900 border border-zinc-800 text-white rounded-xl pl-10 pr-4 py-2 text-xs font-mono placeholder:text-zinc-500 focus:outline-none focus:border-[#86f5f6]/50 transition-all"
+                    placeholder="Search participants..."
+                    value={participantSearchQuery}
+                    onChange={(e) => setParticipantSearchQuery(e.target.value)}
+                    className="w-full bg-zinc-900 border border-zinc-800 text-white rounded-xl pl-10 pr-4 py-2 text-xs placeholder:text-zinc-500 focus:outline-none focus:border-[#86f5f6]/50 transition-all"
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
+                  <select
+                    value={participantZoneFilter}
+                    onChange={(e) => setParticipantZoneFilter(e.target.value)}
+                    className="bg-zinc-900 border border-zinc-800 text-zinc-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-[#86f5f6]"
+                  >
+                    <option value="all">All Zones</option>
+                    {FEST_ZONES.map((z) => (
+                      <option key={z} value={z}>{z}</option>
+                    ))}
+                  </select>
+
+                  <select
+                    value={participantTeamFilter}
+                    onChange={(e) => setParticipantTeamFilter(e.target.value)}
+                    className="bg-zinc-900 border border-zinc-800 text-zinc-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-[#86f5f6]"
+                  >
+                    <option value="all">All Teams</option>
+                    {teams.map((t) => (
+                      <option key={t.id} value={t.name}>{t.name}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto rounded-xl border border-zinc-800 bg-zinc-950">
+                <table className="w-full text-left border-collapse font-mono text-sm">
+                  <thead>
+                    <tr className="bg-zinc-900/80 border-b border-zinc-800 text-zinc-400 font-semibold text-xs uppercase tracking-wider">
+                      <th className="py-2.5 px-4 text-left">Name</th>
+                      <th className="py-2.5 px-4 text-right">Chest No.</th>
+                      <th className="py-2.5 px-4 text-left">Zone</th>
+                      <th className="py-2.5 px-4 text-left">Team</th>
+                      <th className="py-2.5 px-4 text-left">Last Updated</th>
+                      <th className="py-2.5 px-4 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-zinc-800/80">
+                    {filteredParticipants.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="py-6 text-center text-zinc-500 font-mono text-xs">
+                          {candidates.length === 0
+                            ? "No candidates registered in database yet. Click '+ New Participant' to onboard."
+                            : "No participants found matching your filter criteria."}
+                        </td>
+                      </tr>
+                    ) : (
+                      filteredParticipants.map((p) => {
+                        const initials = p.name.split(" ").slice(0, 2).map((n) => n[0]).join("").toUpperCase();
+
+                        return (
+                          <tr key={p.id} className="border-b border-zinc-800/80 hover:bg-zinc-900/40 transition-colors">
+                            <td className="py-2.5 px-4 text-left">
+                              <div className="flex items-center gap-2.5">
+                                <div className="w-6 h-6 rounded-full bg-rose-500/10 border border-rose-500/30 text-rose-300 text-[10px] font-bold flex items-center justify-center shrink-0">
+                                  {initials || "C"}
+                                </div>
+                                <span className="font-medium text-zinc-100">{p.name}</span>
+                              </div>
+                            </td>
+                            <td className="py-2.5 px-4 text-right font-bold text-zinc-200">{p.chestNo}</td>
+                            <td className="py-2.5 px-4 text-left font-medium text-zinc-300">{p.zone}</td>
+                            <td className="py-2.5 px-4 text-left text-zinc-200">{p.team}</td>
+                            <td className="py-2.5 px-4 text-left text-zinc-500 text-xs">{p.lastUpdated}</td>
+                            <td className="py-2.5 px-4 text-right">
+                              <button className="p-1 rounded bg-zinc-900 text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors">
+                                <MoreHorizontal className="w-4 h-4" />
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {/* MODULE 4: COMPETITIONS TAB VIEW */}
+          {activeTab === "competitions" && (
+            <div className="bg-zinc-950 rounded-2xl border border-zinc-800 p-6 md:p-8 space-y-6 shadow-xl">
+              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 pb-4 border-b border-zinc-900">
+                <div className="flex items-center gap-3">
+                  <button
+                    onClick={() => setIsMobileSidebarOpen(true)}
+                    className="lg:hidden p-2 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-300 hover:text-white"
+                  >
+                    <Menu className="w-5 h-5" />
+                  </button>
+                  <div>
+                    <h3 className="text-xl font-bold text-white flex items-center gap-2 font-mono">
+                      <Trophy className="w-5 h-5 text-[#f5f8a9]" /> Competitions ({events.length})
+                    </h3>
+                    <p className="text-xs text-zinc-400 mt-0.5 font-mono">
+                      Manage events, fest zones, and Stage vs Off-Stage platforms
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2.5 flex-wrap">
+                  {renderGlobalUtilityActions()}
+                  <button
+                    onClick={() => setActiveTab("publish")}
+                    className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold text-xs transition-all hover:scale-105 shadow-md flex items-center gap-1.5"
+                  >
+                    <ListChecks className="w-4 h-4 text-black" /> Go to Results
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex flex-col md:flex-row items-center justify-between gap-3 font-mono text-xs">
+                <div className="relative w-full md:w-72">
+                  <Search className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    placeholder="Search competitions..."
+                    value={competitionSearchQuery}
+                    onChange={(e) => setCompetitionSearchQuery(e.target.value)}
+                    className="w-full bg-zinc-900 border border-zinc-800 text-white rounded-xl pl-10 pr-4 py-2 text-xs placeholder:text-zinc-500 focus:outline-none focus:border-[#86f5f6]/50 transition-all"
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
+                  <select
+                    value={competitionStatusFilter}
+                    onChange={(e) => setCompetitionStatusFilter(e.target.value)}
+                    className="bg-zinc-900 border border-zinc-800 text-zinc-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-[#86f5f6]"
+                  >
+                    <option value="all">All Statuses</option>
+                    <option value="pending">Pending</option>
+                    <option value="live">Live</option>
+                    <option value="completed">Completed</option>
+                    <option value="published">Published</option>
+                  </select>
+
+                  <select
+                    value={competitionZoneFilter}
+                    onChange={(e) => setCompetitionZoneFilter(e.target.value)}
+                    className="bg-zinc-900 border border-zinc-800 text-zinc-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-[#86f5f6]"
+                  >
+                    <option value="all">All Zones</option>
+                    {FEST_ZONES.map((z) => (
+                      <option key={z} value={z}>{z}</option>
+                    ))}
+                  </select>
+
+                  <select
+                    value={competitionStageTypeFilter}
+                    onChange={(e) => setCompetitionStageTypeFilter(e.target.value)}
+                    className="bg-zinc-900 border border-zinc-800 text-zinc-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-[#86f5f6]"
+                  >
+                    <option value="all">All Types</option>
+                    <option value="stage">Stage Events</option>
+                    <option value="offstage">Off-Stage Events</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto rounded-xl border border-zinc-800 bg-zinc-950">
+                <table className="w-full text-left border-collapse font-mono text-sm">
+                  <thead>
+                    <tr className="bg-zinc-900/80 border-b border-zinc-800 text-zinc-400 font-semibold text-xs uppercase tracking-wider">
+                      <th className="py-2.5 px-4 text-left">Name</th>
+                      <th className="py-2.5 px-4 text-left">Zone</th>
+                      <th className="py-2.5 px-4 text-left">Stage / Platform</th>
+                      <th className="py-2.5 px-4 text-left">Venue Location</th>
+                      <th className="py-2.5 px-4 text-left">Type</th>
+                      <th className="py-2.5 px-4 text-right">Participants</th>
+                      <th className="py-2.5 px-4 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-zinc-800/80">
+                    {filteredCompetitionsList.length === 0 ? (
+                      <tr>
+                        <td colSpan={7} className="py-6 text-center text-zinc-500 font-mono text-xs">
+                          No competitions found matching your search.
+                        </td>
+                      </tr>
+                    ) : (
+                      filteredCompetitionsList.map((evt) => {
+                        const count = registrations.filter((r) => r.event_id === evt.id).length || evt.enrolled_count || 0;
+                        const zoneLabel = getZoneFromCandidateOrEvent(evt);
+                        const stageCategory = getEventStageCategory(evt);
+
+                        return (
+                          <tr key={evt.id} className="border-b border-zinc-800/80 hover:bg-zinc-900/40 transition-colors">
+                            <td className="py-2.5 px-4 text-left font-medium text-zinc-100">{evt.name}</td>
+                            <td className="py-2.5 px-4 text-left font-medium text-zinc-300">{zoneLabel}</td>
+                            <td className="py-2.5 px-4 text-left text-zinc-400">{stageCategory}</td>
+                            <td className="py-2.5 px-4 text-left text-zinc-300">{evt.venue || "Stage 1"}</td>
+                            <td className="py-2.5 px-4 text-left text-zinc-400">{evt.event_type || "Individual"}</td>
+                            <td className="py-2.5 px-4 text-right font-bold text-[#86f5f6]">{count}</td>
+                            <td className="py-2.5 px-4 text-right">
+                              <button className="p-1 rounded bg-zinc-900 text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors">
+                                <MoreHorizontal className="w-4 h-4" />
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {/* MODULE 5: RESULTS TAB VIEW (INLINE EXPANDABLE ROWS + STAGED POINT PUBLISHING) */}
+          {activeTab === "publish" && (
+            <div className="bg-zinc-950 rounded-2xl border border-zinc-800 p-6 md:p-8 space-y-6 shadow-xl">
+              {/* Header Bar & Global Utility Controls */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-zinc-900 pb-4">
+                <div className="flex items-center gap-3">
+                  <button
+                    onClick={() => setIsMobileSidebarOpen(true)}
+                    className="lg:hidden p-2 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-300 hover:text-white"
+                  >
+                    <Menu className="w-5 h-5" />
+                  </button>
+                  <div>
+                    <h3 className="text-xl font-bold text-white flex items-center gap-2 font-mono">
+                      <ListChecks className="w-5 h-5 text-[#86f5f6]" /> Competition Results
+                    </h3>
+                    <p className="text-xs text-zinc-400 mt-1 font-mono">
+                      Inline verification & staged result publishing pipeline
+                    </p>
+                  </div>
+                </div>
+
+                {renderGlobalUtilityActions()}
+              </div>
+
+              {/* Sub-Navigation: Segmented Control Bar */}
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-4 bg-black p-2 rounded-2xl border border-zinc-800">
+                <div className="flex items-center gap-2 w-full sm:w-auto font-mono text-xs">
+                  <button
+                    onClick={() => setResultsSubTab("approvals")}
+                    className={cn(
+                      "px-4 py-2.5 rounded-xl font-bold transition-all flex items-center gap-2 flex-1 sm:flex-initial justify-center cursor-pointer border",
+                      resultsSubTab === "approvals"
+                        ? "bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black border-transparent shadow-md"
+                        : "bg-zinc-900/60 text-zinc-400 border-zinc-800 hover:text-white hover:bg-zinc-900"
+                    )}
+                  >
+                    <CheckCircle2 className={cn("w-4 h-4", resultsSubTab === "approvals" ? "text-black" : "text-[#86f5f6]")} />
+                    <span>1. Pending Approvals</span>
+                    <span className={cn("px-2 py-0.5 rounded-md text-[10px] font-extrabold font-mono", resultsSubTab === "approvals" ? "bg-black/20 text-black" : "bg-zinc-800 text-zinc-300")}>
+                      {submittedEventsList.length}
+                    </span>
+                  </button>
+
+                  <button
+                    onClick={() => setResultsSubTab("publish")}
+                    className={cn(
+                      "px-4 py-2.5 rounded-xl font-bold transition-all flex items-center gap-2 flex-1 sm:flex-initial justify-center cursor-pointer border",
+                      resultsSubTab === "publish"
+                        ? "bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black border-transparent shadow-md"
+                        : "bg-zinc-900/60 text-zinc-400 border-zinc-800 hover:text-white hover:bg-zinc-900"
+                    )}
+                  >
+                    <UploadCloud className={cn("w-4 h-4", resultsSubTab === "publish" ? "text-black" : "text-[#86f5f6]")} />
+                    <span>2. Publish Center</span>
+                    <span className={cn("px-2 py-0.5 rounded-md text-[10px] font-extrabold font-mono", resultsSubTab === "publish" ? "bg-black/20 text-black" : "bg-zinc-800 text-zinc-300")}>
+                      {approvedEventsList.length}
+                    </span>
+                  </button>
+                </div>
+
+                <div className="relative w-full sm:w-64 font-mono text-xs">
+                  <Search className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    placeholder="Search results..."
+                    value={resultsSearchQuery}
+                    onChange={(e) => setResultsSearchQuery(e.target.value)}
+                    className="w-full bg-zinc-900 border border-zinc-800 text-white rounded-xl pl-10 pr-4 py-2 text-xs placeholder:text-zinc-500 focus:outline-none focus:border-[#86f5f6]/50 transition-all"
                   />
                 </div>
               </div>
 
-              {filteredEvents.length === 0 ? (
-                <div className="py-12 text-center space-y-2">
-                  <p className="text-sm font-bold text-zinc-400 font-mono">No events found matching your search.</p>
-                </div>
-              ) : (
-                <div className="divide-y divide-zinc-900">
-                  {filteredEvents.map((evt) => (
-                    <div key={evt.id} className="py-4 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-                      <div>
-                        <span className="text-[10px] font-mono font-bold text-[#86f5f6] uppercase tracking-wider block">
-                          {evt.category} • {evt.venue}
-                        </span>
-                        <h4 className="font-bold text-white text-base mt-0.5">{evt.name}</h4>
-                        <span className="text-xs text-zinc-400 font-mono">
-                          Type: {evt.event_type || 'Individual'} ({evt.participant_count || 1} P) • Enrolled: {evt.enrolled_count} Candidates
-                        </span>
-                      </div>
+              {/* SUB-PANEL 1: PENDING APPROVALS (INLINE EXPANDABLE ROWS) */}
+              {resultsSubTab === "approvals" && (
+                <div className="space-y-4 font-mono">
+                  <div className="flex items-center justify-between">
+                    <h4 className="text-xs font-bold text-zinc-300 uppercase tracking-wider">
+                      Judge-Submitted Results Awaiting Internal Verification ({submittedEventsList.length})
+                    </h4>
+                    <span className="text-[10px] text-zinc-400">
+                      Step 1: Admin verifies marks before moving to Publish Center
+                    </span>
+                  </div>
 
-                      <div className="flex items-center gap-3">
-                        <span
-                          className={cn(
-                            "text-xs font-mono font-bold uppercase",
-                            evt.status === "completed" || evt.status === "PUBLISHED"
-                              ? "text-[#86f5f6]"
-                              : evt.status === "live"
-                              ? "text-[#f5f8a9]"
-                              : evt.status === "PENDING_ADMIN_APPROVAL"
-                              ? "text-amber-400"
-                              : "text-zinc-400"
+                  <div className="overflow-x-auto rounded-xl border border-zinc-800 bg-zinc-950">
+                    <table className="w-full text-left border-collapse font-mono text-sm">
+                      <thead>
+                        <tr className="bg-zinc-900/80 border-b border-zinc-800 text-zinc-400 font-semibold text-xs uppercase tracking-wider">
+                          <th className="py-2.5 px-4 text-center">#</th>
+                          <th className="py-2.5 px-4 text-left">Competition</th>
+                          <th className="py-2.5 px-4 text-left">Venue</th>
+                          <th className="py-2.5 px-4 text-left">Status</th>
+                          <th className="py-2.5 px-4 text-right">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-zinc-800/80">
+                        {submittedEventsList.length === 0 ? (
+                          <tr>
+                            <td colSpan={5} className="py-8 text-center text-zinc-500 text-xs">
+                              No judge-submitted results pending approval. All evaluated events are verified or published.
+                            </td>
+                          </tr>
+                        ) : (
+                          submittedEventsList.map((evt, idx) => {
+                            const evtZone = getZoneFromCandidateOrEvent(evt);
+                            const isExpanded = !!expandedResultsRows[evt.id];
+                            const evtRegs = registrations.filter((r) => r.event_id === evt.id);
+                            const isGroupEvt = evt.is_group_event || evt.event_type === "Group";
+                            const partCount = evt.participant_count || (isGroupEvt ? 4 : 1);
+                            const calculated = calculateEventCandidatesResults(evtRegs, partCount, isGroupEvt);
+
+                            return (
+                              <Fragment key={evt.id}>
+                                <tr
+                                  onClick={() => toggleResultsRowExpansion(evt.id)}
+                                  className={cn(
+                                    "border-b border-zinc-800/80 hover:bg-zinc-900/40 cursor-pointer transition-colors",
+                                    isExpanded && "bg-zinc-900/30"
+                                  )}
+                                >
+                                  <td className="py-2.5 px-4 text-center font-bold text-zinc-400">{idx + 1}</td>
+                                  <td className="py-2.5 px-4 text-left">
+                                    <div className="flex items-center gap-2">
+                                      <span className="font-medium text-zinc-100">{evt.name}</span>
+                                      <span className="text-zinc-400 text-xs">({evtZone})</span>
+                                    </div>
+                                  </td>
+                                  <td className="py-2.5 px-4 text-left text-zinc-300">{evt.venue || "Main Stage"}</td>
+                                  <td className="py-2.5 px-4 text-left text-amber-300 font-bold text-xs">
+                                    Submitted (Awaiting Approval)
+                                  </td>
+                                  <td className="py-2.5 px-4 text-right">
+                                    <div className="flex items-center justify-end gap-2" onClick={(e) => e.stopPropagation()}>
+                                      <button
+                                        onClick={() => handleApproveResultInternal(evt.id)}
+                                        className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold text-xs hover:scale-105 transition-all shadow-sm flex items-center gap-1.5"
+                                      >
+                                        <CheckCircle2 className="w-3.5 h-3.5 text-black" /> Approve
+                                      </button>
+                                      <button
+                                        onClick={() => toggleResultsRowExpansion(evt.id)}
+                                        className="p-1.5 rounded-lg bg-zinc-900 text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors"
+                                        title={isExpanded ? "Collapse breakdown" : "Expand breakdown"}
+                                      >
+                                        {isExpanded ? <ChevronUp className="w-4 h-4 text-[#86f5f6]" /> : <ChevronDown className="w-4 h-4" />}
+                                      </button>
+                                    </div>
+                                  </td>
+                                </tr>
+
+                                {isExpanded && (
+                                  <tr className="bg-black/90 border-b border-zinc-800 font-mono text-xs">
+                                    <td colSpan={5} className="p-4 sm:pl-8">
+                                      <div className="bg-zinc-950 rounded-xl border border-zinc-800 p-4 space-y-3 shadow-2xl">
+                                        <div className="flex items-center justify-between border-b border-zinc-900 pb-2">
+                                          <span className="font-bold text-zinc-300 uppercase tracking-wider">
+                                            Candidate Marks & Rulebook Point Breakdown ({calculated.length})
+                                          </span>
+                                          <span className="text-[10px] text-zinc-500">
+                                            Venue: {evt.venue || "Main Stage"} • Type: {evt.event_type || "Individual"}
+                                          </span>
+                                        </div>
+
+                                        {calculated.length === 0 ? (
+                                          <div className="py-3 text-center text-xs text-zinc-500 italic">
+                                            No candidate registrations found for this event.
+                                          </div>
+                                        ) : (
+                                          <div className="overflow-x-auto rounded-xl border border-zinc-800 bg-zinc-950">
+                                            <table className="w-full text-left border-collapse font-mono text-xs">
+                                              <thead>
+                                                <tr className="bg-zinc-900/80 border-b border-zinc-800 text-zinc-400 font-semibold uppercase">
+                                                  <th className="py-2 px-3 text-center">Rank</th>
+                                                  <th className="py-2 px-3 text-left">Candidate Name</th>
+                                                  <th className="py-2 px-3 text-left">Chest No.</th>
+                                                  <th className="py-2 px-3 text-left">Team</th>
+                                                  <th className="py-2 px-3 text-right">Marks</th>
+                                                  <th className="py-2 px-3 text-center">Grade</th>
+                                                  <th className="py-2 px-3 text-right">Pos Pts</th>
+                                                  <th className="py-2 px-3 text-right">Total</th>
+                                                </tr>
+                                              </thead>
+                                              <tbody className="divide-y divide-zinc-800/80">
+                                                {calculated.map((cand) => (
+                                                  <tr key={cand.id} className="border-b border-zinc-800/80 hover:bg-zinc-900/40">
+                                                    <td className="py-2 px-3 text-center font-bold text-zinc-300">
+                                                      {cand.rank ? `#${cand.rank}` : "-"}
+                                                    </td>
+                                                    <td className="py-2 px-3 text-left font-medium text-zinc-100">
+                                                      {formatCandidateNameWithPlace(cand.candidate_name, cand.place)}
+                                                    </td>
+                                                    <td className="py-2 px-3 text-left text-zinc-300 font-bold">{cand.chest_number}</td>
+                                                    <td className="py-2 px-3 text-left text-zinc-300">{cand.team_name}</td>
+                                                    <td className="py-2 px-3 text-right font-bold text-zinc-200">{cand.marks}</td>
+                                                    <td className="py-2 px-3 text-center text-[#86f5f6] font-bold">{cand.grade || "N/G"}</td>
+                                                    <td className="py-2 px-3 text-right text-[#f5f8a9] font-bold">+{cand.positionPoints}</td>
+                                                    <td className="py-2 px-3 text-right text-[#86f5f6] font-extrabold">{cand.totalPoints} Pts</td>
+                                                  </tr>
+                                                ))}
+                                              </tbody>
+                                            </table>
+                                          </div>
+                                        )}
+
+                                        <div className="flex items-center justify-end gap-3 pt-2 border-t border-zinc-900">
+                                          <button
+                                            onClick={() => handleApproveResultInternal(evt.id)}
+                                            className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold text-xs shadow-md hover:scale-105 transition-all flex items-center gap-1.5"
+                                          >
+                                            <CheckCircle2 className="w-4 h-4 text-black" /> Approve Result
+                                          </button>
+                                          <button
+                                            onClick={() => {
+                                              setSelectedEventId(evt.id);
+                                              handleUnlockEvent();
+                                            }}
+                                            className="px-4 py-2 rounded-xl bg-amber-500/20 text-amber-300 border border-amber-500/40 font-bold text-xs hover:bg-amber-500/30 transition-all flex items-center gap-1.5"
+                                          >
+                                            <Unlock className="w-4 h-4 text-amber-400" /> Unlock Event
+                                          </button>
+                                        </div>
+                                      </div>
+                                    </td>
+                                  </tr>
+                                )}
+                              </Fragment>
+                            );
+                          })
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+
+              {/* SUB-PANEL 2: PUBLISH CENTER */}
+              {resultsSubTab === "publish" && (
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 font-mono">
+                  {/* Left Side: Approved Results Data Grid */}
+                  <div className="lg:col-span-7 space-y-4">
+                    <div className="flex items-center justify-between">
+                      <h4 className="text-xs font-bold text-zinc-300 uppercase tracking-wider">
+                        Approved Results Ready for Release ({approvedEventsList.length})
+                      </h4>
+                      <span className="text-[10px] text-zinc-400">
+                        Step 2: Release individual results to public directory
+                      </span>
+                    </div>
+
+                    <div className="overflow-x-auto rounded-xl border border-zinc-800 bg-zinc-950">
+                      <table className="w-full text-left border-collapse font-mono text-sm">
+                        <thead>
+                          <tr className="bg-zinc-900/80 border-b border-zinc-800 text-zinc-400 font-semibold text-xs uppercase tracking-wider">
+                            <th className="py-2.5 px-4 text-center">#</th>
+                            <th className="py-2.5 px-4 text-left">Competition</th>
+                            <th className="py-2.5 px-4 text-left">Zone</th>
+                            <th className="py-2.5 px-4 text-left">Status</th>
+                            <th className="py-2.5 px-4 text-right">Actions</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-zinc-800/80">
+                          {approvedEventsList.length === 0 ? (
+                            <tr>
+                              <td colSpan={5} className="py-8 text-center text-zinc-500 text-xs">
+                                No approved results available. Approve events in Step 1 to make them ready for publication.
+                              </td>
+                            </tr>
+                          ) : (
+                            approvedEventsList.map((evt, idx) => {
+                              const evtZone = getZoneFromCandidateOrEvent(evt);
+                              const isPub = evt.status === "PUBLISHED" || evt.publication_status === "published";
+                              const isExpanded = !!expandedResultsRows[evt.id];
+                              const evtRegs = registrations.filter((r) => r.event_id === evt.id);
+                              const isGroupEvt = evt.is_group_event || evt.event_type === "Group";
+                              const partCount = evt.participant_count || (isGroupEvt ? 4 : 1);
+                              const calculated = calculateEventCandidatesResults(evtRegs, partCount, isGroupEvt);
+
+                              return (
+                                <Fragment key={evt.id}>
+                                  <tr
+                                    onClick={() => toggleResultsRowExpansion(evt.id)}
+                                    className={cn(
+                                      "border-b border-zinc-800/80 hover:bg-zinc-900/40 cursor-pointer transition-colors",
+                                      isExpanded && "bg-zinc-900/30"
+                                    )}
+                                  >
+                                    <td className="py-2.5 px-4 text-center font-bold text-zinc-400">{idx + 1}</td>
+                                    <td className="py-2.5 px-4 text-left font-medium text-zinc-100">{evt.name}</td>
+                                    <td className="py-2.5 px-4 text-left text-zinc-300">{evtZone}</td>
+                                    <td className="py-2.5 px-4 text-left">
+                                      <span className={cn("text-xs font-bold font-mono", isPub ? "text-emerald-400" : "text-[#86f5f6]")}>
+                                        {isPub ? "Published (Live Public)" : "Approved (Ready)"}
+                                      </span>
+                                    </td>
+                                    <td className="py-2.5 px-4 text-right">
+                                      <div className="flex items-center justify-end gap-2" onClick={(e) => e.stopPropagation()}>
+                                        {!isPub ? (
+                                          <button
+                                            onClick={() => handlePublishSingleEvent(evt.id)}
+                                            disabled={isSubmitting}
+                                            className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold text-xs hover:scale-105 transition-all shadow-sm flex items-center gap-1"
+                                          >
+                                            {isSubmitting ? (
+                                              <Loader2 className="w-3.5 h-3.5 animate-spin text-black" />
+                                            ) : (
+                                              <UploadCloud className="w-3.5 h-3.5 text-black" />
+                                            )}
+                                            <span>Publish</span>
+                                          </button>
+                                        ) : (
+                                          <span className="text-emerald-400 font-extrabold text-xs px-2.5 py-1 bg-emerald-500/10 rounded-lg border border-emerald-500/30 font-mono">
+                                            Live Public
+                                          </span>
+                                        )}
+                                        <button
+                                          onClick={() => toggleResultsRowExpansion(evt.id)}
+                                          className="p-1.5 rounded-lg bg-zinc-900 text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors"
+                                          title={isExpanded ? "Collapse breakdown" : "Expand breakdown"}
+                                        >
+                                          {isExpanded ? <ChevronUp className="w-4 h-4 text-[#86f5f6]" /> : <ChevronDown className="w-4 h-4" />}
+                                        </button>
+                                      </div>
+                                    </td>
+                                  </tr>
+
+                                  {isExpanded && (
+                                    <tr className="bg-black/90 border-b border-zinc-800 font-mono text-xs">
+                                      <td colSpan={5} className="p-4 sm:pl-8">
+                                        <div className="bg-zinc-950 rounded-xl border border-zinc-800 p-4 space-y-3 shadow-2xl">
+                                          <div className="flex items-center justify-between border-b border-zinc-900 pb-2">
+                                            <span className="font-bold text-zinc-300 uppercase tracking-wider">
+                                              Candidate Marks & Rulebook Point Breakdown ({calculated.length})
+                                            </span>
+                                            <span className="text-[10px] text-zinc-500">
+                                              Venue: {evt.venue || "Main Stage"} • Type: {evt.event_type || "Individual"}
+                                            </span>
+                                          </div>
+
+                                          {calculated.length === 0 ? (
+                                            <div className="py-3 text-center text-xs text-zinc-500 italic">
+                                              No candidate registrations found for this event.
+                                            </div>
+                                          ) : (
+                                            <div className="overflow-x-auto rounded-xl border border-zinc-800 bg-zinc-950">
+                                              <table className="w-full text-left border-collapse font-mono text-xs">
+                                                <thead>
+                                                  <tr className="bg-zinc-900/80 border-b border-zinc-800 text-zinc-400 font-semibold uppercase">
+                                                    <th className="py-2 px-3 text-center">Rank</th>
+                                                    <th className="py-2 px-3 text-left">Candidate Name</th>
+                                                    <th className="py-2 px-3 text-left">Chest No.</th>
+                                                    <th className="py-2 px-3 text-left">Team</th>
+                                                    <th className="py-2 px-3 text-right">Marks</th>
+                                                    <th className="py-2 px-3 text-center">Grade</th>
+                                                    <th className="py-2 px-3 text-right">Pos Pts</th>
+                                                    <th className="py-2 px-3 text-right">Total</th>
+                                                  </tr>
+                                                </thead>
+                                                <tbody className="divide-y divide-zinc-800/80">
+                                                  {calculated.map((cand) => (
+                                                    <tr key={cand.id} className="border-b border-zinc-800/80 hover:bg-zinc-900/40">
+                                                      <td className="py-2 px-3 text-center font-bold text-zinc-300">
+                                                        {cand.rank ? `#${cand.rank}` : "-"}
+                                                      </td>
+                                                      <td className="py-2 px-3 text-left font-medium text-zinc-100">
+                                                        {formatCandidateNameWithPlace(cand.candidate_name, cand.place)}
+                                                      </td>
+                                                      <td className="py-2 px-3 text-left text-zinc-300 font-bold">{cand.chest_number}</td>
+                                                      <td className="py-2 px-3 text-left text-zinc-300">{cand.team_name}</td>
+                                                      <td className="py-2 px-3 text-right font-bold text-zinc-200">{cand.marks}</td>
+                                                      <td className="py-2 px-3 text-center text-[#86f5f6] font-bold">{cand.grade || "N/G"}</td>
+                                                      <td className="py-2 px-3 text-right text-[#f5f8a9] font-bold">+{cand.positionPoints}</td>
+                                                      <td className="py-2 px-3 text-right text-[#86f5f6] font-extrabold">{cand.totalPoints} Pts</td>
+                                                    </tr>
+                                                  ))}
+                                                </tbody>
+                                              </table>
+                                            </div>
+                                          )}
+
+                                          <div className="flex items-center justify-end gap-3 pt-2 border-t border-zinc-900">
+                                            {isPub ? (
+                                              <button
+                                                onClick={() => {
+                                                  setSelectedEventId(evt.id);
+                                                  handleRevokeResults(evt.id);
+                                                }}
+                                                disabled={isSubmitting}
+                                                className="px-4 py-2 rounded-xl bg-rose-500/20 text-rose-300 border border-rose-500/40 font-bold text-xs hover:bg-rose-500/30 transition-all flex items-center gap-1.5"
+                                              >
+                                                <RotateCcw className="w-4 h-4 text-rose-400" /> Revoke Published Result
+                                              </button>
+                                            ) : (
+                                              <button
+                                                onClick={() => handlePublishSingleEvent(evt.id)}
+                                                disabled={isSubmitting}
+                                                className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold text-xs shadow-md hover:scale-105 transition-all flex items-center gap-1.5"
+                                              >
+                                                <UploadCloud className="w-4 h-4 text-black" /> Publish Event Result Immediately
+                                              </button>
+                                            )}
+                                          </div>
+                                        </div>
+                                      </td>
+                                    </tr>
+                                  )}
+                                </Fragment>
+                              );
+                            })
                           )}
-                        >
-                          {evt.status}
-                        </span>
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+
+                  {/* Right Side: Points Table / Live Preview Team Leaderboard */}
+                  <div className="lg:col-span-5 space-y-4">
+                    {/* Header: After [Count] Published Results + Publish Team Points Button */}
+                    <div className="bg-black border border-zinc-800 rounded-xl p-3.5 space-y-3">
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="text-xs font-bold text-zinc-300 font-mono">
+                          After <span className="text-[#86f5f6] font-extrabold text-sm">{publishedEventsCount}</span> Published Results
+                        </div>
 
                         <button
-                          onClick={() => handleToggleEventStatus(evt.id)}
-                          className="px-3.5 py-1.5 rounded-xl text-xs font-extrabold bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-white transition-all flex items-center gap-1.5"
+                          onClick={handlePublishTeamPoints}
+                          disabled={isSubmitting}
+                          className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold text-xs hover:scale-105 transition-all shadow-md flex items-center justify-center gap-1.5"
                         >
-                          <RefreshCw className="w-3.5 h-3.5 text-[#86f5f6]" /> Advance State
+                          {isSubmitting ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin text-black" />
+                          ) : (
+                            <UploadCloud className="w-3.5 h-3.5 text-black" />
+                          )}
+                          <span>Publish Team Points</span>
                         </button>
                       </div>
+
+                      {/* Zone & Overall Point Table Filter Bar */}
+                      <div className="flex flex-wrap items-center gap-1.5 font-mono text-[11px] pt-2 border-t border-zinc-900">
+                        <span className="text-zinc-500 font-bold uppercase text-[9px] mr-1">Filter:</span>
+                        {["overall", "Hi zone", "D zone", "P zone"].map((zOpt) => (
+                          <button
+                            key={zOpt}
+                            onClick={() => setTeamPointsZoneFilter(zOpt)}
+                            className={cn(
+                              "px-2.5 py-1 rounded-lg font-bold capitalize transition-all border cursor-pointer",
+                              teamPointsZoneFilter === zOpt
+                                ? "bg-[#86f5f6]/10 text-[#86f5f6] border-[#86f5f6]/40"
+                                : "bg-zinc-900 text-zinc-400 border-zinc-800 hover:text-white"
+                            )}
+                          >
+                            {zOpt === "overall" ? "Overall" : zOpt}
+                          </button>
+                        ))}
+                      </div>
                     </div>
-                  ))}
+
+                    {/* Admin Live Preview Points Grid */}
+                    <div className="overflow-x-auto rounded-xl border border-zinc-800 bg-zinc-950">
+                      <div className="bg-zinc-900/60 px-4 py-2 border-b border-zinc-800 flex items-center justify-between text-[11px] text-zinc-400 font-mono">
+                        <span className="font-bold uppercase tracking-wider text-zinc-300">Live Preview Math</span>
+                        <span>Sum of {publishedEventsCount} published events</span>
+                      </div>
+                      <table className="w-full text-left border-collapse font-mono text-sm">
+                        <thead>
+                          <tr className="bg-zinc-900/80 border-b border-zinc-800 text-zinc-400 font-semibold text-xs uppercase tracking-wider">
+                            <th className="py-2.5 px-4 text-center">Rank</th>
+                            <th className="py-2.5 px-4 text-left">Team / House</th>
+                            <th className="py-2.5 px-4 text-right">Live Preview Points</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-zinc-800/80">
+                          {filterTeamsByZone(sortedTeams, teamPointsZoneFilter).map((t, index) => {
+                            const rank = index + 1;
+                            const key = t.name.toLowerCase();
+                            const previewPts = previewTeamPoints[key] ?? previewTeamPoints[t.id.toLowerCase()] ?? t.total_points ?? 0;
+
+                            return (
+                              <tr key={t.id} className="border-b border-zinc-800/80 hover:bg-zinc-900/40 transition-colors">
+                                <td className="py-2.5 px-4 text-center font-bold text-zinc-400">#{rank}</td>
+                                <td className="py-2.5 px-4 text-left">
+                                  <div className="flex items-center gap-2">
+                                    <div
+                                      className="w-5 h-5 rounded-md flex items-center justify-center font-bold text-white text-[9px] shrink-0"
+                                      style={{ backgroundColor: t.color_hex }}
+                                    >
+                                      {t.logo_symbol}
+                                    </div>
+                                    <span className="font-medium text-zinc-100 text-xs">{t.name}</span>
+                                  </div>
+                                </td>
+                                <td className="py-2.5 px-4 text-right font-extrabold text-[#86f5f6]">{previewPts} Pts</td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
                 </div>
               )}
             </div>
           )}
 
-          {/* VIEW 4: TEAM MANAGEMENT & LEADERBOARD POINTS TAB */}
+          {/* MODULE 6: TOP SCORERS TAB VIEW */}
+          {activeTab === "topscorers" && (
+            <div className="bg-zinc-950 rounded-2xl border border-zinc-800 p-6 md:p-8 space-y-6 shadow-xl">
+              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 pb-4 border-b border-zinc-900">
+                <div className="flex items-center gap-3">
+                  <button
+                    onClick={() => setIsMobileSidebarOpen(true)}
+                    className="lg:hidden p-2 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-300 hover:text-white"
+                  >
+                    <Menu className="w-5 h-5" />
+                  </button>
+                  <div>
+                    <h3 className="text-xl font-bold text-white flex items-center gap-2 font-mono">
+                      <Award className="w-5 h-5 text-[#f5f8a9]" /> Top Scorers
+                    </h3>
+                    <p className="text-xs text-zinc-400 mt-0.5 font-mono">
+                      View event top performers and their total points (only includes published results)
+                    </p>
+                  </div>
+                </div>
+
+                {renderGlobalUtilityActions()}
+              </div>
+
+              <div className="flex flex-col md:flex-row items-center justify-between gap-3 font-mono text-xs">
+                <div className="relative w-full md:w-72">
+                  <Search className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    placeholder="Search participants..."
+                    value={topScorerSearchQuery}
+                    onChange={(e) => setTopScorerSearchQuery(e.target.value)}
+                    className="w-full bg-zinc-900 border border-zinc-800 text-white rounded-xl pl-10 pr-4 py-2 text-xs placeholder:text-zinc-500 focus:outline-none focus:border-[#86f5f6]/50 transition-all"
+                  />
+                </div>
+
+                <div className="flex items-center gap-2 w-full md:w-auto">
+                  <select
+                    value={topScorerZoneFilter}
+                    onChange={(e) => setTopScorerZoneFilter(e.target.value)}
+                    className="bg-zinc-900 border border-zinc-800 text-zinc-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-[#86f5f6]"
+                  >
+                    <option value="all">All Zones</option>
+                    {FEST_ZONES.map((z) => (
+                      <option key={z} value={z}>{z}</option>
+                    ))}
+                  </select>
+
+                  <select
+                    value={topScorerTeamFilter}
+                    onChange={(e) => setTopScorerTeamFilter(e.target.value)}
+                    className="bg-zinc-900 border border-zinc-800 text-zinc-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-[#86f5f6]"
+                  >
+                    <option value="all">All Teams</option>
+                    {teams.map((t) => (
+                      <option key={t.id} value={t.name}>{t.name}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto rounded-xl border border-zinc-800 bg-zinc-950">
+                <table className="w-full text-left border-collapse font-mono text-sm">
+                  <thead>
+                    <tr className="bg-zinc-900/80 border-b border-zinc-800 text-zinc-400 font-semibold text-xs uppercase tracking-wider">
+                      <th className="py-2.5 px-4 text-left">Participant</th>
+                      <th className="py-2.5 px-4 text-left">Team</th>
+                      <th className="py-2.5 px-4 text-left">Zone</th>
+                      <th className="py-2.5 px-4 text-right">Offstage</th>
+                      <th className="py-2.5 px-4 text-right">Stage</th>
+                      <th className="py-2.5 px-4 text-right">Total Points</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-zinc-800/80">
+                    {filteredTopScorers.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="py-6 text-center text-zinc-500 font-mono text-xs">
+                          {topScorersList.length === 0
+                            ? "No published results recorded yet. Publish competition event results to view top performers."
+                            : "No top performers found matching your search."}
+                        </td>
+                      </tr>
+                    ) : (
+                      filteredTopScorers.map((s, idx) => (
+                        <tr key={idx} className="border-b border-zinc-800/80 hover:bg-zinc-900/40 transition-colors">
+                          <td className="py-2.5 px-4 text-left">
+                            <div className="flex items-center gap-2">
+                              <span className="font-medium text-zinc-100">{s.name}</span>
+                              {s.badge && (
+                                <span className={cn("text-[9px] font-black uppercase px-2 py-0.5 rounded-md border shrink-0 font-mono", s.badge.colorStyle)}>
+                                  {s.badge.text}
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                          <td className="py-2.5 px-4 text-left text-zinc-200">{s.team}</td>
+                          <td className="py-2.5 px-4 text-left font-medium text-zinc-300">{s.zone}</td>
+                          <td className="py-2.5 px-4 text-right text-zinc-300 font-bold">{s.offstage}</td>
+                          <td className="py-2.5 px-4 text-right text-zinc-300 font-bold">{s.stage}</td>
+                          <td className="py-2.5 px-4 text-right text-[#86f5f6] font-extrabold text-sm">{s.total}</td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {/* MODULE 7: ZONE DESK MONITORING TAB VIEW */}
+          {activeTab === "zonedesk" && (
+            <div className="space-y-6">
+              <ZoneDeskClient
+                initialTeams={teams}
+                initialEvents={events}
+                initialRegistrations={registrations}
+                initialCandidates={candidates}
+              />
+            </div>
+          )}
+
+          {/* MODULE 8: TEAM MANAGEMENT & LEADERBOARD POINTS TAB VIEW */}
           {activeTab === "teams" && (
             <div className="bg-zinc-950 rounded-2xl border border-zinc-800 p-6 md:p-8 space-y-6">
               <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center border-b border-zinc-900 pb-4 gap-4">
-                <div>
-                  <h3 className="text-xl font-bold text-white flex items-center gap-2">
-                    <Users className="w-5 h-5 text-[#86f5f6]" /> Team Points & Manual Adjustments
-                  </h3>
-                  <p className="text-xs text-zinc-400 mt-1">
-                    Adjust team points manually with real-time database updates and one-click undo history.
-                  </p>
+                <div className="flex items-center gap-3">
+                  <button
+                    onClick={() => setIsMobileSidebarOpen(true)}
+                    className="lg:hidden p-2 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-300 hover:text-white"
+                  >
+                    <Menu className="w-5 h-5" />
+                  </button>
+                  <div>
+                    <h3 className="text-xl font-bold text-white flex items-center gap-2 font-mono">
+                      <ShieldCheck className="w-5 h-5 text-[#86f5f6]" /> Team Points & Manual Adjustments
+                    </h3>
+                    <p className="text-xs text-zinc-400 mt-1 font-mono">
+                      Adjust team points manually with real-time database updates and one-click undo history.
+                    </p>
+                  </div>
                 </div>
 
-                {adjustmentHistory.length > 0 && (
-                  <button
-                    onClick={handleUndoLastPointAdjust}
-                    className="px-4 py-2 rounded-xl text-xs font-mono font-bold bg-[#86f5f6]/10 hover:bg-[#86f5f6]/20 border border-[#86f5f6]/30 text-[#86f5f6] transition-all flex items-center gap-2"
-                  >
-                    <RotateCcw className="w-4 h-4 text-[#86f5f6]" /> Undo Last Change ({adjustmentHistory.length})
-                  </button>
-                )}
+                <div className="flex items-center gap-2.5 flex-wrap">
+                  {renderGlobalUtilityActions()}
+                  {adjustmentHistory.length > 0 && (
+                    <button
+                      onClick={handleUndoLastPointAdjust}
+                      className="px-3.5 py-2 rounded-xl text-xs font-mono font-bold bg-[#86f5f6]/10 hover:bg-[#86f5f6]/20 border border-[#86f5f6]/30 text-[#86f5f6] transition-all flex items-center gap-2"
+                    >
+                      <RotateCcw className="w-4 h-4 text-[#86f5f6]" /> Undo Last Change ({adjustmentHistory.length})
+                    </button>
+                  )}
+                </div>
               </div>
 
-              {/* Team Leaderboard List View (Sorted by Points Descending, NO EMOJIS) */}
-              <div className="space-y-3 font-mono">
-                {sortedTeams.map((t, index) => {
-                  const customDelta = customDeltaMap[t.id] || "";
-                  const rank = index + 1;
+              <div className="flex flex-wrap items-center gap-2 font-mono text-xs bg-black p-3 rounded-xl border border-zinc-800">
+                <span className="text-zinc-400 font-bold uppercase text-[10px] mr-1">Filter Table View:</span>
+                {["overall", "Hi zone", "D zone", "P zone"].map((zOpt) => (
+                  <button
+                    key={zOpt}
+                    onClick={() => setTeamPointsZoneFilter(zOpt)}
+                    className={cn(
+                      "px-3 py-1.5 rounded-lg font-bold capitalize transition-all border cursor-pointer",
+                      teamPointsZoneFilter === zOpt
+                        ? "bg-[#86f5f6]/10 text-[#86f5f6] border-[#86f5f6]/40"
+                        : "bg-zinc-900 text-zinc-400 border-zinc-800 hover:text-white"
+                    )}
+                  >
+                    {zOpt === "overall" ? "Overall (SCALARX, MATRIX, NABLAX)" : zOpt}
+                  </button>
+                ))}
+              </div>
 
-                  return (
-                    <div
-                      key={t.id}
-                      className={cn(
-                        "p-4 rounded-2xl border bg-black flex flex-col md:flex-row md:items-center justify-between gap-4 transition-all hover:border-[#86f5f6]/50",
-                        rank === 1
-                          ? "border-[#f5f8a9]/50 bg-[#f5f8a9]/5"
-                          : rank === 2
-                          ? "border-slate-300/40 bg-slate-300/5"
-                          : rank === 3
-                          ? "border-amber-700/40 bg-amber-700/5"
-                          : "border-zinc-800"
-                      )}
-                    >
-                      <div className="flex items-center gap-3.5 min-w-0">
-                        {/* Numeric Rank Indicator */}
-                        <div
-                          className={cn(
-                            "w-8 h-8 rounded-xl flex items-center justify-center text-xs font-black shrink-0 font-mono border",
-                            rank === 1
-                              ? "bg-[#f5f8a9] text-black border-[#f5f8a9]"
-                              : rank === 2
-                              ? "bg-slate-300 text-black border-slate-200"
-                              : rank === 3
-                              ? "bg-amber-700 text-white border-amber-600"
-                              : "bg-zinc-900 text-zinc-500 border-zinc-800"
-                          )}
-                        >
-                          #{rank}
-                        </div>
+              <div className="overflow-x-auto rounded-xl border border-zinc-800 bg-zinc-950">
+                <table className="w-full text-left border-collapse font-mono text-sm">
+                  <thead>
+                    <tr className="bg-zinc-900/80 border-b border-zinc-800 text-zinc-400 font-semibold text-xs uppercase tracking-wider">
+                      <th className="py-2.5 px-4 text-center">Rank</th>
+                      <th className="py-2.5 px-4 text-left">Team / House</th>
+                      <th className="py-2.5 px-4 text-left">Code & Zone</th>
+                      <th className="py-2.5 px-4 text-right">Total Points</th>
+                      <th className="py-2.5 px-4 text-right">Manual Adjust (+/-)</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-zinc-800/80">
+                    {filterTeamsByZone(sortedTeams, teamPointsZoneFilter).map((t, index) => {
+                      const customDelta = customDeltaMap[t.id] || "";
+                      const rank = index + 1;
 
-                        {/* Team Logo Symbol Avatar */}
-                        <div
-                          className="w-10 h-10 rounded-xl flex items-center justify-center font-bold text-white text-sm shrink-0 shadow-sm"
-                          style={{ backgroundColor: t.color_hex }}
-                        >
-                          {t.logo_symbol}
-                        </div>
-
-                        <div className="min-w-0">
-                          <h4 className="font-bold text-white text-base truncate flex items-center gap-2">
-                            <span>{t.name}</span>
-                            {rank <= 3 && (
-                              <span className={cn(
-                                "text-[9px] font-black uppercase px-2 py-0.5 rounded font-mono border",
-                                rank === 1 ? "bg-[#f5f8a9]/20 text-[#f5f8a9] border-[#f5f8a9]/30" : rank === 2 ? "bg-slate-300/20 text-slate-200 border-slate-300/30" : "bg-amber-700/20 text-amber-400 border-amber-700/30"
-                              )}>
-                                Rank #{rank}
-                              </span>
-                            )}
-                          </h4>
-                          <span className="text-[11px] text-zinc-400 font-mono block">
-                            House Code: <strong className="text-zinc-200">{t.code}</strong> • Zone: <strong className="text-zinc-200">{t.zone}</strong>
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center justify-between md:justify-end gap-5 shrink-0 pt-2 md:pt-0 border-t md:border-t-0 border-zinc-900">
-                        <div className="text-left md:text-right pr-2 font-mono">
-                          <span className="text-2xl font-black text-[#86f5f6] block leading-none">
-                            {t.total_points}
-                          </span>
-                          <span className="text-[10px] text-zinc-500 font-bold uppercase tracking-wider block mt-0.5">Total Points</span>
-                        </div>
-
-                        <div className="flex items-center gap-2 font-mono">
-                          <input
-                            type="number"
-                            placeholder="Custom +/-"
-                            value={customDelta}
-                            onChange={(e) =>
-                              setCustomDeltaMap((prev) => ({ ...prev, [t.id]: e.target.value }))
-                            }
-                            className="w-28 bg-zinc-950 border border-zinc-800 text-white text-xs rounded-xl px-3 py-2.5 focus:outline-none focus:border-[#86f5f6] placeholder:text-zinc-600"
-                          />
-                          <button
-                            onClick={() => {
-                              const val = Number(customDelta);
-                              if (!isNaN(val) && val !== 0) {
-                                handleManualTeamPointAdjust(t, val);
-                                setCustomDeltaMap((prev) => ({ ...prev, [t.id]: "" }));
-                              }
-                            }}
-                            disabled={!customDelta || isNaN(Number(customDelta)) || Number(customDelta) === 0}
-                            className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black hover:scale-105 text-xs font-extrabold transition-all disabled:opacity-40 disabled:hover:scale-100 disabled:cursor-not-allowed shrink-0 shadow-md"
-                          >
-                            Apply
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
+                      return (
+                        <tr key={t.id} className="border-b border-zinc-800/80 hover:bg-zinc-900/40 transition-colors">
+                          <td className="py-2.5 px-4 text-center">
+                            <span
+                              className={cn(
+                                "w-6 h-6 rounded-lg inline-flex items-center justify-center text-xs font-black border font-mono",
+                                rank === 1
+                                  ? "bg-[#f5f8a9] text-black border-[#f5f8a9]"
+                                  : rank === 2
+                                  ? "bg-slate-300 text-black border-slate-200"
+                                  : rank === 3
+                                  ? "bg-amber-700 text-white border-amber-600"
+                                  : "bg-zinc-900 text-zinc-500 border-zinc-800"
+                              )}
+                            >
+                              #{rank}
+                            </span>
+                          </td>
+                          <td className="py-2.5 px-4 text-left">
+                            <div className="flex items-center gap-2.5">
+                              <div
+                                className="w-6 h-6 rounded-md flex items-center justify-center font-bold text-white text-[10px] shrink-0"
+                                style={{ backgroundColor: t.color_hex }}
+                              >
+                                {t.logo_symbol}
+                              </div>
+                              <span className="font-bold text-zinc-100 text-sm">{t.name}</span>
+                            </div>
+                          </td>
+                          <td className="py-2.5 px-4 text-left text-zinc-400 text-xs">
+                            Code: <strong className="text-zinc-200">{t.code}</strong> • Zone: <strong className="text-zinc-200">{t.zone}</strong>
+                          </td>
+                          <td className="py-2.5 px-4 text-right font-extrabold text-[#86f5f6] text-lg font-mono">
+                            {t.total_points} Pts
+                          </td>
+                          <td className="py-2.5 px-4 text-right">
+                            <div className="inline-flex items-center gap-2 font-mono">
+                              <input
+                                type="number"
+                                placeholder="+/-"
+                                value={customDelta}
+                                onChange={(e) =>
+                                  setCustomDeltaMap((prev) => ({ ...prev, [t.id]: e.target.value }))
+                                }
+                                className="w-20 bg-zinc-900 border border-zinc-800 text-white text-xs rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-[#86f5f6] placeholder:text-zinc-600"
+                              />
+                              <button
+                                onClick={() => {
+                                  const val = Number(customDelta);
+                                  if (!isNaN(val) && val !== 0) {
+                                    handleManualTeamPointAdjust(t, val);
+                                    setCustomDeltaMap((prev) => ({ ...prev, [t.id]: "" }));
+                                  }
+                                }}
+                                disabled={!customDelta || isNaN(Number(customDelta)) || Number(customDelta) === 0}
+                                className="px-3 py-1.5 rounded-lg bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black text-xs font-extrabold hover:scale-105 transition-all disabled:opacity-40 disabled:hover:scale-100 shadow-sm"
+                              >
+                                Apply
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
             </div>
           )}

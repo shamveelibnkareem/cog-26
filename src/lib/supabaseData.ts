@@ -261,6 +261,10 @@ export async function fetchRegistrations(): Promise<EventCandidate[]> {
         chest_number: item.chest_number || "COG4011",
         section: item.section as "Hizone" | "Pzone" | "Dzone",
         secret_code: item.secret_code || undefined,
+        mark_judge_1: typeof item.mark_judge_1 === "number" ? item.mark_judge_1 : null,
+        mark_judge_2: typeof item.mark_judge_2 === "number" ? item.mark_judge_2 : null,
+        mark_judge_3: typeof item.mark_judge_3 === "number" ? item.mark_judge_3 : null,
+        final_mark: typeof item.final_mark === "number" ? item.final_mark : (typeof item.avg_score === "number" ? item.avg_score : null),
       };
 
       const chest = (reg.chest_number || "").trim().toUpperCase();
@@ -405,6 +409,7 @@ export async function fetchTeams(): Promise<Team[]> {
         participating_zones: pZones,
         zone_points: zPoints,
         total_points: Number(t.total_points) || 0,
+        published_score: typeof t.published_score === "number" ? t.published_score : Number(t.total_points) || 0,
         gold_count: Number(t.gold_count) || 0,
         silver_count: Number(t.silver_count) || 0,
         bronze_count: Number(t.bronze_count) || 0,
@@ -1440,7 +1445,8 @@ export async function updateTeamPoints(
   gold_count?: number,
   silver_count?: number,
   bronze_count?: number,
-  zone_points?: Record<string, number> | ZonePoints
+  zone_points?: Record<string, number> | ZonePoints,
+  published_score?: number
 ): Promise<boolean> {
   if (!isSupabaseConfigured()) return true;
 
@@ -1448,6 +1454,7 @@ export async function updateTeamPoints(
     const supabase = createClient();
     const updatePayload: any = {
       total_points: Number(total_points) || 0,
+      published_score: typeof published_score === "number" ? published_score : Number(total_points) || 0,
     };
     if (zone_points) {
       updatePayload.zone_points = zone_points;
@@ -1762,6 +1769,77 @@ export async function submitJudgeMarks(
 }
 
 /**
+ * Submit raw judge scores for individual judge panels (Judge 1, 2, or 3) concurrently.
+ */
+export async function submitJudgeRawScores(
+  eventId: string,
+  scores: Array<{ id?: string; candidate_id: string; chest_number?: string; rawScore: number; judgePanel?: 1 | 2 | 3 }>
+): Promise<boolean> {
+  if (!isSupabaseConfigured()) return true;
+
+  try {
+    const supabase = createClient();
+
+    for (const item of scores) {
+      const candId = item.candidate_id || item.id;
+      if (!candId) continue;
+
+      const numScore = Number(item.rawScore) || 0;
+      const judgePanel = item.judgePanel;
+
+      // 1. Fetch current candidate record to check existing judge marks
+      const { data: existingReg } = await supabase
+        .from("event_candidates")
+        .select("mark_judge_1, mark_judge_2, mark_judge_3")
+        .eq("event_id", eventId)
+        .eq("candidate_id", candId)
+        .maybeSingle();
+
+      let m1 = existingReg?.mark_judge_1 ?? null;
+      let m2 = existingReg?.mark_judge_2 ?? null;
+      let m3 = existingReg?.mark_judge_3 ?? null;
+
+      if (judgePanel === 1) m1 = numScore;
+      else if (judgePanel === 2) m2 = numScore;
+      else if (judgePanel === 3) m3 = numScore;
+      else {
+        m1 = numScore;
+      }
+
+      // Calculate final mark average across all submitted valid judge marks
+      const validMarks = [m1, m2, m3].filter((s) => typeof s === "number" && !isNaN(s)) as number[];
+      const avgScore = validMarks.length > 0
+        ? Number((validMarks.reduce((a, b) => a + b, 0) / validMarks.length).toFixed(2))
+        : numScore;
+
+      const updateFields: Record<string, any> = {
+        publication_status: "submitted",
+        status: "PENDING_ADMIN_APPROVAL",
+        avg_score: avgScore,
+        final_mark: avgScore,
+        raw_judge_score: avgScore,
+        marks_out_of_100: avgScore,
+      };
+
+      if (m1 !== null) updateFields.mark_judge_1 = m1;
+      if (m2 !== null) updateFields.mark_judge_2 = m2;
+      if (m3 !== null) updateFields.mark_judge_3 = m3;
+
+      await supabase
+        .from("event_candidates")
+        .update(updateFields)
+        .eq("event_id", eventId)
+        .eq("candidate_id", candId);
+    }
+
+    return true;
+  } catch (err) {
+    console.error("Error submitting judge raw scores:", err);
+    return false;
+  }
+}
+
+/**
  * Admin publishes event results, calculated grades, ranks, position points, and updates team standings.
  */
 export async function publishEventResults(
@@ -1890,34 +1968,6 @@ export async function publishEventResults(
         }
       }
     }
-
-    // 4. Recalculate team totals from published registrations (with Group Event deduplication)
-    const { data: allPubCandidates } = await supabase
-      .from("event_candidates")
-      .select("event_id, candidate_id, team_name, points_awarded, section, status, publication_status")
-      .or("status.eq.PUBLISHED,publication_status.eq.published");
-
-    const { data: allEvents } = await supabase
-      .from("events")
-      .select("id, event_type, is_group_event, group_size");
-
-    if (allPubCandidates) {
-      const teamTotalsMap = calculateTeamTotalsFromCandidates(allPubCandidates, allEvents || []);
-
-      for (const [teamName, totals] of teamTotalsMap.entries()) {
-        const { data: teamRow } = await supabase.from("teams").select("id, zone_points").ilike("name", teamName).maybeSingle();
-        if (teamRow) {
-          const updatedZp = {
-            ...(teamRow.zone_points || {}),
-            HI_ZONE_CAMPUS: totals.hizone,
-            P_ZONE: totals.pzone,
-            D_ZONE: totals.dzone,
-          };
-          await updateTeamPoints(teamRow.id, totals.total, undefined, undefined, undefined, updatedZp);
-        }
-      }
-    }
-
     return true;
   } catch (err: any) {
     console.error("Error publishing event results:", err?.message || err);
@@ -1925,77 +1975,7 @@ export async function publishEventResults(
   }
 }
 
-/**
- * Submit raw judge evaluation scores out of 100 for candidates in an event.
- * Uses resilient multi-tier row matching (id -> candidate_id -> chest_number) to prevent silent update failures.
- */
-export async function submitJudgeRawScores(
-  eventId: string,
-  candidateScoresMap: Record<string, number> | Array<{ id?: string; candidate_id?: string; chest_number?: string; rawScore: number }>
-): Promise<boolean> {
-  if (!isSupabaseConfigured()) return true;
 
-  try {
-    const supabase = createClient();
-
-    let itemsToUpdate: Array<{ id?: string; candidate_id?: string; chest_number?: string; rawScore: number }> = [];
-
-    if (Array.isArray(candidateScoresMap)) {
-      itemsToUpdate = candidateScoresMap;
-    } else {
-      itemsToUpdate = Object.entries(candidateScoresMap).map(([key, score]) => ({
-        id: key,
-        candidate_id: key,
-        chest_number: key,
-        rawScore: score,
-      }));
-    }
-
-    for (const item of itemsToUpdate) {
-      const numScore = Number(item.rawScore) || 0;
-      const updateFields = {
-        raw_judge_score: numScore,
-        marks_out_of_100: numScore,
-        avg_score: numScore,
-        publication_status: "submitted",
-        status: "PENDING_ADMIN_APPROVAL",
-      };
-
-      // Primary update by row ID
-      if (item.id) {
-        await supabase
-          .from("event_candidates")
-          .update(updateFields)
-          .eq("id", item.id);
-      }
-
-      // Also update any matching row by candidate_id for this event
-      if (item.candidate_id) {
-        await supabase
-          .from("event_candidates")
-          .update(updateFields)
-          .eq("event_id", eventId)
-          .eq("candidate_id", item.candidate_id);
-      }
-
-      // Also update any matching row by chest_number for this event (only if valid non-default)
-      if (item.chest_number && item.chest_number !== "COG4011") {
-        await supabase
-          .from("event_candidates")
-          .update(updateFields)
-          .eq("event_id", eventId)
-          .eq("chest_number", item.chest_number);
-      }
-    }
-
-    // Strictly DO NOT update events status! Event status in events table remains 'live' until Admin approves & publishes.
-
-    return true;
-  } catch (err) {
-    console.error("Error submitting raw judge scores:", err);
-    return false;
-  }
-}
 
 /**
  * Admin updates an override score for a candidate in the Admin Publishing Portal.
@@ -2117,33 +2097,6 @@ export async function revokeEventPublication(
       const candIds = cands.map((c) => c.candidate_id).filter(Boolean);
       if (candIds.length > 0) {
         await supabase.from("prize_claims").delete().in("candidate_id", candIds);
-      }
-    }
-
-    // 4. Recalculate team house totals from remaining PUBLISHED events (with Group Event deduplication)
-    const { data: allPubCandidates } = await supabase
-      .from("event_candidates")
-      .select("event_id, candidate_id, team_name, points_awarded, section, status, publication_status")
-      .or("publication_status.eq.published,status.eq.PUBLISHED");
-
-    const { data: allEvents } = await supabase
-      .from("events")
-      .select("id, event_type, is_group_event, group_size");
-
-    const teamTotalsMap = calculateTeamTotalsFromCandidates(allPubCandidates || [], allEvents || []);
-
-    // Update all teams in Supabase
-    const { data: allTeams } = await supabase.from("teams").select("id, name, zone_points");
-    if (allTeams) {
-      for (const teamRow of allTeams) {
-        const totals = teamTotalsMap.get(teamRow.name) || { total: 0, hizone: 0, pzone: 0, dzone: 0 };
-        const updatedZp = {
-          ...(teamRow.zone_points || {}),
-          HI_ZONE_CAMPUS: totals.hizone,
-          P_ZONE: totals.pzone,
-          D_ZONE: totals.dzone,
-        };
-        await updateTeamPoints(teamRow.id, totals.total, undefined, undefined, undefined, updatedZp);
       }
     }
 

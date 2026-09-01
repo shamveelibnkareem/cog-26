@@ -23,6 +23,7 @@ export interface Team {
   participating_zones: ZoneTab[];
   zone_points: ZonePoints;
   total_points: number;
+  published_score?: number;
   gold_count: number;
   silver_count: number;
   bronze_count: number;
@@ -86,6 +87,10 @@ export interface EventCandidate {
   section?: 'Hizone' | 'Pzone' | 'Dzone';
   secret_code?: string;
   place?: string;
+  mark_judge_1?: number | null;
+  mark_judge_2?: number | null;
+  mark_judge_3?: number | null;
+  final_mark?: number | null;
 }
 
 export interface JudgeScore {
@@ -258,11 +263,10 @@ export function getFilteredTeamsByTab(teams: Team[], tab: ZoneTab): Team[] {
 
 export function getTeamScoreForTab(team: Team, tab: ZoneTab): number {
   if (!team) return 0;
+  const score = typeof team.published_score === "number" ? team.published_score : (team.total_points || 0);
 
   if (tab === 'OVERALL') {
-    const calcPoints = computeOverallPoints(team.zone_points);
-    const totalPoints = team.total_points || 0;
-    return Math.max(calcPoints, totalPoints);
+    return score;
   }
 
   if (team.zone_points) {
@@ -276,7 +280,7 @@ export function getTeamScoreForTab(team: Team, tab: ZoneTab): number {
     if (val > 0) return val;
   }
 
-  return team.total_points || 0;
+  return score;
 }
 
 export function getZoneCode(zone: string): string {

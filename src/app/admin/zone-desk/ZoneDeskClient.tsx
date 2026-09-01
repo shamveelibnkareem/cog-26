@@ -3,7 +3,6 @@
 import { useState, useEffect, useMemo, Fragment } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { IsolatedOfficialHeader } from "@/components/layout/IsolatedOfficialHeader";
 import { DarkToast } from "@/components/ui/DarkToast";
 import {
   EventCandidate,
@@ -212,7 +211,6 @@ export function ZoneDeskClient({
     const candId = group.candidateId || group.registrations[0]?.candidate_id || group.groupKey;
     const chestNo = group.chestNumber;
 
-    // Optimistic UI updates
     setCandidates((prev) => prev.filter((c) => c.id !== candId && c.chest_number !== chestNo));
     setRegistrations((prev) => prev.filter((r) => r.candidate_id !== candId && r.chest_number !== chestNo));
 
@@ -227,7 +225,6 @@ export function ZoneDeskClient({
     }));
   };
 
-  // Unified Candidate Key Resolver
   const getCandidateKey = (item: { chest_number?: string; candidate_id?: string; id?: string; candidate_name?: string; name?: string; team_name?: string }) => {
     const chest = (item.chest_number || "").trim().toUpperCase();
     if (chest && chest !== "COG4011") return `CHEST:${chest}`;
@@ -242,11 +239,9 @@ export function ZoneDeskClient({
     return `CHEST:${chest || 'UNKNOWN'}`;
   };
 
-  // Group filtered registrations & onboarded candidates for Accordion view
   const groupedCandidates = useMemo(() => {
     const groupsMap = new Map<string, CandidateGroup>();
 
-    // 1. Seed onboarded candidate profiles from candidates state
     candidates.forEach((cand) => {
       const key = getCandidateKey(cand);
       const teamObj = findTeam(cand.team_name) || findTeam(cand.team_id);
@@ -267,7 +262,6 @@ export function ZoneDeskClient({
       });
     });
 
-    // 2. Associate event registrations from registrations state
     registrations.forEach((reg) => {
       const key = getCandidateKey(reg);
       const teamObj = findTeam(reg.team_name);
@@ -280,7 +274,6 @@ export function ZoneDeskClient({
         if (!existingGroup.place && (reg as any).place) {
           existingGroup.place = (reg as any).place;
         }
-        // Strict unique check: Candidate can never have the same event twice
         if (!existingGroup.registrations.some((r) => r.event_id === reg.event_id)) {
           existingGroup.registrations.push(reg);
         }
@@ -298,7 +291,6 @@ export function ZoneDeskClient({
       }
     });
 
-    // 3. Filter candidate groups
     return Array.from(groupsMap.values()).filter((group) => {
       if (searchQuery) {
         const q = searchQuery.toLowerCase().trim();
@@ -349,403 +341,335 @@ export function ZoneDeskClient({
 
   if (!isLoaded) {
     return (
-      <div className="min-h-screen bg-black text-white flex items-center justify-center font-mono text-xs">
+      <div className="p-6 text-zinc-400 font-mono text-xs">
         Loading Zone Desk Monitoring Dashboard...
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-black text-white flex flex-col font-sans">
-      <IsolatedOfficialHeader
-        portalTitle="Zone Desk Operations • Central Lineup Monitoring"
-        roleBadge="Zone Desk Ops"
-        badgeColor="indigo"
-        icon={Users}
-      />
-
-      {/* Toast Notification with Safety Undo Action */}
+    <div className="space-y-6 text-white font-sans">
+      {/* Toast Notification */}
       <DarkToast
         message={toastMessage}
         onUndo={lastRemovedId && pendingRemovals[lastRemovedId] ? () => handleUndoRemoveRegistration(lastRemovedId) : undefined}
         undoLabel="Undo Removal"
       />
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8 flex-1 w-full space-y-8">
-        {/* Header & Return Bar */}
-        <div className="bg-zinc-950 p-6 md:p-8 rounded-2xl border border-[#86f5f6]/20 flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
+      {/* Inner Control Header */}
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 pb-4 border-b border-zinc-900">
+        <div className="flex items-center gap-3">
           <div>
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-[#86f5f6] text-xs font-mono uppercase tracking-wider mb-2">
-              <Layers className="w-3.5 h-3.5 text-[#86f5f6]" /> Central Lineup Dashboard
-            </div>
-            <h1 className="text-3xl md:text-4xl font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9]">
-              Zone Desk Monitoring Console
-            </h1>
-            <p className="text-sm text-zinc-400 mt-1">
-              Live incoming participant registrations & smart encoded chest numbers (<span className="font-mono text-[#86f5f6] font-bold">COG4032 format</span>).
+            <h3 className="text-xl font-bold text-white flex items-center gap-2 font-mono">
+              <Layers className="w-5 h-5 text-[#86f5f6]" /> Zone Desk Operations
+            </h3>
+            <p className="text-xs text-zinc-400 mt-0.5 font-mono">
+              Live incoming participant lineup & check-in monitoring ({uniqueCandidatesCount} Candidates)
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <button
+            onClick={() => setShowIdCardPortal(true)}
+            className="inline-flex items-center gap-1.5 text-xs font-mono font-bold px-3.5 py-2.5 rounded-xl bg-zinc-900 border border-zinc-800 text-[#86f5f6] hover:text-white hover:border-[#86f5f6]/40 transition-all shadow-sm"
+          >
+            <CreditCard className="w-4 h-4 text-[#86f5f6]" /> Generate Candidate ID Cards
+          </button>
+        </div>
+      </div>
+
+      {/* Metrics Summary Grid */}
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-3 font-mono">
+        <div className="p-4 bg-zinc-950 rounded-2xl border border-zinc-800">
+          <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block mb-1">
+            Total Candidates
+          </span>
+          <span className="text-2xl font-extrabold text-white">{uniqueCandidatesCount}</span>
+          <span className="text-[10px] text-zinc-500 block mt-0.5">{totalRegistrations} Registrations</span>
+        </div>
+
+        <div className="p-4 bg-zinc-950 rounded-2xl border border-zinc-800">
+          <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block mb-1">
+            Hizone Candidates
+          </span>
+          <span className="text-2xl font-extrabold text-white">{hizoneCount}</span>
+          <span className="text-[10px] text-zinc-500 block mt-0.5">Campus Entries</span>
+        </div>
+
+        <div className="p-4 bg-zinc-950 rounded-2xl border border-zinc-800">
+          <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block mb-1">
+            Pzone Candidates
+          </span>
+          <span className="text-2xl font-extrabold text-white">{pzoneCount}</span>
+          <span className="text-[10px] text-zinc-500 block mt-0.5">Primary Entries</span>
+        </div>
+
+        <div className="p-4 bg-zinc-950 rounded-2xl border border-zinc-800">
+          <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block mb-1">
+            Dzone Candidates
+          </span>
+          <span className="text-2xl font-extrabold text-white">{dzoneCount}</span>
+          <span className="text-[10px] text-zinc-500 block mt-0.5">Degree Entries</span>
+        </div>
+
+        <div className="p-4 bg-zinc-950 rounded-2xl border border-zinc-800 col-span-2 md:col-span-1">
+          <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block mb-1">
+            Active Teams
+          </span>
+          <span className="text-2xl font-extrabold text-white">{activeTeamsCount}</span>
+          <span className="text-[10px] text-zinc-500 block mt-0.5">Houses</span>
+        </div>
+      </div>
+
+      {/* Global Lineup Directory Section */}
+      <div className="bg-zinc-950 rounded-2xl border border-zinc-800 p-6 space-y-6 shadow-xl">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-zinc-900">
+          <div>
+            <h3 className="text-base font-bold text-white flex items-center gap-2 font-mono">
+              <Users className="w-4 h-4 text-[#86f5f6]" /> Global Lineup Directory
+            </h3>
+            <p className="text-xs text-zinc-400 mt-0.5 font-mono">
+              Click any candidate row to expand enrolled competition events and manage entries
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
-            <button
-              onClick={() => setShowIdCardPortal(true)}
-              className="inline-flex items-center gap-2 text-xs font-extrabold px-4 py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-[#86f5f6] border border-[#86f5f6]/30 transition-all hover:scale-105"
-            >
-              <CreditCard className="w-4 h-4 text-[#86f5f6]" /> Generate Candidate ID Cards
-            </button>
-            <Link
-              href="/admin"
-              className="inline-flex items-center gap-2 text-xs font-extrabold px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black transition-all hover:scale-105"
-            >
-              <ArrowLeft className="w-4 h-4 text-black" /> Return to Director Console
-            </Link>
+          <div className="relative w-full md:w-72 font-mono text-xs">
+            <Search className="w-4 h-4 text-zinc-500 absolute left-3 top-2.5" />
+            <input
+              type="text"
+              placeholder="Search candidate name, chest no, team..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full bg-zinc-900 border border-zinc-800 rounded-xl pl-9 pr-4 py-2 text-xs text-white focus:outline-none focus:border-[#86f5f6]/50"
+            />
           </div>
         </div>
 
-        {/* Metrics Summary Grid */}
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-          <div className="p-4 bg-zinc-950 rounded-2xl border border-[#86f5f6]/20">
-            <span className="text-[10px] font-mono font-bold text-[#86f5f6] uppercase tracking-wider block mb-1">
-              Total Candidates
-            </span>
-            <span className="text-3xl font-black font-mono text-white">{uniqueCandidatesCount}</span>
-            <span className="text-xs text-zinc-500 block mt-0.5">{totalRegistrations} Event Registrations</span>
+        {/* Filter Controls Bar */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-zinc-950 p-4 rounded-xl border border-zinc-800 font-mono text-xs">
+          <div>
+            <label className="text-[10px] font-bold text-zinc-400 block mb-1 uppercase">Filter by Section</label>
+            <select
+              value={selectedSectionFilter}
+              onChange={(e) => setSelectedSectionFilter(e.target.value as any)}
+              className="w-full bg-zinc-900 border border-zinc-800 text-white rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-[#86f5f6]"
+            >
+              <option value="ALL">All Sections (Hizone, Pzone, Dzone)</option>
+              <option value="Hizone">Hizone Only ({hizoneCount})</option>
+              <option value="Pzone">Pzone Only ({pzoneCount})</option>
+              <option value="Dzone">Dzone Only ({dzoneCount})</option>
+            </select>
           </div>
 
-          <div className="p-4 bg-zinc-950 rounded-2xl border border-[#f5f8a9]/20">
-            <span className="text-[10px] font-mono font-bold text-[#f5f8a9] uppercase tracking-wider block mb-1">
-              Hizone Candidates
-            </span>
-            <span className="text-3xl font-black font-mono text-white">{hizoneCount}</span>
-            <span className="text-xs text-zinc-500 block mt-0.5">Campus & Inter-Campus</span>
+          <div>
+            <label className="text-[10px] font-bold text-zinc-400 block mb-1 uppercase">Filter by Event</label>
+            <select
+              value={selectedEventFilter}
+              onChange={(e) => setSelectedEventFilter(e.target.value)}
+              className="w-full bg-zinc-900 border border-zinc-800 text-white rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-[#86f5f6]"
+            >
+              <option value="ALL">All Events ({events.length})</option>
+              {events.map((evt) => (
+                <option key={evt.id} value={evt.id}>
+                  {evt.name}
+                </option>
+              ))}
+            </select>
           </div>
 
-          <div className="p-4 bg-zinc-950 rounded-2xl border border-[#86f5f6]/20">
-            <span className="text-[10px] font-mono font-bold text-[#86f5f6] uppercase tracking-wider block mb-1">
-              Pzone Candidates
-            </span>
-            <span className="text-3xl font-black font-mono text-white">{pzoneCount}</span>
-            <span className="text-xs text-zinc-500 block mt-0.5">Primary Zone Entries</span>
-          </div>
-
-          <div className="p-4 bg-zinc-950 rounded-2xl border border-[#f5f8a9]/20">
-            <span className="text-[10px] font-mono font-bold text-[#f5f8a9] uppercase tracking-wider block mb-1">
-              Dzone Candidates
-            </span>
-            <span className="text-3xl font-black font-mono text-white">{dzoneCount}</span>
-            <span className="text-xs text-zinc-500 block mt-0.5">Degree Zone Entries</span>
-          </div>
-
-          <div className="p-4 bg-zinc-950 rounded-2xl border border-[#86f5f6]/20 col-span-2 md:col-span-1">
-            <span className="text-[10px] font-mono font-bold text-[#86f5f6] uppercase tracking-wider block mb-1">
-              Active Teams
-            </span>
-            <span className="text-3xl font-black font-mono text-white">{activeTeamsCount}</span>
-            <span className="text-xs text-zinc-500 block mt-0.5">Represented Houses</span>
+          <div>
+            <label className="text-[10px] font-bold text-zinc-400 block mb-1 uppercase">Filter by Team</label>
+            <select
+              value={selectedTeamFilter}
+              onChange={(e) => setSelectedTeamFilter(e.target.value)}
+              className="w-full bg-zinc-900 border border-zinc-800 text-white rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-[#86f5f6]"
+            >
+              <option value="ALL">All Teams ({teams.length})</option>
+              {teams.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
           </div>
         </div>
 
-
-
-        {/* Global Directory Section (Expandable Row Accordion Architecture) */}
-        <div className="bg-zinc-950 rounded-2xl border border-zinc-800 p-6 space-y-6">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-zinc-900">
-            <div>
-              <h3 className="text-xl font-bold text-white flex items-center gap-2">
-                <Users className="w-5 h-5 text-[#86f5f6]" /> Global Lineup Directory
-              </h3>
-              <p className="text-xs text-zinc-400 mt-0.5">
-                Grouped candidate roster. Click any row to expand registered competition events and manage entries.
-              </p>
-            </div>
-
-            {/* Search Input */}
-            <div className="relative w-full md:w-72">
-              <Search className="w-4 h-4 text-zinc-500 absolute left-3 top-3" />
-              <input
-                type="text"
-                placeholder="Search candidate name, chest no, team..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full bg-black border border-zinc-800 rounded-xl pl-9 pr-4 py-2 text-xs text-white focus:outline-none focus:border-[#86f5f6]/50 font-mono"
-              />
-            </div>
-          </div>
-
-          {/* Filter Bar */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-black p-4 rounded-xl border border-zinc-900">
-            {/* Section Filter */}
-            <div>
-              <label className="text-xs font-bold text-zinc-400 block mb-1 font-mono">Filter by Section</label>
-              <select
-                value={selectedSectionFilter}
-                onChange={(e) => setSelectedSectionFilter(e.target.value as any)}
-                className="w-full bg-black border border-zinc-800 text-white rounded-xl px-3 py-2.5 text-xs font-semibold focus:outline-none focus:border-[#86f5f6]/50 font-mono"
-              >
-                <option value="ALL">All Sections (Hizone, Pzone, Dzone)</option>
-                <option value="Hizone">Hizone Only ({hizoneCount})</option>
-                <option value="Pzone">Pzone Only ({pzoneCount})</option>
-                <option value="Dzone">Dzone Only ({dzoneCount})</option>
-              </select>
-            </div>
-
-            {/* Event Filter */}
-            <div>
-              <label className="text-xs font-bold text-zinc-400 block mb-1 font-mono">Filter by Event</label>
-              <select
-                value={selectedEventFilter}
-                onChange={(e) => setSelectedEventFilter(e.target.value)}
-                className="w-full bg-black border border-zinc-800 text-white rounded-xl px-3 py-2.5 text-xs font-semibold focus:outline-none focus:border-[#86f5f6]/50 font-mono"
-              >
-                <option value="ALL">All Events ({events.length})</option>
-                {events.map((evt) => (
-                  <option key={evt.id} value={evt.id}>
-                    {evt.name} ({evt.category})
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* Team Filter */}
-            <div>
-              <label className="text-xs font-bold text-zinc-400 block mb-1 font-mono">Filter by Team / House</label>
-              <select
-                value={selectedTeamFilter}
-                onChange={(e) => setSelectedTeamFilter(e.target.value)}
-                className="w-full bg-black border border-zinc-800 text-white rounded-xl px-3 py-2.5 text-xs font-semibold focus:outline-none focus:border-[#86f5f6]/50 font-mono"
-              >
-                <option value="ALL">All Teams ({teams.length})</option>
-                {teams.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name} ({t.houseCode})
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          {/* Table View (Expandable Row Accordion Design) */}
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs border-collapse font-mono">
-              <thead>
-                <tr className="border-b border-zinc-900 text-zinc-400 font-bold uppercase tracking-wider">
-                  <th className="py-3.5 px-4">Chest Number</th>
-                  <th className="py-3.5 px-4">Participant Name</th>
-                  <th className="py-3.5 px-4">Section</th>
-                  <th className="py-3.5 px-4">Team / House</th>
-                  <th className="py-3.5 px-4">Enrolled Events</th>
-                  <th className="py-3.5 px-4 text-right">Actions / Details</th>
+        {/* Utilitarian Candidate Table (No Colored Badges, Compact Padding py-2.5 px-4) */}
+        <div className="overflow-x-auto rounded-xl border border-zinc-800 bg-zinc-950">
+          <table className="w-full text-left border-collapse font-mono text-sm">
+            <thead>
+              <tr className="bg-zinc-900/80 border-b border-zinc-800 text-zinc-400 font-semibold text-xs uppercase tracking-wider">
+                <th className="py-2.5 px-4 text-right">Chest No.</th>
+                <th className="py-2.5 px-4 text-left">Participant Name</th>
+                <th className="py-2.5 px-4 text-left">Section</th>
+                <th className="py-2.5 px-4 text-left">Team / House</th>
+                <th className="py-2.5 px-4 text-left">Events</th>
+                <th className="py-2.5 px-4 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-zinc-800/80">
+              {groupedCandidates.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="py-6 text-center text-zinc-500 font-mono text-xs">
+                    No candidate registrations found matching filter criteria.
+                  </td>
                 </tr>
-              </thead>
-              <tbody className="divide-y divide-zinc-900">
-                {groupedCandidates.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="py-12 text-center text-zinc-500">
-                      <div className="flex flex-col items-center justify-center gap-2 py-4 font-mono">
-                        <Users className="w-8 h-8 text-zinc-600 mb-1" />
-                        <span className="font-semibold text-zinc-400 text-sm">No candidate registrations found matching filters</span>
-                      </div>
-                    </td>
-                  </tr>
-                ) : (
-                  groupedCandidates.map((group) => {
-                    const isExpanded = !!expandedRows[group.groupKey];
+              ) : (
+                groupedCandidates.map((group) => {
+                  const isExpanded = !!expandedRows[group.groupKey];
 
-                    return (
-                      <Fragment key={group.groupKey}>
-                        {/* Master Candidate Level Row */}
-                        <tr
-                          onClick={() => toggleRowExpansion(group.groupKey)}
-                          className={cn(
-                            "hover:bg-zinc-900/60 cursor-pointer transition-colors border-b border-zinc-900/80",
-                            isExpanded && "bg-zinc-900/40"
-                          )}
-                        >
-                          <td className="py-4 px-4 font-mono font-bold">
-                            <span className="bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-[#86f5f6] px-3 py-1 rounded-xl text-xs">
-                              {group.chestNumber}
-                            </span>
-                          </td>
-                          <td className="py-4 px-4 font-bold text-white text-sm">
-                            {formatCandidateNameWithPlace(group.candidateName, group.place)}
-                          </td>
-                          <td className="py-4 px-4">
-                            <span
-                              className={cn(
-                                "inline-block text-[9px] font-black px-2.5 py-0.5 rounded-lg uppercase tracking-wider border font-mono",
-                                group.section === "Hizone" && "bg-[#86f5f6]/10 text-[#86f5f6] border-[#86f5f6]/30",
-                                group.section === "Pzone" && "bg-[#f5f8a9]/10 text-[#f5f8a9] border-[#f5f8a9]/30",
-                                group.section === "Dzone" && "bg-[#86f5f6]/10 text-[#86f5f6] border-[#86f5f6]/30"
-                              )}
+                  return (
+                    <Fragment key={group.groupKey}>
+                      {/* Master Candidate Level Row */}
+                      <tr
+                        onClick={() => toggleRowExpansion(group.groupKey)}
+                        className={cn(
+                          "border-b border-zinc-800/80 hover:bg-zinc-900/40 cursor-pointer transition-colors",
+                          isExpanded && "bg-zinc-900/30"
+                        )}
+                      >
+                        <td className="py-2.5 px-4 text-right font-bold text-zinc-200">{group.chestNumber}</td>
+                        <td className="py-2.5 px-4 text-left font-medium text-zinc-100">
+                          {formatCandidateNameWithPlace(group.candidateName, group.place)}
+                        </td>
+                        <td className="py-2.5 px-4 text-left text-zinc-300 font-medium">{group.section}</td>
+                        <td className="py-2.5 px-4 text-left text-zinc-200">{group.teamName}</td>
+                        <td className="py-2.5 px-4 text-left text-zinc-400 font-mono text-xs">
+                          {group.registrations.length} {group.registrations.length === 1 ? "Event" : "Events"}
+                        </td>
+                        <td className="py-2.5 px-4 text-right">
+                          <div className="flex items-center justify-end gap-2 font-mono" onClick={(e) => e.stopPropagation()}>
+                            <button
+                              onClick={() => setSelectedQrCandidate(group.registrations[0] || { candidate_name: group.candidateName, chest_number: group.chestNumber, team_name: group.teamName, section: group.section, candidate_id: group.groupKey, event_id: "general" } as any)}
+                              className="p-1 rounded bg-zinc-900 text-zinc-400 hover:text-[#86f5f6] hover:bg-zinc-800 transition-colors"
+                              title="View Dynamic QR Pass"
                             >
-                              {group.section}
-                            </span>
-                          </td>
-                          <td className="py-4 px-4">
-                            <div className="flex items-center space-x-2">
-                              <span
-                                className="w-2.5 h-2.5 rounded-lg"
-                                style={{ backgroundColor: group.teamColor }}
-                              />
-                              <span className="font-bold text-zinc-200">{group.teamName}</span>
-                            </div>
-                          </td>
-                          <td className="py-4 px-4 font-mono">
-                            <span className="px-2.5 py-1 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-300 text-xs font-bold inline-flex items-center gap-1.5">
-                              <Layers className="w-3.5 h-3.5 text-[#86f5f6]" />
-                              {group.registrations.length} {group.registrations.length === 1 ? "Event" : "Events"}
-                            </span>
-                          </td>
-                          <td className="py-4 px-4 text-right">
-                            <div className="flex items-center justify-end gap-2 font-mono" onClick={(e) => e.stopPropagation()}>
-                              <button
-                                onClick={() => setSelectedQrCandidate(group.registrations[0] || { candidate_name: group.candidateName, chest_number: group.chestNumber, team_name: group.teamName, section: group.section, candidate_id: group.groupKey, event_id: "general" } as any)}
-                                className="p-2 rounded-xl bg-[#86f5f6]/10 text-[#86f5f6] hover:bg-[#86f5f6]/20 border border-[#86f5f6]/30 transition-all text-xs font-semibold inline-flex items-center gap-1.5"
-                                title="View Dynamic QR Gate Pass"
-                              >
-                                <QrCode className="w-3.5 h-3.5" />
-                                <span>QR Pass</span>
-                              </button>
+                              <QrCode className="w-4 h-4" />
+                            </button>
 
-                              <button
-                                onClick={() => handleAdminDeleteCandidate(group)}
-                                className="p-2 rounded-xl bg-rose-500/10 text-rose-400 hover:bg-rose-500/20 border border-rose-500/30 transition-all text-xs font-semibold inline-flex items-center gap-1.5"
-                                title="Completely delete candidate profile & event mappings"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                                <span className="hidden md:inline">Delete Candidate</span>
-                              </button>
+                            <button
+                              onClick={() => handleAdminDeleteCandidate(group)}
+                              className="p-1 rounded bg-zinc-900 text-zinc-400 hover:text-rose-400 hover:bg-zinc-800 transition-colors"
+                              title="Delete candidate profile"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
 
-                              <button
-                                onClick={() => toggleRowExpansion(group.groupKey)}
-                                className="p-2 rounded-xl bg-black border border-zinc-800 text-zinc-300 hover:text-white hover:border-[#86f5f6]/50 transition-all inline-flex items-center gap-1 text-xs"
-                                title={isExpanded ? "Collapse event details" : "Expand event details"}
-                              >
-                                {isExpanded ? (
-                                  <>
-                                    <ChevronUp className="w-4 h-4 text-[#86f5f6]" />
-                                    <span className="text-[10px] text-[#86f5f6] hidden sm:inline">Hide</span>
-                                  </>
+                            <button
+                              onClick={() => toggleRowExpansion(group.groupKey)}
+                              className="p-1 rounded bg-zinc-900 text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors"
+                              title={isExpanded ? "Collapse event details" : "Expand event details"}
+                            >
+                              {isExpanded ? (
+                                <ChevronUp className="w-4 h-4 text-[#86f5f6]" />
+                              ) : (
+                                <ChevronDown className="w-4 h-4 text-zinc-400" />
+                              )}
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+
+                      {/* Expanded Sub-Table View */}
+                      {isExpanded && (
+                        <tr className="bg-black/80 border-b border-zinc-800/80 font-mono text-xs">
+                          <td colSpan={6} className="p-4 sm:pl-8">
+                            <div className="bg-zinc-950 rounded-xl border border-zinc-800 p-4 space-y-3">
+                              <div className="flex items-center justify-between border-b border-zinc-900 pb-2">
+                                <span className="font-bold text-zinc-300 uppercase tracking-wider">
+                                  Enrolled Competition Events for {group.candidateName} ({group.registrations.length})
+                                </span>
+                                <span className="text-[10px] text-zinc-500">
+                                  Chest No: {group.chestNumber}
+                                </span>
+                              </div>
+
+                              <div className="divide-y divide-zinc-800/80">
+                                {group.registrations.length === 0 ? (
+                                  <div className="py-3 text-center text-xs text-zinc-500 italic">
+                                    No competition events assigned to candidate.
+                                  </div>
                                 ) : (
-                                  <>
-                                    <ChevronDown className="w-4 h-4 text-zinc-400" />
-                                    <span className="text-[10px] text-zinc-400 hidden sm:inline">Expand</span>
-                                  </>
+                                  group.registrations.map((item) => {
+                                    const isPendingRemoval = !!pendingRemovals[item.id];
+                                    const evt = events.find((e) => e.id === item.event_id);
+
+                                    if (isPendingRemoval) {
+                                      return (
+                                        <div key={item.id} className="py-2.5 px-3 bg-rose-950/20 border-l-2 border-l-rose-500 rounded flex items-center justify-between my-1">
+                                          <span className="text-rose-300 text-xs font-bold flex items-center gap-2">
+                                            <Trash2 className="w-3.5 h-3.5 text-rose-400 animate-pulse" />
+                                            Pending Removal for &quot;{evt?.name || item.event_id}&quot; — Deleting in 5s...
+                                          </span>
+                                          <button
+                                            onClick={() => handleUndoRemoveRegistration(item.id)}
+                                            className="px-2.5 py-1 rounded bg-zinc-900 border border-zinc-800 text-[#86f5f6] font-bold text-xs hover:text-white"
+                                          >
+                                            Undo Removal
+                                          </button>
+                                        </div>
+                                      );
+                                    }
+
+                                    return (
+                                      <div key={item.id} className="py-2.5 flex items-center justify-between gap-3 hover:bg-zinc-900/40 px-2 rounded transition-colors">
+                                        <div>
+                                          <h5 className="font-medium text-zinc-100 text-xs">
+                                            {evt?.name || item.event_id}
+                                          </h5>
+                                          <span className="text-[10px] text-zinc-400">
+                                            Venue: <strong>{evt?.venue || "Main Stage"}</strong>
+                                          </span>
+                                        </div>
+
+                                        <div className="flex items-center gap-3">
+                                          <span className="text-zinc-400 text-xs">
+                                            {item.checkin_status === "checked_in" ? "Checked In" : "Pending Check-in"}
+                                          </span>
+
+                                          <button
+                                            onClick={() => handleAdminRemoveRegistration(item.id, group.candidateName, item.chest_number)}
+                                            className="p-1 rounded bg-zinc-900 text-zinc-400 hover:text-rose-400 hover:bg-zinc-800 transition-colors"
+                                            title="Remove candidate from this event"
+                                          >
+                                            <Trash2 className="w-3.5 h-3.5" />
+                                          </button>
+                                        </div>
+                                      </div>
+                                    );
+                                  })
                                 )}
-                              </button>
+                              </div>
                             </div>
                           </td>
                         </tr>
-
-                        {/* Expanded Detail View (Event Level Sub-Table) */}
-                        {isExpanded && (
-                          <tr className="bg-black/90 border-b border-zinc-900">
-                            <td colSpan={6} className="p-4 sm:pl-8">
-                              <div className="bg-zinc-950/90 rounded-2xl border border-zinc-800 p-4 space-y-3 shadow-2xl">
-                                <div className="flex items-center justify-between border-b border-zinc-900 pb-2.5">
-                                  <span className="text-xs font-mono font-bold text-[#86f5f6] flex items-center gap-2 uppercase tracking-wider">
-                                    <Radio className="w-3.5 h-3.5 text-[#86f5f6]" />
-                                    Enrolled Competition Events for {group.candidateName} ({group.registrations.length})
-                                  </span>
-                                  <span className="text-[10px] text-zinc-500 font-mono">
-                                    Chest No: {group.chestNumber}
-                                  </span>
-                                </div>
-
-                                <div className="divide-y divide-zinc-900/60 font-mono">
-                                  {group.registrations.length === 0 ? (
-                                    <div className="py-4 text-center text-xs text-zinc-500 italic font-mono">
-                                      Candidate profile onboarded. No competition events mapped yet in Step 2.
-                                    </div>
-                                  ) : (
-                                    group.registrations.map((item) => {
-                                      const isPendingRemoval = !!pendingRemovals[item.id];
-                                      const evt = events.find((e) => e.id === item.event_id);
-
-                                      if (isPendingRemoval) {
-                                        return (
-                                          <div key={item.id} className="py-3 px-3 bg-rose-950/20 border-l-4 border-l-rose-500 rounded-lg flex items-center justify-between my-1">
-                                            <span className="text-rose-300 text-xs font-bold flex items-center gap-2">
-                                              <Trash2 className="w-3.5 h-3.5 text-rose-400 animate-pulse" />
-                                              Pending Removal for &quot;{evt?.name || item.event_id}&quot; — Deleting from DB in 5s...
-                                            </span>
-                                            <button
-                                              onClick={() => handleUndoRemoveRegistration(item.id)}
-                                              className="px-3 py-1 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold text-xs transition-all hover:scale-105 flex items-center gap-1 shadow-md"
-                                            >
-                                              <RotateCcw className="w-3 h-3 text-black" /> Undo Removal
-                                            </button>
-                                          </div>
-                                        );
-                                      }
-
-                                      return (
-                                        <div key={item.id} className="py-3 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 hover:bg-black/50 px-3 rounded-lg transition-colors">
-                                          <div>
-                                            <h5 className="font-bold text-white text-xs flex items-center gap-2">
-                                              {evt?.name || item.event_id}
-                                            </h5>
-                                            <span className="text-[10px] text-zinc-400">
-                                              Category: <strong>{evt?.category || "Solo"}</strong> • Venue: <strong>{evt?.venue || "Main Stage"}</strong>
-                                            </span>
-                                          </div>
-
-                                          <div className="flex items-center gap-3 w-full sm:w-auto justify-between sm:justify-end">
-                                            <span
-                                              className={cn(
-                                                "px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider inline-flex items-center gap-1 font-mono border",
-                                                item.checkin_status === "checked_in"
-                                                  ? "bg-[#86f5f6]/10 text-[#86f5f6] border-[#86f5f6]/30"
-                                                  : "bg-[#f5f8a9]/10 text-[#f5f8a9] border-[#f5f8a9]/30"
-                                              )}
-                                            >
-                                              {item.checkin_status === "checked_in" ? "Checked In" : "Pending Check-in"}
-                                            </span>
-
-                                            <button
-                                              onClick={() => handleAdminRemoveRegistration(item.id, group.candidateName, item.chest_number)}
-                                              className="px-3 py-1.5 rounded-xl bg-rose-500/10 text-rose-400 hover:bg-rose-500/20 border border-rose-500/30 transition-all text-xs font-semibold inline-flex items-center gap-1.5"
-                                              title="Remove candidate from this specific event"
-                                            >
-                                              <Trash2 className="w-3.5 h-3.5" />
-                                              <span>Remove Event</span>
-                                            </button>
-                                          </div>
-                                        </div>
-                                      );
-                                    })
-                                  )}
-                                </div>
-                              </div>
-                            </td>
-                          </tr>
-                        )}
-                      </Fragment>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
+                      )}
+                    </Fragment>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
         </div>
-      </main>
+      </div>
 
       {/* Admin Zone Desk QR Pass Modal */}
       {selectedQrCandidate && (
-        <div className="fixed inset-0 z-50 bg-[#000000]/90 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-[#000000] border border-[#86f5f6]/20 rounded-3xl max-w-sm w-full p-6 text-center space-y-5 relative font-mono shadow-none">
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-zinc-950 border border-zinc-800 rounded-2xl max-w-sm w-full p-6 text-center space-y-4 relative font-mono shadow-2xl">
             <button
               onClick={() => setSelectedQrCandidate(null)}
-              className="absolute top-4 right-4 p-2 text-zinc-400 hover:text-white rounded-lg bg-black border border-[#86f5f6]/20 transition-colors"
+              className="absolute top-4 right-4 p-1.5 text-zinc-400 hover:text-white rounded-lg bg-zinc-900 border border-zinc-800 transition-colors"
             >
-              <X className="w-4 h-4 text-[#86f5f6]" />
+              <X className="w-4 h-4 text-zinc-300" />
             </button>
 
-            <div className="space-y-1.5">
-              <span className="text-[10px] uppercase tracking-widest text-[#86f5f6] bg-[#86f5f6]/10 px-3 py-1 rounded-lg border border-[#86f5f6]/20 inline-block font-bold">
-                Admin Zone Desk Gate Verification
+            <div className="space-y-1">
+              <span className="text-[10px] uppercase font-bold text-[#86f5f6]">
+                Zone Desk Gate Pass
               </span>
-              <h2 className="text-xl font-bold text-white pt-1 font-serif">
+              <h2 className="text-lg font-bold text-white pt-1">
                 {selectedQrCandidate.candidate_name}
               </h2>
               <p className="text-xs text-zinc-400">
@@ -753,32 +677,20 @@ export function ZoneDeskClient({
               </p>
             </div>
 
-            {/* Dynamic QR Rendering */}
-            <div className="bg-white p-4 rounded-2xl mx-auto w-48 h-48 flex items-center justify-center border border-[#86f5f6]/30">
+            <div className="bg-white p-4 rounded-xl mx-auto w-44 h-44 flex items-center justify-center border border-zinc-800">
               <QRCodeSVG
                 value={selectedQrCandidate.chest_number || selectedQrCandidate.candidate_id}
-                size={160}
+                size={144}
                 level="H"
                 includeMargin={false}
               />
             </div>
 
-            <div className="bg-black p-3.5 rounded-xl border border-[#86f5f6]/20 text-center">
-              <span className="text-[10px] text-zinc-500 uppercase block">Candidate Chest Number Payload</span>
-              <span className="text-xl font-black bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] bg-clip-text text-transparent tracking-widest">
+            <div className="bg-black p-3 rounded-xl border border-zinc-800 text-center">
+              <span className="text-[10px] text-zinc-500 uppercase block">Chest Number Payload</span>
+              <span className="text-lg font-extrabold text-[#86f5f6] tracking-wider">
                 {selectedQrCandidate.chest_number || "COG4011"}
               </span>
-            </div>
-
-            <div className="text-[11px] text-zinc-400 border-t border-zinc-900 pt-3 space-y-1 text-left">
-              <div className="flex justify-between">
-                <span>Enrolled Event:</span>
-                <strong className="text-white">{events.find(e => e.id === selectedQrCandidate.event_id)?.name || selectedQrCandidate.event_id}</strong>
-              </div>
-              <div className="flex justify-between">
-                <span>Check-in Status:</span>
-                <span className="text-[#86f5f6] font-bold uppercase">{selectedQrCandidate.checkin_status || "pending"}</span>
-              </div>
             </div>
           </div>
         </div>

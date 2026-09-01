@@ -5,8 +5,21 @@ import Link from "next/link";
 import { IsolatedOfficialHeader } from "@/components/layout/IsolatedOfficialHeader";
 import { DarkToast } from "@/components/ui/DarkToast";
 import { CompetitionEvent, EventCandidate } from "@/lib/types";
-import { submitJudgeRawScores, updateEventStatus } from "@/lib/supabaseData";
-import { ArrowLeft, CheckCircle2, Plus, RotateCcw, Send, ClipboardCheck, Loader2, Lock, ShieldCheck, AlertTriangle, X, Edit3 } from "lucide-react";
+import { submitJudgeRawScores } from "@/lib/supabaseData";
+import {
+  ArrowLeft,
+  CheckCircle2,
+  Send,
+  ClipboardCheck,
+  Loader2,
+  Lock,
+  ShieldCheck,
+  AlertTriangle,
+  X,
+  UserCheck,
+  ArrowUpDown,
+  Smartphone,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface EventScoringClientProps {
@@ -22,22 +35,42 @@ export function EventScoringClient({
 }: EventScoringClientProps) {
   const [event, setEvent] = useState<CompetitionEvent | null>(initialEvent);
   const [eventCandidates, setEventCandidates] = useState<EventCandidate[]>(initialEventCandidates);
-  const [selectedCandidate, setSelectedCandidate] = useState<EventCandidate | null>(
-    initialEventCandidates.length > 0 ? initialEventCandidates[0] : null
-  );
   const [isLoading, setIsLoading] = useState<boolean>(false);
 
-  // Raw score & draft state: candidate_id -> raw score (0-100)
-  const [draftScores, setDraftScores] = useState<Record<string, number>>(() => {
-    const initialDrafts: Record<string, number> = {};
+  // Tablet Judge Panel Selector (1, 2, or 3)
+  const [activeJudgePanel, setActiveJudgePanel] = useState<1 | 2 | 3>(1);
+
+  // Initialize active judge panel from localStorage if saved
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const savedPanel = localStorage.getItem("cognizium_judge_panel");
+      if (savedPanel === "1" || savedPanel === "2" || savedPanel === "3") {
+        setActiveJudgePanel(parseInt(savedPanel, 10) as 1 | 2 | 3);
+      }
+    }
+  }, []);
+
+  const handleSelectJudgePanel = (panel: 1 | 2 | 3) => {
+    setActiveJudgePanel(panel);
+    if (typeof window !== "undefined") {
+      localStorage.setItem("cognizium_judge_panel", String(panel));
+    }
+  };
+
+  // Local draft scores for this tablet's judge panel: candidateKey -> score (0-100 or "")
+  const [panelDraftScores, setPanelDraftScores] = useState<Record<string, number | "">>(() => {
+    const initialMap: Record<string, number | ""> = {};
     initialEventCandidates.forEach((cand) => {
-      const rawScore = cand.raw_judge_score ?? cand.marks_out_of_100 ?? cand.avg_score ?? 0;
-      if (cand.id) initialDrafts[cand.id] = rawScore;
-      if (cand.candidate_id) initialDrafts[cand.candidate_id] = rawScore;
+      const key = cand.id || cand.candidate_id;
+      const existingScore =
+        cand.mark_judge_1 ?? cand.raw_judge_score ?? cand.marks_out_of_100 ?? cand.avg_score;
+      initialMap[key] = typeof existingScore === "number" && !isNaN(existingScore) ? existingScore : "";
     });
-    return initialDrafts;
+    return initialMap;
   });
-  const [scoreHistoryMap, setScoreHistoryMap] = useState<Record<string, number[]>>({});
+
+  // Sort criteria state: "code" | "marks"
+  const [sortBy, setSortBy] = useState<"code" | "marks">("code");
 
   const isReadOnly =
     initialEvent?.status === "completed" ||
@@ -45,13 +78,13 @@ export function EventScoringClient({
     initialEvent?.publication_status === "published";
 
   const [isSubmitted, setIsSubmitted] = useState<boolean>(isReadOnly);
-
   const [showConfirmModal, setShowConfirmModal] = useState<boolean>(false);
   const [showSuccessToast, setShowSuccessToast] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
   const isGroupEvent = event?.event_type === "Group" || event?.is_group_event === true;
 
+  // Group candidates if Group Event
   const displayCandidates = useMemo(() => {
     if (!isGroupEvent) return eventCandidates;
 
@@ -79,9 +112,6 @@ export function EventScoringClient({
   useEffect(() => {
     setEvent(initialEvent);
     setEventCandidates(initialEventCandidates);
-    if (displayCandidates.length > 0 && !selectedCandidate) {
-      setSelectedCandidate(displayCandidates[0]);
-    }
 
     const readOnlyMode =
       initialEvent?.status === "completed" ||
@@ -90,78 +120,102 @@ export function EventScoringClient({
 
     setIsSubmitted(readOnlyMode);
 
-    const updatedDrafts: Record<string, number> = {};
-    initialEventCandidates.forEach((cand) => {
-      const rawScore = cand.raw_judge_score ?? cand.marks_out_of_100 ?? cand.avg_score ?? 0;
-      if (cand.id) updatedDrafts[cand.id] = rawScore;
-      if (cand.candidate_id) updatedDrafts[cand.candidate_id] = rawScore;
+    // Sync draft score map on props update for current active judge panel
+    setPanelDraftScores((prev) => {
+      const updated = { ...prev };
+      initialEventCandidates.forEach((cand) => {
+        const key = cand.id || cand.candidate_id;
+        const panelKey = `mark_judge_${activeJudgePanel}` as keyof EventCandidate;
+        const panelScore = cand[panelKey];
+        const fallbackScore = cand.raw_judge_score ?? cand.marks_out_of_100 ?? cand.avg_score;
+        const finalScore = typeof panelScore === "number" ? panelScore : fallbackScore;
+
+        if (updated[key] === undefined || updated[key] === "") {
+          updated[key] = typeof finalScore === "number" && !isNaN(finalScore) ? finalScore : "";
+        }
+      });
+      return updated;
     });
-    setDraftScores(updatedDrafts);
-  }, [initialEvent, initialEventCandidates, displayCandidates]);
+  }, [initialEvent, initialEventCandidates, activeJudgePanel]);
 
-  const currentCandId = selectedCandidate?.id || selectedCandidate?.candidate_id || "";
-  const currentScore = draftScores[selectedCandidate?.id || ""] ?? draftScores[selectedCandidate?.candidate_id || ""] ?? selectedCandidate?.raw_judge_score ?? selectedCandidate?.marks_out_of_100 ?? selectedCandidate?.avg_score ?? 0;
-  const currentHistory = scoreHistoryMap[currentCandId] || [];
+  // Helper: Update score input for candidate on this tablet
+  const handleScoreChange = (cand: EventCandidate, valueStr: string) => {
+    if (isSubmitted) return;
 
-  const handleSetScore = (val: number) => {
-    if (isSubmitted || !selectedCandidate) return;
-    const nextScore = Math.min(100, Math.max(0, val));
-    
-    let idsToUpdate = [selectedCandidate.id, selectedCandidate.candidate_id].filter(Boolean);
-    if (isGroupEvent) {
-      const currentTeam = selectedCandidate.team_name;
-      const teamMembers = eventCandidates.filter((c) => c.team_name === currentTeam);
-      idsToUpdate = teamMembers.flatMap((c) => [c.id, c.candidate_id]).filter(Boolean);
+    let numVal: number | "" = "";
+    if (valueStr.trim() !== "") {
+      const parsed = parseFloat(valueStr);
+      if (!isNaN(parsed)) {
+        numVal = Math.min(100, Math.max(0, parsed));
+      }
     }
 
-    const key = selectedCandidate.id || selectedCandidate.candidate_id;
-    setScoreHistoryMap((prev) => ({
-      ...prev,
-      [key]: [...(prev[key] || []), currentScore],
-    }));
+    const candKeys = isGroupEvent && (cand as any).member_ids
+      ? (cand as any).member_ids
+      : [cand.id, cand.candidate_id].filter(Boolean);
 
-    setDraftScores((prev) => {
+    setPanelDraftScores((prev) => {
       const next = { ...prev };
-      idsToUpdate.forEach((id) => {
-        next[id] = nextScore;
+      candKeys.forEach((key: string) => {
+        next[key] = numVal;
       });
       return next;
     });
   };
 
-  const handleAddScore = (amount: number) => {
-    if (isSubmitted || !selectedCandidate) return;
-    const nextScore = Math.min(100, Math.max(0, currentScore + amount));
-    handleSetScore(nextScore);
+  // Helper: Get candidate calculated row average combining existing DB judge marks with this panel's draft score
+  const getRowFinalMark = (cand: EventCandidate): number | null => {
+    const key = cand.id || cand.candidate_id;
+    const currentTabletScore = panelDraftScores[key];
+
+    const m1 = activeJudgePanel === 1 && typeof currentTabletScore === "number" ? currentTabletScore : cand.mark_judge_1;
+    const m2 = activeJudgePanel === 2 && typeof currentTabletScore === "number" ? currentTabletScore : cand.mark_judge_2;
+    const m3 = activeJudgePanel === 3 && typeof currentTabletScore === "number" ? currentTabletScore : cand.mark_judge_3;
+
+    const validMarks = [m1, m2, m3].filter((s) => typeof s === "number" && s !== null && !isNaN(s as number)) as number[];
+    if (validMarks.length === 0) return null;
+    const sum = validMarks.reduce((acc, curr) => acc + curr, 0);
+    return Number((sum / validMarks.length).toFixed(2));
   };
 
-  const handleUndoScore = () => {
-    if (isSubmitted || !selectedCandidate || currentHistory.length === 0) return;
-    const previousScore = currentHistory[currentHistory.length - 1];
-    handleSetScore(previousScore);
-    const key = selectedCandidate.id || selectedCandidate.candidate_id;
-    setScoreHistoryMap((prev) => ({
-      ...prev,
-      [key]: (prev[key] || []).slice(0, -1),
-    }));
-  };
+  // Sort display candidates by Code Letter or Final Mark
+  const sortedDisplayCandidates = useMemo(() => {
+    const list = [...displayCandidates];
+    if (sortBy === "code") {
+      return list.sort((a, b) => {
+        const codeA = (a.secret_code || "").toLowerCase();
+        const codeB = (b.secret_code || "").toLowerCase();
+        return codeA.localeCompare(codeB);
+      });
+    } else {
+      // Sort by Final Mark descending
+      return list.sort((a, b) => {
+        const avgA = getRowFinalMark(a) ?? -1;
+        const avgB = getRowFinalMark(b) ?? -1;
+        return avgB - avgA;
+      });
+    }
+  }, [displayCandidates, panelDraftScores, activeJudgePanel, sortBy]);
 
+  // Submit Final Scores for this Judge Panel
   const handleFinalSubmission = async () => {
     if (!event) return;
     setIsSubmitting(true);
 
     const payload = eventCandidates.map((cand) => {
-      const score = draftScores[cand.id] ?? draftScores[cand.candidate_id] ?? cand.raw_judge_score ?? cand.marks_out_of_100 ?? 0;
+      const key = cand.id || cand.candidate_id;
+      const rawScoreVal = panelDraftScores[key];
+      const scoreNum = typeof rawScoreVal === "number" ? rawScoreVal : 0;
       return {
         id: cand.id,
         candidate_id: cand.candidate_id,
         chest_number: cand.chest_number,
-        rawScore: score,
+        rawScore: scoreNum,
+        judgePanel: activeJudgePanel,
       };
     });
 
     await submitJudgeRawScores(event.id, payload);
-    // Event status remains "live". Scores are saved in DB for Admin review & approval.
     setIsSubmitted(true);
     setIsSubmitting(false);
     setShowConfirmModal(false);
@@ -169,9 +223,9 @@ export function EventScoringClient({
     setTimeout(() => setShowSuccessToast(false), 4000);
   };
 
-  if (isLoading || !event || !selectedCandidate) {
+  if (isLoading || !event) {
     return (
-      <div className="min-h-screen bg-black text-white flex flex-col">
+      <div className="min-h-screen bg-black text-white flex flex-col font-sans">
         <IsolatedOfficialHeader
           portalTitle="Judging Console"
           roleBadge="Judge Portal"
@@ -181,26 +235,30 @@ export function EventScoringClient({
         <div className="flex-1 flex items-center justify-center">
           <div className="flex flex-col items-center gap-3">
             <Loader2 className="w-10 h-10 text-[#86f5f6] animate-spin" />
-            <span className="text-xs text-zinc-400 font-mono">Loading Candidate Scoring Console...</span>
+            <span className="text-xs text-zinc-400 font-mono">Loading Distributed Scoring Console...</span>
           </div>
         </div>
       </div>
     );
   }
 
-  const evaluatedCount = Object.values(draftScores).filter((s) => s > 0).length;
+  // Count evaluated entries on this tablet
+  const evaluatedCount = displayCandidates.filter((cand) => {
+    const key = cand.id || cand.candidate_id;
+    return typeof panelDraftScores[key] === "number";
+  }).length;
 
   return (
-    <div className="min-h-screen bg-black text-white flex flex-col">
+    <div className="min-h-screen bg-black text-white flex flex-col font-sans selection:bg-[#86f5f6]/30">
       <IsolatedOfficialHeader
         portalTitle={`Judging: ${event.name}`}
-        roleBadge="Judge Portal"
+        roleBadge={`Judge ${activeJudgePanel} Tablet`}
         badgeColor="indigo"
         icon={ClipboardCheck}
       />
 
       {/* Success Toast */}
-      <DarkToast message={showSuccessToast ? "Event Scores Submitted for Verification & Publishing!" : null} />
+      <DarkToast message={showSuccessToast ? `Judge ${activeJudgePanel} Scores Submitted Successfully!` : null} />
 
       {/* Final Submission Confirmation Modal */}
       {showConfirmModal && (
@@ -212,7 +270,7 @@ export function EventScoringClient({
                   <ShieldCheck className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-xl font-bold text-white">Confirm Event Score Submission</h3>
+                  <h3 className="text-xl font-bold text-white">Confirm Judge {activeJudgePanel} Submission</h3>
                   <p className="text-xs text-zinc-400 font-mono">{event.name} ({event.category})</p>
                 </div>
               </div>
@@ -226,35 +284,36 @@ export function EventScoringClient({
 
             <div className="space-y-4">
               <p className="text-xs text-zinc-300">
-                Please review candidate raw scores below before final submission. Scores will be forwarded to the <strong className="text-[#86f5f6]">Admin Verification Portal</strong> for official publication.
+                You are submitting marks as <strong className="text-[#86f5f6]">Judge {activeJudgePanel}</strong>. Your scores will update your column independently in the database without overwriting other judges.
               </p>
 
-              <div className="max-h-60 overflow-y-auto space-y-2 pr-1">
-                {displayCandidates.map((cand, idx) => {
-                  const score = draftScores[cand.candidate_id] ?? draftScores[cand.id] ?? 0;
-                  const codeLabel = cand.secret_code || `Code ${String.fromCharCode(65 + (idx % 26))}`;
+              <div className="max-h-60 overflow-y-auto space-y-2 pr-1 font-mono">
+                {displayCandidates.map((cand) => {
+                  const key = cand.id || cand.candidate_id;
+                  const score = panelDraftScores[key];
+                  const codeLabel = cand.secret_code || "Code A";
+
                   return (
                     <div
-                      key={cand.id}
+                      key={key}
                       className="p-3 rounded-xl bg-black border border-zinc-900 flex items-center justify-between text-xs"
                     >
                       <div className="flex items-center gap-2">
-                        <span className="font-mono font-bold text-[#86f5f6]">
-                          Participant {codeLabel} {isGroupEvent ? `(Group - ${(cand as any).member_count || 1} Members)` : ""}
-                        </span>
+                        <span className="font-bold text-white">{cand.candidate_name}</span>
+                        <span className="text-zinc-500">({codeLabel})</span>
                       </div>
-                      <span className="font-mono font-bold px-2.5 py-1 rounded bg-zinc-900 border border-zinc-800 text-[#f5f8a9]">
-                        {score} / 100 pts
+                      <span className="font-bold px-3 py-1 rounded bg-zinc-900 border border-zinc-800 text-[#f5f8a9]">
+                        {typeof score === "number" ? `${score} pts` : "Pending"}
                       </span>
                     </div>
                   );
                 })}
               </div>
 
-              <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-start gap-3 text-amber-300 text-xs">
+              <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-start gap-3 text-amber-300 text-xs font-mono">
                 <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" />
                 <span>
-                  <strong>Strict Audit Rule:</strong> Once confirmed, the scoring console switches to read-only mode. Further adjustments require Admin approval.
+                  <strong>Concurrent Judging Rule:</strong> Once submitted, your panel score locks. Other judges on their tablets can submit concurrently.
                 </span>
               </div>
             </div>
@@ -269,10 +328,10 @@ export function EventScoringClient({
               <button
                 onClick={handleFinalSubmission}
                 disabled={isSubmitting}
-                className="px-6 py-2.5 rounded-xl text-xs font-extrabold bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black transition-all hover:scale-105 flex items-center gap-2"
+                className="px-6 py-2.5 rounded-xl text-xs font-extrabold bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black transition-all hover:scale-105 flex items-center gap-2 shadow-lg"
               >
                 {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-                Confirm & Submit All Event Scores
+                Submit Judge {activeJudgePanel} Marks
               </button>
             </div>
           </div>
@@ -280,8 +339,8 @@ export function EventScoringClient({
       )}
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8 flex-1 w-full space-y-8">
-        {/* Navigation Back Header */}
-        <div className="flex items-center justify-between border-b border-zinc-900 pb-4">
+        {/* Navigation & Status Header */}
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-zinc-900 pb-4">
           <Link
             href="/judge"
             className="inline-flex items-center gap-2 text-sm font-semibold text-zinc-400 hover:text-[#86f5f6] transition-colors"
@@ -289,13 +348,55 @@ export function EventScoringClient({
             <ArrowLeft className="w-4 h-4" /> Back to Events
           </Link>
 
-          <span className="px-3 py-1 rounded-lg text-xs font-mono font-bold bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-[#86f5f6] flex items-center gap-1.5">
-            <Lock className="w-3.5 h-3.5 text-[#86f5f6]" /> Blind Judging Active • {isGroupEvent ? "Group Entries (1 Score per Team)" : "Participant Codes Only"}
-          </span>
+          <div className="flex items-center gap-3">
+            <span className="px-3 py-1.5 rounded-lg text-xs font-mono font-bold bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-[#86f5f6] flex items-center gap-1.5">
+              <Lock className="w-3.5 h-3.5 text-[#86f5f6]" /> Blind Judging Active • {isGroupEvent ? "Group Entries" : "Participant Codes"}
+            </span>
+          </div>
+        </div>
+
+        {/* Pre-Scoring Panel Selector Header Bar */}
+        <div className="bg-zinc-950 p-5 rounded-2xl border border-zinc-800/80 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 shadow-xl">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-indigo-500/10 border border-indigo-500/30 flex items-center justify-center text-indigo-400">
+              <Smartphone className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-white font-mono uppercase tracking-wide">
+                Tablet Panel Selector
+              </h3>
+              <p className="text-xs text-zinc-400 font-mono">
+                Select your assigned judge panel for this device
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 font-mono w-full md:w-auto">
+            <span className="text-xs font-bold text-zinc-400 mr-2 hidden sm:inline">Select your Panel:</span>
+            {([1, 2, 3] as const).map((panel) => {
+              const isSelected = activeJudgePanel === panel;
+              return (
+                <button
+                  key={panel}
+                  onClick={() => handleSelectJudgePanel(panel)}
+                  disabled={isSubmitted}
+                  className={cn(
+                    "flex-1 md:flex-none px-4 py-2.5 rounded-xl font-extrabold text-xs transition-all border flex items-center justify-center gap-1.5 shadow-sm",
+                    isSelected
+                      ? "bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black border-transparent shadow-md scale-105"
+                      : "bg-black border-zinc-800 text-zinc-400 hover:text-white hover:border-zinc-700"
+                  )}
+                >
+                  <UserCheck className="w-3.5 h-3.5" />
+                  <span>Judge {panel}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {/* Event Banner */}
-        <div className="bg-zinc-950 p-6 rounded-2xl border border-[#86f5f6]/20 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+        <div className="bg-zinc-950 p-6 rounded-2xl border border-zinc-800/80 flex flex-col md:flex-row justify-between items-start md:items-center gap-4 shadow-xl">
           <div>
             <span className="text-xs uppercase font-mono font-bold text-[#86f5f6] tracking-wider">
               Category: {event.category} • Type: {isGroupEvent ? "Group Event" : "Individual Event"}
@@ -306,9 +407,9 @@ export function EventScoringClient({
             <p className="text-xs text-zinc-400 mt-1 font-mono">Venue: {event.venue}</p>
           </div>
 
-          <div className="flex items-center gap-3">
-            <span className="text-xs text-zinc-300 font-mono font-semibold bg-black px-3 py-1.5 rounded-lg border border-zinc-800">
-              Evaluated: {displayCandidates.filter(c => (draftScores[c.id] ?? draftScores[c.candidate_id] ?? 0) > 0).length} / {displayCandidates.length} {isGroupEvent ? "Group Entries" : "Candidates"}
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="text-xs text-zinc-300 font-mono font-semibold bg-black px-3.5 py-2 rounded-xl border border-zinc-800">
+              Evaluated on Tablet: <strong className="text-[#86f5f6]">{evaluatedCount}</strong> / {displayCandidates.length}
             </span>
 
             {!isSubmitted ? (
@@ -316,7 +417,7 @@ export function EventScoringClient({
                 onClick={() => setShowConfirmModal(true)}
                 className="px-5 py-2.5 rounded-xl text-xs font-extrabold bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black transition-all hover:scale-105 flex items-center gap-2 shadow-lg"
               >
-                <Send className="w-4 h-4 text-black" /> Submit Event Results for Verification
+                <Send className="w-4 h-4 text-black" /> Submit Judge {activeJudgePanel} Marks
               </button>
             ) : (
               <span className="px-4 py-2 rounded-xl text-xs font-mono font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 flex items-center gap-1.5">
@@ -333,8 +434,8 @@ export function EventScoringClient({
               <Lock className="w-5 h-5 text-emerald-400 shrink-0" />
               <div>
                 <h4 className="text-sm font-bold text-white">Scores Submitted for Admin Verification</h4>
-                <p className="text-xs text-zinc-400">
-                  Raw candidate scores have been logged and forwarded to the Admin Verification Portal.
+                <p className="text-xs text-zinc-400 font-mono">
+                  Your Judge {activeJudgePanel} marks have been saved and merged into the Master Admin Tabulation View.
                 </p>
               </div>
             </div>
@@ -344,214 +445,117 @@ export function EventScoringClient({
           </div>
         )}
 
-        {/* Main Judging Grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-          {/* Candidate Selection List (Left Column) */}
-          <div className="lg:col-span-4 space-y-3">
-            <h3 className="text-sm font-bold text-zinc-300 uppercase tracking-wider px-1 font-mono flex items-center justify-between">
-              <span>{isGroupEvent ? "Select Group Entry" : "Select Candidate"}</span>
-              <span className="text-xs text-zinc-500 font-normal">Tap to Edit Draft</span>
-            </h3>
-
-            <div className="space-y-2.5">
-              {displayCandidates.map((cand, idx) => {
-                const isSelected = selectedCandidate.candidate_id === cand.candidate_id || selectedCandidate.id === cand.id;
-                const score = draftScores[cand.candidate_id] ?? draftScores[cand.id] ?? cand.raw_judge_score ?? cand.marks_out_of_100 ?? cand.avg_score ?? 0;
-                const hasScore = score > 0;
-                const codeLabel = cand.secret_code || `Code ${String.fromCharCode(65 + (idx % 26))}`;
-
-                return (
-                  <button
-                    key={cand.id}
-                    onClick={() => setSelectedCandidate(cand)}
-                    className={cn(
-                      "w-full text-left p-4 rounded-xl border transition-all flex items-center justify-between bg-zinc-950",
-                      isSelected
-                        ? "border-[#86f5f6] text-white shadow-md shadow-[#86f5f6]/10"
-                        : "border-zinc-800 text-zinc-300 hover:border-zinc-700"
-                    )}
-                  >
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-base text-white">Participant {codeLabel}</span>
-                        {hasScore && (
-                          <CheckCircle2 className="w-4 h-4 text-[#86f5f6] shrink-0" />
-                        )}
-                      </div>
-                      <div className="text-xs text-zinc-500 mt-1 font-mono">
-                        <span>{isGroupEvent ? `Group Entry (${(cand as any).member_count || 1} Members)` : "Blind Participant"}</span>
-                      </div>
-                    </div>
-
-                    <div className="text-right">
-                      <span className={cn(
-                        "text-xs font-mono font-bold px-2.5 py-1 rounded-lg border block",
-                        hasScore ? "bg-[#86f5f6]/10 border-[#86f5f6]/30 text-[#86f5f6]" : "bg-black border-zinc-800 text-zinc-400"
-                      )}>
-                        {hasScore ? `${score} pts` : "Pending"}
-                      </span>
-                    </div>
-                  </button>
-                );
-              })}
+        {/* Scoring Table Section for this Device */}
+        <div className="bg-zinc-950 p-6 md:p-8 rounded-3xl border border-zinc-800/80 space-y-6 shadow-2xl">
+          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 pb-4 border-b border-zinc-800/60">
+            <div>
+              <h2 className="text-lg font-bold text-white flex items-center gap-2 font-mono">
+                Judge {activeJudgePanel} Mark Entry
+              </h2>
+              <p className="text-xs text-zinc-400 font-mono mt-0.5">
+                Input your marks (0 - 100). Scores update your column independently in real-time.
+              </p>
             </div>
           </div>
 
-          {/* Touch Raw Score Console (Right Column) */}
-          <div className="lg:col-span-8 bg-zinc-950 p-6 md:p-8 rounded-2xl border border-zinc-800 space-y-8">
-            {/* Active Candidate Header */}
-            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center pb-6 border-b border-zinc-900 gap-4">
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-mono font-bold uppercase text-[#86f5f6] tracking-wider">
-                    Blind Candidate Evaluation
-                  </span>
-                  {isSubmitted && (
-                    <span className="inline-flex items-center gap-1 text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                      <Lock className="w-3 h-3" /> Submitted
-                    </span>
-                  )}
-                </div>
-                <h2 className="text-3xl font-extrabold text-white mt-1">
-                  Participant {selectedCandidate.secret_code || "Code A"}
-                </h2>
-                <div className="flex items-center gap-3 text-xs text-zinc-400 mt-1 font-mono">
-                  <span>Secret Identity Code: <strong className="text-[#86f5f6]">{selectedCandidate.secret_code || "Code A"}</strong></span>
-                </div>
-              </div>
+          {/* Scoring Table displaying ONLY input column for active judge panel */}
+          <div className="overflow-x-auto rounded-2xl border border-zinc-800 bg-zinc-950 shadow-xl">
+            <table className="w-full text-left text-sm border-collapse font-mono">
+              <thead>
+                <tr className="border-b border-zinc-800 bg-zinc-900/60 text-zinc-300 font-bold uppercase text-xs">
+                  <th className="py-4 px-4 sm:px-6">Chest #</th>
+                  <th className="py-4 px-4 text-center">Code Letter</th>
+                  <th className="py-4 px-4 text-center bg-indigo-500/10 text-[#86f5f6] border-x border-zinc-800">
+                    judge {activeJudgePanel} mark
+                  </th>
+                  <th className="py-4 px-4 sm:px-6 text-right">Final Mark (Avg)</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-zinc-800/60">
+                {sortedDisplayCandidates.map((cand) => {
+                  const key = cand.id || cand.candidate_id;
+                  const chestNo = cand.chest_number || (isGroupEvent ? "Group" : "COG4011");
+                  const rawCode = cand.secret_code || "Code A";
+                  const codeLetter = rawCode.replace(/^Code\s*/i, "");
+                  const scoreVal = panelDraftScores[key] ?? "";
+                  const rowFinalMark = getRowFinalMark(cand);
 
-              {/* Raw Score Counter Display */}
-              <div className="bg-black p-4 rounded-2xl border border-zinc-800 text-center min-w-[160px]">
-                <span className="text-xs text-zinc-400 block uppercase font-bold">Raw Score</span>
-                <span className="text-4xl font-black font-mono text-[#f5f8a9]">
-                  {currentScore}
-                </span>
-                <span className="text-xs text-zinc-500 block font-mono">
-                  / 100 Points Max
-                </span>
-              </div>
+                  return (
+                    <tr key={key} className="hover:bg-zinc-900/40 transition-colors">
+                      {/* Chest # */}
+                      <td className="py-4 px-4 sm:px-6 font-bold text-white">
+                        {chestNo}
+                      </td>
+
+                      {/* Code Letter Pill */}
+                      <td className="py-4 px-4 text-center">
+                        <span className="inline-block px-4 py-1.5 rounded-xl border border-zinc-700 bg-zinc-900 text-white font-black text-sm shadow-inner min-w-[56px]">
+                          {codeLetter}
+                        </span>
+                      </td>
+
+                      {/* Targeted Input Column for active judge panel */}
+                      <td className="py-3 px-4 text-center bg-indigo-500/5 border-x border-zinc-800/80">
+                        <input
+                          type="number"
+                          min="0"
+                          max="100"
+                          step="any"
+                          placeholder="0-100"
+                          value={scoreVal}
+                          onChange={(e) => handleScoreChange(cand, e.target.value)}
+                          disabled={isSubmitted}
+                          className="w-24 sm:w-28 px-3 py-2.5 rounded-xl bg-black border border-zinc-800 text-center font-mono font-bold text-base text-white focus:outline-none focus:border-[#86f5f6] focus:ring-1 focus:ring-[#86f5f6] transition-all disabled:opacity-50 disabled:bg-zinc-900 shadow-inner"
+                        />
+                      </td>
+
+                      {/* Final Mark Average */}
+                      <td className="py-4 px-4 sm:px-6 text-right font-black font-mono text-base text-white">
+                        {rowFinalMark !== null ? (
+                          <span className="text-[#f5f8a9] bg-amber-500/10 px-3.5 py-1.5 rounded-xl border border-amber-500/30 inline-block shadow-sm">
+                            {rowFinalMark.toFixed(2)}
+                          </span>
+                        ) : (
+                          <span className="text-zinc-600 font-normal">-</span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Bottom Sorting Buttons */}
+          <div className="flex flex-wrap items-center justify-between gap-4 pt-2">
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                onClick={() => setSortBy("code")}
+                className={cn(
+                  "px-4 py-2.5 rounded-xl font-extrabold text-xs font-mono transition-all border shadow-sm flex items-center gap-2",
+                  sortBy === "code"
+                    ? "bg-[#86f5f6]/10 border-[#86f5f6] text-[#86f5f6]"
+                    : "bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-white hover:border-zinc-700"
+                )}
+              >
+                <ArrowUpDown className="w-3.5 h-3.5" /> Sort by Code Letter
+              </button>
+              <button
+                onClick={() => setSortBy("marks")}
+                className={cn(
+                  "px-4 py-2.5 rounded-xl font-extrabold text-xs font-mono transition-all border shadow-sm flex items-center gap-2",
+                  sortBy === "marks"
+                    ? "bg-[#86f5f6]/10 border-[#86f5f6] text-[#86f5f6]"
+                    : "bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-white hover:border-zinc-700"
+                )}
+              >
+                <ArrowUpDown className="w-3.5 h-3.5" /> Sort by Marks
+              </button>
             </div>
 
-            {/* Score Entry Console */}
-            <div className="space-y-6">
-              {/* Direct Numeric Input / Range Slider */}
-              <div className="bg-black p-6 rounded-2xl border border-zinc-800 space-y-4">
-                <div className="flex items-center justify-between">
-                  <label className="text-sm font-bold text-zinc-300 uppercase tracking-wider font-mono">
-                    Enter Raw Score (0 - 100)
-                  </label>
-                  <span className="text-xs font-mono text-zinc-400">
-                    Direct Score Input
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-4">
-                  <input
-                    type="range"
-                    min="0"
-                    max="100"
-                    value={currentScore}
-                    onChange={(e) => handleSetScore(Number(e.target.value))}
-                    disabled={isSubmitted}
-                    className="flex-1 accent-[#86f5f6] h-3 bg-zinc-900 rounded-lg cursor-pointer disabled:opacity-50"
-                  />
-                  <input
-                    type="number"
-                    min="0"
-                    max="100"
-                    value={currentScore}
-                    onChange={(e) => handleSetScore(Number(e.target.value))}
-                    disabled={isSubmitted}
-                    className="w-20 p-3 rounded-xl bg-zinc-900 border border-zinc-700 text-center font-mono font-bold text-xl text-[#86f5f6] focus:outline-none focus:border-[#86f5f6] disabled:opacity-50"
-                  />
-                </div>
-              </div>
-
-              {/* Quick Add Touch Adjustment Buttons (+1, +5, +10, Set 0, Undo) */}
-              <div className="bg-black p-6 rounded-2xl border border-zinc-800 space-y-4">
-                <div className="flex items-center justify-between">
-                  <h4 className="font-bold text-white text-sm flex items-center gap-2">
-                    <Edit3 className="w-4 h-4 text-[#86f5f6]" />
-                    <span>Quick Touch Adjustments</span>
-                  </h4>
-                  <span className="text-xs text-zinc-400 font-mono">
-                    History: {currentHistory.length} step(s)
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 pt-1">
-                  {/* +1 Point */}
-                  <button
-                    onClick={() => handleAddScore(1)}
-                    disabled={isSubmitted || currentScore >= 100}
-                    className={cn(
-                      "py-3.5 rounded-xl font-bold text-sm flex items-center justify-center gap-1 transition-all border font-mono",
-                      isSubmitted || currentScore >= 100
-                        ? "bg-zinc-900 border-zinc-800 text-zinc-600 cursor-not-allowed opacity-50"
-                        : "bg-[#86f5f6]/10 hover:bg-[#86f5f6]/20 border-[#86f5f6]/30 text-[#86f5f6]"
-                    )}
-                  >
-                    <Plus className="w-4 h-4" /> 1 Pt
-                  </button>
-
-                  {/* +5 Points */}
-                  <button
-                    onClick={() => handleAddScore(5)}
-                    disabled={isSubmitted || currentScore >= 100}
-                    className={cn(
-                      "py-3.5 rounded-xl font-bold text-sm flex items-center justify-center gap-1 transition-all border font-mono",
-                      isSubmitted || currentScore >= 100
-                        ? "bg-zinc-900 border-zinc-800 text-zinc-600 cursor-not-allowed opacity-50"
-                        : "bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black border-transparent"
-                    )}
-                  >
-                    <Plus className="w-4 h-4 text-black" /> 5 Pts
-                  </button>
-
-                  {/* +10 Points */}
-                  <button
-                    onClick={() => handleAddScore(10)}
-                    disabled={isSubmitted || currentScore >= 100}
-                    className={cn(
-                      "py-3.5 rounded-xl font-extrabold text-sm flex items-center justify-center gap-1 transition-all border font-mono",
-                      isSubmitted || currentScore >= 100
-                        ? "bg-zinc-900 border-zinc-800 text-zinc-600 cursor-not-allowed opacity-50"
-                        : "bg-indigo-600/30 hover:bg-indigo-600/40 border-indigo-500/50 text-indigo-200"
-                    )}
-                  >
-                    <Plus className="w-4 h-4" /> 10 Pts
-                  </button>
-
-                  {/* Reset to 0 */}
-                  <button
-                    onClick={() => handleSetScore(0)}
-                    disabled={isSubmitted || currentScore === 0}
-                    className={cn(
-                      "py-3.5 rounded-xl font-bold text-sm flex items-center justify-center gap-1 transition-all border font-mono",
-                      isSubmitted || currentScore === 0
-                        ? "bg-zinc-900 border-zinc-800 text-zinc-600 cursor-not-allowed opacity-50"
-                        : "bg-rose-500/10 hover:bg-rose-500/20 border-rose-500/30 text-rose-300"
-                    )}
-                  >
-                    Set 0
-                  </button>
-
-                  {/* Undo Button */}
-                  <button
-                    onClick={handleUndoScore}
-                    disabled={isSubmitted || currentHistory.length === 0}
-                    className={cn(
-                      "py-3.5 rounded-xl font-bold text-sm flex items-center justify-center gap-1 transition-all border font-mono",
-                      isSubmitted || currentHistory.length === 0
-                        ? "bg-zinc-900 border-zinc-800 text-zinc-600 cursor-not-allowed opacity-50"
-                        : "bg-zinc-900 hover:bg-zinc-800 border-zinc-700 text-zinc-200"
-                    )}
-                  >
-                    <RotateCcw className="w-4 h-4" /> Undo
-                  </button>
-                </div>
-              </div>
-            </div>
+            <span className="text-xs font-mono text-zinc-400">
+              Active Panel: <strong className="text-[#86f5f6]">Judge {activeJudgePanel} Tablet</strong>
+            </span>
           </div>
         </div>
       </main>

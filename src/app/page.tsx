@@ -84,7 +84,7 @@ export default function Home() {
               id: team.id,
               name: team.name,
               code: team.code || team.name.substring(0, 3).toUpperCase(),
-              total_points: team.total_points || 0,
+              total_points: typeof team.published_score === "number" ? team.published_score : (team.total_points || 0),
               gold_count: Math.max(team.gold_count || 0, goldCount),
               silver_count: Math.max(team.silver_count || 0, silverCount),
               color_hex: team.color_hex || "#86f5f6",
