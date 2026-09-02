@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { X, Printer, Search, CreditCard, QrCode } from "lucide-react";
 import { cn, formatCandidateNameWithPlace } from "@/lib/utils";
@@ -34,6 +34,7 @@ interface CandidateIdCardsSubportalProps {
   candidateGroups: CandidateGroupLike[];
   candidates: Candidate[];
   teams: Team[];
+  initialSearchQuery?: string;
 }
 
 export function CandidateIdCardsSubportal({
@@ -42,11 +43,18 @@ export function CandidateIdCardsSubportal({
   candidateGroups,
   candidates,
   teams,
+  initialSearchQuery = "",
 }: CandidateIdCardsSubportalProps) {
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchQuery, setSearchQuery] = useState(initialSearchQuery);
   const [selectedSection, setSelectedSection] = useState<"ALL" | "Hizone" | "Pzone" | "Dzone">("ALL");
   const [selectedTeam, setSelectedTeam] = useState<string>("ALL");
   const [imgErrorMap, setImgErrorMap] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    if (isOpen) {
+      setSearchQuery(initialSearchQuery || "");
+    }
+  }, [isOpen, initialSearchQuery]);
 
   // Consolidate candidate data across onboarded candidates and event registrations
   const allCards = useMemo(() => {

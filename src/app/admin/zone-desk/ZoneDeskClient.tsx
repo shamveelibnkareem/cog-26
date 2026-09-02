@@ -17,6 +17,8 @@ import {
   fetchCandidates,
   deleteRegistration,
   deleteCandidate,
+  insertCandidate,
+  updateCandidate,
   subscribeToRegistrations,
   subscribeToCandidates,
   isSupabaseConfigured,
@@ -37,6 +39,12 @@ import {
   ChevronUp,
   Radio,
   CreditCard,
+  Pencil,
+  Printer,
+  UserPlus,
+  RefreshCw,
+  Menu,
+  Sparkles,
 } from "lucide-react";
 import { cn, formatCandidateNameWithPlace } from "@/lib/utils";
 import { QRCodeSVG } from "qrcode.react";
@@ -65,6 +73,9 @@ interface ZoneDeskClientProps {
   initialEvents: CompetitionEvent[];
   initialRegistrations: EventCandidate[];
   initialCandidates?: Candidate[];
+  onRecalculateRanks?: () => void;
+  onReloadData?: () => void;
+  onOpenMobileSidebar?: () => void;
 }
 
 export function ZoneDeskClient({
@@ -72,6 +83,9 @@ export function ZoneDeskClient({
   initialEvents,
   initialRegistrations,
   initialCandidates = [],
+  onRecalculateRanks,
+  onReloadData,
+  onOpenMobileSidebar,
 }: ZoneDeskClientProps) {
   const router = useRouter();
   const [candidates, setCandidates] = useState<Candidate[]>(initialCandidates);
@@ -82,6 +96,26 @@ export function ZoneDeskClient({
   const [isRealtimeActive, setIsRealtimeActive] = useState(false);
   const [selectedQrCandidate, setSelectedQrCandidate] = useState<EventCandidate | null>(null);
   const [showIdCardPortal, setShowIdCardPortal] = useState(false);
+  const [idCardFilterPrefill, setIdCardFilterPrefill] = useState("");
+
+  // Merged Header Action Modals: New Participant, Edit, Groups
+  const [showNewParticipantModal, setShowNewParticipantModal] = useState(false);
+  const [newCandName, setNewCandName] = useState("");
+  const [newCandPlace, setNewCandPlace] = useState("");
+  const [newCandChest, setNewCandChest] = useState("");
+  const [newCandTeam, setNewCandTeam] = useState("");
+  const [newCandSection, setNewCandSection] = useState<"Hizone" | "Pzone" | "Dzone">("Hizone");
+  const [isSavingNewCand, setIsSavingNewCand] = useState(false);
+
+  const [editingCandidate, setEditingCandidate] = useState<CandidateGroup | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editPlace, setEditPlace] = useState("");
+  const [editChest, setEditChest] = useState("");
+  const [editTeam, setEditTeam] = useState("");
+  const [editSection, setEditSection] = useState<"Hizone" | "Pzone" | "Dzone">("Hizone");
+  const [isSavingEditCand, setIsSavingEditCand] = useState(false);
+
+  const [showGroupsModal, setShowGroupsModal] = useState(false);
 
   // Filters
   const [searchQuery, setSearchQuery] = useState("");
@@ -200,12 +234,12 @@ export function ZoneDeskClient({
       return next;
     });
     setLastRemovedId((current) => (current === id ? null : current));
-    showToast(`✓ Restored candidate registration for ${pending.candidateName}`);
+    showToast(`Restored candidate registration for ${pending.candidateName}.`);
   };
 
   // Completely Delete Candidate Profile & All Mapped Events
   const handleAdminDeleteCandidate = async (group: CandidateGroup) => {
-    const confirmMsg = `Are you sure you want to completely delete candidate "${group.candidateName}" [Chest No: ${group.chestNumber}]?\n\nThis will permanently delete their candidate profile from the database and remove all ${group.registrations.length} assigned competition event(s).`;
+    const confirmMsg = `Are you sure you want to delete candidate "${group.candidateName}" [Chest No: ${group.chestNumber}]?\n\nThis will permanently delete their profile and remove all ${group.registrations.length} assigned competition event(s).`;
     if (!window.confirm(confirmMsg)) return;
 
     const candId = group.candidateId || group.registrations[0]?.candidate_id || group.groupKey;
@@ -215,7 +249,126 @@ export function ZoneDeskClient({
     setRegistrations((prev) => prev.filter((r) => r.candidate_id !== candId && r.chest_number !== chestNo));
 
     await deleteCandidate(candId, chestNo);
-    showToast(`✓ Completely deleted candidate profile for "${group.candidateName}"!`);
+    showToast(`Deleted candidate profile for "${group.candidateName}".`);
+    if (onReloadData) onReloadData();
+  };
+
+  // Print single candidate ID card
+  const handlePrintSingleIdCard = (group: CandidateGroup) => {
+    const query = group.chestNumber && group.chestNumber !== "COG4011" ? group.chestNumber : group.candidateName;
+    setIdCardFilterPrefill(query);
+    setShowIdCardPortal(true);
+  };
+
+  // Handle Onboarding New Participant
+  const handleSaveNewParticipant = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newCandName.trim()) {
+      showToast("Candidate name is required.");
+      return;
+    }
+    const teamName = newCandTeam || (teams[0]?.name || "SCALARX");
+    const teamObj = findTeam(teamName);
+    const chestNo = newCandChest.trim() || `COG${1000 + candidates.length + 1}`;
+
+    setIsSavingNewCand(true);
+    try {
+      const created = await insertCandidate({
+        name: newCandName.trim(),
+        place: newCandPlace.trim() || undefined,
+        chest_number: chestNo,
+        team_name: teamName,
+        team_color: teamObj?.color_hex || "#86f5f6",
+        section: newCandSection,
+      });
+
+      setCandidates((prev) => [created, ...prev]);
+      setShowNewParticipantModal(false);
+      setNewCandName("");
+      setNewCandPlace("");
+      setNewCandChest("");
+      showToast(`Candidate "${created.name}" onboarded successfully.`);
+      if (onReloadData) onReloadData();
+    } catch (err: any) {
+      console.error("Error creating candidate:", err);
+      showToast("Failed to create candidate.");
+    } finally {
+      setIsSavingNewCand(false);
+    }
+  };
+
+  // Handle Editing Candidate Profile
+  const handleOpenEditCandidate = (group: CandidateGroup) => {
+    setEditingCandidate(group);
+    setEditName(group.candidateName);
+    setEditPlace(group.place || "");
+    setEditChest(group.chestNumber);
+    setEditTeam(group.teamName);
+    setEditSection((group.section as any) || "Hizone");
+  };
+
+  const handleSaveEditCandidate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingCandidate || !editName.trim()) {
+      showToast("Candidate name is required.");
+      return;
+    }
+
+    const candId = editingCandidate.candidateId || editingCandidate.groupKey;
+    const oldChest = editingCandidate.chestNumber;
+    const newChest = editChest.trim() || oldChest;
+    const teamObj = findTeam(editTeam);
+
+    setIsSavingEditCand(true);
+    try {
+      await updateCandidate(candId, oldChest, {
+        name: editName.trim(),
+        place: editPlace.trim(),
+        chest_number: newChest,
+        team_name: editTeam,
+        team_color: teamObj?.color_hex || "#86f5f6",
+        section: editSection,
+      });
+
+      setCandidates((prev) =>
+        prev.map((c) =>
+          c.id === candId || c.chest_number === oldChest
+            ? {
+                ...c,
+                name: editName.trim(),
+                place: editPlace.trim(),
+                chest_number: newChest,
+                team_name: editTeam,
+                section: editSection,
+              }
+            : c
+        )
+      );
+
+      setRegistrations((prev) =>
+        prev.map((r) =>
+          r.candidate_id === candId || r.chest_number === oldChest
+            ? {
+                ...r,
+                candidate_name: editName.trim(),
+                chest_number: newChest,
+                team_name: editTeam,
+                section: editSection,
+                place: editPlace.trim(),
+              }
+            : r
+        )
+      );
+
+      setEditingCandidate(null);
+      showToast(`Candidate "${editName.trim()}" profile updated.`);
+      if (onReloadData) onReloadData();
+    } catch (err: any) {
+      console.error("Error updating candidate:", err);
+      showToast("Failed to update candidate.");
+    } finally {
+      setIsSavingEditCand(false);
+    }
   };
 
   const toggleRowExpansion = (key: string) => {
@@ -359,19 +512,59 @@ export function ZoneDeskClient({
       {/* Inner Control Header */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 pb-4 border-b border-zinc-900">
         <div className="flex items-center gap-3">
+          {onOpenMobileSidebar && (
+            <button
+              onClick={onOpenMobileSidebar}
+              className="lg:hidden p-2 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-300 hover:text-white"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+          )}
           <div>
             <h3 className="text-xl font-bold text-white flex items-center gap-2 font-mono">
-              <Layers className="w-5 h-5 text-[#86f5f6]" /> Zone Desk Operations
+              <Layers className="w-5 h-5 text-[#86f5f6]" /> Participants & Zone Desk
             </h3>
             <p className="text-xs text-zinc-400 mt-0.5 font-mono">
-              Live incoming participant lineup & check-in monitoring ({uniqueCandidatesCount} Candidates)
+              Live incoming participant lineup, candidate management & check-in monitoring ({uniqueCandidatesCount} Candidates)
             </p>
           </div>
         </div>
 
         <div className="flex items-center gap-2.5 flex-wrap">
+          {onRecalculateRanks && (
+            <button
+              onClick={onRecalculateRanks}
+              className="inline-flex items-center gap-1.5 text-xs font-mono font-bold px-3 py-2.5 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-300 hover:text-white hover:border-[#86f5f6]/40 transition-all shadow-sm"
+            >
+              <RotateCcw className="w-3.5 h-3.5 text-[#86f5f6]" /> Recalculate Ranks
+            </button>
+          )}
+          {onReloadData && (
+            <button
+              onClick={onReloadData}
+              className="p-2.5 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-400 hover:text-[#86f5f6] hover:border-[#86f5f6]/40 transition-all shadow-sm"
+              title="Refresh Live Data"
+            >
+              <RefreshCw className="w-4 h-4" />
+            </button>
+          )}
           <button
-            onClick={() => setShowIdCardPortal(true)}
+            onClick={() => setShowGroupsModal(true)}
+            className="px-3.5 py-2.5 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-300 hover:text-white font-extrabold text-xs transition-all flex items-center gap-1.5"
+          >
+            <Users className="w-3.5 h-3.5 text-[#86f5f6]" /> Groups
+          </button>
+          <button
+            onClick={() => setShowNewParticipantModal(true)}
+            className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold text-xs transition-all hover:scale-105 shadow-md flex items-center gap-1.5"
+          >
+            <UserPlus className="w-4 h-4 text-black" /> New Participant
+          </button>
+          <button
+            onClick={() => {
+              setIdCardFilterPrefill("");
+              setShowIdCardPortal(true);
+            }}
             className="inline-flex items-center gap-1.5 text-xs font-mono font-bold px-3.5 py-2.5 rounded-xl bg-zinc-900 border border-zinc-800 text-[#86f5f6] hover:text-white hover:border-[#86f5f6]/40 transition-all shadow-sm"
           >
             <CreditCard className="w-4 h-4 text-[#86f5f6]" /> Generate Candidate ID Cards
@@ -539,26 +732,42 @@ export function ZoneDeskClient({
                           {group.registrations.length} {group.registrations.length === 1 ? "Event" : "Events"}
                         </td>
                         <td className="py-2.5 px-4 text-right">
-                          <div className="flex items-center justify-end gap-2 font-mono" onClick={(e) => e.stopPropagation()}>
+                          <div className="flex items-center justify-end gap-1.5 font-mono" onClick={(e) => e.stopPropagation()}>
                             <button
-                              onClick={() => setSelectedQrCandidate(group.registrations[0] || { candidate_name: group.candidateName, chest_number: group.chestNumber, team_name: group.teamName, section: group.section, candidate_id: group.groupKey, event_id: "general" } as any)}
-                              className="p-1 rounded bg-zinc-900 text-zinc-400 hover:text-[#86f5f6] hover:bg-zinc-800 transition-colors"
+                              onClick={() => handlePrintSingleIdCard(group)}
+                              className="p-1.5 rounded bg-zinc-900 text-zinc-400 hover:text-[#86f5f6] hover:bg-zinc-800 transition-colors"
+                              title="Print Candidate ID Card"
+                            >
+                              <Printer className="w-4 h-4 text-[#86f5f6]" />
+                            </button>
+
+                            <button
+                              onClick={() => setSelectedQrCandidate(group.registrations[0] || { candidate_name: group.candidateName, chest_number: group.chestNumber, team_name: group.teamName, section: group.section, candidate_id: group.candidateId || group.groupKey, event_id: "general" } as any)}
+                              className="p-1.5 rounded bg-zinc-900 text-zinc-400 hover:text-[#86f5f6] hover:bg-zinc-800 transition-colors"
                               title="View Dynamic QR Pass"
                             >
                               <QrCode className="w-4 h-4" />
                             </button>
 
                             <button
+                              onClick={() => handleOpenEditCandidate(group)}
+                              className="p-1.5 rounded bg-zinc-900 text-zinc-400 hover:text-amber-400 hover:bg-zinc-800 transition-colors"
+                              title="Edit candidate profile"
+                            >
+                              <Pencil className="w-4 h-4 text-amber-400" />
+                            </button>
+
+                            <button
                               onClick={() => handleAdminDeleteCandidate(group)}
-                              className="p-1 rounded bg-zinc-900 text-zinc-400 hover:text-rose-400 hover:bg-zinc-800 transition-colors"
+                              className="p-1.5 rounded bg-zinc-900 text-zinc-400 hover:text-rose-400 hover:bg-zinc-800 transition-colors"
                               title="Delete candidate profile"
                             >
-                              <Trash2 className="w-4 h-4" />
+                              <Trash2 className="w-4 h-4 text-rose-400" />
                             </button>
 
                             <button
                               onClick={() => toggleRowExpansion(group.groupKey)}
-                              className="p-1 rounded bg-zinc-900 text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors"
+                              className="p-1.5 rounded bg-zinc-900 text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors"
                               title={isExpanded ? "Collapse event details" : "Expand event details"}
                             >
                               {isExpanded ? (
@@ -696,6 +905,324 @@ export function ZoneDeskClient({
         </div>
       )}
 
+      {/* New Participant Modal */}
+      {showNewParticipantModal && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-zinc-950 border border-zinc-800 rounded-2xl max-w-md w-full p-6 space-y-4 relative font-mono shadow-2xl">
+            <button
+              onClick={() => setShowNewParticipantModal(false)}
+              className="absolute top-4 right-4 p-1.5 text-zinc-400 hover:text-white rounded-lg bg-zinc-900 border border-zinc-800 transition-colors"
+            >
+              <X className="w-4 h-4 text-zinc-300" />
+            </button>
+
+            <div className="border-b border-zinc-900 pb-3">
+              <span className="text-[10px] uppercase font-bold text-[#86f5f6]">
+                Participant Onboarding
+              </span>
+              <h2 className="text-lg font-bold text-white pt-0.5">
+                Register New Candidate
+              </h2>
+              <p className="text-xs text-zinc-400">
+                Add candidate profile to festival registry and zone database
+              </p>
+            </div>
+
+            <form onSubmit={handleSaveNewParticipant} className="space-y-3.5 text-xs">
+              <div>
+                <label className="text-[10px] font-bold text-zinc-400 uppercase block mb-1">
+                  Full Name *
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. John Doe"
+                  value={newCandName}
+                  onChange={(e) => setNewCandName(e.target.value)}
+                  className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3.5 py-2 text-white focus:outline-none focus:border-[#86f5f6]"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-[10px] font-bold text-zinc-400 uppercase block mb-1">
+                    Place / Town
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Calicut"
+                    value={newCandPlace}
+                    onChange={(e) => setNewCandPlace(e.target.value)}
+                    className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3.5 py-2 text-white focus:outline-none focus:border-[#86f5f6]"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-[10px] font-bold text-zinc-400 uppercase block mb-1">
+                    Chest Number
+                  </label>
+                  <input
+                    type="text"
+                    placeholder={`e.g. COG${1000 + candidates.length + 1}`}
+                    value={newCandChest}
+                    onChange={(e) => setNewCandChest(e.target.value)}
+                    className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3.5 py-2 text-white focus:outline-none focus:border-[#86f5f6]"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-[10px] font-bold text-zinc-400 uppercase block mb-1">
+                    Team / House *
+                  </label>
+                  <select
+                    value={newCandTeam || (teams[0]?.name || "")}
+                    onChange={(e) => setNewCandTeam(e.target.value)}
+                    className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-[#86f5f6]"
+                  >
+                    {teams.map((t) => (
+                      <option key={t.id} value={t.name}>
+                        {t.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="text-[10px] font-bold text-zinc-400 uppercase block mb-1">
+                    Zone / Section *
+                  </label>
+                  <select
+                    value={newCandSection}
+                    onChange={(e) => setNewCandSection(e.target.value as any)}
+                    className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-[#86f5f6]"
+                  >
+                    <option value="Hizone">Hizone (Senior)</option>
+                    <option value="Pzone">Pzone (Primary)</option>
+                    <option value="Dzone">Dzone (Degree)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-zinc-900">
+                <button
+                  type="button"
+                  onClick={() => setShowNewParticipantModal(false)}
+                  className="px-4 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-400 hover:text-white transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingNewCand}
+                  className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold hover:scale-105 transition-all disabled:opacity-50"
+                >
+                  {isSavingNewCand ? "Saving..." : "Create Participant"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Candidate Modal */}
+      {editingCandidate && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-zinc-950 border border-zinc-800 rounded-2xl max-w-md w-full p-6 space-y-4 relative font-mono shadow-2xl">
+            <button
+              onClick={() => setEditingCandidate(null)}
+              className="absolute top-4 right-4 p-1.5 text-zinc-400 hover:text-white rounded-lg bg-zinc-900 border border-zinc-800 transition-colors"
+            >
+              <X className="w-4 h-4 text-zinc-300" />
+            </button>
+
+            <div className="border-b border-zinc-900 pb-3">
+              <span className="text-[10px] uppercase font-bold text-amber-400">
+                Candidate Management
+              </span>
+              <h2 className="text-lg font-bold text-white pt-0.5">
+                Edit Candidate Profile
+              </h2>
+              <p className="text-xs text-zinc-400">
+                Update candidate details and sync across all enrolled competitions
+              </p>
+            </div>
+
+            <form onSubmit={handleSaveEditCandidate} className="space-y-3.5 text-xs">
+              <div>
+                <label className="text-[10px] font-bold text-zinc-400 uppercase block mb-1">
+                  Full Name *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editName}
+                  onChange={(e) => setEditName(e.target.value)}
+                  className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3.5 py-2 text-white focus:outline-none focus:border-[#86f5f6]"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-[10px] font-bold text-zinc-400 uppercase block mb-1">
+                    Place / Town
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Calicut"
+                    value={editPlace}
+                    onChange={(e) => setEditPlace(e.target.value)}
+                    className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3.5 py-2 text-white focus:outline-none focus:border-[#86f5f6]"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-[10px] font-bold text-zinc-400 uppercase block mb-1">
+                    Chest Number *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={editChest}
+                    onChange={(e) => setEditChest(e.target.value)}
+                    className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3.5 py-2 text-white focus:outline-none focus:border-[#86f5f6]"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-[10px] font-bold text-zinc-400 uppercase block mb-1">
+                    Team / House *
+                  </label>
+                  <select
+                    value={editTeam}
+                    onChange={(e) => setEditTeam(e.target.value)}
+                    className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-[#86f5f6]"
+                  >
+                    {teams.map((t) => (
+                      <option key={t.id} value={t.name}>
+                        {t.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="text-[10px] font-bold text-zinc-400 uppercase block mb-1">
+                    Zone / Section *
+                  </label>
+                  <select
+                    value={editSection}
+                    onChange={(e) => setEditSection(e.target.value as any)}
+                    className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-[#86f5f6]"
+                  >
+                    <option value="Hizone">Hizone (Senior)</option>
+                    <option value="Pzone">Pzone (Primary)</option>
+                    <option value="Dzone">Dzone (Degree)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-zinc-900">
+                <button
+                  type="button"
+                  onClick={() => setEditingCandidate(null)}
+                  className="px-4 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-400 hover:text-white transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingEditCand}
+                  className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold hover:scale-105 transition-all disabled:opacity-50"
+                >
+                  {isSavingEditCand ? "Saving..." : "Update Profile"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Groups Lineup Overview Modal */}
+      {showGroupsModal && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-zinc-950 border border-zinc-800 rounded-2xl max-w-2xl w-full p-6 space-y-4 relative font-mono shadow-2xl max-h-[85vh] flex flex-col">
+            <button
+              onClick={() => setShowGroupsModal(false)}
+              className="absolute top-4 right-4 p-1.5 text-zinc-400 hover:text-white rounded-lg bg-zinc-900 border border-zinc-800 transition-colors"
+            >
+              <X className="w-4 h-4 text-zinc-300" />
+            </button>
+
+            <div className="border-b border-zinc-900 pb-3">
+              <span className="text-[10px] uppercase font-bold text-[#86f5f6]">
+                Group Competitions
+              </span>
+              <h2 className="text-lg font-bold text-white pt-0.5">
+                Group Events & Team Lineups
+              </h2>
+              <p className="text-xs text-zinc-400">
+                Registered teams and members participating in group category events
+              </p>
+            </div>
+
+            <div className="overflow-y-auto space-y-3 flex-1 pr-1 custom-scrollbar">
+              {events.filter((e) => e.event_type === "Group" || (e as any).is_group_event || (e.group_size && e.group_size > 1)).length === 0 ? (
+                <div className="py-8 text-center text-zinc-500 text-xs">
+                  No group category events currently scheduled.
+                </div>
+              ) : (
+                events
+                  .filter((e) => e.event_type === "Group" || (e as any).is_group_event || (e.group_size && e.group_size > 1))
+                  .map((grpEvt) => {
+                    const evtRegs = registrations.filter((r) => r.event_id === grpEvt.id);
+                    const teamsWithCandidates = teams.map((t) => ({
+                      team: t,
+                      members: evtRegs.filter((r) => r.team_name.toLowerCase() === t.name.toLowerCase()),
+                    })).filter((x) => x.members.length > 0);
+
+                    return (
+                      <div key={grpEvt.id} className="p-4 bg-zinc-900/50 rounded-xl border border-zinc-800/80 space-y-2.5">
+                        <div className="flex items-center justify-between">
+                          <h4 className="font-bold text-white text-sm">
+                            {grpEvt.name}
+                          </h4>
+                          <span className="text-[10px] px-2 py-0.5 rounded bg-zinc-800 text-[#86f5f6] font-bold">
+                            Venue: {grpEvt.venue || "Stage"}
+                          </span>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                          {teamsWithCandidates.length === 0 ? (
+                            <div className="text-zinc-500 italic col-span-2 py-1">
+                              No team members enrolled yet.
+                            </div>
+                          ) : (
+                            teamsWithCandidates.map(({ team, members }) => (
+                              <div key={team.id} className="p-2.5 bg-black/50 border border-zinc-850 rounded-lg">
+                                <div className="flex items-center justify-between text-xs font-bold text-zinc-200 mb-1">
+                                  <span style={{ color: team.color_hex || "#86f5f6" }}>{team.name}</span>
+                                  <span className="text-[10px] text-zinc-400">{members.length} members</span>
+                                </div>
+                                <div className="text-[10px] text-zinc-400 truncate">
+                                  {members.map((m) => m.candidate_name).join(", ")}
+                                </div>
+                              </div>
+                            ))
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Candidate ID Cards & Badges Generator Subportal */}
       <CandidateIdCardsSubportal
         isOpen={showIdCardPortal}
@@ -703,6 +1230,7 @@ export function ZoneDeskClient({
         candidateGroups={groupedCandidates}
         candidates={candidates}
         teams={teams}
+        initialSearchQuery={idCardFilterPrefill}
       />
     </div>
   );

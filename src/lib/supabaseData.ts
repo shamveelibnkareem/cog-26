@@ -477,6 +477,7 @@ export async function fetchEvents(): Promise<CompetitionEvent[]> {
         max_per_team: Number(e.max_per_team) || (e.event_type === "Group" ? 1 : (e.category === "Off-Stage" ? 3 : 2)),
         publish_sequence: typeof e.publish_sequence === "number" ? e.publish_sequence : typeof e.publish_sequence === "string" ? parseInt(e.publish_sequence, 10) : undefined,
         publication_status: e.publication_status,
+        locked_judges: Array.isArray(e.locked_judges) ? e.locked_judges : (typeof e.locked_judges === "string" ? JSON.parse(e.locked_judges || "[]") : []),
       };
     });
   } catch (err) {
@@ -671,6 +672,77 @@ export async function deleteCandidate(candidateId: string, chestNumber?: string)
     return true;
   } catch (err: any) {
     console.error("Error deleting candidate:", err?.message || err);
+    return false;
+  }
+}
+
+/**
+ * Update candidate profile and sync across candidates and event_candidates tables.
+ */
+export async function updateCandidate(
+  candidateId: string,
+  chestNumber: string,
+  updates: {
+    name?: string;
+    place?: string;
+    chest_number?: string;
+    team_name?: string;
+    team_color?: string;
+    section?: "Hizone" | "Pzone" | "Dzone" | string;
+  }
+): Promise<boolean> {
+  if (!isSupabaseConfigured()) return true;
+
+  try {
+    const supabase = createClient();
+    const candPayload: any = {};
+    if (updates.name) candPayload.name = updates.name;
+    if (updates.place !== undefined) candPayload.place = updates.place;
+    if (updates.chest_number) {
+      candPayload.chest_no = updates.chest_number;
+      candPayload.chest_number = updates.chest_number;
+    }
+    if (updates.team_name) candPayload.team_name = updates.team_name;
+    if (updates.team_color) candPayload.team_color = updates.team_color;
+    if (updates.section) candPayload.zone = updates.section;
+
+    let candQuery = supabase.from("candidates").update(candPayload);
+    if (candidateId && chestNumber) {
+      candQuery = candQuery.or(`id.eq.${candidateId},chest_no.eq.${chestNumber},chest_number.eq.${chestNumber}`);
+    } else if (chestNumber) {
+      candQuery = candQuery.or(`chest_no.eq.${chestNumber},chest_number.eq.${chestNumber}`);
+    } else {
+      candQuery = candQuery.eq("id", candidateId);
+    }
+    const { error: err1 } = await candQuery;
+    if (err1) {
+      console.error("[Supabase Update Error (candidates)]:", err1.message);
+    }
+
+    const regPayload: any = {};
+    if (updates.name) regPayload.candidate_name = updates.name;
+    if (updates.place !== undefined) regPayload.place = updates.place;
+    if (updates.chest_number) regPayload.chest_number = updates.chest_number;
+    if (updates.team_name) regPayload.team_name = updates.team_name;
+    if (updates.team_color) regPayload.team_color = updates.team_color;
+    if (updates.section) regPayload.section = updates.section;
+
+    let regQuery = supabase.from("event_candidates").update(regPayload);
+    if (candidateId && chestNumber) {
+      regQuery = regQuery.or(`candidate_id.eq.${candidateId},chest_number.eq.${chestNumber}`);
+    } else if (chestNumber) {
+      regQuery = regQuery.eq("chest_number", chestNumber);
+    } else {
+      regQuery = regQuery.eq("candidate_id", candidateId);
+    }
+    const { error: err2 } = await regQuery;
+    if (err2) {
+      console.error("[Supabase Update Error (event_candidates)]:", err2.message);
+    }
+
+    return true;
+  } catch (err: any) {
+    console.error("Error updating candidate:", err?.message || err);
     return false;
   }
 }
@@ -1732,6 +1804,72 @@ export async function insertEvent(event: CompetitionEvent): Promise<CompetitionE
 }
 
 /**
+ * Update dynamic max judges count for an event in Supabase `events` table.
+ */
+export async function updateEventMaxJudges(eventId: string, maxJudges: number): Promise<boolean> {
+  if (!isSupabaseConfigured()) return true;
+  try {
+    const supabase = createClient();
+    const { error } = await supabase
+      .from("events")
+      .update({ max_judges: Math.max(1, Math.min(5, maxJudges)) })
+      .eq("id", eventId);
+    if (error) {
+      console.error("Failed to update max_judges:", error);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.error("Error updating max_judges:", err);
+    return false;
+  }
+}
+
+/**
+ * Lock a judge slot (1, 2, 3...) in Supabase events table for real-time tablet presence.
+ */
+export async function lockJudgeSlot(eventId: string, panelNumber: number): Promise<boolean> {
+  if (!isSupabaseConfigured()) return true;
+  try {
+    const supabase = createClient();
+    const { data: evt } = await supabase.from("events").select("locked_judges").eq("id", eventId).maybeSingle();
+    let currentLocks: number[] = [];
+    if (evt && Array.isArray(evt.locked_judges)) {
+      currentLocks = evt.locked_judges;
+    }
+    if (!currentLocks.includes(panelNumber)) {
+      currentLocks.push(panelNumber);
+    }
+    await supabase.from("events").update({ locked_judges: currentLocks }).eq("id", eventId);
+    return true;
+  } catch (err) {
+    console.error("Error locking judge slot:", err);
+    return false;
+  }
+}
+
+/**
+ * Release a locked judge slot when judge leaves or changes slot.
+ */
+export async function releaseJudgeSlot(eventId: string, panelNumber: number): Promise<boolean> {
+  if (!isSupabaseConfigured()) return true;
+  try {
+    const supabase = createClient();
+    const { data: evt } = await supabase.from("events").select("locked_judges").eq("id", eventId).maybeSingle();
+    let currentLocks: number[] = [];
+    if (evt && Array.isArray(evt.locked_judges)) {
+      currentLocks = evt.locked_judges;
+    }
+    const updatedLocks = currentLocks.filter((p) => p !== panelNumber);
+    await supabase.from("events").update({ locked_judges: updatedLocks }).eq("id", eventId);
+    return true;
+  } catch (err) {
+    console.error("Error releasing judge slot:", err);
+    return false;
+  }
+}
+
+/**
  * Judge submits evaluation marks out of 100 for candidates.
  * Updates candidates and event status to PENDING_ADMIN_APPROVAL (NOT published publicly yet).
  */
@@ -1769,11 +1907,11 @@ export async function submitJudgeMarks(
 }
 
 /**
- * Submit raw judge scores for individual judge panels (Judge 1, 2, or 3) concurrently.
+ * Submit raw judge scores for individual judge panels (Judge 1, 2, 3, etc.) concurrently.
  */
 export async function submitJudgeRawScores(
   eventId: string,
-  scores: Array<{ id?: string; candidate_id: string; chest_number?: string; rawScore: number; judgePanel?: 1 | 2 | 3 }>
+  scores: Array<{ id?: string; candidate_id: string; chest_number?: string; rawScore: number; judgePanel?: number }>
 ): Promise<boolean> {
   if (!isSupabaseConfigured()) return true;
 
@@ -1785,29 +1923,28 @@ export async function submitJudgeRawScores(
       if (!candId) continue;
 
       const numScore = Number(item.rawScore) || 0;
-      const judgePanel = item.judgePanel;
+      const judgePanel = item.judgePanel || 1;
 
       // 1. Fetch current candidate record to check existing judge marks
       const { data: existingReg } = await supabase
         .from("event_candidates")
-        .select("mark_judge_1, mark_judge_2, mark_judge_3")
+        .select("mark_judge_1, mark_judge_2, mark_judge_3, mark_judge_4, mark_judge_5")
         .eq("event_id", eventId)
         .eq("candidate_id", candId)
         .maybeSingle();
 
-      let m1 = existingReg?.mark_judge_1 ?? null;
-      let m2 = existingReg?.mark_judge_2 ?? null;
-      let m3 = existingReg?.mark_judge_3 ?? null;
+      const marksMap: Record<string, number | null> = {
+        mark_judge_1: existingReg?.mark_judge_1 ?? null,
+        mark_judge_2: existingReg?.mark_judge_2 ?? null,
+        mark_judge_3: existingReg?.mark_judge_3 ?? null,
+        mark_judge_4: (existingReg as any)?.mark_judge_4 ?? null,
+        mark_judge_5: (existingReg as any)?.mark_judge_5 ?? null,
+      };
 
-      if (judgePanel === 1) m1 = numScore;
-      else if (judgePanel === 2) m2 = numScore;
-      else if (judgePanel === 3) m3 = numScore;
-      else {
-        m1 = numScore;
-      }
+      marksMap[`mark_judge_${judgePanel}`] = numScore;
 
       // Calculate final mark average across all submitted valid judge marks
-      const validMarks = [m1, m2, m3].filter((s) => typeof s === "number" && !isNaN(s)) as number[];
+      const validMarks = Object.values(marksMap).filter((s) => typeof s === "number" && s !== null && !isNaN(s as number)) as number[];
       const avgScore = validMarks.length > 0
         ? Number((validMarks.reduce((a, b) => a + b, 0) / validMarks.length).toFixed(2))
         : numScore;
@@ -1821,9 +1958,9 @@ export async function submitJudgeRawScores(
         marks_out_of_100: avgScore,
       };
 
-      if (m1 !== null) updateFields.mark_judge_1 = m1;
-      if (m2 !== null) updateFields.mark_judge_2 = m2;
-      if (m3 !== null) updateFields.mark_judge_3 = m3;
+      Object.entries(marksMap).forEach(([k, v]) => {
+        if (v !== null) updateFields[k] = v;
+      });
 
       await supabase
         .from("event_candidates")
@@ -2097,6 +2234,34 @@ export async function revokeEventPublication(
       const candIds = cands.map((c) => c.candidate_id).filter(Boolean);
       if (candIds.length > 0) {
         await supabase.from("prize_claims").delete().in("candidate_id", candIds);
+      }
+    }
+
+    // 4. Auto-recalculate & sync public leaderboard points from remaining PUBLISHED events
+    const { data: allPubCandidates } = await supabase
+      .from("event_candidates")
+      .select("event_id, candidate_id, team_name, points_awarded, section, status, publication_status")
+      .or("publication_status.eq.published,status.eq.PUBLISHED")
+      .neq("event_id", eventId);
+
+    const { data: allPubEvents } = await supabase
+      .from("events")
+      .select("id, event_type, is_group_event, group_size")
+      .or("publication_status.eq.published,status.eq.PUBLISHED")
+      .neq("id", eventId);
+
+    const teamTotalsMap = calculateTeamTotalsFromCandidates(allPubCandidates || [], allPubEvents || []);
+
+    const { data: allTeams } = await supabase.from("teams").select("id, name, zone_points");
+    if (allTeams) {
+      for (const teamRow of allTeams) {
+        const totals = teamTotalsMap.get(teamRow.name) || { total: 0, hizone: 0, pzone: 0, dzone: 0 };
+        const updatedZp = {
+          HI_ZONE_CAMPUS: totals.hizone,
+          P_ZONE: totals.pzone,
+          D_ZONE: totals.dzone,
+        };
+        await updateTeamPoints(teamRow.id, totals.total, undefined, undefined, undefined, updatedZp, totals.total);
       }
     }
 

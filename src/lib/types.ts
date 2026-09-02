@@ -60,6 +60,7 @@ export interface CompetitionEvent {
   publish_sequence?: number;
   is_group_event?: boolean;
   group_size?: number;
+  locked_judges?: number[];
 }
 
 export interface EventCandidate {

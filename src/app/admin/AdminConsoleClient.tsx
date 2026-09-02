@@ -256,17 +256,13 @@ export function AdminConsoleClient({
   const [prizeClaims, setPrizeClaims] = useState<PrizeClaim[]>(initialPrizeClaims);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
-  // Sidebar Active Tab State: 8 unified ERP views
-  type TabType = "dashboard" | "stages" | "participants" | "teams" | "competitions" | "publish" | "topscorers" | "zonedesk";
+  // Sidebar Active Tab State: 7 unified ERP views (Participants merged into Zone Desk)
+  type TabType = "dashboard" | "stages" | "teams" | "competitions" | "publish" | "topscorers" | "zonedesk";
   const [activeTab, setActiveTab] = useState<TabType>("dashboard");
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState<boolean>(false);
 
   // Search & Filter States for ERP Tables
   const [stageSearchQuery, setStageSearchQuery] = useState<string>("");
-
-  const [participantSearchQuery, setParticipantSearchQuery] = useState<string>("");
-  const [participantZoneFilter, setParticipantZoneFilter] = useState<string>("all");
-  const [participantTeamFilter, setParticipantTeamFilter] = useState<string>("all");
 
   const [competitionSearchQuery, setCompetitionSearchQuery] = useState<string>("");
   const [competitionStatusFilter, setCompetitionStatusFilter] = useState<string>("all");
@@ -354,7 +350,7 @@ export function AdminConsoleClient({
           : e
       )
     );
-    showToast(`✓ Result approved internally! Moved to Publish Center.`);
+    showToast(`Result approved internally.`);
   };
 
   const handlePublishSingleEvent = async (eventId: string) => {
@@ -404,11 +400,18 @@ export function AdminConsoleClient({
               : e
           )
         );
-        await reloadData();
+        // Refresh only events and registrations so Live Preview Math calculates real-time points.
+        // Strictly DO NOT touch teams table or published_score!
+        const [freshEvents, freshRegs] = await Promise.all([
+          fetchEvents(),
+          fetchRegistrations(),
+        ]);
+        setEvents(freshEvents);
+        setRegistrations(freshRegs);
         router.refresh();
-        showToast(`✓ Published "${evt.name}" immediately! Visible on Public Results.`);
+        showToast(`Published "${evt.name}".`);
       } else {
-        showToast(`⚠️ Database publish failed for "${evt.name}"`);
+        showToast(`Publish failed for "${evt.name}".`);
       }
     } catch (err: any) {
       console.error("Error publishing event:", err);
@@ -436,15 +439,17 @@ export function AdminConsoleClient({
 
       for (const t of teams) {
         const key = t.name.toLowerCase();
+        // Directly take the calculated total from the 'Live Preview Math'
+        const livePreviewScore = previewTeamPoints[key] ?? previewTeamPoints[t.id.toLowerCase()] ?? 0;
+
         const totals = teamTotalsMap.get(t.name) || teamTotalsMap.get(t.id) || {
-          total: previewTeamPoints[key] ?? previewTeamPoints[t.id.toLowerCase()] ?? t.total_points ?? 0,
-          hizone: t.zone_points?.HI_ZONE_CAMPUS || 0,
-          pzone: t.zone_points?.P_ZONE || 0,
-          dzone: t.zone_points?.D_ZONE || 0,
+          total: livePreviewScore,
+          hizone: 0,
+          pzone: 0,
+          dzone: 0,
         };
 
         const updatedZp = {
-          ...(t.zone_points || {}),
           HI_ZONE_CAMPUS: totals.hizone,
           P_ZONE: totals.pzone,
           D_ZONE: totals.dzone,
@@ -452,21 +457,21 @@ export function AdminConsoleClient({
 
         await updateTeamPoints(
           t.id || t.name,
-          totals.total,
+          livePreviewScore,
           undefined,
           undefined,
           undefined,
           updatedZp,
-          totals.total
+          livePreviewScore
         );
       }
 
       await reloadData();
       router.refresh();
-      showToast(`✓ Committed & Published Team Points across ${publishedEventsCount} published events! Public Leaderboard updated.`);
+      showToast(`Published Team Points across ${publishedEventsCount} published events.`);
     } catch (err: any) {
       console.error("Error committing team points:", err);
-      showToast(`Error committing team points: ${err?.message || "Failed"}`);
+      showToast("Error committing team points.");
     } finally {
       setIsSubmitting(false);
     }
@@ -513,13 +518,13 @@ export function AdminConsoleClient({
 
   const handleEditStage = (stage: { number: number; name: string }) => {
     setOpenStageMenuNumber(null);
-    showToast(`✏️ Edit Stage #${stage.number} (${stage.name}) modal opened`);
+    showToast(`Edit Stage #${stage.number} (${stage.name}) modal opened`);
   };
 
   const handleDeleteStage = (stage: { number: number; name: string }) => {
     setOpenStageMenuNumber(null);
     if (confirm(`Are you sure you want to delete Stage #${stage.number} (${stage.name})?`)) {
-      showToast(`🗑️ Stage #${stage.number} (${stage.name}) deleted.`);
+      showToast(`Stage #${stage.number} (${stage.name}) deleted.`);
     }
   };
 
@@ -564,6 +569,16 @@ export function AdminConsoleClient({
   const sortedTeams = useMemo(() => {
     return [...teams].sort((a, b) => (b.total_points || 0) - (a.total_points || 0));
   }, [teams]);
+
+  // Live Preview Math Sorted Teams (Sorted by live calculated preview points)
+  const livePreviewSortedTeams = useMemo(() => {
+    const sorted = [...teams].sort((a, b) => {
+      const ptsA = previewTeamPoints[a.name.toLowerCase()] ?? previewTeamPoints[a.id.toLowerCase()] ?? 0;
+      const ptsB = previewTeamPoints[b.name.toLowerCase()] ?? previewTeamPoints[b.id.toLowerCase()] ?? 0;
+      return ptsB - ptsA;
+    });
+    return filterTeamsByZone(sorted, teamPointsZoneFilter);
+  }, [teams, previewTeamPoints, teamPointsZoneFilter]);
 
   // Published / Live / Venues counts
   const publishedEventsCount = useMemo(() => {
@@ -612,39 +627,7 @@ export function AdminConsoleClient({
     );
   }, [stagesList, stageSearchQuery]);
 
-  // 2. PARTICIPANTS TAB DERIVED DATA
-  const fullParticipantsList = useMemo(() => {
-    return candidates.map((c, i) => ({
-      id: c.id || `cand-${i}`,
-      name: c.name || `Candidate #${i + 1}`,
-      chestNo: c.chest_number || `COG${1001 + i}`,
-      zone: getZoneFromCandidateOrEvent(c),
-      team: c.team_name || "Unassigned",
-      lastUpdated: "Recently",
-    }));
-  }, [candidates]);
-
-  const filteredParticipants = useMemo(() => {
-    return fullParticipantsList.filter((p) => {
-      const matchesSearch =
-        !participantSearchQuery.trim() ||
-        p.name.toLowerCase().includes(participantSearchQuery.toLowerCase()) ||
-        p.chestNo.includes(participantSearchQuery) ||
-        p.team.toLowerCase().includes(participantSearchQuery.toLowerCase());
-
-      const matchesZone =
-        participantZoneFilter === "all" ||
-        p.zone.toLowerCase() === participantZoneFilter.toLowerCase();
-
-      const matchesTeam =
-        participantTeamFilter === "all" ||
-        p.team.toLowerCase() === participantTeamFilter.toLowerCase();
-
-      return matchesSearch && matchesZone && matchesTeam;
-    });
-  }, [fullParticipantsList, participantSearchQuery, participantZoneFilter, participantTeamFilter]);
-
-  // 3. COMPETITIONS TAB DERIVED DATA
+  // 2. COMPETITIONS TAB DERIVED DATA
   const filteredCompetitionsList = useMemo(() => {
     return events.filter((evt) => {
       const evtZone = getZoneFromCandidateOrEvent(evt);
@@ -854,8 +837,8 @@ export function AdminConsoleClient({
     if (res.success) {
       showToast(
         nextStatus
-          ? "🔒 Team Leader Portal is now LOCKED. Candidate onboarding & data entry disabled!"
-          : "🔓 Team Leader Portal is now UNLOCKED. Candidate onboarding & data entry enabled."
+          ? "Team Leader Portal is now LOCKED."
+          : "Team Leader Portal is now UNLOCKED."
       );
       router.refresh();
     } else {
@@ -863,7 +846,7 @@ export function AdminConsoleClient({
       if (typeof window !== "undefined") {
         localStorage.setItem("is_tl_portal_locked", (!nextStatus) ? "true" : "false");
       }
-      showToast(`⚠️ Failed to update portal lock: ${res.error || "Database error"}`);
+      showToast("Failed to update portal lock.");
     }
 
     setIsTogglingLock(false);
@@ -994,7 +977,7 @@ export function AdminConsoleClient({
     );
 
     if (success) {
-      showToast(`↩ Reverted ${lastAdj.teamName} points back to ${restoredPoints} Pts.`);
+      showToast(`Reverted ${lastAdj.teamName} points back to ${restoredPoints} Pts.`);
     } else {
       showToast(`Failed to revert points for ${lastAdj.teamName}`);
       await reloadData();
@@ -1066,9 +1049,9 @@ export function AdminConsoleClient({
         );
         await reloadData();
         router.refresh();
-        showToast(`✓ Published Results & Points for ${selectedEvent?.name || "Event"}! Leaderboard updated.`);
+        showToast(`Published Results and Points for ${selectedEvent?.name || "Event"}. Leaderboard updated.`);
       } else {
-        showToast(`⚠️ Database publish failed! Check Supabase logs & schema cache.`);
+        showToast(`Database publish failed. Check Supabase logs and schema cache.`);
       }
     } catch (err: any) {
       console.error("Error approving results:", err);
@@ -1123,10 +1106,10 @@ export function AdminConsoleClient({
         await reloadData();
         router.refresh();
         showToast(
-          `↩️ Revoked published results for "${evtToRevoke.name}". Points deducted from Admin Preview table! Click "Publish Team Points" to sync public leaderboard.`
+          `Revoked "${evtToRevoke.name}". Points automatically deducted from public leaderboard.`
         );
       } else {
-        showToast(`⚠️ Database revoke failed: ${res.error || "Check logs"}`);
+        showToast(`Database revoke failed: ${res.error || "Check logs"}`);
         await reloadData();
       }
     } catch (err) {
@@ -1180,10 +1163,10 @@ export function AdminConsoleClient({
         await reloadData();
         router.refresh();
         showToast(
-          `🔓 Unlocked "${selectedEvent?.name}" for judging. Status is now LIVE and judge scoring panel is open.`
+          `Unlocked "${selectedEvent?.name}" for judging. Status is now LIVE and judge scoring panel is open.`
         );
       } else {
-        showToast(`⚠️ Database unlock failed: ${res.error || "Check logs"}`);
+        showToast(`Database unlock failed: ${res.error || "Check logs"}`);
         await reloadData();
       }
     } catch (err) {
@@ -1232,9 +1215,9 @@ export function AdminConsoleClient({
       badge: `${stagesList.length}`,
     },
     {
-      id: "participants" as const,
-      label: "Participants",
-      icon: Users,
+      id: "zonedesk" as const,
+      label: "Participants & Zone Desk",
+      icon: Layers,
       badge: `${candidates.length}`,
     },
     {
@@ -1260,12 +1243,6 @@ export function AdminConsoleClient({
       label: "Top Scorers",
       icon: Award,
       badge: null,
-    },
-    {
-      id: "zonedesk" as const,
-      label: "Zone Desk",
-      icon: Layers,
-      badge: "Desk",
     },
   ];
 
@@ -1446,7 +1423,10 @@ export function AdminConsoleClient({
 
               {/* TOP ROW: 6 METRIC CARDS */}
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
-                <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-4 space-y-2 relative overflow-hidden group hover:border-[#86f5f6]/40 transition-all">
+                <div
+                  onClick={() => setActiveTab("zonedesk")}
+                  className="bg-zinc-950 border border-zinc-800 rounded-2xl p-4 space-y-2 relative overflow-hidden group hover:border-[#86f5f6]/40 transition-all cursor-pointer"
+                >
                   <div className="flex items-center justify-between">
                     <span className="text-[10px] font-bold font-mono uppercase tracking-wider text-zinc-400">
                       PARTICIPANTS
@@ -1876,134 +1856,7 @@ export function AdminConsoleClient({
             </div>
           )}
 
-          {/* MODULE 3: PARTICIPANTS TAB VIEW */}
-          {activeTab === "participants" && (
-            <div className="bg-zinc-950 rounded-2xl border border-zinc-800 p-6 md:p-8 space-y-6 shadow-xl">
-              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 pb-4 border-b border-zinc-900">
-                <div className="flex items-center gap-3">
-                  <button
-                    onClick={() => setIsMobileSidebarOpen(true)}
-                    className="lg:hidden p-2 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-300 hover:text-white"
-                  >
-                    <Menu className="w-5 h-5" />
-                  </button>
-                  <div>
-                    <h3 className="text-xl font-bold text-white flex items-center gap-2 font-mono">
-                      <Users className="w-5 h-5 text-[#86f5f6]" /> Participants ({candidates.length})
-                    </h3>
-                    <p className="text-xs text-zinc-400 mt-0.5 font-mono">
-                      Manage registered candidates, chest numbers, house mappings, and fest zones
-                    </p>
-                  </div>
-                </div>
 
-                <div className="flex items-center gap-2.5 flex-wrap">
-                  {renderGlobalUtilityActions()}
-                  <button
-                    onClick={() => showToast("Group mapping modal opened")}
-                    className="px-3.5 py-2.5 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-300 hover:text-white font-extrabold text-xs transition-all"
-                  >
-                    Groups
-                  </button>
-                  <button
-                    onClick={() => showToast("+ New Participant modal opened")}
-                    className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold text-xs transition-all hover:scale-105 shadow-md flex items-center gap-1.5"
-                  >
-                    <UserPlus className="w-4 h-4 text-black" /> New Participant
-                  </button>
-                </div>
-              </div>
-
-              <div className="flex flex-col md:flex-row items-center justify-between gap-3 font-mono text-xs">
-                <div className="relative w-full md:w-72">
-                  <Search className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    placeholder="Search participants..."
-                    value={participantSearchQuery}
-                    onChange={(e) => setParticipantSearchQuery(e.target.value)}
-                    className="w-full bg-zinc-900 border border-zinc-800 text-white rounded-xl pl-10 pr-4 py-2 text-xs placeholder:text-zinc-500 focus:outline-none focus:border-[#86f5f6]/50 transition-all"
-                  />
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
-                  <select
-                    value={participantZoneFilter}
-                    onChange={(e) => setParticipantZoneFilter(e.target.value)}
-                    className="bg-zinc-900 border border-zinc-800 text-zinc-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-[#86f5f6]"
-                  >
-                    <option value="all">All Zones</option>
-                    {FEST_ZONES.map((z) => (
-                      <option key={z} value={z}>{z}</option>
-                    ))}
-                  </select>
-
-                  <select
-                    value={participantTeamFilter}
-                    onChange={(e) => setParticipantTeamFilter(e.target.value)}
-                    className="bg-zinc-900 border border-zinc-800 text-zinc-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-[#86f5f6]"
-                  >
-                    <option value="all">All Teams</option>
-                    {teams.map((t) => (
-                      <option key={t.id} value={t.name}>{t.name}</option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div className="overflow-x-auto rounded-xl border border-zinc-800 bg-zinc-950">
-                <table className="w-full text-left border-collapse font-mono text-sm">
-                  <thead>
-                    <tr className="bg-zinc-900/80 border-b border-zinc-800 text-zinc-400 font-semibold text-xs uppercase tracking-wider">
-                      <th className="py-2.5 px-4 text-left">Name</th>
-                      <th className="py-2.5 px-4 text-right">Chest No.</th>
-                      <th className="py-2.5 px-4 text-left">Zone</th>
-                      <th className="py-2.5 px-4 text-left">Team</th>
-                      <th className="py-2.5 px-4 text-left">Last Updated</th>
-                      <th className="py-2.5 px-4 text-right">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-zinc-800/80">
-                    {filteredParticipants.length === 0 ? (
-                      <tr>
-                        <td colSpan={6} className="py-6 text-center text-zinc-500 font-mono text-xs">
-                          {candidates.length === 0
-                            ? "No candidates registered in database yet. Click '+ New Participant' to onboard."
-                            : "No participants found matching your filter criteria."}
-                        </td>
-                      </tr>
-                    ) : (
-                      filteredParticipants.map((p) => {
-                        const initials = p.name.split(" ").slice(0, 2).map((n) => n[0]).join("").toUpperCase();
-
-                        return (
-                          <tr key={p.id} className="border-b border-zinc-800/80 hover:bg-zinc-900/40 transition-colors">
-                            <td className="py-2.5 px-4 text-left">
-                              <div className="flex items-center gap-2.5">
-                                <div className="w-6 h-6 rounded-full bg-rose-500/10 border border-rose-500/30 text-rose-300 text-[10px] font-bold flex items-center justify-center shrink-0">
-                                  {initials || "C"}
-                                </div>
-                                <span className="font-medium text-zinc-100">{p.name}</span>
-                              </div>
-                            </td>
-                            <td className="py-2.5 px-4 text-right font-bold text-zinc-200">{p.chestNo}</td>
-                            <td className="py-2.5 px-4 text-left font-medium text-zinc-300">{p.zone}</td>
-                            <td className="py-2.5 px-4 text-left text-zinc-200">{p.team}</td>
-                            <td className="py-2.5 px-4 text-left text-zinc-500 text-xs">{p.lastUpdated}</td>
-                            <td className="py-2.5 px-4 text-right">
-                              <button className="p-1 rounded bg-zinc-900 text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors">
-                                <MoreHorizontal className="w-4 h-4" />
-                              </button>
-                            </td>
-                          </tr>
-                        );
-                      })
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
 
           {/* MODULE 4: COMPETITIONS TAB VIEW */}
           {activeTab === "competitions" && (
@@ -2607,10 +2460,10 @@ export function AdminConsoleClient({
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-zinc-800/80">
-                          {filterTeamsByZone(sortedTeams, teamPointsZoneFilter).map((t, index) => {
+                          {livePreviewSortedTeams.map((t, index) => {
                             const rank = index + 1;
                             const key = t.name.toLowerCase();
-                            const previewPts = previewTeamPoints[key] ?? previewTeamPoints[t.id.toLowerCase()] ?? t.total_points ?? 0;
+                            const previewPts = previewTeamPoints[key] ?? previewTeamPoints[t.id.toLowerCase()] ?? 0;
 
                             return (
                               <tr key={t.id} className="border-b border-zinc-800/80 hover:bg-zinc-900/40 transition-colors">
@@ -2748,7 +2601,7 @@ export function AdminConsoleClient({
             </div>
           )}
 
-          {/* MODULE 7: ZONE DESK MONITORING TAB VIEW */}
+          {/* MODULE 3: PARTICIPANTS & ZONE DESK OPERATIONS TAB VIEW */}
           {activeTab === "zonedesk" && (
             <div className="space-y-6">
               <ZoneDeskClient
@@ -2756,6 +2609,9 @@ export function AdminConsoleClient({
                 initialEvents={events}
                 initialRegistrations={registrations}
                 initialCandidates={candidates}
+                onRecalculateRanks={handleRecalculateRanks}
+                onReloadData={reloadData}
+                onOpenMobileSidebar={() => setIsMobileSidebarOpen(true)}
               />
             </div>
           )}

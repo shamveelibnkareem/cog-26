@@ -234,8 +234,7 @@ export function calculateTeamTotalsFromCandidates<
     }
 
     if (isGroup) {
-      const chestKey = ((cand as any).chest_number || "").trim().toUpperCase();
-      const groupKey = `${eventId}::${rawTeamName.toLowerCase()}${chestKey ? `::${chestKey}` : ""}`;
+      const groupKey = `${eventId}::${rawTeamName.toLowerCase()}`;
       if (processedGroupTeamEvents.has(groupKey)) {
         return;
       }
