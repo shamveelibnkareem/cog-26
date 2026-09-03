@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import { IsolatedOfficialHeader } from "@/components/layout/IsolatedOfficialHeader";
 import { DarkToast } from "@/components/ui/DarkToast";
+import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
 import { CompetitionEvent, EventCandidate, Candidate } from "@/lib/types";
 import {
   fetchEvents,
@@ -11,7 +12,7 @@ import {
   updateEventStatus,
   updateCheckinStatus,
 } from "@/lib/supabaseData";
-import { QrCode, Camera, CheckCircle2, UserCheck, Radio, Loader2, Search, ChevronDown, Check } from "lucide-react";
+import { QrCode, Camera, CheckCircle2, UserCheck, Radio, Search, ChevronDown, Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Html5Qrcode } from "html5-qrcode";
 
@@ -189,25 +190,22 @@ export default function InvigilatorPortalPage() {
 
   if (isLoading || !currentEvent) {
     return (
-      <div className="min-h-screen bg-black text-white flex flex-col">
+      <div className="min-h-screen bg-zinc-950 text-white flex flex-col font-sans">
         <IsolatedOfficialHeader
           portalTitle="Venue Invigilator & QR Pass Desk"
           roleBadge="Invigilator Portal"
           badgeColor="emerald"
           icon={QrCode}
         />
-        <div className="flex-1 flex items-center justify-center">
-          <div className="flex flex-col items-center gap-3">
-            <Loader2 className="w-10 h-10 text-[#86f5f6] animate-spin" />
-            <span className="text-xs text-zinc-400 font-mono">Loading Entry Desk...</span>
-          </div>
+        <div className="flex-1 flex items-center justify-center p-6">
+          <LoadingSpinner size="lg" label="Loading Entry Desk..." />
         </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-black text-white flex flex-col">
+    <div className="min-h-screen bg-zinc-950 text-white flex flex-col font-sans selection:bg-[#86f5f6]/30">
       <IsolatedOfficialHeader
         portalTitle="Venue Invigilator & QR Pass Desk"
         roleBadge="Invigilator Portal"
@@ -218,24 +216,24 @@ export default function InvigilatorPortalPage() {
       {/* Toast Notification */}
       <DarkToast message={toastMessage} />
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8 flex-1 w-full space-y-8">
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8 flex-1 w-full space-y-8 font-sans">
         {/* Header */}
-        <div className="bg-zinc-950 p-6 md:p-8 rounded-2xl border border-[#86f5f6]/20 flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
+        <div className="bg-zinc-900/50 p-6 md:p-8 rounded-2xl border border-zinc-800 flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
           <div>
-            <div className="inline-flex items-center gap-2 text-[#86f5f6] text-xs font-mono uppercase tracking-wider mb-2 font-bold">
+            <div className="inline-flex items-center gap-2 text-[#86f5f6] text-xs font-mono uppercase tracking-wider mb-2 font-bold px-3 py-1 rounded-xl bg-[#86f5f6]/10 border border-[#86f5f6]/30">
               <QrCode className="w-3.5 h-3.5 text-[#86f5f6]" /> Competition Entry & Pass Verification
             </div>
-            <h1 className="text-3xl md:text-4xl font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9]">
+            <h1 className="text-3xl md:text-4xl font-black tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9]">
               Invigilator Desk
             </h1>
-            <p className="text-sm text-zinc-400 mt-1">
+            <p className="text-sm text-zinc-400 mt-1 font-normal">
               Select competition, verify candidate QR digital entry passes, and update live event status.
             </p>
           </div>
 
-          <div className="flex items-center gap-4 bg-black p-4 rounded-xl border border-zinc-800">
+          <div className="flex items-center gap-4 bg-zinc-900 p-4 rounded-xl border border-zinc-800 shrink-0">
             <div className="text-center">
-              <span className="text-xs text-zinc-400 uppercase font-bold block">Attendance Roster</span>
+              <span className="text-xs text-zinc-400 uppercase font-bold block font-mono">Attendance Roster</span>
               <span className="text-2xl font-black font-mono text-[#86f5f6]">
                 {checkedInCount} / {enrolledForEvent.length}
               </span>
@@ -244,7 +242,7 @@ export default function InvigilatorPortalPage() {
         </div>
 
         {/* Competition Selection & Status Bar */}
-        <div className="bg-zinc-950 p-6 rounded-2xl border border-zinc-800 flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
+        <div className="bg-zinc-900/50 p-6 rounded-2xl border border-zinc-800 flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
           <div className="space-y-2 w-full md:w-auto relative" ref={comboRef}>
             <label className="text-xs font-bold uppercase tracking-wider text-zinc-400 block font-mono">
               Select competition
@@ -253,9 +251,9 @@ export default function InvigilatorPortalPage() {
             {/* Custom Searchable ComboBox Button */}
             <div
               onClick={() => setIsComboOpen((prev) => !prev)}
-              className="bg-black border border-zinc-800 text-white rounded-xl px-4 py-2.5 text-sm font-semibold w-full md:w-96 flex items-center justify-between cursor-pointer hover:border-[#86f5f6]/50 transition-colors"
+              className="bg-zinc-900 border border-zinc-800 text-white rounded-xl px-4 py-2.5 text-sm font-semibold w-full md:w-96 flex items-center justify-between cursor-pointer hover:border-[#86f5f6]/50 transition-colors"
             >
-              <span className="truncate">
+              <span className="truncate font-sans">
                 {currentEvent ? `${currentEvent.name} (${currentEvent.venue})` : "Select competition..."}
               </span>
               <ChevronDown className={cn("w-4 h-4 text-zinc-400 transition-transform", isComboOpen && "rotate-180")} />
@@ -263,8 +261,8 @@ export default function InvigilatorPortalPage() {
 
             {/* ComboBox Dropdown Popover */}
             {isComboOpen && (
-              <div className="absolute top-full left-0 mt-2 w-full md:w-96 bg-zinc-950 border border-zinc-800 rounded-xl shadow-2xl z-50 overflow-hidden">
-                <div className="p-2 border-b border-zinc-900 flex items-center gap-2">
+              <div className="absolute top-full left-0 mt-2 w-full md:w-96 bg-zinc-950 border border-zinc-800 rounded-xl shadow-2xl z-50 overflow-hidden font-sans">
+                <div className="p-2.5 border-b border-zinc-800 flex items-center gap-2 bg-zinc-900/50">
                   <Search className="w-3.5 h-3.5 text-zinc-400" />
                   <input
                     type="text"
@@ -275,9 +273,9 @@ export default function InvigilatorPortalPage() {
                     autoFocus
                   />
                 </div>
-                <div className="max-h-60 overflow-y-auto divide-y divide-zinc-900/60 font-mono">
+                <div className="max-h-60 overflow-y-auto divide-y divide-zinc-900 font-sans">
                   {filteredEventsForCombo.length === 0 ? (
-                    <div className="p-3 text-xs text-zinc-500 text-center">No competitions found</div>
+                    <div className="p-3 text-xs text-zinc-500 text-center font-mono">No competitions found</div>
                   ) : (
                     filteredEventsForCombo.map((evt) => {
                       const isSelected = evt.id === selectedEventId;
@@ -290,13 +288,13 @@ export default function InvigilatorPortalPage() {
                             setComboSearchQuery("");
                           }}
                           className={cn(
-                            "px-4 py-2.5 text-xs flex items-center justify-between cursor-pointer hover:bg-black transition-colors",
+                            "px-4 py-2.5 text-xs flex items-center justify-between cursor-pointer hover:bg-zinc-900 transition-colors",
                             isSelected && "bg-[#86f5f6]/10 text-[#86f5f6]"
                           )}
                         >
                           <div>
-                            <span className="font-bold block">{evt.name}</span>
-                            <span className="text-[10px] text-zinc-400">{evt.category} • {evt.venue}</span>
+                            <span className="font-bold block text-white">{evt.name}</span>
+                            <span className="text-[10px] text-zinc-400 font-mono">{evt.category} • {evt.venue}</span>
                           </div>
                           {isSelected && <Check className="w-4 h-4 text-[#86f5f6]" />}
                         </div>
@@ -319,7 +317,7 @@ export default function InvigilatorPortalPage() {
 
             <button
               onClick={handleToggleEventStatus}
-              className="px-4 py-2.5 rounded-xl font-extrabold text-xs bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black transition-all hover:scale-105"
+              className="px-4 py-2.5 rounded-xl font-extrabold text-xs bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black transition-all hover:scale-[1.01] cursor-pointer"
             >
               Toggle Status ({currentEvent.status === "pending" ? "Set Live" : currentEvent.status === "live" ? "Set Completed" : "Reset Pending"})
             </button>
@@ -329,13 +327,13 @@ export default function InvigilatorPortalPage() {
         {/* Camera / Manual Check-In Console */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
           {/* Scanner Console (Left Column) */}
-          <div className="lg:col-span-5 bg-zinc-950 p-6 rounded-2xl border border-zinc-800 space-y-6">
-            <div className="flex items-center justify-between border-b border-zinc-900 pb-4">
+          <div className="lg:col-span-5 bg-zinc-900/50 p-6 rounded-2xl border border-zinc-800 space-y-6">
+            <div className="flex items-center justify-between border-b border-zinc-800 pb-4">
               <h3 className="font-bold text-white text-base flex items-center gap-2">
                 <Camera className="w-5 h-5 text-[#86f5f6]" /> Digital Pass Verification
               </h3>
 
-              <div className="flex gap-1 bg-black p-1 rounded-xl border border-zinc-800">
+              <div className="flex gap-1 bg-zinc-900 p-1 rounded-xl border border-zinc-800">
                 <button
                   onClick={() => setActiveTab("camera")}
                   className={cn(
@@ -380,8 +378,8 @@ export default function InvigilatorPortalPage() {
                   className={cn(
                     "w-full py-3 rounded-xl font-bold text-xs transition-all",
                     scannerActive
-                      ? "bg-rose-500/20 text-rose-300 border border-rose-500/30 hover:bg-rose-500/30"
-                      : "bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black hover:scale-105"
+                      ? "bg-rose-500/20 text-rose-300 border border-rose-500/30 hover:bg-rose-500/30 cursor-pointer"
+                      : "bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black hover:scale-[1.01] cursor-pointer shadow-md"
                   )}
                 >
                   {scannerActive ? "Stop Camera Scanner" : "Start Camera Webcam Scanner"}
@@ -401,12 +399,12 @@ export default function InvigilatorPortalPage() {
                     placeholder="e.g. COG4011"
                     value={scannedHash}
                     onChange={(e) => setScannedHash(e.target.value)}
-                    className="w-full bg-black border border-zinc-800 text-white text-sm rounded-xl px-4 py-3 focus:outline-none focus:border-[#86f5f6]/50 font-mono"
+                    className="w-full bg-zinc-900 border border-zinc-800 text-white text-xs rounded-xl px-4 py-2.5 focus:outline-none focus:border-[#86f5f6]/50 font-mono transition-colors"
                   />
                 </div>
                 <button
                   onClick={() => handleSimulateScan(scannedHash)}
-                  className="w-full py-3 bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold text-xs rounded-xl transition-all hover:scale-105"
+                  className="w-full py-3 bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold text-xs rounded-xl transition-all hover:scale-[1.01] cursor-pointer shadow-md"
                 >
                   Verify Candidate Gate Pass
                 </button>
@@ -415,8 +413,8 @@ export default function InvigilatorPortalPage() {
           </div>
 
           {/* Enrolled Candidate Attendance List (Right Column) */}
-          <div className="lg:col-span-7 bg-zinc-950 p-6 rounded-2xl border border-zinc-800 space-y-4">
-            <div className="flex items-center justify-between border-b border-zinc-900 pb-4">
+          <div className="lg:col-span-7 bg-zinc-900/50 p-6 rounded-2xl border border-zinc-800 space-y-4">
+            <div className="flex items-center justify-between border-b border-zinc-800 pb-4">
               <h3 className="font-bold text-white text-base flex items-center gap-2">
                 <UserCheck className="w-5 h-5 text-[#86f5f6]" /> Candidate Roster
               </h3>
@@ -434,16 +432,16 @@ export default function InvigilatorPortalPage() {
                   <div
                     key={ec.id}
                     className={cn(
-                      "p-4 rounded-xl border transition-all flex items-center justify-between gap-4 bg-black",
+                      "p-4 rounded-xl border transition-all flex items-center justify-between gap-4 bg-zinc-950/70",
                       isCheckedIn
                         ? "border-[#86f5f6]/40"
-                        : "border-zinc-800"
+                        : "border-zinc-800/80 hover:border-zinc-700"
                     )}
                   >
                     <div>
                       <div className="flex items-center gap-2 flex-wrap">
                         <h4 className="font-bold text-white text-sm">{cand?.name || ec.candidate_name}</h4>
-                        <span className="px-2.5 py-0.5 rounded-lg text-xs font-mono font-extrabold bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/40 shadow-sm">
+                        <span className="px-2.5 py-0.5 rounded-lg text-xs font-mono font-extrabold bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/30">
                           {ec.secret_code || "Code A"}
                         </span>
                         <span
@@ -464,13 +462,13 @@ export default function InvigilatorPortalPage() {
                     </div>
 
                     {isCheckedIn ? (
-                      <span className="inline-flex items-center gap-1 text-xs font-mono font-bold px-3 py-1.5 rounded-lg bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/30">
+                      <span className="inline-flex items-center gap-1 text-xs font-mono font-bold px-3 py-1.5 rounded-lg bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/30 shrink-0">
                         <CheckCircle2 className="w-4 h-4" /> Attendance Verified
                       </span>
                     ) : (
                       <button
                         onClick={() => handleCheckInCandidate(ec.candidate_id)}
-                        className="text-xs font-extrabold px-4 py-2 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black transition-all hover:scale-105"
+                        className="text-xs font-extrabold px-4 py-2 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black transition-all hover:scale-[1.02] cursor-pointer shrink-0"
                       >
                         Confirm Check-In
                       </button>

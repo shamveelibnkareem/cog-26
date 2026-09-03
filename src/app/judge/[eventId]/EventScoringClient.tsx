@@ -17,7 +17,6 @@ import {
   CheckCircle2,
   Send,
   ClipboardCheck,
-  Loader2,
   Lock,
   ShieldCheck,
   AlertTriangle,
@@ -29,6 +28,7 @@ import {
   Minus,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
 
 interface EventScoringClientProps {
   eventId: string;
@@ -56,13 +56,45 @@ export function EventScoringClient({
   // Active Judge Panel state for this tablet (1, 2, or 3)
   const [activeJudgePanel, setActiveJudgePanel] = useState<number>(1);
 
+  const initialPanelStatus = initialEvent?.judge_status?.[String(activeJudgePanel)]?.status;
   const initialReadOnly =
-    initialEvent?.status === "completed" ||
-    initialEvent?.status === "PUBLISHED" ||
-    initialEvent?.publication_status === "published" ||
-    initialEvent?.judge_status?.["1"]?.status === "submitted";
+    initialPanelStatus === "submitted" ||
+    (initialPanelStatus !== "evaluating" &&
+      initialPanelStatus !== "available" &&
+      initialEvent?.status !== "live" &&
+      (initialEvent?.status === "completed" ||
+        initialEvent?.status === "PUBLISHED" ||
+        initialEvent?.status === "SUBMITTED" ||
+        initialEvent?.publication_status === "published"));
 
   const [isSubmitted, setIsSubmitted] = useState<boolean>(initialReadOnly);
+
+  // Authoritative read-only determination for current active judge
+  const liveJudgeStatus = event?.judge_status?.[String(activeJudgePanel)]?.status;
+  const isCurrentJudgeSubmitted = useMemo(() => {
+    // 1. If live judge_status explicitly marks this panel as 'submitted', lock it
+    if (liveJudgeStatus === "submitted") {
+      return true;
+    }
+
+    // 2. If event has reached terminal/published/submitted state, lock it
+    if (
+      event?.status === "completed" ||
+      event?.status === "PUBLISHED" ||
+      event?.status === "SUBMITTED" ||
+      event?.publication_status === "published"
+    ) {
+      return true;
+    }
+
+    // 3. If live judge_status is 'evaluating' or 'available', or event status is 'live', explicitly UNLOCK it
+    if (liveJudgeStatus === "evaluating" || liveJudgeStatus === "available" || event?.status === "live") {
+      return false;
+    }
+
+    // 4. Fallback to local submission state
+    return isSubmitted;
+  }, [liveJudgeStatus, event?.status, event?.publication_status, isSubmitted]);
 
   // Gateway Modal State: forces selection before entering scoring grid if not set
   const [showProfileGatewayModal, setShowProfileGatewayModal] = useState<boolean>(false);
@@ -102,9 +134,16 @@ export function EventScoringClient({
       if (Array.isArray(updatedEvt.locked_judges)) {
         setLockedJudges(updatedEvt.locked_judges);
       }
-      // Check if current panel is submitted in DB
-      if (updatedEvt.judge_status?.[String(activeJudgePanel)]?.status === "submitted") {
+      // Dynamically react to current judge's status in updatedEvt
+      const currentPanelStatus = updatedEvt.judge_status?.[String(activeJudgePanel)]?.status;
+      if (currentPanelStatus === "submitted") {
         setIsSubmitted(true);
+      } else if (
+        currentPanelStatus === "evaluating" ||
+        currentPanelStatus === "available" ||
+        updatedEvt.status === "live"
+      ) {
+        setIsSubmitted(false);
       }
     });
 
@@ -220,7 +259,7 @@ export function EventScoringClient({
 
   // Sync draft score map STRICTLY for current active judge panel (isolated - NO fallback to other judges!)
   useEffect(() => {
-    setEvent(initialEvent);
+    setEvent((prev) => prev || initialEvent);
     setEventCandidates(initialEventCandidates);
 
     if (initialEvent?.max_judges) {
@@ -230,14 +269,17 @@ export function EventScoringClient({
       setLockedJudges(initialEvent.locked_judges);
     }
 
-    const panelSubmitted = initialEvent?.judge_status?.[String(activeJudgePanel)]?.status === "submitted";
-    const readOnlyMode =
-      initialEvent?.status === "completed" ||
-      initialEvent?.status === "PUBLISHED" ||
-      initialEvent?.publication_status === "published" ||
-      panelSubmitted;
-
-    setIsSubmitted(readOnlyMode);
+    const currentEvt = event || initialEvent;
+    const panelStatus = currentEvt?.judge_status?.[String(activeJudgePanel)]?.status;
+    if (panelStatus === "submitted") {
+      setIsSubmitted(true);
+    } else if (
+      panelStatus === "evaluating" ||
+      panelStatus === "available" ||
+      currentEvt?.status === "live"
+    ) {
+      setIsSubmitted(false);
+    }
 
     setPanelDraftScores(() => {
       const updated: Record<string, number | ""> = {};
@@ -255,7 +297,7 @@ export function EventScoringClient({
 
   // Helper: Update score input for candidate on this tablet (strictly for activeJudgePanel)
   const handleScoreChange = (cand: EventCandidate, valueStr: string) => {
-    if (isSubmitted) return;
+    if (isCurrentJudgeSubmitted) return;
 
     let numVal: number | "" = "";
     if (valueStr.trim() !== "") {
@@ -319,17 +361,23 @@ export function EventScoringClient({
 
     await submitJudgeRawScores(event.id, payload);
     setIsSubmitted(true);
+    setEvent((prev) => {
+      if (!prev) return null;
+      return {
+        ...prev,
+        judge_status: {
+          ...(prev.judge_status || {}),
+          [String(activeJudgePanel)]: {
+            status: "submitted",
+            updated_at: new Date().toISOString(),
+          },
+        },
+      };
+    });
     setIsSubmitting(false);
     setShowConfirmModal(false);
     setShowSuccessToast(true);
     setTimeout(() => setShowSuccessToast(false), 4000);
-  };
-
-  const handleExitOrReleaseSlot = async () => {
-    if (eventId && activeJudgePanel && !isSubmitted) {
-      await releaseJudgeSlot(eventId, activeJudgePanel);
-    }
-    setShowProfileGatewayModal(true);
   };
 
   if (isLoading || !event) {
@@ -341,11 +389,8 @@ export function EventScoringClient({
           badgeColor="indigo"
           icon={ClipboardCheck}
         />
-        <div className="flex-1 flex items-center justify-center">
-          <div className="flex flex-col items-center gap-3">
-            <Loader2 className="w-10 h-10 text-[#86f5f6] animate-spin" />
-            <span className="text-xs text-zinc-400 font-mono">Loading Scoring Console...</span>
-          </div>
+        <div className="flex-1 flex items-center justify-center p-6">
+          <LoadingSpinner size="lg" label="Loading Scoring Console..." />
         </div>
       </div>
     );
@@ -584,7 +629,7 @@ export function EventScoringClient({
                 disabled={isSubmitting}
                 className="px-6 py-2.5 rounded-xl text-xs font-extrabold bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black transition-all hover:scale-105 flex items-center gap-2 shadow-lg cursor-pointer"
               >
-                {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+                {isSubmitting ? <LoadingSpinner size="sm" color="black" /> : <Send className="w-4 h-4" />}
                 Submit Judge {activeJudgePanel} Marks
               </button>
             </div>
@@ -642,16 +687,6 @@ export function EventScoringClient({
                 );
               })}
             </div>
-
-            {!isSubmitted && (
-              <button
-                onClick={handleExitOrReleaseSlot}
-                className="text-xs text-zinc-400 hover:text-white font-mono underline ml-1 cursor-pointer"
-                title="Change Judge Profile Slot"
-              >
-                Change Slot
-              </button>
-            )}
           </div>
         </div>
 
@@ -672,7 +707,7 @@ export function EventScoringClient({
               Evaluated on Your Tablet: <strong className="text-[#86f5f6]">{evaluatedCount}</strong> / {displayCandidates.length}
             </span>
 
-            {!isSubmitted ? (
+            {!isCurrentJudgeSubmitted ? (
               <button
                 onClick={() => setShowConfirmModal(true)}
                 className="px-5 py-2.5 rounded-xl text-xs font-extrabold bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black transition-all hover:scale-105 flex items-center gap-2 shadow-lg cursor-pointer"
@@ -680,15 +715,18 @@ export function EventScoringClient({
                 <Send className="w-4 h-4 text-black" /> Submit Judge {activeJudgePanel} Marks
               </button>
             ) : (
-              <span className="px-4 py-2 rounded-xl text-xs font-mono font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 flex items-center gap-1.5">
-                <CheckCircle2 className="w-4 h-4 text-emerald-400" /> Submitted & Locked
-              </span>
+              <button
+                disabled
+                className="px-5 py-2.5 rounded-xl text-xs font-mono font-bold bg-zinc-900 text-emerald-400 border border-emerald-500/30 flex items-center gap-2 cursor-not-allowed opacity-80 shadow-sm"
+              >
+                <CheckCircle2 className="w-4 h-4 text-emerald-400" /> Marks Submitted
+              </button>
             )}
           </div>
         </div>
 
         {/* Read-Only Status Banner */}
-        {isSubmitted && (
+        {isCurrentJudgeSubmitted && (
           <div className="bg-emerald-500/10 border border-emerald-500/30 p-4 rounded-2xl flex items-center justify-between">
             <div className="flex items-center gap-3">
               <Lock className="w-5 h-5 text-emerald-400 shrink-0" />
@@ -762,8 +800,14 @@ export function EventScoringClient({
                           placeholder="0-100"
                           value={scoreVal}
                           onChange={(e) => handleScoreChange(cand, e.target.value)}
-                          disabled={isSubmitted}
-                          className="w-24 sm:w-32 px-3 py-2.5 rounded-xl bg-black border border-zinc-800 text-center font-mono font-bold text-base text-white focus:outline-none focus:border-[#86f5f6] focus:ring-1 focus:ring-[#86f5f6] transition-all disabled:opacity-50 disabled:bg-zinc-900 shadow-inner mx-auto block"
+                          disabled={isCurrentJudgeSubmitted}
+                          readOnly={isCurrentJudgeSubmitted}
+                          className={cn(
+                            "w-24 sm:w-32 px-3 py-2.5 rounded-xl border text-center font-mono font-bold text-base transition-all shadow-inner mx-auto block",
+                            isCurrentJudgeSubmitted
+                              ? "bg-zinc-900/90 border-zinc-800 text-zinc-400 opacity-60 cursor-not-allowed select-none"
+                              : "bg-black border-zinc-800 text-white focus:outline-none focus:border-[#86f5f6] focus:ring-1 focus:ring-[#86f5f6]"
+                          )}
                         />
                       </td>
                     </tr>

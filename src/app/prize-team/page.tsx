@@ -3,9 +3,10 @@
 import { useState, useEffect } from "react";
 import { IsolatedOfficialHeader } from "@/components/layout/IsolatedOfficialHeader";
 import { DarkToast } from "@/components/ui/DarkToast";
+import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
 import { PrizeClaim } from "@/lib/types";
 import { fetchPrizeClaims, updatePrizeStatus } from "@/lib/supabaseData";
-import { Gift, Award, CheckCircle2, Search, Clock, Trophy, Loader2 } from "lucide-react";
+import { Gift, Award, CheckCircle2, Search, Clock, Trophy } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export default function PrizeTeamPortalPage() {
@@ -56,25 +57,22 @@ export default function PrizeTeamPortalPage() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-black text-white flex flex-col">
+      <div className="min-h-screen bg-zinc-950 text-white flex flex-col font-sans">
         <IsolatedOfficialHeader
           portalTitle="Prize Distribution Operations"
           roleBadge="Prize Team Portal"
           badgeColor="amber"
           icon={Gift}
         />
-        <div className="flex-1 flex items-center justify-center">
-          <div className="flex flex-col items-center gap-3">
-            <Loader2 className="w-10 h-10 text-[#86f5f6] animate-spin" />
-            <span className="text-xs text-zinc-400 font-mono">Loading Prize Tracker...</span>
-          </div>
+        <div className="flex-1 flex items-center justify-center p-6">
+          <LoadingSpinner size="lg" label="Loading Prize Tracker..." />
         </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-black text-white flex flex-col">
+    <div className="min-h-screen bg-zinc-950 text-white flex flex-col font-sans selection:bg-[#86f5f6]/30">
       <IsolatedOfficialHeader
         portalTitle="Prize Distribution Operations"
         roleBadge="Prize Team Portal"
@@ -85,17 +83,17 @@ export default function PrizeTeamPortalPage() {
       {/* Toast Notification */}
       <DarkToast message={toastMessage} />
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8 flex-1 w-full space-y-8">
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8 flex-1 w-full space-y-8 font-sans">
         {/* Header */}
-        <div className="bg-zinc-950 p-6 md:p-8 rounded-2xl border border-[#86f5f6]/20 flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
+        <div className="bg-zinc-900/50 p-6 md:p-8 rounded-2xl border border-zinc-800 flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
           <div>
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-[#86f5f6] text-xs font-mono uppercase tracking-wider mb-2">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-[#86f5f6] text-xs font-mono uppercase tracking-wider mb-2 font-bold">
               <Gift className="w-3.5 h-3.5 text-[#86f5f6]" /> Prize Management Desk
             </div>
-            <h1 className="text-3xl md:text-4xl font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9]">
+            <h1 className="text-3xl md:text-4xl font-black tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9]">
               Participant Prize Tracker
             </h1>
-            <p className="text-sm text-zinc-400 mt-1">
+            <p className="text-sm text-zinc-400 mt-1 font-normal">
               Track candidate point thresholds, verify physical prize eligibility, and record medal handovers.
             </p>
           </div>
@@ -103,39 +101,39 @@ export default function PrizeTeamPortalPage() {
 
         {/* Prize Logistics Metrics */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
-          <div className="bg-zinc-950 p-5 rounded-2xl border border-[#86f5f6]/20 flex items-center space-x-4">
-            <div className="w-12 h-12 rounded-xl bg-[#86f5f6]/10 border border-[#86f5f6]/30 flex items-center justify-center text-[#86f5f6]">
+          <div className="bg-zinc-900/60 p-5 rounded-2xl border border-zinc-800 flex items-center space-x-4">
+            <div className="w-12 h-12 rounded-xl bg-[#86f5f6]/10 border border-[#86f5f6]/30 flex items-center justify-center text-[#86f5f6] shrink-0">
               <Clock className="w-6 h-6" />
             </div>
             <div>
-              <span className="text-xs text-zinc-400 uppercase font-bold block">Pending Preparation</span>
+              <span className="text-xs text-zinc-400 uppercase font-bold block font-mono">Pending Preparation</span>
               <span className="text-2xl font-black font-mono text-[#86f5f6]">{totalPending} Candidates</span>
             </div>
           </div>
 
-          <div className="bg-zinc-950 p-5 rounded-2xl border border-[#f5f8a9]/20 flex items-center space-x-4">
-            <div className="w-12 h-12 rounded-xl bg-[#f5f8a9]/10 border border-[#f5f8a9]/30 flex items-center justify-center text-[#f5f8a9]">
+          <div className="bg-zinc-900/60 p-5 rounded-2xl border border-zinc-800 flex items-center space-x-4">
+            <div className="w-12 h-12 rounded-xl bg-[#f5f8a9]/10 border border-[#f5f8a9]/30 flex items-center justify-center text-[#f5f8a9] shrink-0">
               <Trophy className="w-6 h-6" />
             </div>
             <div>
-              <span className="text-xs text-zinc-400 uppercase font-bold block">Prize Achieved</span>
+              <span className="text-xs text-zinc-400 uppercase font-bold block font-mono">Prize Achieved</span>
               <span className="text-2xl font-black font-mono text-[#f5f8a9]">{totalAchieved} Ready</span>
             </div>
           </div>
 
-          <div className="bg-zinc-950 p-5 rounded-2xl border border-zinc-800 flex items-center space-x-4">
-            <div className="w-12 h-12 rounded-xl bg-black border border-zinc-800 flex items-center justify-center text-white">
+          <div className="bg-zinc-900/60 p-5 rounded-2xl border border-zinc-800 flex items-center space-x-4">
+            <div className="w-12 h-12 rounded-xl bg-zinc-950 border border-zinc-800 flex items-center justify-center text-white shrink-0">
               <CheckCircle2 className="w-6 h-6 text-[#86f5f6]" />
             </div>
             <div>
-              <span className="text-xs text-zinc-400 uppercase font-bold block">Handed Over / Claimed</span>
+              <span className="text-xs text-zinc-400 uppercase font-bold block font-mono">Handed Over / Claimed</span>
               <span className="text-2xl font-black font-mono text-white">{totalClaimed} Claimed</span>
             </div>
           </div>
         </div>
 
         {/* Filter & Search Bar */}
-        <div className="flex flex-col md:flex-row justify-between gap-4 items-center bg-zinc-950 p-4 rounded-2xl border border-zinc-800">
+        <div className="flex flex-col md:flex-row justify-between gap-4 items-center bg-zinc-900/50 p-4 rounded-2xl border border-zinc-800">
           {/* Status Tabs */}
           <div className="flex overflow-x-auto w-full md:w-auto gap-2 scrollbar-none">
             {(["All", "Pending", "Achieved", "Claimed"] as const).map((st) => (
@@ -146,7 +144,7 @@ export default function PrizeTeamPortalPage() {
                   "px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all",
                   statusFilter === st
                     ? "bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black"
-                    : "bg-black text-zinc-300 border border-zinc-800 hover:border-zinc-700"
+                    : "bg-zinc-900 text-zinc-300 border border-zinc-800 hover:border-zinc-700 hover:text-white"
                 )}
               >
                 {st}
@@ -155,21 +153,21 @@ export default function PrizeTeamPortalPage() {
           </div>
 
           {/* Search Box */}
-          <div className="relative w-full md:w-64">
-            <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-3" />
+          <div className="relative w-full md:w-72">
+            <Search className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               placeholder="Search candidate or Chest No..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full bg-black border border-zinc-800 text-white text-xs rounded-xl pl-9 pr-4 py-2.5 focus:outline-none focus:border-[#86f5f6]/50 font-mono"
+              className="w-full bg-zinc-900 border border-zinc-800 text-white text-xs rounded-xl pl-10 pr-4 py-2.5 focus:outline-none focus:border-[#86f5f6]/50 font-mono transition-colors"
             />
           </div>
         </div>
 
         {/* Candidate Prize List */}
-        <div className="bg-zinc-950 rounded-2xl border border-zinc-800 overflow-hidden">
-          <div className="p-5 border-b border-zinc-900 flex justify-between items-center">
+        <div className="bg-zinc-900/30 rounded-2xl border border-zinc-800 overflow-hidden">
+          <div className="p-5 border-b border-zinc-800 flex justify-between items-center bg-zinc-900/50">
             <h3 className="font-bold text-white text-base">Candidate Physical Prize Roster</h3>
             <span className="text-xs text-zinc-400 font-mono">Total: {filteredClaims.length} Candidates</span>
           </div>
@@ -180,7 +178,7 @@ export default function PrizeTeamPortalPage() {
               const isAchieved = item.status === "Achieved";
 
               return (
-                <div key={item.id} className="p-5 flex flex-col md:flex-row justify-between items-start md:items-center gap-4 hover:bg-black transition-colors">
+                <div key={item.id} className="p-5 flex flex-col md:flex-row justify-between items-start md:items-center gap-4 hover:bg-zinc-900/40 transition-colors">
                   <div className="space-y-1">
                     <div className="flex items-center gap-3">
                       <h4 className="font-bold text-white text-lg">{item.candidate_name}</h4>
@@ -224,7 +222,7 @@ export default function PrizeTeamPortalPage() {
                       {!isAchieved && !isClaimed && (
                         <button
                           onClick={() => handleUpdateStatus(item.id, "Achieved")}
-                          className="px-3.5 py-2 rounded-xl text-xs font-bold bg-black hover:bg-zinc-900 text-white border border-zinc-800 transition-all"
+                          className="px-3.5 py-2 rounded-xl text-xs font-bold bg-zinc-900 hover:bg-zinc-800 text-zinc-300 hover:text-white border border-zinc-800 transition-all cursor-pointer"
                         >
                           Mark Achieved
                         </button>
@@ -233,7 +231,7 @@ export default function PrizeTeamPortalPage() {
                       {!isClaimed && (
                         <button
                           onClick={() => handleUpdateStatus(item.id, "Claimed")}
-                          className="px-3.5 py-2 rounded-xl text-xs font-extrabold bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black transition-all hover:scale-105"
+                          className="px-3.5 py-2 rounded-xl text-xs font-extrabold bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black transition-all hover:scale-[1.02] cursor-pointer shadow-sm"
                         >
                           Mark Claimed
                         </button>

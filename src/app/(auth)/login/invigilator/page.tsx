@@ -4,7 +4,8 @@ import { useState, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { Navbar } from "@/components/layout/Navbar";
-import { QrCode, Lock, ArrowRight, AlertCircle, CheckCircle2, Loader2, ArrowLeft } from "lucide-react";
+import { QrCode, Lock, ArrowRight, AlertCircle, CheckCircle2, ArrowLeft } from "lucide-react";
+import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
 import { MOCK_USER_CREDENTIALS } from "@/lib/types";
 
 function InvigilatorLoginForm() {
@@ -111,7 +112,7 @@ function InvigilatorLoginForm() {
         >
           {isSubmitting ? (
             <>
-              <Loader2 className="w-4 h-4 text-black animate-spin" />
+              <LoadingSpinner size="sm" color="black" />
               <span>Verifying Passcode...</span>
             </>
           ) : (

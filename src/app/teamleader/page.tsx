@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
 import { IsolatedOfficialHeader } from "@/components/layout/IsolatedOfficialHeader";
 import { DarkToast } from "@/components/ui/DarkToast";
+import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
 import { enrollCandidateServerAction, unassignCandidateServerAction } from "@/app/actions/teamLeaderActions";
 import {
   Team,
@@ -38,7 +39,6 @@ import {
   Trash2,
   User,
   Radio,
-  Loader2,
   ChevronDown,
   Check,
   QrCode,
@@ -427,7 +427,7 @@ export default function TeamLeaderPortalPage() {
     }
 
     const targetEvent = events.find((e) => e.id === eventId);
-    const maxPerTeam = targetEvent?.max_per_team || (targetEvent?.category === "Off-Stage" ? 3 : 2);
+    const maxPerTeam = targetEvent?.max_participants || targetEvent?.max_per_team || (targetEvent?.category === "Off-Stage" ? 3 : 2);
 
     if (selectedEventIdsForAssign.includes(eventId)) {
       setSelectedEventIdsForAssign((prev) => prev.filter((id) => id !== eventId));
@@ -517,7 +517,7 @@ export default function TeamLeaderPortalPage() {
     setRegisterPlace("");
     setIsSubmitting(false);
 
-    showToast(`✓ Onboarded ${newCandidate.name} [Chest No: ${newCandidate.chest_number}]! Now proceed to Step 2 to assign events.`);
+    showToast(`Onboarded ${newCandidate.name} [Chest No: ${newCandidate.chest_number}]. Proceed to Step 2 to assign events.`);
   };
 
   // Step 2 Submit: Batch Event Assignment (Mode 1 vs Mode 2)
@@ -529,6 +529,13 @@ export default function TeamLeaderPortalPage() {
       // Mode 2: Group Assignment Workflow
       if (!selectedGroupEventObj) {
         showToast(`No group event selected!`);
+        return;
+      }
+      const existingTeamGroupCount = myTeamRegistrations.filter(
+        (r) => r.event_id === selectedGroupEventObj.id
+      ).length;
+      if (existingTeamGroupCount > 0) {
+        showToast(`Your team has already registered a group for "${selectedGroupEventObj.name}"! Only 1 group per team allowed.`);
         return;
       }
       if (selectedGroupCandidateIds.length !== groupSizeLimit) {
@@ -561,7 +568,7 @@ export default function TeamLeaderPortalPage() {
 
         if (!result.success || !result.data) {
           hasError = true;
-          showToast(`❌ Enrollment Failed for "${candObj.name}": ${result.error || "Database error"}`);
+          showToast(`Enrollment Failed for "${candObj.name}": ${result.error || "Database error"}`);
           break;
         }
 
@@ -573,7 +580,7 @@ export default function TeamLeaderPortalPage() {
         const count = newRegistrationsBatch.length;
         setSelectedGroupCandidateIds([]);
         setIsGroupCandidateComboOpen(false);
-        showToast(`✓ Successfully registered group of ${count} candidate(s) to "${selectedGroupEventObj.name}"!`);
+        showToast(`Successfully registered group of ${count} candidate(s) to "${selectedGroupEventObj.name}"!`);
         router.refresh();
       }
       setIsSubmitting(false);
@@ -602,7 +609,7 @@ export default function TeamLeaderPortalPage() {
         if (candidateExistingEventIds.has(eventId)) continue;
 
         const targetEvent = events.find((e) => e.id === eventId);
-        const maxPerTeam = targetEvent?.max_per_team || (targetEvent?.category === "Off-Stage" ? 3 : 2);
+        const maxPerTeam = targetEvent?.max_participants || targetEvent?.max_per_team || (targetEvent?.category === "Off-Stage" ? 3 : 2);
         const currentTeamCountForEvent = myTeamRegistrations.filter((r) => r.event_id === eventId).length;
 
         if (currentTeamCountForEvent >= maxPerTeam) {
@@ -622,7 +629,7 @@ export default function TeamLeaderPortalPage() {
 
         if (!result.success || !result.data) {
           hasError = true;
-          showToast(`❌ Enrollment Failed for "${targetEvent?.name || eventId}": ${result.error || "Database error"}`);
+          showToast(`Enrollment Failed for "${targetEvent?.name || eventId}": ${result.error || "Database error"}`);
           break;
         }
 
@@ -634,7 +641,7 @@ export default function TeamLeaderPortalPage() {
         const count = newRegistrationsBatch.length;
         setSelectedEventIdsForAssign([]);
         setIsComboOpen(false);
-        showToast(`✓ Candidate ${selectedCandidateForAssign.name} successfully mapped to ${count} individual event(s)!`);
+        showToast(`Candidate ${selectedCandidateForAssign.name} successfully mapped to ${count} individual event(s)!`);
         router.refresh();
       }
       setIsSubmitting(false);
@@ -713,18 +720,15 @@ export default function TeamLeaderPortalPage() {
 
   if (isLoading || !isAuthLoaded) {
     return (
-      <div className="min-h-screen bg-black text-white flex flex-col font-mono text-xs">
+      <div className="min-h-screen bg-zinc-950 text-white flex flex-col font-sans text-xs">
         <IsolatedOfficialHeader
           portalTitle="Team Leader Management Portal"
           roleBadge="Team Leader Desk"
           badgeColor="indigo"
           icon={Radio}
         />
-        <div className="flex-1 flex items-center justify-center">
-          <div className="flex flex-col items-center gap-3">
-            <Loader2 className="w-8 h-8 text-[#86f5f6] animate-spin" />
-            <span className="text-xs text-zinc-400 font-mono">Loading Team Leader Portal...</span>
-          </div>
+        <div className="flex-1 flex items-center justify-center p-6">
+          <LoadingSpinner size="lg" label="Loading Team Leader Portal..." />
         </div>
       </div>
     );
@@ -733,7 +737,7 @@ export default function TeamLeaderPortalPage() {
   // Strictly Render Passcode Login Screen if Not Authenticated
   if (!activeTeamId || !currentTeam) {
     return (
-      <div className="min-h-screen bg-black text-white flex flex-col font-sans">
+      <div className="min-h-screen bg-zinc-950 text-white flex flex-col font-sans selection:bg-[#86f5f6]/30">
         <IsolatedOfficialHeader
           portalTitle="Team Leader Management Portal"
           roleBadge="Team Leader Security Gate"
@@ -817,7 +821,7 @@ export default function TeamLeaderPortalPage() {
 
   // Authenticated Team Leader Portal UI
   return (
-    <div className="min-h-screen bg-black text-white flex flex-col font-sans">
+    <div className="min-h-screen bg-zinc-950 text-white flex flex-col font-sans selection:bg-[#86f5f6]/30">
       {/* Official Isolated Header */}
       <header className="bg-zinc-950 border-b border-zinc-800 px-4 sm:px-6 py-4 sticky top-0 z-40">
         <div className="max-w-7xl mx-auto flex items-center justify-between">
@@ -955,13 +959,13 @@ export default function TeamLeaderPortalPage() {
                     Participant Full Name <span className="text-rose-400">*</span>
                   </label>
                   <div className="relative">
-                    <User className="w-4 h-4 text-zinc-400 absolute left-3 top-3.5" />
+                    <User className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                     <input
                       type="text"
                       placeholder="Type candidate's full name (e.g., Sarah Ahmad)..."
                       value={registerName}
                       onChange={(e) => setRegisterName(e.target.value)}
-                      className="w-full bg-black border border-zinc-800 text-white rounded-xl pl-9 pr-4 py-3 text-sm font-semibold focus:border-[#86f5f6]/50 focus:outline-none"
+                      className="w-full bg-zinc-900 border border-zinc-800 text-white rounded-xl pl-10 pr-4 py-2.5 text-xs font-semibold focus:border-[#86f5f6]/50 focus:outline-none transition-colors font-sans"
                       required
                     />
                   </div>
@@ -973,13 +977,13 @@ export default function TeamLeaderPortalPage() {
                     Place / Location <span className="text-rose-400">*</span>
                   </label>
                   <div className="relative">
-                    <MapPin className="w-4 h-4 text-zinc-400 absolute left-3 top-3.5" />
+                    <MapPin className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                     <input
                       type="text"
                       placeholder="Type candidate's place (e.g., Calicut, Malappuram)..."
                       value={registerPlace}
                       onChange={(e) => setRegisterPlace(e.target.value)}
-                      className="w-full bg-black border border-zinc-800 text-white rounded-xl pl-9 pr-4 py-3 text-sm font-semibold focus:border-[#86f5f6]/50 focus:outline-none font-sans"
+                      className="w-full bg-zinc-900 border border-zinc-800 text-white rounded-xl pl-10 pr-4 py-2.5 text-xs font-semibold focus:border-[#86f5f6]/50 focus:outline-none transition-colors font-sans"
                       required
                     />
                   </div>
@@ -993,7 +997,7 @@ export default function TeamLeaderPortalPage() {
 
                   {/* Group 3 (METRIPHY, NOMOPHY, AXIOPHY): Hide dropdown completely & hardcode to Hi Zone */}
                   {activeGroup === 3 ? (
-                    <div className="p-3.5 bg-[#86f5f6]/10 border border-[#86f5f6]/30 rounded-xl flex items-center justify-between font-mono">
+                    <div className="p-3 bg-[#86f5f6]/10 border border-[#86f5f6]/30 rounded-xl flex items-center justify-between font-mono">
                       <div className="flex items-center gap-2">
                         <CheckCircle2 className="w-4 h-4 text-[#86f5f6]" />
                         <span className="text-xs text-white font-bold">
@@ -1009,7 +1013,7 @@ export default function TeamLeaderPortalPage() {
                     <select
                       value={registerSection}
                       onChange={(e) => setRegisterSection(e.target.value as "Hizone" | "Dzone")}
-                      className="w-full bg-black border border-zinc-800 text-white rounded-xl px-4 py-3 text-sm font-semibold focus:border-[#86f5f6]/50 focus:outline-none font-mono"
+                      className="w-full bg-zinc-900 border border-zinc-800 text-white rounded-xl px-4 py-2.5 text-xs font-semibold focus:border-[#86f5f6]/50 focus:outline-none font-mono transition-colors"
                     >
                       <option value="Hizone">Hi Zone</option>
                       <option value="Dzone">D Zone</option>
@@ -1019,7 +1023,7 @@ export default function TeamLeaderPortalPage() {
                     <select
                       value={registerSection}
                       onChange={(e) => setRegisterSection(e.target.value as "Hizone" | "Pzone" | "Dzone")}
-                      className="w-full bg-black border border-zinc-800 text-white rounded-xl px-4 py-3 text-sm font-semibold focus:border-[#86f5f6]/50 focus:outline-none font-mono"
+                      className="w-full bg-zinc-900 border border-zinc-800 text-white rounded-xl px-4 py-2.5 text-xs font-semibold focus:border-[#86f5f6]/50 focus:outline-none font-mono transition-colors"
                     >
                       <option value="Hizone">Hi Zone</option>
                       <option value="Pzone">P Zone</option>
@@ -1048,7 +1052,7 @@ export default function TeamLeaderPortalPage() {
                   )}
                 >
                   {isSubmitting ? (
-                    <Loader2 className="w-4 h-4 animate-spin text-black" />
+                    <LoadingSpinner size="sm" color="black" />
                   ) : (
                     <UserPlus className="w-4 h-4 text-black" />
                   )}
@@ -1286,7 +1290,7 @@ export default function TeamLeaderPortalPage() {
                         )}
                       >
                         {isSubmitting ? (
-                          <Loader2 className="w-4 h-4 animate-spin text-black" />
+                          <LoadingSpinner size="sm" color="black" />
                         ) : (
                           <CalendarPlus className="w-4 h-4 text-black" />
                         )}
@@ -1474,7 +1478,7 @@ export default function TeamLeaderPortalPage() {
                         )}
                       >
                         {isSubmitting ? (
-                          <Loader2 className="w-4 h-4 animate-spin text-black" />
+                          <LoadingSpinner size="sm" color="black" />
                         ) : (
                           <CalendarPlus className="w-4 h-4 text-black" />
                         )}
@@ -1520,7 +1524,7 @@ export default function TeamLeaderPortalPage() {
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs border-collapse font-mono">
               <thead>
-                <tr className="border-b border-zinc-900 text-zinc-400 font-bold uppercase tracking-wider">
+                <tr className="border-b border-zinc-800 bg-zinc-900/50 text-zinc-400 font-bold uppercase tracking-wider text-[11px]">
                   <th className="py-3.5 px-4">Chest Number</th>
                   <th className="py-3.5 px-4">Candidate Name</th>
                   <th className="py-3.5 px-4">Category Zone</th>
@@ -1549,12 +1553,12 @@ export default function TeamLeaderPortalPage() {
                     }).length;
 
                     return (
-                      <tr key={cand.id} className={cn("hover:bg-black transition-colors", editingCandidateId === cand.id && "bg-[#86f5f6]/5")}>
-                        <td className="py-4 px-4 font-mono font-bold text-sm text-white">
+                      <tr key={cand.id} className={cn("hover:bg-zinc-900/40 transition-colors", editingCandidateId === cand.id && "bg-[#86f5f6]/5")}>
+                        <td className="py-4 px-4 font-mono font-black text-sm text-[#86f5f6]">
                           {cand.chest_number || "COG4011"}
                         </td>
                         <td className="py-4 px-4">
-                          <span className="font-bold text-white text-sm block">{formatCandidateNameWithPlace(cand.name, cand.place)}</span>
+                          <span className="font-bold text-white text-sm block font-sans">{formatCandidateNameWithPlace(cand.name, cand.place)}</span>
                         </td>
                         <td className="py-4 px-4 font-mono text-xs text-zinc-300">
                           {getSectionLabel(cand.section)}

@@ -51,11 +51,12 @@ export interface CompetitionEvent {
   venue: string;
   scheduled_time: string;
   max_judges: number;
-  status: 'pending' | 'live' | 'completed' | 'PENDING_ADMIN_APPROVAL' | 'PUBLISHED' | 'published';
+  status: 'pending' | 'live' | 'completed' | 'PENDING_ADMIN_APPROVAL' | 'SUBMITTED' | 'submitted' | 'PUBLISHED' | 'published';
   enrolled_count: number;
   event_type?: 'Individual' | 'Group';
   participant_count?: number;
   max_per_team?: number;
+  max_participants?: number;
   publication_status?: 'draft' | 'pending' | 'submitted' | 'under_review' | 'published';
   publish_sequence?: number;
   is_group_event?: boolean;

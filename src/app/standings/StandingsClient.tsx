@@ -4,7 +4,8 @@ import { useState, useEffect, useRef } from "react";
 import { Navbar } from "@/components/layout/Navbar";
 import { Team, ZoneTab, getFilteredTeamsByTab, getTeamScoreForTab } from "@/lib/types";
 import { fetchTeams } from "@/lib/supabaseData";
-import { Trophy, RefreshCw, CheckCircle, Building2, Sparkles, MapPin, Award, ChevronDown, Loader2 } from "lucide-react";
+import { Trophy, RefreshCw, CheckCircle, Building2, Sparkles, MapPin, Award, ChevronDown } from "lucide-react";
+import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
 import { cn } from "@/lib/utils";
 
 interface TabConfig {
@@ -129,8 +130,12 @@ export function StandingsClient({ initialTeams }: StandingsClientProps) {
               disabled={isRefreshing}
               className="inline-flex items-center gap-2 text-xs font-extrabold px-4 py-2 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black hover:opacity-90 transition-all hover:scale-105 disabled:opacity-50"
             >
-              <RefreshCw className={cn("w-3.5 h-3.5 text-black", isRefreshing && "animate-spin")} />
-              Refresh Standings
+              {isRefreshing ? (
+                <LoadingSpinner size="xs" color="black" />
+              ) : (
+                <RefreshCw className="w-3.5 h-3.5 text-black" />
+              )}
+              <span>{isRefreshing ? "Refreshing..." : "Refresh Standings"}</span>
             </button>
           </div>
         </div>

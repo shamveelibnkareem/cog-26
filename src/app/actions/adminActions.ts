@@ -99,12 +99,14 @@ export async function revokeResultsServerAction(
       return { success: false, error: "Failed to revoke published results" };
     }
 
-    revalidatePath("/admin");
-    revalidatePath("/admin/zone-desk");
-    revalidatePath("/results");
-    revalidatePath("/standings");
-    revalidatePath("/judge");
-    revalidatePath(`/judge/${eventId}`);
+    try {
+      revalidatePath("/admin");
+      revalidatePath("/admin/zone-desk");
+      revalidatePath("/results");
+      revalidatePath("/standings");
+      revalidatePath("/judge");
+      revalidatePath(`/judge/${eventId}`);
+    } catch {}
 
     return { success: true };
   } catch (err: any) {
@@ -128,12 +130,14 @@ export async function unlockEventServerAction(
       return { success: false, error: "Failed to unlock event for judging" };
     }
 
-    revalidatePath("/admin");
-    revalidatePath("/admin/zone-desk");
-    revalidatePath("/results");
-    revalidatePath("/standings");
-    revalidatePath("/judge");
-    revalidatePath(`/judge/${eventId}`);
+    try {
+      revalidatePath("/admin");
+      revalidatePath("/admin/zone-desk");
+      revalidatePath("/results");
+      revalidatePath("/standings");
+      revalidatePath("/judge");
+      revalidatePath(`/judge/${eventId}`);
+    } catch {}
 
     return { success: true };
   } catch (err: any) {

@@ -11,10 +11,10 @@ import {
   Layers,
   ChevronRight,
   CheckCircle2,
-  Loader2,
   Building2
 } from "lucide-react";
 import { cn, formatCandidateNameWithPlace } from "@/lib/utils";
+import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
 import { fetchPublishedEvents, fetchPublishedRegistrations, fetchTeams } from "@/lib/supabaseData";
 import { CompetitionEvent, EventCandidate, Team } from "@/lib/types";
 
@@ -205,9 +205,8 @@ export function CheckResultsModal({ isOpen, onClose }: CheckResultsModalProps) {
         {/* Modal Body Content */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6">
           {isLoading ? (
-            <div className="py-20 flex flex-col items-center justify-center gap-3">
-              <Loader2 className="w-8 h-8 text-[#86f5f6] animate-spin" />
-              <span className="text-xs text-zinc-400 font-mono">Loading published results...</span>
+            <div className="py-20 flex flex-col items-center justify-center">
+              <LoadingSpinner size="lg" label="Loading published results..." />
             </div>
           ) : activeTab === "winners" ? (
             filteredResults.length === 0 ? (

@@ -86,10 +86,30 @@ export function getPositionPoints(rank: 1 | 2 | 3 | null, participantCount: numb
  * Helper to get candidate effective marks using complete score priority chain.
  */
 export function getCandidateMarks(cand: any): number {
-  if (typeof cand?.admin_override_score === "number" && !isNaN(cand.admin_override_score)) return cand.admin_override_score;
+  if (typeof cand?.admin_override_score === "number" && !isNaN(cand.admin_override_score)) {
+    return cand.admin_override_score;
+  }
+
+  // Check individual judge marks first if available
+  const jMarks = [cand?.mark_judge_1, cand?.mark_judge_2, cand?.mark_judge_3].filter(
+    (m) => typeof m === "number" && !isNaN(m) && m !== null
+  ) as number[];
+
+  if (jMarks.length > 0) {
+    const avg = Number((jMarks.reduce((a, b) => a + b, 0) / jMarks.length).toFixed(2));
+    if (avg > 0) return avg;
+  }
+
+  if (typeof cand?.final_mark === "number" && !isNaN(cand.final_mark) && cand.final_mark > 0) return cand.final_mark;
+  if (typeof cand?.avg_score === "number" && !isNaN(cand.avg_score) && cand.avg_score > 0) return cand.avg_score;
+  if (typeof cand?.raw_judge_score === "number" && !isNaN(cand.raw_judge_score) && cand.raw_judge_score > 0) return cand.raw_judge_score;
+  if (typeof cand?.marks_out_of_100 === "number" && !isNaN(cand.marks_out_of_100) && cand.marks_out_of_100 > 0) return cand.marks_out_of_100;
+
+  if (typeof cand?.final_mark === "number" && !isNaN(cand.final_mark)) return cand.final_mark;
+  if (typeof cand?.avg_score === "number" && !isNaN(cand.avg_score)) return cand.avg_score;
   if (typeof cand?.raw_judge_score === "number" && !isNaN(cand.raw_judge_score)) return cand.raw_judge_score;
   if (typeof cand?.marks_out_of_100 === "number" && !isNaN(cand.marks_out_of_100)) return cand.marks_out_of_100;
-  if (typeof cand?.avg_score === "number" && !isNaN(cand.avg_score)) return cand.avg_score;
+
   return 0;
 }
 

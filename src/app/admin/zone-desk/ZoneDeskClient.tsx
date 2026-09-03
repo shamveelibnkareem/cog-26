@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo, Fragment } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { DarkToast } from "@/components/ui/DarkToast";
+import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
 import {
   EventCandidate,
   Team,
@@ -34,7 +35,6 @@ import {
   RotateCcw,
   QrCode,
   X,
-  Loader2,
   ChevronDown,
   ChevronUp,
   Radio,
@@ -1016,9 +1016,16 @@ export function ZoneDeskClient({
                 <button
                   type="submit"
                   disabled={isSavingNewCand}
-                  className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold hover:scale-105 transition-all disabled:opacity-50"
+                  className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold hover:scale-105 transition-all disabled:opacity-50 flex items-center justify-center gap-2"
                 >
-                  {isSavingNewCand ? "Saving..." : "Create Participant"}
+                  {isSavingNewCand ? (
+                    <>
+                      <LoadingSpinner size="sm" color="black" />
+                      <span>Saving...</span>
+                    </>
+                  ) : (
+                    "Create Participant"
+                  )}
                 </button>
               </div>
             </form>
@@ -1136,9 +1143,16 @@ export function ZoneDeskClient({
                 <button
                   type="submit"
                   disabled={isSavingEditCand}
-                  className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold hover:scale-105 transition-all disabled:opacity-50"
+                  className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold hover:scale-105 transition-all disabled:opacity-50 flex items-center justify-center gap-2"
                 >
-                  {isSavingEditCand ? "Saving..." : "Update Profile"}
+                  {isSavingEditCand ? (
+                    <>
+                      <LoadingSpinner size="sm" color="black" />
+                      <span>Saving...</span>
+                    </>
+                  ) : (
+                    "Update Profile"
+                  )}
                 </button>
               </div>
             </form>

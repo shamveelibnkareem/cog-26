@@ -29,20 +29,24 @@ import {
   fetchPortalLockStatus,
   updatePortalLockStatus,
   subscribeToPortalLockStatus,
+  subscribeToAllEventsUpdates,
+  subscribeToRegistrations,
 } from "@/lib/supabaseData";
 import { calculateEventCandidatesResults, calculateTeamTotalsFromCandidates } from "@/lib/pointCalculator";
 import { ZoneDeskClient } from "./zone-desk/ZoneDeskClient";
+import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
 import {
   Settings,
   RefreshCw,
   CheckCircle2,
+  Clock,
+  Loader2,
   RotateCcw,
   ShieldCheck,
   Users,
   UploadCloud,
   Radio,
   Layers,
-  Loader2,
   AlertTriangle,
   Plus,
   Minus,
@@ -135,6 +139,73 @@ const getEventStageCategory = (evt: CompetitionEvent): "Stage" | "Off-Stage" => 
   }
   return "Stage";
 };
+
+// Clean, icon-based badge indicator for live judge submission status (no emojis)
+function RenderLiveJudgeStatusBadges({
+  maxJudges,
+  judgeStatus,
+  lockedJudges,
+}: {
+  maxJudges?: number;
+  judgeStatus?: Record<string, { status: "evaluating" | "submitted"; device_id?: string; updated_at?: string }>;
+  lockedJudges?: number[];
+}) {
+  const count = Math.max(1, Math.min(3, Number(maxJudges) || 1));
+  const statusMap = judgeStatus && typeof judgeStatus === "object" ? judgeStatus : {};
+  const locks = Array.isArray(lockedJudges) ? lockedJudges : [];
+
+  return (
+    <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-black/60 border border-zinc-800/80 font-mono text-[11px] shadow-sm flex-wrap">
+      <span className="text-zinc-400 font-bold flex items-center gap-1">
+        <Users size={14} className="text-zinc-400 shrink-0" />
+        <span>Judges ({count})</span>
+      </span>
+      <span className="text-zinc-600 font-normal">•</span>
+      <div className="flex items-center gap-1.5 flex-wrap">
+        {Array.from({ length: count }, (_, i) => i + 1).map((p) => {
+          const st = statusMap[String(p)]?.status;
+          const isLck = locks.includes(p);
+          const isSubmitted = st === "submitted";
+          const isEvaluating = st === "evaluating" || isLck;
+
+          return (
+            <div key={p} className="flex items-center gap-1.5">
+              {p > 1 && <span className="text-zinc-600 font-normal">|</span>}
+              <span
+                className={cn(
+                  "inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-extrabold uppercase tracking-tight border font-mono",
+                  isSubmitted
+                    ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/30"
+                    : isEvaluating
+                    ? "bg-amber-500/10 text-amber-400 border-amber-500/30"
+                    : "bg-zinc-900 text-zinc-400 border-zinc-800"
+                )}
+              >
+                <span>J{p}:</span>
+                {isSubmitted ? (
+                  <>
+                    <CheckCircle2 size={14} className="text-emerald-400 shrink-0" />
+                    <span>Submitted</span>
+                  </>
+                ) : isEvaluating ? (
+                  <>
+                    <LoadingSpinner size="xs" color="#fbbf24" />
+                    <span>Evaluating</span>
+                  </>
+                ) : (
+                  <>
+                    <Clock size={14} className="text-zinc-400 shrink-0" />
+                    <span>Ready</span>
+                  </>
+                )}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
 
 // Custom SVG Radar / Spider Chart for "Participants by Team"
 function TeamRadarChart({ data }: { data: Record<string, number> }) {
@@ -282,11 +353,27 @@ export function AdminConsoleClient({
   const [approvedEventIds, setApprovedEventIds] = useState<Set<string>>(new Set());
   const [expandedResultsRows, setExpandedResultsRows] = useState<Record<string, boolean>>({});
 
-  const toggleResultsRowExpansion = (eventId: string) => {
+  const toggleResultsRowExpansion = async (eventId: string) => {
+    const willExpand = !expandedResultsRows[eventId];
     setExpandedResultsRows((prev) => ({
       ...prev,
-      [eventId]: !prev[eventId],
+      [eventId]: willExpand,
     }));
+
+    if (willExpand) {
+      try {
+        const freshRegs = await fetchRegistrations();
+        if (freshRegs && freshRegs.length > 0) {
+          setRegistrations((prev) => {
+            const others = prev.filter((r) => r.event_id !== eventId);
+            const forThisEvent = freshRegs.filter((r) => r.event_id === eventId);
+            return [...others, ...forThisEvent];
+          });
+        }
+      } catch (err) {
+        console.error("Error refreshing registrations on expand:", err);
+      }
+    }
   };
 
   // Staged Point Publishing State & Zone Filter State
@@ -342,6 +429,20 @@ export function AdminConsoleClient({
   }, [events, registrations, teams]);
 
   const handleApproveResultInternal = (eventId: string) => {
+    const evt = events.find((e) => e.id === eventId);
+    if (!evt) return;
+
+    const maxJ = Math.max(1, Math.min(3, Number(evt.max_judges) || 1));
+    const submittedJudgesCount = Array.from({ length: maxJ }, (_, i) => i + 1).filter(
+      (p) => evt.judge_status?.[String(p)]?.status === "submitted"
+    ).length;
+    const allJudgesSubmitted = maxJ > 0 && submittedJudgesCount === maxJ;
+
+    if (!allJudgesSubmitted) {
+      showToast(`Cannot approve: ${submittedJudgesCount}/${maxJ} judges submitted. All assigned judges must submit marks first.`);
+      return;
+    }
+
     setApprovedEventIds((prev) => new Set(prev).add(eventId));
     setEvents((prev) =>
       prev.map((e) =>
@@ -534,24 +635,74 @@ export function AdminConsoleClient({
       const statusLower = (evt.status || "").toLowerCase();
       const pubStatusLower = (evt.publication_status || "").toLowerCase();
 
-      const isJudgeCompleted = statusLower === "completed" || statusLower === "judged";
-      const isNotPublished = statusLower !== "published" && pubStatusLower !== "published";
+      const isLive = statusLower === "live";
+      const isJudgeCompleted =
+        statusLower === "completed" ||
+        statusLower === "judged" ||
+        statusLower === "submitted" ||
+        statusLower === "pending_admin_approval" ||
+        pubStatusLower === "submitted";
+      const isNotPublished =
+        statusLower !== "published" &&
+        pubStatusLower !== "published" &&
+        !approvedEventIds.has(evt.id);
 
-      return isJudgeCompleted && isNotPublished;
+      return (isJudgeCompleted || isLive) && isNotPublished;
     });
-  }, [events]);
+  }, [events, approvedEventIds]);
 
   const submittedEventsList = useMemo(() => {
-    return events.filter((evt) => {
+    const list = events.filter((evt) => {
       const statusLower = (evt.status || "").toLowerCase();
       const pubStatusLower = (evt.publication_status || "").toLowerCase();
 
-      const isSubmitted = statusLower === "submitted" || statusLower === "completed" || statusLower === "pending_admin_approval";
-      const isApprovedOrPublished = statusLower === "approved" || pubStatusLower === "approved" || approvedEventIds.has(evt.id) || statusLower === "published" || pubStatusLower === "published";
+      // Check if all assigned judges have submitted
+      const maxJ = Math.max(1, Math.min(3, Number(evt.max_judges) || 1));
+      const allJudgesSubmitted =
+        maxJ > 0 &&
+        Array.from({ length: maxJ }, (_, i) => i + 1).every(
+          (p) => evt.judge_status?.[String(p)]?.status === "submitted"
+        );
 
-      return isSubmitted && !isApprovedOrPublished;
+      const isLive = statusLower === "live";
+
+      const isSubmitted =
+        statusLower === "submitted" ||
+        statusLower === "completed" ||
+        statusLower === "pending_admin_approval" ||
+        pubStatusLower === "submitted" ||
+        allJudgesSubmitted;
+
+      const isApprovedOrPublished =
+        statusLower === "approved" ||
+        pubStatusLower === "approved" ||
+        approvedEventIds.has(evt.id) ||
+        statusLower === "published" ||
+        pubStatusLower === "published";
+
+      return (isSubmitted || isLive) && !isApprovedOrPublished;
+    });
+
+    // Sort LIVE events to top of list so admin immediately sees ongoing judging
+    return list.sort((a, b) => {
+      const aLive = (a.status || "").toLowerCase() === "live" ? 1 : 0;
+      const bLive = (b.status || "").toLowerCase() === "live" ? 1 : 0;
+      return bLive - aLive;
     });
   }, [events, approvedEventIds]);
+
+  const filteredSubmittedEventsList = useMemo(() => {
+    if (!resultsSearchQuery.trim()) return submittedEventsList;
+    const q = resultsSearchQuery.toLowerCase().trim();
+    return submittedEventsList.filter((evt) => {
+      const evtZone = getZoneFromCandidateOrEvent(evt);
+      return (
+        evt.name.toLowerCase().includes(q) ||
+        evtZone.toLowerCase().includes(q) ||
+        (evt.venue || "").toLowerCase().includes(q)
+      );
+    });
+  }, [submittedEventsList, resultsSearchQuery]);
 
   const approvedEventsList = useMemo(() => {
     return events.filter((evt) => {
@@ -817,9 +968,31 @@ export function AdminConsoleClient({
       if (isMounted) setIsTlPortalLocked(status);
     }, supabase);
 
+    const unsubEvents = subscribeToAllEventsUpdates(() => {
+      if (!isMounted) return;
+      reloadData();
+    });
+
+    const unsubRegs = subscribeToRegistrations(
+      () => {
+        if (!isMounted) return;
+        reloadData();
+      },
+      () => {
+        if (!isMounted) return;
+        reloadData();
+      },
+      () => {
+        if (!isMounted) return;
+        reloadData();
+      }
+    );
+
     return () => {
       isMounted = false;
       if (unsub) unsub();
+      if (unsubEvents) unsubEvents();
+      if (unsubRegs) unsubRegs();
     };
   }, []);
 
@@ -881,6 +1054,17 @@ export function AdminConsoleClient({
       setSelectedEventId(evtData[0].id);
     }
   };
+
+  // Auto-refresh results data when admin opens or views the Results/Publish tab
+  useEffect(() => {
+    if (activeTab === "publish") {
+      reloadData();
+      const pollInterval = setInterval(() => {
+        reloadData();
+      }, 6000);
+      return () => clearInterval(pollInterval);
+    }
+  }, [activeTab]);
 
   const selectedEvent = events.find((e) => e.id === (managingEventId || selectedEventId));
   const eventCandidates = registrations.filter((r) => r.event_id === (managingEventId || selectedEventId));
@@ -1120,12 +1304,13 @@ export function AdminConsoleClient({
     }
   };
 
-  const handleUnlockEvent = async () => {
-    const activeEvtId = managingEventId || selectedEventId;
+  const handleUnlockEvent = async (targetEvtId?: string) => {
+    const activeEvtId = targetEvtId || managingEventId || selectedEventId;
+    const targetEvt = events.find((e) => e.id === activeEvtId);
     if (!activeEvtId || isSubmitting) return;
     if (
       !confirm(
-        `Are you sure you want to unlock "${selectedEvent?.name}" for judging?\n\nEvent status will be set to LIVE and judges will be able to edit raw scores again.`
+        `Are you sure you want to unlock "${targetEvt?.name || "Event"}" for judging?\n\nEvent status will be set to LIVE and judges will be able to edit raw scores again.`
       )
     )
       return;
@@ -1134,11 +1319,23 @@ export function AdminConsoleClient({
 
     try {
       setEvents((prev) =>
-        prev.map((e) =>
-          e.id === activeEvtId
-            ? { ...e, status: "live", publication_status: "submitted" }
-            : e
-        )
+        prev.map((e) => {
+          if (e.id === activeEvtId) {
+            const nextJudgeStatus: Record<string, any> = { ...(e.judge_status || {}) };
+            Object.keys(nextJudgeStatus).forEach((k) => {
+              if (nextJudgeStatus[k]?.status === "submitted") {
+                nextJudgeStatus[k] = { ...nextJudgeStatus[k], status: "evaluating" };
+              }
+            });
+            return {
+              ...e,
+              status: "live",
+              publication_status: "draft",
+              judge_status: nextJudgeStatus,
+            };
+          }
+          return e;
+        })
       );
 
       setRegistrations((prev) =>
@@ -1146,8 +1343,8 @@ export function AdminConsoleClient({
           r.event_id === activeEvtId
             ? {
                 ...r,
-                status: "PENDING_ADMIN_APPROVAL",
-                publication_status: "submitted",
+                status: "pending",
+                publication_status: "draft",
                 rank: null,
                 grade: null,
                 grade_points: 0,
@@ -1163,7 +1360,7 @@ export function AdminConsoleClient({
         await reloadData();
         router.refresh();
         showToast(
-          `Unlocked "${selectedEvent?.name}" for judging. Status is now LIVE and judge scoring panel is open.`
+          `Unlocked "${targetEvt?.name || "Event"}" for judging. Status is now LIVE and judge scoring panel is open.`
         );
       } else {
         showToast(`Database unlock failed: ${res.error || "Check logs"}`);
@@ -1378,7 +1575,7 @@ export function AdminConsoleClient({
                 )}
               >
                 {isTogglingLock ? (
-                  <Loader2 className="w-3 h-3 animate-spin" />
+                  <LoadingSpinner size="xs" />
                 ) : isTlPortalLocked ? (
                   "Unlock Entry"
                 ) : (
@@ -2060,15 +2257,15 @@ export function AdminConsoleClient({
                 </div>
               </div>
 
-              {/* SUB-PANEL 1: PENDING APPROVALS (INLINE EXPANDABLE ROWS) */}
+              {/* SUB-PANEL 1: PENDING APPROVALS & LIVE JUDGING (INLINE EXPANDABLE ROWS) */}
               {resultsSubTab === "approvals" && (
                 <div className="space-y-4 font-mono">
-                  <div className="flex items-center justify-between">
-                    <h4 className="text-xs font-bold text-zinc-300 uppercase tracking-wider">
-                      Judge-Submitted Results Awaiting Internal Verification ({submittedEventsList.length})
+                  <div className="flex items-center justify-between flex-wrap gap-2">
+                    <h4 className="text-xs font-bold text-zinc-300 uppercase tracking-wider flex items-center gap-2">
+                      Live Judging & Pending Approvals ({submittedEventsList.length})
                     </h4>
                     <span className="text-[10px] text-zinc-400">
-                      Step 1: Admin verifies marks before moving to Publish Center
+                      Step 1: Monitor live judge evaluations and verify submitted marks before publishing
                     </span>
                   </div>
 
@@ -2084,20 +2281,29 @@ export function AdminConsoleClient({
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-zinc-800/80">
-                        {submittedEventsList.length === 0 ? (
+                        {filteredSubmittedEventsList.length === 0 ? (
                           <tr>
                             <td colSpan={5} className="py-8 text-center text-zinc-500 text-xs">
-                              No judge-submitted results pending approval. All evaluated events are verified or published.
+                              {submittedEventsList.length === 0
+                                ? "No live or judge-submitted results pending approval. All evaluated events are verified or published."
+                                : "No results match your search criteria."}
                             </td>
                           </tr>
                         ) : (
-                          submittedEventsList.map((evt, idx) => {
+                          filteredSubmittedEventsList.map((evt, idx) => {
                             const evtZone = getZoneFromCandidateOrEvent(evt);
                             const isExpanded = !!expandedResultsRows[evt.id];
                             const evtRegs = registrations.filter((r) => r.event_id === evt.id);
                             const isGroupEvt = evt.is_group_event || evt.event_type === "Group";
                             const partCount = evt.participant_count || (isGroupEvt ? 4 : 1);
                             const calculated = calculateEventCandidatesResults(evtRegs, partCount, isGroupEvt);
+
+                            const maxJ = Math.max(1, Math.min(3, Number(evt.max_judges) || 1));
+                            const submittedJudgesCount = Array.from({ length: maxJ }, (_, i) => i + 1).filter(
+                              (p) => evt.judge_status?.[String(p)]?.status === "submitted"
+                            ).length;
+                            const allJudgesSubmitted = maxJ > 0 && submittedJudgesCount === maxJ;
+                            const canApprove = allJudgesSubmitted;
 
                             return (
                               <Fragment key={evt.id}>
@@ -2110,51 +2316,57 @@ export function AdminConsoleClient({
                                 >
                                   <td className="py-2.5 px-4 text-center font-bold text-zinc-400">{idx + 1}</td>
                                   <td className="py-2.5 px-4 text-left">
-                                    <div className="flex items-center gap-2 flex-wrap">
-                                      <span className="font-medium text-zinc-100">{evt.name}</span>
-                                      <span className="text-zinc-400 text-xs">({evtZone})</span>
-                                      <div className="flex items-center gap-1.5 ml-2">
-                                        <span className="text-[10px] text-zinc-500 font-mono">Judges ({Math.max(1, Math.min(3, Number(evt.max_judges) || 1))}):</span>
-                                        {Array.from({ length: Math.max(1, Math.min(3, Number(evt.max_judges) || 1)) }, (_, i) => i + 1).map((p) => {
-                                          const st = evt.judge_status?.[String(p)]?.status;
-                                          const isLck = evt.locked_judges?.includes(p);
-                                          return (
-                                            <span
-                                              key={p}
-                                              className={cn(
-                                                "px-1.5 py-0.5 rounded text-[9px] font-extrabold font-mono uppercase border",
-                                                st === "submitted"
-                                                  ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/30"
-                                                  : st === "evaluating" || isLck
-                                                  ? "bg-amber-500/15 text-amber-400 border-amber-500/30"
-                                                  : "bg-zinc-900 text-zinc-500 border-zinc-800"
-                                              )}
-                                            >
-                                              J{p}: {st === "submitted" ? "Submitted" : st === "evaluating" || isLck ? "Evaluating" : "Ready"}
-                                            </span>
-                                          );
-                                        })}
+                                    <div className="flex flex-col gap-1.5">
+                                      <div className="flex items-center gap-2 flex-wrap">
+                                        <span className="font-semibold text-zinc-100 text-sm">{evt.name}</span>
+                                        <span className="text-zinc-400 text-xs">({evtZone})</span>
                                       </div>
+                                      <RenderLiveJudgeStatusBadges
+                                        maxJudges={evt.max_judges}
+                                        judgeStatus={evt.judge_status}
+                                        lockedJudges={evt.locked_judges}
+                                      />
                                     </div>
                                   </td>
                                   <td className="py-2.5 px-4 text-left text-zinc-300">{evt.venue || "Main Stage"}</td>
-                                  <td className="py-2.5 px-4 text-left text-amber-300 font-bold text-xs">
-                                    Submitted (Awaiting Approval)
+                                  <td className="py-2.5 px-4 text-left">
+                                    {allJudgesSubmitted ? (
+                                      <span className="inline-flex items-center gap-1.5 text-amber-300 font-bold text-xs font-mono">
+                                        <CheckCircle2 className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                                        Submitted (Awaiting Approval)
+                                      </span>
+                                    ) : (
+                                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 text-xs font-bold font-mono">
+                                        <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+                                        LIVE (Judging in Progress)
+                                      </span>
+                                    )}
                                   </td>
                                   <td className="py-2.5 px-4 text-right">
                                     <div className="flex items-center justify-end gap-2" onClick={(e) => e.stopPropagation()}>
-                                      <button
-                                        onClick={() => handleApproveResultInternal(evt.id)}
-                                        className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold text-xs hover:scale-105 transition-all shadow-sm flex items-center gap-1.5"
-                                      >
-                                        <CheckCircle2 className="w-3.5 h-3.5 text-black" /> Approve
-                                      </button>
+                                      {canApprove ? (
+                                        <button
+                                          onClick={() => handleApproveResultInternal(evt.id)}
+                                          className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold text-xs hover:scale-105 transition-all shadow-sm flex items-center gap-1.5 cursor-pointer"
+                                          title="Approve results internally"
+                                        >
+                                          <CheckCircle2 className="w-3.5 h-3.5 text-black" /> Approve
+                                        </button>
+                                      ) : (
+                                        <button
+                                          disabled
+                                          className="px-3 py-1.5 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-500 font-bold text-xs cursor-not-allowed opacity-60 flex items-center gap-1.5"
+                                          title={`Judging in progress (${submittedJudgesCount}/${maxJ} judges submitted)`}
+                                        >
+                                          <Clock className="w-3.5 h-3.5 text-amber-400/70" /> In Progress
+                                        </button>
+                                      )}
                                       <button
                                         onClick={() => toggleResultsRowExpansion(evt.id)}
                                         className="p-1.5 rounded-lg bg-zinc-900 text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors"
                                         title={isExpanded ? "Collapse breakdown" : "Expand breakdown"}
                                       >
-                                        {isExpanded ? <ChevronUp className="w-4 h-4 text-[#86f5f6]" /> : <ChevronDown className="w-4 h-4" />}
+                                        {isExpanded ? <ChevronUp className="w-4 h-4 text-[#86f5f6]" /> : <ChevronDown className="w-4 h-4 text-zinc-400" />}
                                       </button>
                                     </div>
                                   </td>
@@ -2164,13 +2376,20 @@ export function AdminConsoleClient({
                                   <tr className="bg-black/90 border-b border-zinc-800 font-mono text-xs">
                                     <td colSpan={5} className="p-4 sm:pl-8">
                                       <div className="bg-zinc-950 rounded-xl border border-zinc-800 p-4 space-y-3 shadow-2xl">
-                                        <div className="flex items-center justify-between border-b border-zinc-900 pb-2">
-                                          <span className="font-bold text-zinc-300 uppercase tracking-wider">
-                                            Candidate Marks & Rulebook Point Breakdown ({calculated.length})
-                                          </span>
-                                          <span className="text-[10px] text-zinc-500">
-                                            Venue: {evt.venue || "Main Stage"} • Type: {evt.event_type || "Individual"}
-                                          </span>
+                                        <div className="flex items-center justify-between border-b border-zinc-900 pb-2 flex-wrap gap-2">
+                                          <div>
+                                            <span className="font-bold text-zinc-300 uppercase tracking-wider block">
+                                              Candidate Marks & Rulebook Point Breakdown ({calculated.length})
+                                            </span>
+                                            <span className="text-[10px] text-zinc-500">
+                                              Venue: {evt.venue || "Main Stage"} • Type: {evt.event_type || "Individual"}
+                                            </span>
+                                          </div>
+                                          <RenderLiveJudgeStatusBadges
+                                            maxJudges={evt.max_judges}
+                                            judgeStatus={evt.judge_status}
+                                            lockedJudges={evt.locked_judges}
+                                          />
                                         </div>
 
                                         {calculated.length === 0 ? (
@@ -2194,12 +2413,41 @@ export function AdminConsoleClient({
                                               </thead>
                                               <tbody className="divide-y divide-zinc-800/80">
                                                 {calculated.map((cand) => {
-                                                  const origReg = evtRegs.find((r) => r.candidate_id === cand.id || String(r.id) === cand.id || (r.chest_number && r.chest_number === cand.chest_number));
+                                                  const origReg = evtRegs.find(
+                                                    (r) =>
+                                                      r.candidate_id === cand.id ||
+                                                      String(r.id) === cand.id ||
+                                                      (r.chest_number && cand.chest_number && r.chest_number.trim().toUpperCase() === cand.chest_number.trim().toUpperCase()) ||
+                                                      (r.candidate_name && cand.candidate_name && r.candidate_name.trim().toLowerCase() === cand.candidate_name.trim().toLowerCase())
+                                                  );
+
+                                                  const j1 = origReg?.mark_judge_1 ?? (cand as any).mark_judge_1;
+                                                  const j2 = origReg?.mark_judge_2 ?? (cand as any).mark_judge_2;
+                                                  const j3 = origReg?.mark_judge_3 ?? (cand as any).mark_judge_3;
+
                                                   const rawScoresList = [
-                                                    origReg?.mark_judge_1 !== undefined && origReg?.mark_judge_1 !== null ? `J1:${origReg.mark_judge_1}` : null,
-                                                    origReg?.mark_judge_2 !== undefined && origReg?.mark_judge_2 !== null ? `J2:${origReg.mark_judge_2}` : null,
-                                                    origReg?.mark_judge_3 !== undefined && origReg?.mark_judge_3 !== null ? `J3:${origReg.mark_judge_3}` : null,
+                                                    typeof j1 === "number" && !isNaN(j1) ? `J1:${j1}` : null,
+                                                    typeof j2 === "number" && !isNaN(j2) ? `J2:${j2}` : null,
+                                                    typeof j3 === "number" && !isNaN(j3) ? `J3:${j3}` : null,
                                                   ].filter(Boolean);
+
+                                                  const jMarks = [j1, j2, j3].filter((m) => typeof m === "number" && !isNaN(m)) as number[];
+                                                  const computedAvg = jMarks.length > 0 ? Number((jMarks.reduce((a, b) => a + b, 0) / jMarks.length).toFixed(2)) : null;
+
+                                                  const effectiveMarks =
+                                                    typeof cand.marks === "number" && cand.marks > 0
+                                                      ? cand.marks
+                                                      : computedAvg !== null
+                                                      ? computedAvg
+                                                      : typeof origReg?.avg_score === "number" && origReg.avg_score > 0
+                                                      ? origReg.avg_score
+                                                      : typeof origReg?.final_mark === "number" && origReg.final_mark > 0
+                                                      ? origReg.final_mark
+                                                      : typeof origReg?.raw_judge_score === "number" && origReg.raw_judge_score > 0
+                                                      ? origReg.raw_judge_score
+                                                      : typeof origReg?.marks_out_of_100 === "number" && origReg.marks_out_of_100 > 0
+                                                      ? origReg.marks_out_of_100
+                                                      : (cand.marks || 0);
 
                                                   return (
                                                     <tr key={cand.id} className="border-b border-zinc-800/80 hover:bg-zinc-900/40">
@@ -2213,9 +2461,11 @@ export function AdminConsoleClient({
                                                       <td className="py-2 px-3 text-left text-zinc-300">{cand.team_name}</td>
                                                       <td className="py-2 px-3 text-right">
                                                         <div className="flex flex-col items-end">
-                                                          <span className="font-extrabold text-white">{cand.marks} <span className="text-[10px] text-zinc-500 font-normal">(Avg)</span></span>
-                                                          {rawScoresList.length > 1 && (
-                                                            <span className="text-[9px] text-zinc-400 font-mono">
+                                                          <span className="font-extrabold text-white">
+                                                            {effectiveMarks} <span className="text-[10px] text-zinc-500 font-normal">(Avg)</span>
+                                                          </span>
+                                                          {rawScoresList.length > 0 && (
+                                                            <span className="text-[9px] text-[#86f5f6] font-mono">
                                                               {rawScoresList.join(" | ")}
                                                             </span>
                                                           )}
@@ -2232,18 +2482,31 @@ export function AdminConsoleClient({
                                           </div>
                                         )}
 
-                                        <div className="flex items-center justify-end gap-3 pt-2 border-t border-zinc-900">
+                                        <div className="flex items-center justify-end gap-3 pt-2 border-t border-zinc-900 flex-wrap">
+                                          {canApprove ? (
+                                            <button
+                                              onClick={() => handleApproveResultInternal(evt.id)}
+                                              className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold text-xs shadow-md hover:scale-105 transition-all flex items-center gap-1.5 cursor-pointer"
+                                            >
+                                              <CheckCircle2 className="w-4 h-4 text-black" /> Approve Result
+                                            </button>
+                                          ) : (
+                                            <div className="flex items-center gap-2 flex-wrap">
+                                              <span className="text-[11px] text-amber-400 font-mono flex items-center gap-1.5 bg-amber-500/10 border border-amber-500/20 px-3 py-1.5 rounded-xl">
+                                                <Clock className="w-3.5 h-3.5 text-amber-400 animate-pulse" />
+                                                Judging in Progress ({submittedJudgesCount}/{maxJ} Submitted)
+                                              </span>
+                                              <button
+                                                disabled
+                                                className="px-4 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-500 font-extrabold text-xs cursor-not-allowed opacity-50 flex items-center gap-1.5"
+                                                title="Judging in progress — all assigned judges must submit marks before approval"
+                                              >
+                                                <CheckCircle2 className="w-4 h-4 text-zinc-600" /> Approve Result
+                                              </button>
+                                            </div>
+                                          )}
                                           <button
-                                            onClick={() => handleApproveResultInternal(evt.id)}
-                                            className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold text-xs shadow-md hover:scale-105 transition-all flex items-center gap-1.5"
-                                          >
-                                            <CheckCircle2 className="w-4 h-4 text-black" /> Approve Result
-                                          </button>
-                                          <button
-                                            onClick={() => {
-                                              setSelectedEventId(evt.id);
-                                              handleUnlockEvent();
-                                            }}
+                                            onClick={() => handleUnlockEvent(evt.id)}
                                             className="px-4 py-2 rounded-xl bg-amber-500/20 text-amber-300 border border-amber-500/40 font-bold text-xs hover:bg-amber-500/30 transition-all flex items-center gap-1.5"
                                           >
                                             <Unlock className="w-4 h-4 text-amber-400" /> Unlock Event
@@ -2316,30 +2579,13 @@ export function AdminConsoleClient({
                                   >
                                     <td className="py-2.5 px-4 text-center font-bold text-zinc-400">{idx + 1}</td>
                                     <td className="py-2.5 px-4 text-left font-medium text-zinc-100">
-                                      <div className="flex items-center gap-2 flex-wrap">
-                                        <span>{evt.name}</span>
-                                        <div className="flex items-center gap-1.5 ml-2">
-                                          <span className="text-[10px] text-zinc-500 font-mono">Judges ({Math.max(1, Math.min(3, Number(evt.max_judges) || 1))}):</span>
-                                          {Array.from({ length: Math.max(1, Math.min(3, Number(evt.max_judges) || 1)) }, (_, i) => i + 1).map((p) => {
-                                            const st = evt.judge_status?.[String(p)]?.status;
-                                            const isLck = evt.locked_judges?.includes(p);
-                                            return (
-                                              <span
-                                                key={p}
-                                                className={cn(
-                                                  "px-1.5 py-0.5 rounded text-[9px] font-extrabold font-mono uppercase border",
-                                                  st === "submitted"
-                                                    ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/30"
-                                                    : st === "evaluating" || isLck
-                                                    ? "bg-amber-500/15 text-amber-400 border-amber-500/30"
-                                                    : "bg-zinc-900 text-zinc-500 border-zinc-800"
-                                                )}
-                                              >
-                                                J{p}: {st === "submitted" ? "Submitted" : st === "evaluating" || isLck ? "Evaluating" : "Ready"}
-                                              </span>
-                                            );
-                                          })}
-                                        </div>
+                                      <div className="flex flex-col gap-1.5">
+                                        <span className="font-semibold text-zinc-100 text-sm">{evt.name}</span>
+                                        <RenderLiveJudgeStatusBadges
+                                          maxJudges={evt.max_judges}
+                                          judgeStatus={evt.judge_status}
+                                          lockedJudges={evt.locked_judges}
+                                        />
                                       </div>
                                     </td>
                                     <td className="py-2.5 px-4 text-left text-zinc-300">{evtZone}</td>
@@ -2357,7 +2603,7 @@ export function AdminConsoleClient({
                                             className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold text-xs hover:scale-105 transition-all shadow-sm flex items-center gap-1"
                                           >
                                             {isSubmitting ? (
-                                              <Loader2 className="w-3.5 h-3.5 animate-spin text-black" />
+                                              <LoadingSpinner size="xs" color="black" />
                                             ) : (
                                               <UploadCloud className="w-3.5 h-3.5 text-black" />
                                             )}
@@ -2383,13 +2629,20 @@ export function AdminConsoleClient({
                                     <tr className="bg-black/90 border-b border-zinc-800 font-mono text-xs">
                                       <td colSpan={5} className="p-4 sm:pl-8">
                                         <div className="bg-zinc-950 rounded-xl border border-zinc-800 p-4 space-y-3 shadow-2xl">
-                                          <div className="flex items-center justify-between border-b border-zinc-900 pb-2">
-                                            <span className="font-bold text-zinc-300 uppercase tracking-wider">
-                                              Candidate Marks & Rulebook Point Breakdown ({calculated.length})
-                                            </span>
-                                            <span className="text-[10px] text-zinc-500">
-                                              Venue: {evt.venue || "Main Stage"} • Type: {evt.event_type || "Individual"}
-                                            </span>
+                                          <div className="flex items-center justify-between border-b border-zinc-900 pb-2 flex-wrap gap-2">
+                                            <div>
+                                              <span className="font-bold text-zinc-300 uppercase tracking-wider block">
+                                                Candidate Marks & Rulebook Point Breakdown ({calculated.length})
+                                              </span>
+                                              <span className="text-[10px] text-zinc-500">
+                                                Venue: {evt.venue || "Main Stage"} • Type: {evt.event_type || "Individual"}
+                                              </span>
+                                            </div>
+                                            <RenderLiveJudgeStatusBadges
+                                              maxJudges={evt.max_judges}
+                                              judgeStatus={evt.judge_status}
+                                              lockedJudges={evt.locked_judges}
+                                            />
                                           </div>
 
                                           {calculated.length === 0 ? (
@@ -2459,17 +2712,27 @@ export function AdminConsoleClient({
                                                   handleRevokeResults(evt.id);
                                                 }}
                                                 disabled={isSubmitting}
-                                                className="px-4 py-2 rounded-xl bg-rose-500/20 text-rose-300 border border-rose-500/40 font-bold text-xs hover:bg-rose-500/30 transition-all flex items-center gap-1.5"
+                                                className="px-4 py-2 rounded-xl bg-rose-500/20 text-rose-300 border border-rose-500/40 font-bold text-xs hover:bg-rose-500/30 transition-all flex items-center gap-1.5 disabled:opacity-50"
                                               >
-                                                <RotateCcw className="w-4 h-4 text-rose-400" /> Revoke Published Result
+                                                {isSubmitting ? (
+                                                  <LoadingSpinner size="xs" color="#f43f5e" />
+                                                ) : (
+                                                  <RotateCcw className="w-4 h-4 text-rose-400" />
+                                                )}
+                                                <span>{isSubmitting ? "Revoking Result..." : "Revoke Published Result"}</span>
                                               </button>
                                             ) : (
                                               <button
                                                 onClick={() => handlePublishSingleEvent(evt.id)}
                                                 disabled={isSubmitting}
-                                                className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold text-xs shadow-md hover:scale-105 transition-all flex items-center gap-1.5"
+                                                className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold text-xs shadow-md hover:scale-105 transition-all flex items-center gap-1.5 disabled:opacity-50"
                                               >
-                                                <UploadCloud className="w-4 h-4 text-black" /> Publish Event Result Immediately
+                                                {isSubmitting ? (
+                                                  <LoadingSpinner size="xs" color="black" />
+                                                ) : (
+                                                  <UploadCloud className="w-4 h-4 text-black" />
+                                                )}
+                                                <span>{isSubmitting ? "Publishing..." : "Publish Event Result Immediately"}</span>
                                               </button>
                                             )}
                                           </div>
@@ -2501,7 +2764,7 @@ export function AdminConsoleClient({
                           className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold text-xs hover:scale-105 transition-all shadow-md flex items-center justify-center gap-1.5"
                         >
                           {isSubmitting ? (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin text-black" />
+                            <LoadingSpinner size="xs" color="black" />
                           ) : (
                             <UploadCloud className="w-3.5 h-3.5 text-black" />
                           )}

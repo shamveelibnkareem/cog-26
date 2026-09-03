@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import { Html5Qrcode } from "html5-qrcode";
 import { IsolatedOfficialHeader } from "@/components/layout/IsolatedOfficialHeader";
 import { DarkToast } from "@/components/ui/DarkToast";
+import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
 import { CompetitionEvent, EventCandidate, Candidate } from "@/lib/types";
 import {
   fetchEvents,
@@ -25,7 +26,6 @@ import {
   Sparkles,
   Radio,
   Clock,
-  Loader2,
   SwitchCamera,
   Volume2,
   VolumeX,
@@ -393,11 +393,8 @@ export default function QrCheckinPage() {
           badgeColor="emerald"
           icon={QrCode}
         />
-        <div className="flex-1 flex items-center justify-center">
-          <div className="flex flex-col items-center gap-3">
-            <Loader2 className="w-10 h-10 text-emerald-500 animate-spin" />
-            <span className="text-xs text-slate-400 font-mono">Initializing QR Check-in Portal...</span>
-          </div>
+        <div className="flex-1 flex items-center justify-center p-6">
+          <LoadingSpinner size="lg" label="Initializing QR Check-in Portal..." />
         </div>
       </div>
     );
@@ -570,9 +567,8 @@ export default function QrCheckinPage() {
 
                   {/* Verification Spinner Overlay */}
                   {isVerifying && (
-                    <div className="absolute inset-0 bg-slate-950/80 backdrop-blur-sm z-20 flex flex-col items-center justify-center gap-2 text-emerald-400 font-bold text-xs">
-                      <Loader2 className="w-8 h-8 animate-spin" />
-                      <span>Verifying Supabase Pass...</span>
+                    <div className="absolute inset-0 bg-slate-950/80 backdrop-blur-sm z-20 flex flex-col items-center justify-center p-4">
+                      <LoadingSpinner size="md" color="#10b981" label="Verifying Supabase Pass..." />
                     </div>
                   )}
                 </div>
@@ -646,7 +642,7 @@ export default function QrCheckinPage() {
                   className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold text-xs rounded-xl transition-all shadow-md shadow-emerald-500/20 flex items-center justify-center gap-2"
                 >
                   {isVerifying ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <LoadingSpinner size="sm" color="white" />
                   ) : (
                     <ShieldCheck className="w-4 h-4" />
                   )}

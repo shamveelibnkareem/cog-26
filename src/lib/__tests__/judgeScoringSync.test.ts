@@ -58,7 +58,7 @@ export function evaluateSlotState(
 }
 
 // Self-executing assertions for quick validation
-function runTests() {
+async function runTests() {
   // Test 1: Mathematical Average Calculation
   const avg2 = calculateMathematicalAverage([80, 90]);
   if (avg2 !== 85.0) throw new Error(`Test 1 Failed: Expected 85.00, got ${avg2}`);
@@ -141,6 +141,83 @@ function runTests() {
   }
   if (canRemoveSlot(3, {}, [3]) !== false) {
     throw new Error("Test 5 Failed: Cannot remove J3 when locked");
+  }
+
+  // Test 6: allJudgesSubmitted Trigger Logic
+  function checkAllJudgesSubmitted(maxJudges: number, judgeStatus: Record<string, any> = {}): boolean {
+    const maxJ = Math.max(1, Math.min(3, Number(maxJudges) || 1));
+    return Array.from({ length: maxJ }, (_, i) => i + 1).every(
+      (p) => judgeStatus[String(p)]?.status === "submitted"
+    );
+  }
+
+  if (checkAllJudgesSubmitted(1, { "1": { status: "submitted" } }) !== true) {
+    throw new Error("Test 6 Failed: Single judge submitted must trigger allJudgesSubmitted = true");
+  }
+  if (checkAllJudgesSubmitted(2, { "1": { status: "submitted" } }) !== false) {
+    throw new Error("Test 6 Failed: Only 1 of 2 judges submitted must return false");
+  }
+  if (checkAllJudgesSubmitted(2, { "1": { status: "submitted" }, "2": { status: "submitted" } }) !== true) {
+    throw new Error("Test 6 Failed: 2 of 2 judges submitted must return true");
+  }
+
+  // Test 7: getCandidateMarks priority including final_mark
+  const { getCandidateMarks } = await import("../pointCalculator");
+  if (getCandidateMarks({ final_mark: 78.5, avg_score: 75 }) !== 78.5) {
+    throw new Error("Test 7 Failed: final_mark should take precedence over avg_score");
+  }
+  if (getCandidateMarks({ admin_override_score: 95, final_mark: 78.5 }) !== 95) {
+    throw new Error("Test 7 Failed: admin_override_score should take precedence over final_mark");
+  }
+
+  // Test 8: Judge Portal Read-Only State Authoritative Check
+  function computeIsCurrentJudgeSubmitted(
+    liveJudgeStatus: string | undefined,
+    eventStatus: string | undefined,
+    pubStatus: string | undefined,
+    isSubmittedState: boolean
+  ): boolean {
+    if (liveJudgeStatus === "submitted") return true;
+    if (
+      eventStatus === "completed" ||
+      eventStatus === "PUBLISHED" ||
+      eventStatus === "SUBMITTED" ||
+      pubStatus === "published"
+    ) {
+      return true;
+    }
+    if (liveJudgeStatus === "evaluating" || liveJudgeStatus === "available" || eventStatus === "live") {
+      return false;
+    }
+    return isSubmittedState;
+  }
+
+  if (computeIsCurrentJudgeSubmitted("submitted", "SUBMITTED", "submitted", true) !== true) {
+    throw new Error("Test 8 Failed: Submitted panel must be locked in read-only");
+  }
+
+  // Test 9: Deep Reset on Unlock
+  function deepResetJudgeStatus(currentStatusMap: Record<string, any>, maxJudges: number): Record<string, any> {
+    const updated: Record<string, any> = { ...currentStatusMap };
+    for (let p = 1; p <= maxJudges; p++) {
+      const key = String(p);
+      if (updated[key]?.status === "submitted" || !updated[key]) {
+        updated[key] = { status: "evaluating", updated_at: new Date().toISOString() };
+      }
+    }
+    return updated;
+  }
+
+  const resetResult = deepResetJudgeStatus({ "1": { status: "submitted" }, "2": { status: "submitted" } }, 2);
+  if (resetResult["1"]?.status !== "evaluating" || resetResult["2"]?.status !== "evaluating") {
+    throw new Error("Test 9 Failed: Deep reset must change all submitted judge statuses to evaluating");
+  }
+
+  // Test 10: Dynamic Read-Only Removal upon Unlock
+  // When Admin unlocks: status -> 'live', panel 1 -> 'evaluating'
+  const afterUnlock = computeIsCurrentJudgeSubmitted("evaluating", "live", "draft", true);
+  if (afterUnlock !== false) {
+    throw new Error("Test 10 Failed: After unlock, evaluating status in LIVE event must immediately unlock read-only mode!");
   }
 
   console.log("All Synchronized Multi-Judge Evaluation tests passed successfully!");

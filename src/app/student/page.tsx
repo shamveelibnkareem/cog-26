@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { Navbar } from "@/components/layout/Navbar";
+import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
 import {
   Candidate,
   Certificate,
@@ -30,7 +31,6 @@ import {
   KeyRound,
   AlertCircle,
   ArrowRight,
-  Loader2,
   Camera,
   CheckCircle2,
 } from "lucide-react";
@@ -227,11 +227,8 @@ export default function StudentPortalPage() {
     return (
       <div className="min-h-screen bg-black text-white flex flex-col justify-between">
         <Navbar />
-        <div className="flex-1 flex items-center justify-center">
-          <div className="flex flex-col items-center gap-3">
-            <Loader2 className="w-10 h-10 text-[#86f5f6] animate-spin" />
-            <span className="text-xs text-zinc-400 font-mono">Loading Student Portal...</span>
-          </div>
+        <div className="flex-1 flex items-center justify-center p-6">
+          <LoadingSpinner size="lg" label="Loading Student Portal..." />
         </div>
       </div>
     );

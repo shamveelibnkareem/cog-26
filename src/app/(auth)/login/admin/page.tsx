@@ -4,7 +4,8 @@ import { useState, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { Navbar } from "@/components/layout/Navbar";
-import { Shield, Lock, ArrowRight, AlertCircle, CheckCircle2, Loader2, ArrowLeft } from "lucide-react";
+import { Shield, Lock, ArrowRight, AlertCircle, CheckCircle2, ArrowLeft } from "lucide-react";
+import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
 import { createClient } from "@/lib/supabase/client";
 
 function AdminLoginForm() {
@@ -145,7 +146,7 @@ function AdminLoginForm() {
         >
           {isSubmitting ? (
             <>
-              <Loader2 className="w-4 h-4 text-black animate-spin" />
+              <LoadingSpinner size="sm" color="black" />
               <span>Authenticating...</span>
             </>
           ) : (

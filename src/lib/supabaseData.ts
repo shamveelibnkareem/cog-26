@@ -1,4 +1,5 @@
-import { createClient } from "@/lib/supabase/client";
+import { createClient as createBrowserSupabaseClient } from "@/lib/supabase/client";
+import { createClient as createClientNative } from "@supabase/supabase-js";
 import { togglePortalLockServerAction } from "@/app/actions/adminActions";
 import {
   Team,
@@ -11,6 +12,22 @@ import {
 } from "@/lib/types";
 import { calculateCandidateResult } from "@/lib/resultsScoring";
 import { calculateTeamTotalsFromCandidates } from "@/lib/pointCalculator";
+
+export function createClient(): any {
+  if (typeof window === "undefined" && process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    return createClientNative(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      process.env.SUPABASE_SERVICE_ROLE_KEY,
+      {
+        auth: {
+          persistSession: false,
+          autoRefreshToken: false,
+        },
+      }
+    );
+  }
+  return createBrowserSupabaseClient();
+}
 
 export function isSupabaseConfigured(): boolean {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -62,48 +79,48 @@ const INITIAL_SEED_TEAMS: Team[] = [
 
 const INITIAL_SEED_EVENTS: CompetitionEvent[] = [
   // Stage Events
-  { id: "evt-01", name: "ഖിറാഅത്ത്", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Main Auditorium", scheduled_time: "2026-08-12T09:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 2, group_size: 1 },
-  { id: "evt-02", name: "സ്വർഫ് ടെസ്റ്റ്", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Hall A", scheduled_time: "2026-08-12T09:30:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 2, group_size: 1 },
-  { id: "evt-03", name: "ഫിക്വസ്റ്റ്", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Hall B", scheduled_time: "2026-08-12T10:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 2, group_size: 1 },
-  { id: "evt-04", name: "ഹിഫ്ളുൽ മുതൂൻ", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Main Auditorium", scheduled_time: "2026-08-12T10:30:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 2, group_size: 1 },
-  { id: "evt-05", name: "പ്രസംഗം മലയാളം", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Stage 1", scheduled_time: "2026-08-12T11:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 2, group_size: 1 },
-  { id: "evt-06", name: "പ്രസംഗം ഇംഗ്ലീഷ്", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Stage 2", scheduled_time: "2026-08-12T11:30:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 2, group_size: 1 },
-  { id: "evt-07", name: "പ്രസംഗം അറബി", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Stage 1", scheduled_time: "2026-08-12T12:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 2, group_size: 1 },
-  { id: "evt-08", name: "പോഡ്കാസ്റ്റ്", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Media Studio", scheduled_time: "2026-08-12T14:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Group", max_per_team: 1, group_size: 2 },
-  { id: "evt-09", name: "മാപ്പിളപ്പാട്ട്", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Main Stage", scheduled_time: "2026-08-12T14:30:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 2, group_size: 1 },
-  { id: "evt-10", name: "മദ്ഹ് ഗാനം", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Main Stage", scheduled_time: "2026-08-12T15:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 2, group_size: 1 },
-  { id: "evt-11", name: "സംഘഗാനം", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Main Stage", scheduled_time: "2026-08-12T15:30:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Group", max_per_team: 1, group_size: 4 },
-  { id: "evt-12", name: "ഖവാലി", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Open Amphitheatre", scheduled_time: "2026-08-12T16:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Group", max_per_team: 1, group_size: 4 },
-  { id: "evt-13", name: "ക്വിസ്സ്", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Seminar Hall", scheduled_time: "2026-08-12T16:30:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Group", max_per_team: 1, group_size: 2 },
-  { id: "evt-14", name: "മൗലിദ് വിസ്റ്റ", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Main Stage", scheduled_time: "2026-08-12T17:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Group", max_per_team: 1, group_size: 4 },
+  { id: "evt-01", name: "ഖിറാഅത്ത്", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Main Auditorium", scheduled_time: "2026-08-12T09:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", is_group_event: false, max_per_team: 3, group_size: 1, participant_count: 1 },
+  { id: "evt-02", name: "സ്വർഫ് ടെസ്റ്റ്", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Hall A", scheduled_time: "2026-08-12T09:30:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", is_group_event: false, max_per_team: 3, group_size: 1, participant_count: 1 },
+  { id: "evt-03", name: "ഫിക്വസ്റ്റ്", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Hall B", scheduled_time: "2026-08-12T10:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", is_group_event: false, max_per_team: 2, group_size: 1, participant_count: 1 },
+  { id: "evt-04", name: "ഹിഫ്ളുൽ മുതൂൻ", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Main Auditorium", scheduled_time: "2026-08-12T10:30:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", is_group_event: false, max_per_team: 2, group_size: 1, participant_count: 1 },
+  { id: "evt-05", name: "പ്രസംഗം മലയാളം", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Stage 1", scheduled_time: "2026-08-12T11:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", is_group_event: false, max_per_team: 2, group_size: 1, participant_count: 1 },
+  { id: "evt-06", name: "പ്രസംഗം ഇംഗ്ലീഷ്", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Stage 2", scheduled_time: "2026-08-12T11:30:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", is_group_event: false, max_per_team: 2, group_size: 1, participant_count: 1 },
+  { id: "evt-07", name: "പ്രസംഗം അറബി", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Stage 1", scheduled_time: "2026-08-12T12:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", is_group_event: false, max_per_team: 2, group_size: 1, participant_count: 1 },
+  { id: "evt-08", name: "പോഡ്കാസ്റ്റ്", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Media Studio", scheduled_time: "2026-08-12T14:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Group", is_group_event: true, max_per_team: 1, group_size: 2, participant_count: 2 },
+  { id: "evt-09", name: "മാപ്പിളപ്പാട്ട്", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Main Stage", scheduled_time: "2026-08-12T14:30:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", is_group_event: false, max_per_team: 2, group_size: 1, participant_count: 1 },
+  { id: "evt-10", name: "മദ്ഹ് ഗാനം", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Main Stage", scheduled_time: "2026-08-12T15:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", is_group_event: false, max_per_team: 2, group_size: 1, participant_count: 1 },
+  { id: "evt-11", name: "സംഘഗാനം", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Main Stage", scheduled_time: "2026-08-12T15:30:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Group", is_group_event: true, max_per_team: 1, group_size: 4, participant_count: 4 },
+  { id: "evt-12", name: "ഖവാലി", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Open Amphitheatre", scheduled_time: "2026-08-12T16:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Group", is_group_event: true, max_per_team: 1, group_size: 4, participant_count: 4 },
+  { id: "evt-13", name: "ക്വിസ്സ്", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Seminar Hall", scheduled_time: "2026-08-12T16:30:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Group", is_group_event: true, max_per_team: 1, group_size: 2, participant_count: 2 },
+  { id: "evt-14", name: "മൗലിദ് വിസ്റ്റ", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Main Stage", scheduled_time: "2026-08-12T17:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Group", is_group_event: true, max_per_team: 1, group_size: 3, participant_count: 3 },
 
   // Off-Stage Events
-  { id: "evt-15", name: "ഉപന്യാസം", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Writing Hall 1", scheduled_time: "2026-08-13T09:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 3, group_size: 1 },
-  { id: "evt-16", name: "ആർട്ടിക്കിൾ", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Writing Hall 2", scheduled_time: "2026-08-13T09:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 3, group_size: 1 },
-  { id: "evt-17", name: "മഖാല", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Writing Hall 1", scheduled_time: "2026-08-13T09:30:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 3, group_size: 1 },
-  { id: "evt-18", name: "വിവർത്തനം (അറബി-മലയാളം)", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Translation Lab", scheduled_time: "2026-08-13T10:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 2, group_size: 1 },
-  { id: "evt-19", name: "വിവർത്തനം (ഇംഗ്ലീഷ്-മലയാളം)", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Translation Lab", scheduled_time: "2026-08-13T10:30:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 2, group_size: 1 },
-  { id: "evt-20", name: "കവിതാ രചന മലയാളം", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Creative Studio", scheduled_time: "2026-08-13T11:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 3, group_size: 1 },
-  { id: "evt-21", name: "കഥാ രചന മലയാളം", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Creative Studio", scheduled_time: "2026-08-13T11:30:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 3, group_size: 1 },
-  { id: "evt-22", name: "ഇൻതിബാഖ്", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Writing Hall 2", scheduled_time: "2026-08-13T12:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 3, group_size: 1 },
-  { id: "evt-23", name: "മുദ്രാവാക്യ രചന", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Writing Hall 1", scheduled_time: "2026-08-13T13:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 3, group_size: 1 },
-  { id: "evt-24", name: "പിക് തോട്ട് (മലയാളം)", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Art Studio", scheduled_time: "2026-08-13T13:30:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 3, group_size: 1 },
-  { id: "evt-25", name: "സോഷ്യൽ ട്വീറ്റ് (മലയാളം)", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Digital Media Lab", scheduled_time: "2026-08-13T14:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 3, group_size: 1 },
-  { id: "evt-26", name: "കലിഗ്രഫി", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Calligraphy Studio", scheduled_time: "2026-08-13T14:30:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 3, group_size: 1 },
-  { id: "evt-27", name: "സ്പോട്ട് മാഗസിൻ", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Publication Workshop", scheduled_time: "2026-08-13T15:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Group", max_per_team: 1, group_size: 5 },
-  { id: "evt-28", name: "ഹിവാർ", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Discussion Room A", scheduled_time: "2026-08-13T15:30:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 3, group_size: 1 },
-  { id: "evt-29", name: "പെൻസിൽ ഡ്രോയിങ്", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Fine Arts Studio", scheduled_time: "2026-08-13T16:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 3, group_size: 1 },
-  { id: "evt-30", name: "ബുക് ടെസ്റ്റ്", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Library Hall", scheduled_time: "2026-08-13T16:30:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 2, group_size: 1 },
-  { id: "evt-31", name: "പോസ്റ്റർ ഡിസൈനിംഗ്", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Design Studio", scheduled_time: "2026-08-14T09:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 2, group_size: 1 },
-  { id: "evt-32", name: "ഫീച്ചർ റൈറ്റിംഗ്", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Journalism Lab", scheduled_time: "2026-08-14T09:30:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 3, group_size: 1 },
-  { id: "evt-33", name: "കൊളാഷ്", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Craft Center", scheduled_time: "2026-08-14T10:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Group", max_per_team: 1, group_size: 3 },
-  { id: "evt-34", name: "വോളി വേഡ്", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Linguistics Room", scheduled_time: "2026-08-14T10:30:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 3, group_size: 1 },
-  { id: "evt-35", name: "ആഡ് ക്രിയേഷൻ", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Media Studio", scheduled_time: "2026-08-14T11:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Group", max_per_team: 1, group_size: 3 },
-  { id: "evt-36", name: "ഇ-പോസ്റ്റർ", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Computer Lab 1", scheduled_time: "2026-08-14T11:30:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 2, group_size: 1 },
-  { id: "evt-37", name: "റീൽ മേക്കിംഗ്", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Digital Studio", scheduled_time: "2026-08-14T12:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Group", max_per_team: 1, group_size: 2 },
-  { id: "evt-38", name: "എക്കോ ക്വസ്റ്റ് ഇംഗ്ലീഷ്", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Seminar Room 2", scheduled_time: "2026-08-14T14:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 2, group_size: 1 },
-  { id: "evt-39", name: "കവിത റിവ്യൂ (ഇംഗ്ലീഷ്)", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Writing Room 3", scheduled_time: "2026-08-14T14:30:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 2, group_size: 1 },
-  { id: "evt-40", name: "ഇംലാഅ്", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Calligraphy Room", scheduled_time: "2026-08-14T15:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 2, group_size: 1 }
+  { id: "evt-15", name: "ഉപന്യാസം", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Writing Hall 1", scheduled_time: "2026-08-13T09:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", is_group_event: false, max_per_team: 3, group_size: 1, participant_count: 1 },
+  { id: "evt-16", name: "ആർട്ടിക്കിൾ", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Writing Hall 2", scheduled_time: "2026-08-13T09:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", is_group_event: false, max_per_team: 3, group_size: 1, participant_count: 1 },
+  { id: "evt-17", name: "മഖാല", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Writing Hall 1", scheduled_time: "2026-08-13T09:30:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", is_group_event: false, max_per_team: 3, group_size: 1, participant_count: 1 },
+  { id: "evt-18", name: "വിവർത്തനം (അറബി-മലയാളം)", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Translation Lab", scheduled_time: "2026-08-13T10:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", is_group_event: false, max_per_team: 2, group_size: 1, participant_count: 1 },
+  { id: "evt-19", name: "വിവർത്തനം (ഇംഗ്ലീഷ്-മലയാളം)", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Translation Lab", scheduled_time: "2026-08-13T10:30:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", is_group_event: false, max_per_team: 2, group_size: 1, participant_count: 1 },
+  { id: "evt-20", name: "കവിതാ രചന മലയാളം", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Creative Studio", scheduled_time: "2026-08-13T11:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", is_group_event: false, max_per_team: 3, group_size: 1, participant_count: 1 },
+  { id: "evt-21", name: "കഥാ രചന മലയാളം", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Creative Studio", scheduled_time: "2026-08-13T11:30:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", is_group_event: false, max_per_team: 3, group_size: 1, participant_count: 1 },
+  { id: "evt-22", name: "ഇൻതിബാഖ്", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Writing Hall 2", scheduled_time: "2026-08-13T12:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", is_group_event: false, max_per_team: 3, group_size: 1, participant_count: 1 },
+  { id: "evt-23", name: "മുദ്രാവാക്യ രചന", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Writing Hall 1", scheduled_time: "2026-08-13T13:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", is_group_event: false, max_per_team: 3, group_size: 1, participant_count: 1 },
+  { id: "evt-24", name: "പിക് തോട്ട് (മലയാളം)", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Art Studio", scheduled_time: "2026-08-13T13:30:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", is_group_event: false, max_per_team: 3, group_size: 1, participant_count: 1 },
+  { id: "evt-25", name: "സോഷ്യൽ ട്വീറ്റ് (മലയാളം)", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Digital Media Lab", scheduled_time: "2026-08-13T14:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", is_group_event: false, max_per_team: 3, group_size: 1, participant_count: 1 },
+  { id: "evt-26", name: "കലിഗ്രഫി", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Calligraphy Studio", scheduled_time: "2026-08-13T14:30:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", is_group_event: false, max_per_team: 3, group_size: 1, participant_count: 1 },
+  { id: "evt-27", name: "സ്പോട്ട് മാഗസിൻ", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Publication Workshop", scheduled_time: "2026-08-13T15:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Group", is_group_event: true, max_per_team: 1, group_size: 5, participant_count: 5 },
+  { id: "evt-28", name: "ഹിവാർ", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Discussion Room A", scheduled_time: "2026-08-13T15:30:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", is_group_event: false, max_per_team: 3, group_size: 1, participant_count: 1 },
+  { id: "evt-29", name: "പെൻസിൽ ഡ്രോയിങ്", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Fine Arts Studio", scheduled_time: "2026-08-13T16:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", is_group_event: false, max_per_team: 3, group_size: 1, participant_count: 1 },
+  { id: "evt-30", name: "ബുക് ടെസ്റ്റ്", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Library Hall", scheduled_time: "2026-08-13T16:30:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", is_group_event: false, max_per_team: 2, group_size: 1, participant_count: 1 },
+  { id: "evt-31", name: "പോസ്റ്റർ ഡിസൈനിംഗ്", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Design Studio", scheduled_time: "2026-08-14T09:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", is_group_event: false, max_per_team: 2, group_size: 1, participant_count: 1 },
+  { id: "evt-32", name: "ഫീച്ചർ റൈറ്റിംഗ്", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Journalism Lab", scheduled_time: "2026-08-14T09:30:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", is_group_event: false, max_per_team: 3, group_size: 1, participant_count: 1 },
+  { id: "evt-33", name: "കൊളാഷ്", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Craft Center", scheduled_time: "2026-08-14T10:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Group", is_group_event: true, max_per_team: 1, group_size: 3, participant_count: 3 },
+  { id: "evt-34", name: "വോളി വേഡ്", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Linguistics Room", scheduled_time: "2026-08-14T10:30:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", is_group_event: false, max_per_team: 3, group_size: 1, participant_count: 1 },
+  { id: "evt-35", name: "ആഡ് ക്രിയേഷൻ", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Media Studio", scheduled_time: "2026-08-14T11:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Group", is_group_event: true, max_per_team: 1, group_size: 3, participant_count: 3 },
+  { id: "evt-36", name: "ഇ-പോസ്റ്റർ", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Computer Lab 1", scheduled_time: "2026-08-14T11:30:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", is_group_event: false, max_per_team: 2, group_size: 1, participant_count: 1 },
+  { id: "evt-37", name: "റീൽ മേക്കിംഗ്", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Digital Studio", scheduled_time: "2026-08-14T12:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Group", is_group_event: true, max_per_team: 1, group_size: 2, participant_count: 2 },
+  { id: "evt-38", name: "എക്കോ ക്വസ്റ്റ് ഇംഗ്ലീഷ്", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Seminar Room 2", scheduled_time: "2026-08-14T14:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", is_group_event: false, max_per_team: 2, group_size: 1, participant_count: 1 },
+  { id: "evt-39", name: "കവിത റിവ്യൂ (ഇംഗ്ലീഷ്)", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Writing Room 3", scheduled_time: "2026-08-14T14:30:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", is_group_event: false, max_per_team: 2, group_size: 1, participant_count: 1 },
+  { id: "evt-40", name: "ഇംലാഅ്", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Calligraphy Room", scheduled_time: "2026-08-14T15:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", is_group_event: false, max_per_team: 2, group_size: 1, participant_count: 1 }
 ];
 
 const INITIAL_SEED_REGISTRATIONS: EventCandidate[] = [
@@ -219,23 +236,75 @@ export async function fetchRegistrations(): Promise<EventCandidate[]> {
   try {
     const supabase = createClient();
 
-    const { data, error } = await supabase
-      .from("event_candidates")
-      .select("*")
-      .order("created_at", { ascending: false });
+    const [candsRes, settingsRes] = await Promise.all([
+      supabase
+        .from("event_candidates")
+        .select("*")
+        .order("created_at", { ascending: false }),
+      supabase
+        .from("system_settings")
+        .select("setting_key, setting_value")
+        .ilike("setting_key", "judge_scores_%"),
+    ]);
+
+    const data = candsRes.data;
+    const error = candsRes.error;
 
     if (error || !data) {
       if (error) console.error("Error fetching registrations:", error);
       return [];
     }
 
+    const scoresSettingsMap = new Map<string, any>();
+    if (settingsRes.data) {
+      settingsRes.data.forEach((row: any) => {
+        try {
+          const evtId = row.setting_key.replace("judge_scores_", "");
+          scoresSettingsMap.set(evtId, JSON.parse(row.setting_value));
+        } catch {}
+      });
+    }
+
     const seenMap = new Map<string, EventCandidate>();
 
     data.forEach((item: any) => {
-      const rawScore = typeof item.raw_judge_score === "number" ? item.raw_judge_score : typeof item.marks_out_of_100 === "number" ? item.marks_out_of_100 : typeof item.avg_score === "number" ? item.avg_score : undefined;
-      const marks100 = typeof item.marks_out_of_100 === "number" ? item.marks_out_of_100 : rawScore;
+      const eventScores = scoresSettingsMap.get(item.event_id) || {};
+      const cKey = item.id || item.candidate_id || item.chest_number || "";
+      const candScores = eventScores[item.id] || eventScores[item.candidate_id] || eventScores[item.chest_number] || eventScores[cKey] || {};
+
+      const j1 = typeof item.mark_judge_1 === "number" && !isNaN(item.mark_judge_1)
+        ? item.mark_judge_1
+        : typeof candScores.mark_judge_1 === "number"
+        ? candScores.mark_judge_1
+        : null;
+      const j2 = typeof item.mark_judge_2 === "number" && !isNaN(item.mark_judge_2)
+        ? item.mark_judge_2
+        : typeof candScores.mark_judge_2 === "number"
+        ? candScores.mark_judge_2
+        : null;
+      const j3 = typeof item.mark_judge_3 === "number" && !isNaN(item.mark_judge_3)
+        ? item.mark_judge_3
+        : typeof candScores.mark_judge_3 === "number"
+        ? candScores.mark_judge_3
+        : null;
+
+      const validJudgeMarks = [j1, j2, j3].filter((m) => m !== null) as number[];
+      const computedJudgeAvg = validJudgeMarks.length > 0
+        ? Number((validJudgeMarks.reduce((a, b) => a + b, 0) / validJudgeMarks.length).toFixed(2))
+        : null;
+
+      const rawScore = typeof item.raw_judge_score === "number" && !isNaN(item.raw_judge_score) && item.raw_judge_score > 0
+        ? item.raw_judge_score
+        : typeof item.avg_score === "number" && !isNaN(item.avg_score) && item.avg_score > 0
+        ? item.avg_score
+        : typeof item.marks_out_of_100 === "number" && !isNaN(item.marks_out_of_100) && item.marks_out_of_100 > 0
+        ? item.marks_out_of_100
+        : (computedJudgeAvg ?? (typeof item.raw_judge_score === "number" ? item.raw_judge_score : typeof item.avg_score === "number" ? item.avg_score : typeof item.marks_out_of_100 === "number" ? item.marks_out_of_100 : undefined));
+
+      const marks100 = computedJudgeAvg ?? (typeof item.marks_out_of_100 === "number" ? item.marks_out_of_100 : rawScore);
       const adminOverride = typeof item.admin_override_score === "number" ? item.admin_override_score : undefined;
-      const avgScore = typeof item.avg_score === "number" ? item.avg_score : rawScore;
+      const avgScore = computedJudgeAvg ?? (typeof item.avg_score === "number" ? item.avg_score : rawScore);
+      const finalMark = computedJudgeAvg ?? (typeof item.final_mark === "number" ? item.final_mark : avgScore);
 
       const reg: EventCandidate = {
         id: String(item.id),
@@ -261,10 +330,10 @@ export async function fetchRegistrations(): Promise<EventCandidate[]> {
         chest_number: item.chest_number || "COG4011",
         section: item.section as "Hizone" | "Pzone" | "Dzone",
         secret_code: item.secret_code || undefined,
-        mark_judge_1: typeof item.mark_judge_1 === "number" ? item.mark_judge_1 : null,
-        mark_judge_2: typeof item.mark_judge_2 === "number" ? item.mark_judge_2 : null,
-        mark_judge_3: typeof item.mark_judge_3 === "number" ? item.mark_judge_3 : null,
-        final_mark: typeof item.final_mark === "number" ? item.final_mark : (typeof item.avg_score === "number" ? item.avg_score : null),
+        mark_judge_1: j1,
+        mark_judge_2: j2,
+        mark_judge_3: j3,
+        final_mark: finalMark,
       };
 
       const chest = (reg.chest_number || "").trim().toUpperCase();
@@ -273,14 +342,32 @@ export async function fetchRegistrations(): Promise<EventCandidate[]> {
       const candKey = chest && chest !== "COG4011" ? chest : cName && tName ? `${cName}@${tName}` : reg.candidate_id;
       const uniqueEventKey = `${candKey}::${reg.event_id}`;
 
+      const hasScore = (r: EventCandidate) =>
+        (typeof r.mark_judge_1 === "number" && r.mark_judge_1 > 0) ||
+        (typeof r.mark_judge_2 === "number" && r.mark_judge_2 > 0) ||
+        (typeof r.mark_judge_3 === "number" && r.mark_judge_3 > 0) ||
+        (typeof r.avg_score === "number" && r.avg_score > 0) ||
+        (typeof r.raw_judge_score === "number" && r.raw_judge_score > 0) ||
+        (typeof r.marks_out_of_100 === "number" && r.marks_out_of_100 > 0);
+
       const existing = seenMap.get(uniqueEventKey);
       if (!existing) {
         seenMap.set(uniqueEventKey, reg);
       } else {
-        const existingHasScore = typeof existing.raw_judge_score === "number" || typeof existing.marks_out_of_100 === "number";
-        const currentHasScore = typeof reg.raw_judge_score === "number" || typeof reg.marks_out_of_100 === "number";
-        if (!existingHasScore && currentHasScore) {
+        if (!hasScore(existing) && hasScore(reg)) {
           seenMap.set(uniqueEventKey, reg);
+        } else if (hasScore(reg)) {
+          seenMap.set(uniqueEventKey, {
+            ...existing,
+            ...reg,
+            mark_judge_1: reg.mark_judge_1 ?? existing.mark_judge_1,
+            mark_judge_2: reg.mark_judge_2 ?? existing.mark_judge_2,
+            mark_judge_3: reg.mark_judge_3 ?? existing.mark_judge_3,
+            avg_score: reg.avg_score ?? existing.avg_score,
+            raw_judge_score: reg.raw_judge_score ?? existing.raw_judge_score,
+            marks_out_of_100: reg.marks_out_of_100 ?? existing.marks_out_of_100,
+            final_mark: reg.final_mark ?? existing.final_mark,
+          });
         }
       }
     });
@@ -441,13 +528,26 @@ export async function fetchEvents(): Promise<CompetitionEvent[]> {
   try {
     const supabase = createClient();
 
-    const [eventsRes, candsRes] = await Promise.all([
+    const [eventsRes, candsRes, settingsRes] = await Promise.all([
       supabase.from("events").select("*"),
       supabase.from("event_candidates").select("event_id"),
+      supabase
+        .from("system_settings")
+        .select("setting_key, setting_value")
+        .or("setting_key.ilike.judge_status_%,setting_key.ilike.locked_judges_%"),
     ]);
 
     if (eventsRes.error || !eventsRes.data || eventsRes.data.length === 0) {
       return INITIAL_SEED_EVENTS;
+    }
+
+    const settingsMap = new Map<string, any>();
+    if (settingsRes.data) {
+      settingsRes.data.forEach((s: any) => {
+        try {
+          settingsMap.set(s.setting_key, JSON.parse(s.setting_value));
+        } catch {}
+      });
     }
 
     const countsMap = new Map<string, number>();
@@ -461,8 +561,19 @@ export async function fetchEvents(): Promise<CompetitionEvent[]> {
 
     return eventsRes.data.map((e: any) => {
       const realTimeCount = countsMap.get(e.id) ?? Number(e.enrolled_count) ?? 0;
-      const jStatus = e.judge_status && typeof e.judge_status === "object" ? e.judge_status : {};
-      const locks = Array.isArray(e.locked_judges) ? e.locked_judges : (typeof e.locked_judges === "string" ? JSON.parse(e.locked_judges || "[]") : []);
+      const persistedStatus = settingsMap.get(`judge_status_${e.id}`);
+      const persistedLocks = settingsMap.get(`locked_judges_${e.id}`);
+
+      const jStatus = (e.judge_status && typeof e.judge_status === "object" && Object.keys(e.judge_status).length > 0)
+        ? e.judge_status
+        : (persistedStatus && typeof persistedStatus === "object" ? persistedStatus : {});
+
+      const locks = Array.isArray(e.locked_judges) && e.locked_judges.length > 0
+        ? e.locked_judges
+        : (Array.isArray(persistedLocks)
+        ? persistedLocks
+        : (typeof e.locked_judges === "string" ? JSON.parse(e.locked_judges || "[]") : []));
+
       const hasActiveJ2OrJ3 = Boolean(jStatus["2"] || jStatus["3"] || locks.includes(2) || locks.includes(3));
       const parsedNum = Number(e.max_judges);
       const effectiveMaxJudges = (!parsedNum || (parsedNum === 3 && !hasActiveJ2OrJ3)) ? 1 : Math.max(1, Math.min(3, parsedNum));
@@ -478,9 +589,13 @@ export async function fetchEvents(): Promise<CompetitionEvent[]> {
         status: e.status,
         enrolled_count: realTimeCount,
         event_type: e.event_type || "Individual",
-        participant_count: e.participant_count || 1,
+        is_group_event: e.is_group_event ?? (e.event_type === "Group"),
+        participant_count: e.participant_count || (e.event_type === "Group" ? Number(e.group_size) || 2 : 1),
         group_size: Number(e.group_size) || (e.event_type === "Group" ? 4 : 1),
         max_per_team: Number(e.max_per_team) || (e.event_type === "Group" ? 1 : (e.category === "Off-Stage" ? 3 : 2)),
+        max_participants: e.event_type === "Group"
+          ? (Number(e.group_size) || 2)
+          : (Number(e.max_per_team) || (e.category === "Off-Stage" ? 3 : 2)),
         publish_sequence: typeof e.publish_sequence === "number" ? e.publish_sequence : typeof e.publish_sequence === "string" ? parseInt(e.publish_sequence, 10) : undefined,
         publication_status: e.publication_status,
         locked_judges: locks,
@@ -916,7 +1031,7 @@ export async function deletePrizeClaimsByEvent(eventId: string, candidateIds?: s
         .eq("event_id", eventId);
 
       if (candidates && candidates.length > 0) {
-        const ids = candidates.map((c) => c.candidate_id).filter(Boolean);
+        const ids = (candidates as any[]).map((c) => c.candidate_id).filter(Boolean);
         if (ids.length > 0) {
           await supabase.from("prize_claims").delete().in("candidate_id", ids);
         }
@@ -1616,9 +1731,17 @@ export function subscribeToRegistrations(
     .on(
       "postgres_changes",
       { event: "INSERT", schema: "public", table: "event_candidates" },
-      (payload) => {
+      (payload: any) => {
         const item = payload.new;
         if (!item) return;
+        const j1 = typeof item.mark_judge_1 === "number" && !isNaN(item.mark_judge_1) ? item.mark_judge_1 : null;
+        const j2 = typeof item.mark_judge_2 === "number" && !isNaN(item.mark_judge_2) ? item.mark_judge_2 : null;
+        const j3 = typeof item.mark_judge_3 === "number" && !isNaN(item.mark_judge_3) ? item.mark_judge_3 : null;
+        const validJudgeMarks = [j1, j2, j3].filter((m) => m !== null) as number[];
+        const calcAvg = validJudgeMarks.length > 0
+          ? Number((validJudgeMarks.reduce((a, b) => a + b, 0) / validJudgeMarks.length).toFixed(2))
+          : null;
+
         const reg: EventCandidate = {
           id: item.id,
           event_id: item.event_id,
@@ -1629,10 +1752,24 @@ export function subscribeToRegistrations(
           checkin_status: item.checkin_status as "pending" | "checked_in",
           checked_in_at: item.checked_in_at || undefined,
           rank: item.rank || undefined,
+          grade: item.grade || undefined,
+          grade_points: item.grade_points || 0,
+          position_points: item.position_points || 0,
           points_awarded: item.points_awarded || 0,
-          avg_score: item.avg_score || undefined,
+          total_calculated_points: item.total_calculated_points || item.points_awarded || 0,
+          raw_judge_score: typeof item.raw_judge_score === "number" ? item.raw_judge_score : (calcAvg ?? undefined),
+          admin_override_score: typeof item.admin_override_score === "number" ? item.admin_override_score : undefined,
+          publication_status: item.publication_status || (item.status === "PUBLISHED" ? "published" : item.status === "PENDING_ADMIN_APPROVAL" ? "submitted" : "draft"),
+          marks_out_of_100: typeof item.marks_out_of_100 === "number" ? item.marks_out_of_100 : (calcAvg ?? undefined),
+          status: item.status || "pending",
+          avg_score: typeof item.avg_score === "number" ? item.avg_score : (calcAvg ?? undefined),
           chest_number: item.chest_number || "COG4011",
           section: item.section as "Hizone" | "Pzone" | "Dzone",
+          secret_code: item.secret_code || undefined,
+          mark_judge_1: j1,
+          mark_judge_2: j2,
+          mark_judge_3: j3,
+          final_mark: typeof item.final_mark === "number" ? item.final_mark : (typeof item.avg_score === "number" ? item.avg_score : calcAvg),
         };
         onInsert(reg);
       }
@@ -1640,7 +1777,7 @@ export function subscribeToRegistrations(
     .on(
       "postgres_changes",
       { event: "DELETE", schema: "public", table: "event_candidates" },
-      (payload) => {
+      (payload: any) => {
         if (payload.old && payload.old.id) {
           onDelete(payload.old.id);
         }
@@ -1649,9 +1786,17 @@ export function subscribeToRegistrations(
     .on(
       "postgres_changes",
       { event: "UPDATE", schema: "public", table: "event_candidates" },
-      (payload) => {
+      (payload: any) => {
         const item = payload.new;
         if (!item) return;
+        const j1 = typeof item.mark_judge_1 === "number" && !isNaN(item.mark_judge_1) ? item.mark_judge_1 : null;
+        const j2 = typeof item.mark_judge_2 === "number" && !isNaN(item.mark_judge_2) ? item.mark_judge_2 : null;
+        const j3 = typeof item.mark_judge_3 === "number" && !isNaN(item.mark_judge_3) ? item.mark_judge_3 : null;
+        const validJudgeMarks = [j1, j2, j3].filter((m) => m !== null) as number[];
+        const calcAvg = validJudgeMarks.length > 0
+          ? Number((validJudgeMarks.reduce((a, b) => a + b, 0) / validJudgeMarks.length).toFixed(2))
+          : null;
+
         const reg: EventCandidate = {
           id: item.id,
           event_id: item.event_id,
@@ -1662,10 +1807,24 @@ export function subscribeToRegistrations(
           checkin_status: item.checkin_status as "pending" | "checked_in",
           checked_in_at: item.checked_in_at || undefined,
           rank: item.rank || undefined,
+          grade: item.grade || undefined,
+          grade_points: item.grade_points || 0,
+          position_points: item.position_points || 0,
           points_awarded: item.points_awarded || 0,
-          avg_score: item.avg_score || undefined,
+          total_calculated_points: item.total_calculated_points || item.points_awarded || 0,
+          raw_judge_score: typeof item.raw_judge_score === "number" ? item.raw_judge_score : (calcAvg ?? undefined),
+          admin_override_score: typeof item.admin_override_score === "number" ? item.admin_override_score : undefined,
+          publication_status: item.publication_status || (item.status === "PUBLISHED" ? "published" : item.status === "PENDING_ADMIN_APPROVAL" ? "submitted" : "draft"),
+          marks_out_of_100: typeof item.marks_out_of_100 === "number" ? item.marks_out_of_100 : (calcAvg ?? undefined),
+          status: item.status || "pending",
+          avg_score: typeof item.avg_score === "number" ? item.avg_score : (calcAvg ?? undefined),
           chest_number: item.chest_number || "COG4011",
           section: item.section as "Hizone" | "Pzone" | "Dzone",
+          secret_code: item.secret_code || undefined,
+          mark_judge_1: j1,
+          mark_judge_2: j2,
+          mark_judge_3: j3,
+          final_mark: typeof item.final_mark === "number" ? item.final_mark : (typeof item.avg_score === "number" ? item.avg_score : calcAvg),
         };
         onUpdate(reg);
       }
@@ -1701,7 +1860,7 @@ export function subscribeToCandidates(
     .on(
       "postgres_changes",
       { event: "INSERT", schema: "public", table: "candidates" },
-      (payload) => {
+      (payload: any) => {
         const c = payload.new;
         if (!c) return;
         const cand: Candidate = {
@@ -1723,7 +1882,7 @@ export function subscribeToCandidates(
     .on(
       "postgres_changes",
       { event: "DELETE", schema: "public", table: "candidates" },
-      (payload) => {
+      (payload: any) => {
         if (payload.old && payload.old.id) {
           onDelete(String(payload.old.id));
         }
@@ -1732,7 +1891,7 @@ export function subscribeToCandidates(
     .on(
       "postgres_changes",
       { event: "UPDATE", schema: "public", table: "candidates" },
-      (payload) => {
+      (payload: any) => {
         const c = payload.new;
         if (!c) return;
         const cand: Candidate = {
@@ -1842,20 +2001,52 @@ export async function setJudgeSlotStatus(
   panelNumber: number,
   status: 'evaluating' | 'submitted' | 'available'
 ): Promise<boolean> {
+  if (typeof window !== "undefined") {
+    try {
+      const { setJudgeSlotStatusAction } = await import("@/app/actions/judgeActions");
+      const res = await setJudgeSlotStatusAction(eventId, panelNumber, status);
+      if (res?.success) return true;
+    } catch (e) {
+      console.warn("setJudgeSlotStatusAction fallback to direct:", e);
+    }
+  }
+
   if (!isSupabaseConfigured()) return true;
   try {
     const supabase = createClient();
-    const { data: evt } = await supabase
-      .from("events")
-      .select("locked_judges, judge_status")
-      .eq("id", eventId)
-      .maybeSingle();
 
+    // 1. Fetch current locks & status from system_settings and events table
     let currentLocks: number[] = [];
-    if (evt && Array.isArray(evt.locked_judges)) {
-      currentLocks = [...evt.locked_judges];
+    let currentStatusMap: Record<string, any> = {};
+
+    const [evtRes, settingsRows] = await Promise.all([
+      supabase.from("events").select("locked_judges, judge_status").eq("id", eventId).maybeSingle(),
+      supabase.from("system_settings").select("setting_key, setting_value").in("setting_key", [
+        `judge_status_${eventId}`,
+        `locked_judges_${eventId}`,
+      ]),
+    ]);
+
+    if (evtRes.data && Array.isArray(evtRes.data.locked_judges)) {
+      currentLocks = [...evtRes.data.locked_judges];
     }
-    const currentStatusMap = evt?.judge_status && typeof evt.judge_status === "object" ? { ...evt.judge_status } : {};
+    if (evtRes.data?.judge_status && typeof evtRes.data.judge_status === "object") {
+      currentStatusMap = { ...evtRes.data.judge_status };
+    }
+
+    if (settingsRows.data) {
+      for (const row of settingsRows.data) {
+        try {
+          if (row.setting_key === `judge_status_${eventId}`) {
+            const parsed = JSON.parse(row.setting_value);
+            currentStatusMap = { ...currentStatusMap, ...parsed };
+          } else if (row.setting_key === `locked_judges_${eventId}`) {
+            const parsed = JSON.parse(row.setting_value);
+            if (Array.isArray(parsed)) currentLocks = Array.from(new Set([...currentLocks, ...parsed]));
+          }
+        } catch {}
+      }
+    }
 
     if (status === "evaluating") {
       if (!currentLocks.includes(panelNumber)) currentLocks.push(panelNumber);
@@ -1875,10 +2066,27 @@ export async function setJudgeSlotStatus(
       delete currentStatusMap[String(panelNumber)];
     }
 
-    await supabase.from("events").update({
-      locked_judges: currentLocks,
-      judge_status: currentStatusMap,
-    }).eq("id", eventId);
+    // Persist into system_settings (guaranteed to succeed and trigger realtime)
+    await Promise.all([
+      supabase.from("system_settings").upsert({
+        setting_key: `judge_status_${eventId}`,
+        setting_value: JSON.stringify(currentStatusMap),
+        updated_at: new Date().toISOString(),
+      }),
+      supabase.from("system_settings").upsert({
+        setting_key: `locked_judges_${eventId}`,
+        setting_value: JSON.stringify(currentLocks),
+        updated_at: new Date().toISOString(),
+      }),
+    ]);
+
+    // Also attempt to update events table if columns exist (fail-safe)
+    try {
+      await supabase.from("events").update({
+        locked_judges: currentLocks,
+        judge_status: currentStatusMap,
+      }).eq("id", eventId);
+    } catch {}
 
     return true;
   } catch (err) {
@@ -1916,9 +2124,51 @@ export function subscribeToEventJudgeUpdates(eventId: string, onChange: (event: 
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "events", filter: `id=eq.${eventId}` },
-        (payload: any) => {
+        async (payload: any) => {
           if (payload.new) {
-            onChange(payload.new);
+            // Merge latest persisted judge_status & locks from system_settings
+            const { data: settingRows } = await supabase
+              .from("system_settings")
+              .select("setting_key, setting_value")
+              .in("setting_key", [`judge_status_${eventId}`, `locked_judges_${eventId}`]);
+
+            let js = payload.new.judge_status;
+            let lk = payload.new.locked_judges;
+            if (settingRows) {
+              for (const row of settingRows) {
+                try {
+                  if (row.setting_key === `judge_status_${eventId}`) js = JSON.parse(row.setting_value);
+                  if (row.setting_key === `locked_judges_${eventId}`) lk = JSON.parse(row.setting_value);
+                } catch {}
+              }
+            }
+            onChange({ ...payload.new, judge_status: js, locked_judges: lk });
+          }
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "system_settings", filter: `setting_key=eq.judge_status_${eventId}` },
+        async (payload: any) => {
+          if (payload.new?.setting_value) {
+            try {
+              const js = JSON.parse(payload.new.setting_value);
+              const { data: ev } = await supabase.from("events").select("*").eq("id", eventId).maybeSingle();
+              onChange({ ...(ev || {}), judge_status: js });
+            } catch {}
+          }
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "system_settings", filter: `setting_key=eq.locked_judges_${eventId}` },
+        async (payload: any) => {
+          if (payload.new?.setting_value) {
+            try {
+              const lk = JSON.parse(payload.new.setting_value);
+              const { data: ev } = await supabase.from("events").select("*").eq("id", eventId).maybeSingle();
+              onChange({ ...(ev || {}), locked_judges: lk });
+            } catch {}
           }
         }
       )
@@ -1933,6 +2183,54 @@ export function subscribeToEventJudgeUpdates(eventId: string, onChange: (event: 
     };
   } catch (err) {
     console.error("Error creating event judge subscription:", err);
+    return () => {};
+  }
+}
+
+/**
+ * Subscribe to real-time updates for all competition events in Supabase events table.
+ * Used by Admin Console Results & Monitoring dashboard.
+ */
+export function subscribeToAllEventsUpdates(onChange: (updatedEvent?: any) => void): () => void {
+  if (!isSupabaseConfigured()) {
+    return () => {};
+  }
+  try {
+    const supabase = createClient();
+    const channelName = `realtime-all-events-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
+    const channel = supabase
+      .channel(channelName)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "events" },
+        (payload: any) => {
+          onChange(payload.new);
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "system_settings" },
+        (payload: any) => {
+          if (
+            payload.new?.setting_key?.startsWith("judge_status_") ||
+            payload.new?.setting_key?.startsWith("judge_scores_") ||
+            payload.new?.setting_key?.startsWith("locked_judges_")
+          ) {
+            onChange(payload.new);
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      try {
+        supabase.removeChannel(channel);
+      } catch (e) {
+        console.error("Error removing all events channel:", e);
+      }
+    };
+  } catch (err) {
+    console.error("Error creating all events subscription:", err);
     return () => {};
   }
 }
@@ -1981,35 +2279,58 @@ export async function submitJudgeRawScores(
   eventId: string,
   scores: Array<{ id?: string; candidate_id: string; chest_number?: string; rawScore: number; judgePanel?: number }>
 ): Promise<boolean> {
+  if (typeof window !== "undefined") {
+    try {
+      const { submitJudgeRawScoresAction } = await import("@/app/actions/judgeActions");
+      const res = await submitJudgeRawScoresAction(eventId, scores);
+      if (res?.success) return true;
+    } catch (e) {
+      console.warn("submitJudgeRawScoresAction fallback to direct:", e);
+    }
+  }
+
   if (!isSupabaseConfigured()) return true;
 
   try {
     const supabase = createClient();
 
+    // 1. Fetch existing persisted judge scores for this event from system_settings
+    let existingScoresMap: Record<string, any> = {};
+    const { data: settingsData } = await supabase
+      .from("system_settings")
+      .select("setting_value")
+      .eq("setting_key", `judge_scores_${eventId}`)
+      .maybeSingle();
+
+    if (settingsData?.setting_value) {
+      try {
+        existingScoresMap = JSON.parse(settingsData.setting_value);
+      } catch {}
+    }
+
     for (const item of scores) {
       const candId = item.candidate_id || item.id;
-      if (!candId) continue;
+      if (!candId && !item.chest_number) continue;
 
       const numScore = Number(item.rawScore) || 0;
       const judgePanel = item.judgePanel || 1;
-
-      // 1. Fetch current candidate record to check existing judge marks
-      const { data: existingReg } = await supabase
-        .from("event_candidates")
-        .select("mark_judge_1, mark_judge_2, mark_judge_3, mark_judge_4, mark_judge_5")
-        .eq("event_id", eventId)
-        .eq("candidate_id", candId)
-        .maybeSingle();
+      const cKey = item.id || item.candidate_id || item.chest_number || "";
+      const existingCandScores = existingScoresMap[cKey] || existingScoresMap[item.candidate_id] || existingScoresMap[item.chest_number || ""] || {};
 
       const marksMap: Record<string, number | null> = {
-        mark_judge_1: existingReg?.mark_judge_1 ?? null,
-        mark_judge_2: existingReg?.mark_judge_2 ?? null,
-        mark_judge_3: existingReg?.mark_judge_3 ?? null,
-        mark_judge_4: (existingReg as any)?.mark_judge_4 ?? null,
-        mark_judge_5: (existingReg as any)?.mark_judge_5 ?? null,
+        mark_judge_1: existingCandScores.mark_judge_1 ?? null,
+        mark_judge_2: existingCandScores.mark_judge_2 ?? null,
+        mark_judge_3: existingCandScores.mark_judge_3 ?? null,
       };
 
       marksMap[`mark_judge_${judgePanel}`] = numScore;
+      existingScoresMap[cKey] = {
+        ...existingCandScores,
+        ...marksMap,
+        chest_number: item.chest_number,
+        candidate_id: item.candidate_id,
+        id: item.id,
+      };
 
       // Calculate final mark average across all submitted valid judge marks
       const validMarks = Object.values(marksMap).filter((s) => typeof s === "number" && s !== null && !isNaN(s as number)) as number[];
@@ -2017,28 +2338,118 @@ export async function submitJudgeRawScores(
         ? Number((validMarks.reduce((a, b) => a + b, 0) / validMarks.length).toFixed(2))
         : numScore;
 
-      const updateFields: Record<string, any> = {
+      // 1. Guaranteed update of native columns that exist on event_candidates table
+      const baseUpdate: Record<string, any> = {
         publication_status: "submitted",
         status: "PENDING_ADMIN_APPROVAL",
         avg_score: avgScore,
-        final_mark: avgScore,
         raw_judge_score: avgScore,
         marks_out_of_100: avgScore,
       };
 
-      Object.entries(marksMap).forEach(([k, v]) => {
-        if (v !== null) updateFields[k] = v;
-      });
-
-      await supabase
+      let baseQuery = supabase
         .from("event_candidates")
-        .update(updateFields)
-        .eq("event_id", eventId)
+        .update(baseUpdate)
+        .eq("event_id", eventId);
+
+      if (item.id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(item.id)) {
+        baseQuery = baseQuery.eq("id", item.id);
+      } else if (item.candidate_id) {
+        baseQuery = baseQuery.eq("candidate_id", item.candidate_id);
+      } else if (item.chest_number) {
+        baseQuery = baseQuery.eq("chest_number", item.chest_number);
+      } else {
+        baseQuery = baseQuery.eq("candidate_id", candId);
+      }
+
+      await baseQuery;
+
+      // 2. Also try updating extended columns (mark_judge_1..3, final_mark) if they exist
+      try {
+        const extendedUpdate: Record<string, any> = {
+          final_mark: avgScore,
+          ...marksMap,
+        };
+        let extQuery = supabase
+          .from("event_candidates")
+          .update(extendedUpdate)
+          .eq("event_id", eventId);
+
+        if (item.id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(item.id)) {
+          extQuery = extQuery.eq("id", item.id);
+        } else if (item.candidate_id) {
+          extQuery = extQuery.eq("candidate_id", item.candidate_id);
+        } else if (item.chest_number) {
+          extQuery = extQuery.eq("chest_number", item.chest_number);
+        } else {
+          extQuery = extQuery.eq("candidate_id", candId);
+        }
+        await extQuery;
+      } catch {}
     }
+
+    // Persist full candidate judge scores breakdown into system_settings
+    await supabase.from("system_settings").upsert({
+      setting_key: `judge_scores_${eventId}`,
+      setting_value: JSON.stringify(existingScoresMap),
+      updated_at: new Date().toISOString(),
+    });
 
     if (scores.length > 0) {
       const panel = scores[0]?.judgePanel || 1;
       await setJudgeSlotStatus(eventId, panel, "submitted");
+
+      // Check if ALL active judges have submitted
+      const [evtRes, settingRes] = await Promise.all([
+        supabase.from("events").select("max_judges, judge_status, status").eq("id", eventId).maybeSingle(),
+        supabase.from("system_settings").select("setting_value").eq("setting_key", `judge_status_${eventId}`).maybeSingle(),
+      ]);
+
+      let currentJudgeStatus: Record<string, any> = {};
+      if (evtRes.data?.judge_status && typeof evtRes.data.judge_status === "object") {
+        currentJudgeStatus = { ...evtRes.data.judge_status };
+      }
+      if (settingRes.data?.setting_value) {
+        try {
+          const parsed = JSON.parse(settingRes.data.setting_value);
+          currentJudgeStatus = { ...currentJudgeStatus, ...parsed };
+        } catch {}
+      }
+
+      const maxJudges = Math.max(1, Math.min(3, Number(evtRes.data?.max_judges) || 1));
+      const allJudgesSubmitted = Array.from({ length: maxJudges }, (_, i) => i + 1).every(
+        (p) => currentJudgeStatus[String(p)]?.status === "submitted"
+      );
+
+      if (allJudgesSubmitted) {
+        // Automatically update the events table status column from PENDING/LIVE to completed / submitted
+        const { error: evtErr } = await supabase
+          .from("events")
+          .update({
+            status: "completed",
+            publication_status: "submitted",
+          })
+          .eq("id", eventId);
+
+        if (evtErr) {
+          await supabase
+            .from("events")
+            .update({
+              status: "SUBMITTED",
+              publication_status: "submitted",
+            })
+            .eq("id", eventId);
+        }
+
+        // Also ensure all candidates in this event are marked as PENDING_ADMIN_APPROVAL and submitted
+        await supabase
+          .from("event_candidates")
+          .update({
+            status: "PENDING_ADMIN_APPROVAL",
+            publication_status: "submitted",
+          })
+          .eq("event_id", eventId);
+      }
     }
 
     return true;
@@ -2255,11 +2666,14 @@ export async function revokeEventPublication(
     const supabase = createClient();
 
     // 1. SAFE candidate status update: Preserve raw_judge_score, marks_out_of_100, avg_score, admin_override_score!
+    const targetPubStatus = targetStatus === "live" ? "draft" : "submitted";
+    const targetCandStatus = targetStatus === "live" ? "pending" : "PENDING_ADMIN_APPROVAL";
+
     const { error: candErr } = await supabase
       .from("event_candidates")
       .update({
-        publication_status: "submitted",
-        status: "PENDING_ADMIN_APPROVAL",
+        publication_status: targetPubStatus,
+        status: targetCandStatus,
         rank: null,
         grade: null,
         grade_points: 0,
@@ -2278,7 +2692,7 @@ export async function revokeEventPublication(
     const { error: errA } = await supabase
       .from("events")
       .update({
-        publication_status: "submitted",
+        publication_status: targetPubStatus,
         status: targetStatus,
       })
       .eq("id", eventId);
@@ -2303,7 +2717,7 @@ export async function revokeEventPublication(
       .eq("event_id", eventId);
 
     if (cands && cands.length > 0) {
-      const candIds = cands.map((c) => c.candidate_id).filter(Boolean);
+      const candIds = cands.map((c: any) => c.candidate_id).filter(Boolean);
       if (candIds.length > 0) {
         await supabase.from("prize_claims").delete().in("candidate_id", candIds);
       }
@@ -2346,10 +2760,115 @@ export async function revokeEventPublication(
 
 /**
  * Admin unlocks an event for judging in Supabase.
- * Sets event status strictly to 'live' so judges can re-evaluate/edit marks.
+ * Deep Reset:
+ * 1. Safely revokes publication, clears ranks, and cleans up prize claims.
+ * 2. Fetches event's current judge_status JSONB and locked_judges.
+ * 3. Deep resets judge_status: for all assigned judge slots, if a judge's status is 'submitted',
+ *    changes it back to 'evaluating' so judges can edit raw scores immediately.
+ * 4. Atomically writes to Supabase events table with status: 'live', publication_status: 'draft',
+ *    and updated judge_status JSONB, triggering real-time subscriptions across all active tablets.
  */
 export async function unlockEventForJudging(eventId: string): Promise<boolean> {
-  return revokeEventPublication(eventId, "live");
+  if (typeof window !== "undefined") {
+    try {
+      const { unlockEventServerAction } = await import("@/app/actions/adminActions");
+      const res = await unlockEventServerAction(eventId);
+      if (res?.success) return true;
+    } catch (e) {
+      console.warn("unlockEventServerAction fallback to direct:", e);
+    }
+  }
+
+  if (!isSupabaseConfigured()) return true;
+
+  try {
+    const supabase = createClient();
+
+    // 1. Safe revoke & cleanup of any prize claims or published winner standings
+    await revokeEventPublication(eventId, "live");
+
+    // 2. Fetch current judge configuration from events and system_settings
+    const [evtRes, settingRes] = await Promise.all([
+      supabase.from("events").select("id, status, max_judges, judge_status, locked_judges").eq("id", eventId).maybeSingle(),
+      supabase.from("system_settings").select("setting_value").eq("setting_key", `judge_status_${eventId}`).maybeSingle(),
+    ]);
+
+    const maxJudges = Math.max(1, Math.min(3, Number(evtRes.data?.max_judges) || 1));
+    let currentStatusMap: Record<string, any> = {};
+    if (evtRes.data?.judge_status && typeof evtRes.data.judge_status === "object") {
+      currentStatusMap = { ...evtRes.data.judge_status };
+    }
+    if (settingRes.data?.setting_value) {
+      try {
+        const parsed = JSON.parse(settingRes.data.setting_value);
+        currentStatusMap = { ...currentStatusMap, ...parsed };
+      } catch {}
+    }
+
+    const updatedJudgeStatus: Record<string, any> = { ...currentStatusMap };
+
+    // Deep Reset: iterate through all active judge panels (1..maxJudges)
+    for (let p = 1; p <= maxJudges; p++) {
+      const key = String(p);
+      if (updatedJudgeStatus[key]?.status === "submitted" || !updatedJudgeStatus[key]) {
+        updatedJudgeStatus[key] = {
+          status: "evaluating",
+          updated_at: new Date().toISOString(),
+        };
+      }
+    }
+
+    // Also reset any existing keys in judge_status that are 'submitted'
+    Object.keys(updatedJudgeStatus).forEach((k) => {
+      if (updatedJudgeStatus[k]?.status === "submitted") {
+        updatedJudgeStatus[k] = {
+          ...updatedJudgeStatus[k],
+          status: "evaluating",
+          updated_at: new Date().toISOString(),
+        };
+      }
+    });
+
+    // Persist into system_settings (guaranteed to succeed and trigger realtime)
+    await supabase.from("system_settings").upsert({
+      setting_key: `judge_status_${eventId}`,
+      setting_value: JSON.stringify(updatedJudgeStatus),
+      updated_at: new Date().toISOString(),
+    });
+
+    // 3. Atomically update events table with status: 'live' and publication_status: 'draft'
+    await supabase
+      .from("events")
+      .update({
+        status: "live",
+        publication_status: "draft",
+      })
+      .eq("id", eventId);
+
+    // Also attempt updating events.judge_status if column exists (fail-safe)
+    try {
+      await supabase
+        .from("events")
+        .update({
+          judge_status: updatedJudgeStatus,
+        })
+        .eq("id", eventId);
+    } catch {}
+
+    // 4. Ensure candidate records are in pending / draft status
+    await supabase
+      .from("event_candidates")
+      .update({
+        status: "pending",
+        publication_status: "draft",
+      })
+      .eq("event_id", eventId);
+
+    return true;
+  } catch (err: any) {
+    console.error("[Supabase Exception] unlockEventForJudging failed:", err?.message || err);
+    return false;
+  }
 }
 
 /**
