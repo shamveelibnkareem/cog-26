@@ -317,7 +317,7 @@ export default function InvigilatorPortalPage() {
 
             <button
               onClick={handleToggleEventStatus}
-              className="px-4 py-2.5 rounded-xl font-extrabold text-xs bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black transition-all hover:scale-[1.01] cursor-pointer"
+              className="px-4 py-2.5 rounded-xl font-extrabold text-xs bg-black text-[#86f5f6] border border-[#86f5f6]/60 hover:bg-[#86f5f6]/10 hover:border-[#86f5f6] hover:text-white transition-all cursor-pointer shadow-sm"
             >
               Toggle Status ({currentEvent.status === "pending" ? "Set Live" : currentEvent.status === "live" ? "Set Completed" : "Reset Pending"})
             </button>
@@ -337,8 +337,10 @@ export default function InvigilatorPortalPage() {
                 <button
                   onClick={() => setActiveTab("camera")}
                   className={cn(
-                    "px-3 py-1 rounded-lg text-xs font-bold transition-all",
-                    activeTab === "camera" ? "bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black" : "text-zinc-400 hover:text-white"
+                    "px-3 py-1.5 rounded-lg text-xs font-bold transition-all",
+                    activeTab === "camera"
+                      ? "bg-black text-[#86f5f6] border border-[#86f5f6]/50 shadow-sm"
+                      : "text-zinc-400 hover:text-white border border-transparent"
                   )}
                 >
                   Camera
@@ -346,8 +348,10 @@ export default function InvigilatorPortalPage() {
                 <button
                   onClick={() => setActiveTab("manual")}
                   className={cn(
-                    "px-3 py-1 rounded-lg text-xs font-bold transition-all",
-                    activeTab === "manual" ? "bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black" : "text-zinc-400 hover:text-white"
+                    "px-3 py-1.5 rounded-lg text-xs font-bold transition-all",
+                    activeTab === "manual"
+                      ? "bg-black text-[#86f5f6] border border-[#86f5f6]/50 shadow-sm"
+                      : "text-zinc-400 hover:text-white border border-transparent"
                   )}
                 >
                   Manual
@@ -376,10 +380,10 @@ export default function InvigilatorPortalPage() {
                 <button
                   onClick={() => setScannerActive((prev) => !prev)}
                   className={cn(
-                    "w-full py-3 rounded-xl font-bold text-xs transition-all",
+                    "w-full py-3 rounded-xl font-extrabold text-xs transition-all cursor-pointer shadow-sm",
                     scannerActive
-                      ? "bg-rose-500/20 text-rose-300 border border-rose-500/30 hover:bg-rose-500/30 cursor-pointer"
-                      : "bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black hover:scale-[1.01] cursor-pointer shadow-md"
+                      ? "bg-black text-rose-400 border border-rose-500/60 hover:bg-rose-500/10 hover:border-rose-500"
+                      : "bg-black text-[#86f5f6] border border-[#86f5f6]/60 hover:bg-[#86f5f6]/10 hover:border-[#86f5f6] hover:text-white"
                   )}
                 >
                   {scannerActive ? "Stop Camera Scanner" : "Start Camera Webcam Scanner"}
@@ -404,7 +408,7 @@ export default function InvigilatorPortalPage() {
                 </div>
                 <button
                   onClick={() => handleSimulateScan(scannedHash)}
-                  className="w-full py-3 bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold text-xs rounded-xl transition-all hover:scale-[1.01] cursor-pointer shadow-md"
+                  className="w-full py-3 bg-black text-[#86f5f6] border border-[#86f5f6]/60 hover:bg-[#86f5f6]/10 hover:border-[#86f5f6] hover:text-white font-extrabold text-xs rounded-xl transition-all cursor-pointer shadow-sm"
                 >
                   Verify Candidate Gate Pass
                 </button>
@@ -444,10 +448,7 @@ export default function InvigilatorPortalPage() {
                         <span className="px-2.5 py-0.5 rounded-lg text-xs font-mono font-extrabold bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/30">
                           {ec.secret_code || "Code A"}
                         </span>
-                        <span
-                          className="px-2 py-0.5 rounded text-[10px] font-bold text-white"
-                          style={{ backgroundColor: cand?.team_color || ec.team_color || '#86f5f6' }}
-                        >
+                        <span className="px-2.5 py-0.5 rounded-lg text-[10px] font-mono font-bold bg-black text-zinc-300 border border-slate-700/60">
                           {cand?.team_name || ec.team_name}
                         </span>
                       </div>
@@ -468,7 +469,7 @@ export default function InvigilatorPortalPage() {
                     ) : (
                       <button
                         onClick={() => handleCheckInCandidate(ec.candidate_id)}
-                        className="text-xs font-extrabold px-4 py-2 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black transition-all hover:scale-[1.02] cursor-pointer shrink-0"
+                        className="text-xs font-extrabold px-4 py-2 rounded-xl bg-black text-[#86f5f6] border border-[#86f5f6]/60 hover:bg-[#86f5f6]/10 hover:border-[#86f5f6] hover:text-white transition-all cursor-pointer shrink-0 shadow-sm"
                       >
                         Confirm Check-In
                       </button>

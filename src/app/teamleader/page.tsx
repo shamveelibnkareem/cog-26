@@ -3,7 +3,6 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
-import { IsolatedOfficialHeader } from "@/components/layout/IsolatedOfficialHeader";
 import { DarkToast } from "@/components/ui/DarkToast";
 import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
 import { enrollCandidateServerAction, unassignCandidateServerAction } from "@/app/actions/teamLeaderActions";
@@ -89,6 +88,21 @@ function getSectionLabel(section?: string): string {
   return "Hi Zone";
 }
 
+/**
+ * Helper to identify the mandatory 'Upanyasam' (Essay) event
+ */
+const isUpanyasamEvent = (e?: { id?: string; name?: string }) => {
+  if (!e) return false;
+  const name = (e.name || "").toLowerCase().trim();
+  return (
+    e.id === "evt-15" ||
+    name === "ഉപന്യാസം" ||
+    name.includes("ഉപന്യാസം") ||
+    name.includes("upanyasam") ||
+    name === "essay"
+  );
+};
+
 export default function TeamLeaderPortalPage() {
   const router = useRouter();
 
@@ -98,7 +112,7 @@ export default function TeamLeaderPortalPage() {
   const [candidates, setCandidates] = useState<Candidate[]>([]);
   const [registrations, setRegistrations] = useState<EventCandidate[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
-  const [selectedQrCandidate, setSelectedQrCandidate] = useState<{ name: string; chest_number: string; team_name: string; team_color?: string } | null>(null);
+  const [selectedQrCandidate, setSelectedQrCandidate] = useState<{ name: string; chest_number: string; team_name: string; team_color?: string; place?: string } | null>(null);
   const [menuAnchor, setMenuAnchor] = useState<{ id: string; top: number; right: number } | null>(null);
   const [editingCandidateId, setEditingCandidateId] = useState<string | null>(null);
 
@@ -361,13 +375,72 @@ export default function TeamLeaderPortalPage() {
     if (!selectedCandidateForAssign) return [];
     return candidateExistingRegs.filter((r) => {
       const targetEvent = events.find((e) => e.id === r.event_id);
-      return !targetEvent || targetEvent.event_type !== "Group";
+      return !targetEvent || (targetEvent.event_type !== "Group" && !targetEvent.is_group_event);
     });
   }, [candidateExistingRegs, events, selectedCandidateForAssign]);
+
+  // Existing Stage individual events for selected candidate (Max 4)
+  const candidateExistingStageRegs = useMemo(() => {
+    if (!selectedCandidateForAssign) return [];
+    return candidateExistingIndividualRegs.filter((r) => {
+      const targetEvent = events.find((e) => e.id === r.event_id);
+      return targetEvent?.category === "Stage";
+    });
+  }, [candidateExistingIndividualRegs, events, selectedCandidateForAssign]);
+
+  // Existing Off-Stage individual events for selected candidate (Max 4, excluding Upanyasam)
+  const candidateExistingOffStageOtherRegs = useMemo(() => {
+    if (!selectedCandidateForAssign) return [];
+    return candidateExistingIndividualRegs.filter((r) => {
+      const targetEvent = events.find((e) => e.id === r.event_id);
+      return targetEvent?.category === "Off-Stage" && !isUpanyasamEvent(targetEvent);
+    });
+  }, [candidateExistingIndividualRegs, events, selectedCandidateForAssign]);
+
+  // Whether candidate has Upanyasam assigned
+  const isCandidateAssignedUpanyasam = useMemo(() => {
+    if (!selectedCandidateForAssign) return false;
+    return candidateExistingIndividualRegs.some((r) => {
+      const targetEvent = events.find((e) => e.id === r.event_id);
+      return isUpanyasamEvent(targetEvent);
+    });
+  }, [candidateExistingIndividualRegs, events, selectedCandidateForAssign]);
 
   const candidateExistingEventIds = useMemo(() => {
     return new Set(candidateExistingRegs.map((r) => r.event_id));
   }, [candidateExistingRegs]);
+
+  // Ensure selected candidate in Hizone has mandatory Upanyasam auto-assigned if missing
+  useEffect(() => {
+    if (!selectedCandidateForAssign || !currentTeam || isPortalLocked || events.length === 0) return;
+    const upanyasamEvent = events.find((e) => isUpanyasamEvent(e));
+    if (!upanyasamEvent) return;
+
+    const hasUpanyasam = registrations.some(
+      (r) => r.candidate_id === selectedCandidateForAssign.id && r.event_id === upanyasamEvent.id
+    );
+
+    if (!hasUpanyasam && (selectedCandidateForAssign.section === "Hizone" || !selectedCandidateForAssign.section)) {
+      enrollCandidateServerAction({
+        event_id: upanyasamEvent.id,
+        candidate_id: selectedCandidateForAssign.id,
+        candidate_name: selectedCandidateForAssign.name,
+        chest_number: selectedCandidateForAssign.chest_number,
+        team_name: currentTeam.name,
+        team_color: currentTeam.color_hex || "#86f5f6",
+        section: selectedCandidateForAssign.section || "Hizone",
+      }).then((res) => {
+        if (res.success && res.data) {
+          setRegistrations((prev) => {
+            if (prev.some((r) => r.id === res.data!.id || (r.candidate_id === res.data!.candidate_id && r.event_id === res.data!.event_id))) {
+              return prev;
+            }
+            return [res.data!, ...prev];
+          });
+        }
+      }).catch((err) => console.warn("Auto-sync Upanyasam error:", err));
+    }
+  }, [selectedCandidateForAssign, currentTeam, events, isPortalLocked, registrations]);
 
   useEffect(() => {
     if (selectedCandidateForAssign?.section) {
@@ -419,15 +492,22 @@ export default function TeamLeaderPortalPage() {
     }
   };
 
-  // Toggle multi-select individual events for candidate (Mode 1)
+  // Toggle multi-select individual events for candidate (Mode 1: 4 Stage + 4 Off-Stage + Upanyasam = 9 Max)
   const toggleEventSelection = (eventId: string) => {
+    const targetEvent = events.find((e) => e.id === eventId);
+    if (!targetEvent) return;
+
+    if (isUpanyasamEvent(targetEvent)) {
+      showToast(`"Upanyasam" is mandatory and automatically included for every candidate.`);
+      return;
+    }
+
     if (candidateExistingEventIds.has(eventId)) {
       showToast(`Candidate is already assigned to this event!`);
       return;
     }
 
-    const targetEvent = events.find((e) => e.id === eventId);
-    const maxPerTeam = targetEvent?.max_participants || targetEvent?.max_per_team || (targetEvent?.category === "Off-Stage" ? 3 : 2);
+    const maxPerTeam = targetEvent.max_participants || targetEvent.max_per_team || (targetEvent.category === "Off-Stage" ? 3 : 2);
 
     if (selectedEventIdsForAssign.includes(eventId)) {
       setSelectedEventIdsForAssign((prev) => prev.filter((id) => id !== eventId));
@@ -439,11 +519,39 @@ export default function TeamLeaderPortalPage() {
         return;
       }
 
+      // Check Stage limit (Max 4)
+      if (targetEvent.category === "Stage") {
+        const currentSelectedStage = selectedEventIdsForAssign.filter((id) => {
+          const e = events.find((evt) => evt.id === id);
+          return e?.category === "Stage";
+        }).length;
+
+        if (candidateExistingStageRegs.length + currentSelectedStage >= 4) {
+          showToast(`Maximum limit reached! A candidate can be assigned to a maximum of 4 Stage events.`);
+          return;
+        }
+      }
+
+      // Check Off-Stage limit (Max 4 excluding Upanyasam)
+      if (targetEvent.category === "Off-Stage") {
+        const currentSelectedOffStage = selectedEventIdsForAssign.filter((id) => {
+          const e = events.find((evt) => evt.id === id);
+          return e?.category === "Off-Stage" && !isUpanyasamEvent(e);
+        }).length;
+
+        if (candidateExistingOffStageOtherRegs.length + currentSelectedOffStage >= 4) {
+          showToast(`Maximum limit reached! A candidate can be assigned to a maximum of 4 Off-Stage events (plus Upanyasam).`);
+          return;
+        }
+      }
+
+      // Total individual events cap (Max 9: 4 Stage + 4 Off-Stage + Upanyasam)
       const totalIndividualCount = candidateExistingIndividualRegs.length + selectedEventIdsForAssign.length;
-      if (totalIndividualCount >= 4) {
-        showToast(`Maximum limit reached! A candidate can be assigned to a maximum of 4 Individual events.`);
+      if (totalIndividualCount >= 9) {
+        showToast(`Maximum limit reached! Total individual events cannot exceed 9 (4 Stage + 4 Off-Stage + Upanyasam).`);
         return;
       }
+
       setSelectedEventIdsForAssign((prev) => [...prev, eventId]);
     }
   };
@@ -484,11 +592,18 @@ export default function TeamLeaderPortalPage() {
       return;
     }
 
+    // Automatic Uppercase Formatting
+    const formattedName = registerName.trim().toUpperCase();
+    const formattedPlace = registerPlace.trim().toUpperCase();
+
+    // Composite Uniqueness Validation (Name + Place)
     const isDuplicate = myTeamCandidates.some(
-      (c) => c.name.trim().toLowerCase() === registerName.trim().toLowerCase()
+      (c) =>
+        (c.name || "").trim().toUpperCase() === formattedName &&
+        (c.place || "").trim().toUpperCase() === formattedPlace
     );
     if (isDuplicate) {
-      showToast(`Candidate "${registerName}" is already onboarded!`);
+      showToast(`Candidate "${formattedName}" from "${formattedPlace}" is already onboarded under ${currentTeam.name}!`);
       return;
     }
 
@@ -503,21 +618,49 @@ export default function TeamLeaderPortalPage() {
 
     const newCandidate = await insertCandidate({
       id: generatedId,
-      name: registerName.trim(),
+      name: formattedName,
       chest_number: previewChestNumber,
       team_name: currentTeam.name,
       team_color: currentTeam.color_hex || "#86f5f6",
       section: finalSection,
-      place: registerPlace.trim() || undefined,
+      place: formattedPlace,
     });
 
     setCandidates((prev) => [newCandidate, ...prev]);
+
+    // Auto-assignment of 'Upanyasam' (Essay) immediately
+    let autoEnrolledUpanyasam = false;
+    const upanyasamEvent = events.find((e) => isUpanyasamEvent(e));
+    if (upanyasamEvent) {
+      try {
+        const autoEnrollRes = await enrollCandidateServerAction({
+          event_id: upanyasamEvent.id,
+          candidate_id: newCandidate.id,
+          candidate_name: newCandidate.name,
+          chest_number: newCandidate.chest_number,
+          team_name: currentTeam.name,
+          team_color: currentTeam.color_hex || "#86f5f6",
+          section: finalSection,
+        });
+        if (autoEnrollRes.success && autoEnrollRes.data) {
+          setRegistrations((prev) => [autoEnrollRes.data!, ...prev]);
+          autoEnrolledUpanyasam = true;
+        }
+      } catch (autoErr) {
+        console.warn("Auto-enroll Upanyasam error:", autoErr);
+      }
+    }
+
     setSelectedCandidateIdForAssign(newCandidate.id);
     setRegisterName("");
     setRegisterPlace("");
     setIsSubmitting(false);
 
-    showToast(`Onboarded ${newCandidate.name} [Chest No: ${newCandidate.chest_number}]. Proceed to Step 2 to assign events.`);
+    showToast(
+      `Onboarded ${formatCandidateNameWithPlace(newCandidate.name, newCandidate.place)} Chest No: ${newCandidate.chest_number}${
+        autoEnrolledUpanyasam ? " • Upanyasam Auto-Assigned" : ""
+      }. Proceed to Step 2 to assign events.`
+    );
   };
 
   // Step 2 Submit: Batch Event Assignment (Mode 1 vs Mode 2)
@@ -596,8 +739,29 @@ export default function TeamLeaderPortalPage() {
         return;
       }
 
-      if (candidateExistingIndividualRegs.length + selectedEventIdsForAssign.length > 4) {
-        showToast(`Maximum limit exceeded! Candidate can have at most 4 Individual events assigned.`);
+      // Validate Category Limits Before Batch Enrollment
+      const newSelectedStageCount = selectedEventIdsForAssign.filter((id) => {
+        const e = events.find((evt) => evt.id === id);
+        return e?.category === "Stage";
+      }).length;
+
+      const newSelectedOffStageCount = selectedEventIdsForAssign.filter((id) => {
+        const e = events.find((evt) => evt.id === id);
+        return e?.category === "Off-Stage" && !isUpanyasamEvent(e);
+      }).length;
+
+      if (candidateExistingStageRegs.length + newSelectedStageCount > 4) {
+        showToast(`Maximum limit exceeded! Candidate can have at most 4 Stage individual events assigned.`);
+        return;
+      }
+
+      if (candidateExistingOffStageOtherRegs.length + newSelectedOffStageCount > 4) {
+        showToast(`Maximum limit exceeded! Candidate can have at most 4 Off-Stage individual events assigned (plus Upanyasam).`);
+        return;
+      }
+
+      if (candidateExistingIndividualRegs.length + selectedEventIdsForAssign.length > 9) {
+        showToast(`Maximum limit exceeded! Candidate can have at most 9 Individual events assigned (4 Stage + 4 Off-Stage + Upanyasam).`);
         return;
       }
 
@@ -641,7 +805,10 @@ export default function TeamLeaderPortalPage() {
         const count = newRegistrationsBatch.length;
         setSelectedEventIdsForAssign([]);
         setIsComboOpen(false);
-        showToast(`Candidate ${selectedCandidateForAssign.name} successfully mapped to ${count} individual event(s)!`);
+        const candLabel = selectedCandidateForAssign.place
+          ? `${selectedCandidateForAssign.name} ${selectedCandidateForAssign.place} ${selectedCandidateForAssign.chest_number}`
+          : `${selectedCandidateForAssign.name} ${selectedCandidateForAssign.chest_number}`;
+        showToast(`Candidate ${candLabel} successfully mapped to ${count} individual event(s)!`);
         router.refresh();
       }
       setIsSubmitting(false);
@@ -649,7 +816,11 @@ export default function TeamLeaderPortalPage() {
   };
 
   // Unassign specific event from candidate
-  const handleUnassignEvent = async (registrationId: string, candName: string, evtName: string) => {
+  const handleUnassignEvent = async (registrationId: string, candName: string, evtName: string, eventId?: string) => {
+    if (isUpanyasamEvent({ id: eventId, name: evtName })) {
+      showToast(`"Upanyasam" is mandatory for all candidates and cannot be unassigned.`);
+      return;
+    }
     setRegistrations((prev) => prev.filter((r) => r.id !== registrationId));
     await unassignCandidateServerAction(registrationId);
     showToast(`Unassigned ${candName} from ${evtName}`);
@@ -721,12 +892,6 @@ export default function TeamLeaderPortalPage() {
   if (isLoading || !isAuthLoaded) {
     return (
       <div className="min-h-screen bg-zinc-950 text-white flex flex-col font-sans text-xs">
-        <IsolatedOfficialHeader
-          portalTitle="Team Leader Management Portal"
-          roleBadge="Team Leader Desk"
-          badgeColor="indigo"
-          icon={Radio}
-        />
         <div className="flex-1 flex items-center justify-center p-6">
           <LoadingSpinner size="lg" label="Loading Team Leader Portal..." />
         </div>
@@ -738,13 +903,6 @@ export default function TeamLeaderPortalPage() {
   if (!activeTeamId || !currentTeam) {
     return (
       <div className="min-h-screen bg-zinc-950 text-white flex flex-col font-sans selection:bg-[#86f5f6]/30">
-        <IsolatedOfficialHeader
-          portalTitle="Team Leader Management Portal"
-          roleBadge="Team Leader Security Gate"
-          badgeColor="indigo"
-          icon={Lock}
-        />
-
         <DarkToast message={toastMessage} />
 
         <div className="flex-1 flex items-center justify-center p-4 sm:p-6">
@@ -872,7 +1030,7 @@ export default function TeamLeaderPortalPage() {
 
             <div>
               <span className="text-xs text-[#86f5f6] font-mono font-bold uppercase">Official QR Pass</span>
-              <h3 className="text-xl font-bold text-white mt-0.5">{selectedQrCandidate.name}</h3>
+              <h3 className="text-xl font-bold text-white mt-0.5">{formatCandidateNameWithPlace(selectedQrCandidate.name, selectedQrCandidate.place)}</h3>
               <span className="text-xs text-zinc-400 font-mono block">Chest No: <strong className="text-white">{selectedQrCandidate.chest_number}</strong></span>
             </div>
 
@@ -948,9 +1106,6 @@ export default function TeamLeaderPortalPage() {
                 <h2 className="text-2xl font-bold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9]">
                   Step 1: Register Candidate
                 </h2>
-                <p className="text-xs text-zinc-400 mt-1">
-                  Onboard your candidate to generate their unique Smart Chest Number (<span className="font-mono text-[#86f5f6] font-bold">COG4031 format</span>). Event selection happens seamlessly in Step 2.
-                </p>
               </div>
 
               <form onSubmit={handleRegisterCandidateSubmit} className="space-y-5">
@@ -962,10 +1117,10 @@ export default function TeamLeaderPortalPage() {
                     <User className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                     <input
                       type="text"
-                      placeholder="Type candidate's full name (e.g., Sarah Ahmad)..."
+                      placeholder="Type candidate's full name..."
                       value={registerName}
-                      onChange={(e) => setRegisterName(e.target.value)}
-                      className="w-full bg-zinc-900 border border-zinc-800 text-white rounded-xl pl-10 pr-4 py-2.5 text-xs font-semibold focus:border-[#86f5f6]/50 focus:outline-none transition-colors font-sans"
+                      onChange={(e) => setRegisterName(e.target.value.toUpperCase())}
+                      className="w-full bg-zinc-900 border border-zinc-800 text-white rounded-xl pl-10 pr-4 py-2.5 text-xs font-semibold focus:border-[#86f5f6]/50 focus:outline-none transition-colors font-sans uppercase"
                       required
                     />
                   </div>
@@ -980,10 +1135,10 @@ export default function TeamLeaderPortalPage() {
                     <MapPin className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                     <input
                       type="text"
-                      placeholder="Type candidate's place (e.g., Calicut, Malappuram)..."
+                      placeholder="Type candidate's place..."
                       value={registerPlace}
-                      onChange={(e) => setRegisterPlace(e.target.value)}
-                      className="w-full bg-zinc-900 border border-zinc-800 text-white rounded-xl pl-10 pr-4 py-2.5 text-xs font-semibold focus:border-[#86f5f6]/50 focus:outline-none transition-colors font-sans"
+                      onChange={(e) => setRegisterPlace(e.target.value.toUpperCase())}
+                      className="w-full bg-zinc-900 border border-zinc-800 text-white rounded-xl pl-10 pr-4 py-2.5 text-xs font-semibold focus:border-[#86f5f6]/50 focus:outline-none transition-colors font-sans uppercase"
                       required
                     />
                   </div>
@@ -1069,9 +1224,6 @@ export default function TeamLeaderPortalPage() {
                 <h2 className="text-2xl font-bold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9]">
                   Step 2: Assign Events
                 </h2>
-                <p className="text-xs text-zinc-400 mt-1">
-                  Choose your assignment mode below to either map individual candidates or assemble group event teams.
-                </p>
               </div>
 
               {/* Mode Toggle Tabs: Individual Assignment vs Group Assignment */}
@@ -1129,7 +1281,10 @@ export default function TeamLeaderPortalPage() {
                             1. Select Candidate <span className="text-rose-400">*</span>
                           </label>
                           <span className="text-[10px] font-mono font-bold text-zinc-400">
-                            Assigned Individual Events: <strong className="text-[#86f5f6]">{candidateExistingIndividualRegs.length}/4</strong>
+                            Assigned Individual Events: <strong className="text-[#86f5f6]">{candidateExistingIndividualRegs.length}/9</strong>
+                            <span className="text-zinc-500 text-[9px] ml-1.5 font-normal">
+                              (Stage: {candidateExistingStageRegs.length}/4 • Off-Stage: {candidateExistingOffStageOtherRegs.length}/4 • Upanyasam: {isCandidateAssignedUpanyasam ? "✓" : "Auto"})
+                            </span>
                           </span>
                         </div>
                         <select
@@ -1137,22 +1292,27 @@ export default function TeamLeaderPortalPage() {
                           onChange={(e) => setSelectedCandidateIdForAssign(e.target.value)}
                           className="w-full bg-black border border-zinc-800 text-white rounded-xl px-4 py-3 text-sm font-semibold focus:border-[#86f5f6]/50 focus:outline-none font-mono"
                         >
-                          {myTeamCandidates.map((c) => (
-                            <option key={c.id} value={c.id}>
-                              {c.name} - {c.chest_number}
-                            </option>
-                          ))}
+                          {myTeamCandidates.map((c) => {
+                            const optionLabel = c.place
+                              ? `${c.name} ${c.place} ${c.chest_number}`
+                              : `${c.name} ${c.chest_number}`;
+                            return (
+                              <option key={c.id} value={c.id}>
+                                {optionLabel}
+                              </option>
+                            );
+                          })}
                         </select>
                       </div>
 
-                      {/* Field 2: Select Individual Events (Multi-Select, Max 4) */}
+                      {/* Field 2: Select Individual Events (Multi-Select, Max 9 Total) */}
                       <div className="space-y-2 relative" ref={comboRef}>
                         <div className="flex items-center justify-between">
                           <label className="text-xs font-bold text-zinc-300 block font-mono">
                             2. Select Individual Events ({getSectionLabel(assignSection)}) <span className="text-rose-400">*</span>
                           </label>
                           <span className="text-[10px] font-mono font-bold text-zinc-400">
-                            Selected New: <strong className="text-[#f5f8a9]">{selectedEventIdsForAssign.length}</strong> (Max {Math.max(0, 4 - candidateExistingIndividualRegs.length)} remaining)
+                            Selected New: <strong className="text-[#f5f8a9]">{selectedEventIdsForAssign.length}</strong> (Max {Math.max(0, 9 - candidateExistingIndividualRegs.length)} remaining)
                           </span>
                         </div>
 
@@ -1163,7 +1323,7 @@ export default function TeamLeaderPortalPage() {
                         >
                           {selectedEventIdsForAssign.length === 0 ? (
                             <span className="text-zinc-500 text-xs font-mono">
-                              Click to select individual events (Up to 4 events max)...
+                              Click to select individual events (Up to 4 Stage + 4 Off-Stage)...
                             </span>
                           ) : (
                             <div className="flex flex-wrap gap-1.5 items-center w-full pr-2">
@@ -1208,7 +1368,7 @@ export default function TeamLeaderPortalPage() {
                             <div className="p-2 bg-black/60 border-b border-zinc-900 text-[10px] text-zinc-400 flex items-center justify-between">
                               <span>Click events to select/unselect</span>
                               <span className="font-bold text-[#86f5f6]">
-                                {candidateExistingIndividualRegs.length + selectedEventIdsForAssign.length}/4 Individual Events Total
+                                {candidateExistingIndividualRegs.length + selectedEventIdsForAssign.length}/9 Individual Events Total
                               </span>
                             </div>
 
@@ -1219,7 +1379,8 @@ export default function TeamLeaderPortalPage() {
                                 </div>
                               ) : (
                                 filteredIndividualEventsForCombo.map((evt) => {
-                                  const isAlreadyAssigned = candidateExistingEventIds.has(evt.id);
+                                  const isUpanyasam = isUpanyasamEvent(evt);
+                                  const isAlreadyAssigned = candidateExistingEventIds.has(evt.id) || isUpanyasam;
                                   const isSelectedInBatch = selectedEventIdsForAssign.includes(evt.id);
                                   const maxPerTeam = evt.max_per_team || (evt.category === "Off-Stage" ? 3 : 2);
                                   const currentTeamCount = myTeamRegistrations.filter((r) => r.event_id === evt.id).length;
@@ -1231,14 +1392,17 @@ export default function TeamLeaderPortalPage() {
                                       onClick={() => toggleEventSelection(evt.id)}
                                       className={cn(
                                         "px-4 py-2.5 text-xs flex items-center justify-between cursor-pointer transition-colors",
-                                        isAlreadyAssigned && "bg-zinc-900/40 text-zinc-500 cursor-not-allowed",
+                                        isUpanyasam && "bg-[#86f5f6]/5 text-[#86f5f6] hover:bg-[#86f5f6]/10",
+                                        isAlreadyAssigned && !isUpanyasam && "bg-zinc-900/40 text-zinc-500 cursor-not-allowed",
                                         isQuotaFull && !isAlreadyAssigned && !isSelectedInBatch && "bg-amber-500/5 text-amber-200/60",
                                         isSelectedInBatch && !isAlreadyAssigned && "bg-[#86f5f6]/10 text-[#86f5f6]",
                                         !isSelectedInBatch && !isAlreadyAssigned && !isQuotaFull && "hover:bg-black text-white"
                                       )}
                                     >
                                       <div className="flex items-center gap-2.5">
-                                        {isAlreadyAssigned ? (
+                                        {isUpanyasam ? (
+                                          <CheckSquare className="w-4 h-4 text-[#86f5f6] shrink-0" />
+                                        ) : isAlreadyAssigned ? (
                                           <CheckSquare className="w-4 h-4 text-zinc-600 shrink-0" />
                                         ) : isSelectedInBatch ? (
                                           <CheckSquare className="w-4 h-4 text-[#86f5f6] shrink-0" />
@@ -1246,14 +1410,27 @@ export default function TeamLeaderPortalPage() {
                                           <Square className="w-4 h-4 text-zinc-600 shrink-0" />
                                         )}
                                         <div>
-                                          <span className="font-bold block">{evt.name}</span>
+                                          <span className="font-bold block flex items-center gap-1.5">
+                                            {evt.name}
+                                            {isUpanyasam && (
+                                              <span className="text-[9px] bg-[#86f5f6]/20 text-[#86f5f6] px-1.5 py-0.5 rounded font-mono font-bold uppercase tracking-wider flex items-center gap-0.5 border border-[#86f5f6]/30">
+                                                <Lock className="w-2.5 h-2.5" /> Mandatory
+                                              </span>
+                                            )}
+                                          </span>
                                           <span className="text-[10px] text-zinc-400">
-                                            {evt.category} • Individual • Max: {maxPerTeam}/team
+                                            {isUpanyasam
+                                              ? "Off-Stage • Individual • Auto-Enrolled for all candidates"
+                                              : `${evt.category} • Individual • Max: ${maxPerTeam}/team`}
                                           </span>
                                         </div>
                                       </div>
 
-                                      {isAlreadyAssigned ? (
+                                      {isUpanyasam ? (
+                                        <span className="text-[10px] font-bold text-[#86f5f6] bg-[#86f5f6]/10 px-2 py-0.5 rounded border border-[#86f5f6]/30 flex items-center gap-1 font-mono">
+                                          <Lock className="w-2.5 h-2.5" /> Auto-Assigned
+                                        </span>
+                                      ) : isAlreadyAssigned ? (
                                         <span className="text-[10px] font-bold text-zinc-500 bg-zinc-900 px-2 py-0.5 rounded border border-zinc-800">
                                           Already Assigned
                                         </span>
@@ -1365,12 +1542,15 @@ export default function TeamLeaderPortalPage() {
                             <div className="flex flex-wrap gap-1.5 items-center w-full pr-2">
                               {selectedGroupCandidateIds.map((candId) => {
                                 const cand = myTeamCandidates.find((c) => c.id === candId);
+                                const candLabel = cand?.place
+                                  ? `${cand.name} ${cand.place} ${cand.chest_number}`
+                                  : `${cand?.name || candId} ${cand?.chest_number || ""}`;
                                 return (
                                   <span
                                     key={candId}
                                     className="inline-flex items-center gap-1.5 bg-[#f5f8a9]/10 border border-[#f5f8a9]/30 text-[#f5f8a9] px-2.5 py-1 rounded-lg text-xs font-mono font-bold"
                                   >
-                                    <span>{formatCandidateNameWithPlace(cand?.name, cand?.place) || candId} [{cand?.chest_number}]</span>
+                                    <span>{candLabel}</span>
                                     <X
                                       className="w-3 h-3 cursor-pointer hover:text-rose-400 transition-colors"
                                       onClick={(e) => {
@@ -1393,7 +1573,7 @@ export default function TeamLeaderPortalPage() {
                               <Search className="w-3.5 h-3.5 text-zinc-400" />
                               <input
                                 type="text"
-                                placeholder="Search candidate name or chest no..."
+                                placeholder="Search candidate name, place or chest no..."
                                 value={groupCandidateSearchQuery}
                                 onChange={(e) => setGroupCandidateSearchQuery(e.target.value)}
                                 className="w-full bg-transparent text-xs text-white focus:outline-none"
@@ -1424,6 +1604,9 @@ export default function TeamLeaderPortalPage() {
                                     (r) => r.event_id === selectedGroupEventObj?.id && r.candidate_id === c.id
                                   );
                                   const isSelected = selectedGroupCandidateIds.includes(c.id);
+                                  const itemLabel = c.place
+                                    ? `${c.name} ${c.place} ${c.chest_number}`
+                                    : `${c.name} ${c.chest_number}`;
 
                                   return (
                                     <div
@@ -1445,8 +1628,10 @@ export default function TeamLeaderPortalPage() {
                                           <Square className="w-4 h-4 text-zinc-600 shrink-0" />
                                         )}
                                         <div>
-                                          <span className="font-bold block">{formatCandidateNameWithPlace(c.name, c.place)}</span>
-                                          <span className="text-[10px] text-zinc-400">Chest No: {c.chest_number}</span>
+                                          <span className="font-bold block">{itemLabel}</span>
+                                          {c.place && (
+                                            <span className="text-[10px] text-zinc-400 font-mono">Place: {c.place}</span>
+                                          )}
                                         </div>
                                       </div>
 
@@ -1503,9 +1688,6 @@ export default function TeamLeaderPortalPage() {
               <h3 className="text-xl font-bold text-white flex items-center gap-2">
                 <User className="w-5 h-5 text-[#86f5f6]" /> {currentTeam.name} Candidates & Assigned Events
               </h3>
-              <p className="text-xs text-zinc-400 mt-0.5">
-                Overview of onboarded candidate profiles and their mapped competition events (Max 4 events per candidate).
-              </p>
             </div>
 
             {/* Directory Search Filter */}
@@ -1528,7 +1710,7 @@ export default function TeamLeaderPortalPage() {
                   <th className="py-3.5 px-4">Chest Number</th>
                   <th className="py-3.5 px-4">Candidate Name</th>
                   <th className="py-3.5 px-4">Category Zone</th>
-                  <th className="py-3.5 px-4">Assigned Events (Max 4 Individual)</th>
+                  <th className="py-3.5 px-4">Assigned Events (Max 9 Individual)</th>
                   <th className="py-3.5 px-4 text-right">Actions</th>
                 </tr>
               </thead>
@@ -1549,7 +1731,7 @@ export default function TeamLeaderPortalPage() {
                   candidatesDirectory.map((cand) => {
                     const indivCount = cand.mappedEvents.filter((e) => {
                       const evt = events.find((ev) => ev.id === e.eventId);
-                      return !evt || evt.event_type !== "Group";
+                      return !evt || (evt.event_type !== "Group" && !evt.is_group_event);
                     }).length;
 
                     return (
@@ -1570,26 +1752,39 @@ export default function TeamLeaderPortalPage() {
                                 <span className="text-zinc-500 text-xs italic block">No events assigned yet</span>
                               ) : (
                                 <div className="flex flex-wrap gap-1.5">
-                                  {cand.mappedEvents.map((evt, index) => (
-                                    <span
-                                      key={`${evt.registrationId || evt.eventId}-${index}`}
-                                      className="inline-flex items-center gap-1.5 bg-zinc-900 border border-zinc-800 text-zinc-200 px-2.5 py-1 rounded-lg text-[11px]"
-                                    >
-                                      <span>{evt.eventName}</span>
-                                      <button
-                                        onClick={() => handleUnassignEvent(evt.registrationId, cand.name, evt.eventName)}
-                                        className="text-zinc-500 hover:text-rose-400 transition-colors"
-                                        title="Unassign Event"
+                                  {cand.mappedEvents.map((evt, index) => {
+                                    const isUp = isUpanyasamEvent({ id: evt.eventId, name: evt.eventName });
+                                    return (
+                                      <span
+                                        key={`${evt.registrationId || evt.eventId}-${index}`}
+                                        className={cn(
+                                          "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] border font-mono",
+                                          isUp
+                                            ? "bg-[#86f5f6]/10 border-[#86f5f6]/30 text-[#86f5f6] font-bold"
+                                            : "bg-zinc-900 border-zinc-800 text-zinc-200"
+                                        )}
                                       >
-                                        <X className="w-3 h-3" />
-                                      </button>
-                                    </span>
-                                  ))}
+                                        {isUp && <Lock className="w-3 h-3 text-[#86f5f6]" />}
+                                        <span>{evt.eventName}</span>
+                                        {isUp ? (
+                                          <span className="text-[9px] bg-[#86f5f6]/20 text-[#86f5f6] px-1.5 py-0.5 rounded uppercase font-bold tracking-wider">Auto</span>
+                                        ) : (
+                                          <button
+                                            onClick={() => handleUnassignEvent(evt.registrationId, cand.name, evt.eventName, evt.eventId)}
+                                            className="text-zinc-500 hover:text-rose-400 transition-colors"
+                                            title="Unassign Event"
+                                          >
+                                            <X className="w-3 h-3" />
+                                          </button>
+                                        )}
+                                      </span>
+                                    );
+                                  })}
                                 </div>
                               )}
                               <div className="flex items-center justify-between text-[10px]">
                                 <span className="text-zinc-500 font-mono">
-                                  {cand.mappedEvents.length} Events ({indivCount}/4 Individual)
+                                  {cand.mappedEvents.length} Events ({indivCount}/9 Individual)
                                 </span>
                                 <button
                                   onClick={() => {
@@ -1605,12 +1800,29 @@ export default function TeamLeaderPortalPage() {
                           ) : cand.mappedEvents.length === 0 ? (
                             <span className="text-zinc-500 text-xs italic">No events assigned</span>
                           ) : (
-                            <div className="space-y-1">
-                              <span className="text-xs text-zinc-200 font-medium block leading-relaxed">
-                                {cand.mappedEvents.map((evt) => evt.eventName).join(", ")}
-                              </span>
-                              <span className="text-[10px] text-zinc-500 block">
-                                {cand.mappedEvents.length} Events ({indivCount}/4 Individual)
+                            <div className="space-y-1.5">
+                              <div className="flex flex-wrap gap-1.5 items-center">
+                                {cand.mappedEvents.map((evt, index) => {
+                                  const isUp = isUpanyasamEvent({ id: evt.eventId, name: evt.eventName });
+                                  return (
+                                    <span
+                                      key={`${evt.registrationId || evt.eventId}-${index}`}
+                                      className={cn(
+                                        "inline-flex items-center gap-1 text-xs font-medium px-2.5 py-0.5 rounded-lg border",
+                                        isUp
+                                          ? "bg-[#86f5f6]/10 text-[#86f5f6] border-[#86f5f6]/30 font-bold"
+                                          : "text-zinc-300 bg-zinc-900/60 border-zinc-800"
+                                      )}
+                                    >
+                                      {isUp && <Lock className="w-2.5 h-2.5 text-[#86f5f6]" />}
+                                      <span>{evt.eventName}</span>
+                                      {isUp && <span className="text-[9px] text-[#86f5f6]/70 uppercase font-mono tracking-wider ml-0.5">(Auto)</span>}
+                                    </span>
+                                  );
+                                })}
+                              </div>
+                              <span className="text-[10px] text-zinc-500 block font-mono">
+                                {cand.mappedEvents.length} Events ({indivCount}/9 Individual)
                               </span>
                             </div>
                           )}
@@ -1629,7 +1841,7 @@ export default function TeamLeaderPortalPage() {
                             ) : (
                               <>
                                 <button
-                                  onClick={() => setSelectedQrCandidate({ name: cand.name, chest_number: cand.chest_number, team_name: cand.team_name, team_color: cand.team_color })}
+                                  onClick={() => setSelectedQrCandidate({ name: cand.name, chest_number: cand.chest_number, team_name: cand.team_name, team_color: cand.team_color, place: cand.place })}
                                   className="p-2 rounded-xl bg-[#86f5f6]/10 text-[#86f5f6] hover:bg-[#86f5f6]/20 border border-[#86f5f6]/30 transition-all text-xs font-semibold inline-flex items-center gap-1"
                                   title="View Dynamic QR Pass"
                                 >

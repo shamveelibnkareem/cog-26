@@ -136,6 +136,11 @@ export default function JudgePortalPage() {
     const slotKey = String(panel);
     const statusEntry = selectedEventModal.judge_status?.[slotKey];
     const isLockedInArr = selectedEventModal.locked_judges?.includes(panel);
+    if (statusEntry?.status === "closed") {
+      alert(`Judge ${panel} has been closed by the administration.`);
+      setIsUpdatingSlot(false);
+      return;
+    }
     if (statusEntry?.status === "evaluating" || statusEntry?.status === "submitted" || isLockedInArr) {
       alert(`Judge ${panel} is already claimed by another device. Please select an available slot.`);
       setIsUpdatingSlot(false);
@@ -307,10 +312,11 @@ export default function JudgePortalPage() {
               {Array.from({ length: modalMaxJudges }, (_, i) => i + 1).map((panel) => {
                 const statusEntry = selectedEventModal.judge_status?.[String(panel)];
                 const isLockedInArr = selectedEventModal.locked_judges?.includes(panel);
-                const isEvaluating = statusEntry?.status === "evaluating" || isLockedInArr;
+                const isClosed = statusEntry?.status === "closed";
+                const isEvaluating = !isClosed && (statusEntry?.status === "evaluating" || isLockedInArr);
                 const isSubmitted = statusEntry?.status === "submitted";
 
-                const isBlocked = isEvaluating || isSubmitted;
+                const isBlocked = isEvaluating || isSubmitted || isClosed;
 
                 return (
                   <button
@@ -319,7 +325,9 @@ export default function JudgePortalPage() {
                     disabled={isBlocked || isUpdatingSlot}
                     className={cn(
                       "w-full p-4 rounded-2xl border transition-all flex items-center justify-between group text-left shadow-md",
-                      isEvaluating
+                      isClosed
+                        ? "bg-rose-500/5 border-rose-500/30 text-zinc-500 opacity-70 cursor-not-allowed"
+                        : isEvaluating
                         ? "bg-red-500/5 border-red-500/40 text-zinc-400 opacity-80 cursor-not-allowed"
                         : isSubmitted
                         ? "bg-zinc-900/60 border-zinc-800/80 text-zinc-400 opacity-80 cursor-not-allowed"
@@ -329,7 +337,9 @@ export default function JudgePortalPage() {
                     <div className="flex items-center gap-3.5">
                       <div className={cn(
                         "w-10 h-10 rounded-xl flex items-center justify-center font-black text-sm border font-mono",
-                        isEvaluating
+                        isClosed
+                          ? "bg-rose-500/10 text-rose-400 border-rose-500/30"
+                          : isEvaluating
                           ? "bg-red-500/10 text-red-400 border-red-500/30"
                           : isSubmitted
                           ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/30"
@@ -339,7 +349,9 @@ export default function JudgePortalPage() {
                       </div>
                       <div>
                         <h4 className="font-extrabold text-white text-base">
-                          {isEvaluating ? (
+                          {isClosed ? (
+                            <span className="text-rose-400">J{panel} (Closed / Disabled)</span>
+                          ) : isEvaluating ? (
                             <span className="text-red-400">J{panel} (Currently in Use)</span>
                           ) : isSubmitted ? (
                             <span className="text-emerald-400">J{panel} (Submitted/Locked)</span>
@@ -348,7 +360,9 @@ export default function JudgePortalPage() {
                           )}
                         </h4>
                         <p className="text-[11px] text-zinc-400">
-                          {isEvaluating
+                          {isClosed
+                            ? "Panel is currently closed by the administration"
+                            : isEvaluating
                             ? "Active evaluation session on another tablet"
                             : isSubmitted
                             ? "Scores already submitted & locked"
@@ -360,13 +374,19 @@ export default function JudgePortalPage() {
                     <div className="flex items-center gap-2">
                       <span className={cn(
                         "px-3 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider border font-mono flex items-center gap-1.5",
-                        isEvaluating
+                        isClosed
+                          ? "bg-rose-500/20 text-rose-300 border-rose-500/40"
+                          : isEvaluating
                           ? "bg-red-500/20 text-red-400 border-red-500/50"
                           : isSubmitted
                           ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/50"
                           : "bg-[#86f5f6]/10 text-[#86f5f6] border-[#86f5f6]/40 group-hover:bg-[#86f5f6] group-hover:text-black transition-all"
                       )}>
-                        {isEvaluating ? (
+                        {isClosed ? (
+                          <>
+                            <Lock className="w-3.5 h-3.5 text-rose-400" /> Closed
+                          </>
+                        ) : isEvaluating ? (
                           <>
                             <Lock className="w-3.5 h-3.5 text-red-400" /> In Use
                           </>

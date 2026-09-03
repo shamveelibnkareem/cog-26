@@ -282,7 +282,7 @@ export async function submitJudgeRawScoresAction(
 export async function setJudgeSlotStatusAction(
   eventId: string,
   panelNumber: number | string,
-  status: "evaluating" | "submitted" | "available" | "ready"
+  status: "evaluating" | "submitted" | "available" | "ready" | "closed"
 ): Promise<{ success: boolean; error?: string }> {
   try {
     const pNum = Number(panelNumber) || 1;
@@ -302,11 +302,40 @@ export async function setJudgeSlotStatusAction(
   }
 }
 
+/**
+ * Server Action: Explicitly Open or Close an individual judge panel slot (J1, J2, J3).
+ * If isOpen is false, sets slot status to 'closed' and removes it from locked_judges.
+ * If isOpen is true, removes 'closed' status and restores slot back to 'ready'/available.
+ */
+export async function toggleJudgePanelOpenStateAction(
+  eventId: string,
+  panelNumber: number | string,
+  isOpen: boolean
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    const pNum = Number(panelNumber) || 1;
+    const status = isOpen ? "ready" : "closed";
+    const supabase = getAdminSupabaseClient();
+    await setJudgeSlotStatusInternal(supabase, eventId, pNum, status);
+
+    try {
+      revalidatePath("/admin");
+      revalidatePath("/judge");
+      revalidatePath(`/judge/${eventId}`);
+    } catch {}
+
+    return { success: true };
+  } catch (err: any) {
+    console.error("[Server Action Error] toggleJudgePanelOpenStateAction failed:", err);
+    return { success: false, error: err?.message || "Failed to toggle panel open state" };
+  }
+}
+
 async function setJudgeSlotStatusInternal(
   supabase: any,
   eventId: string,
   panelNumber: number,
-  status: "evaluating" | "submitted" | "available" | "ready"
+  status: "evaluating" | "submitted" | "available" | "ready" | "closed"
 ) {
   let currentLocks: number[] = [];
   let currentStatusMap: Record<string, any> = {};
@@ -343,6 +372,12 @@ async function setJudgeSlotStatusInternal(
     if (!currentLocks.includes(panelNumber)) currentLocks.push(panelNumber);
     currentStatusMap[String(panelNumber)] = {
       status: "submitted",
+      updated_at: new Date().toISOString(),
+    };
+  } else if (status === "closed") {
+    currentLocks = currentLocks.filter((p) => p !== panelNumber);
+    currentStatusMap[String(panelNumber)] = {
+      status: "closed",
       updated_at: new Date().toISOString(),
     };
   } else {

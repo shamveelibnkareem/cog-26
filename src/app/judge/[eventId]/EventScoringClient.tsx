@@ -118,8 +118,8 @@ export function EventScoringClient({
   const initialPanelStatus = initialEvent?.judge_status?.[String(activeJudgePanel)]?.status;
   const initialReadOnly =
     initialPanelStatus === "submitted" ||
+    initialPanelStatus === "closed" ||
     (initialPanelStatus !== "evaluating" &&
-      initialPanelStatus !== "available" &&
       initialEvent?.status !== "live" &&
       (initialEvent?.status === "completed" ||
         initialEvent?.status === "PUBLISHED" ||
@@ -131,8 +131,8 @@ export function EventScoringClient({
   // Authoritative read-only determination for current active judge
   const liveJudgeStatus = event?.judge_status?.[String(activeJudgePanel)]?.status;
   const isCurrentJudgeSubmitted = useMemo(() => {
-    // 1. If live judge_status explicitly marks this panel as 'submitted', lock it
-    if (liveJudgeStatus === "submitted") {
+    // 1. If live judge_status explicitly marks this panel as 'submitted' or 'closed', lock it
+    if (liveJudgeStatus === "submitted" || liveJudgeStatus === "closed") {
       return true;
     }
 
@@ -146,8 +146,8 @@ export function EventScoringClient({
       return true;
     }
 
-    // 3. If live judge_status is 'evaluating' or 'available', or event status is 'live', explicitly UNLOCK it
-    if (liveJudgeStatus === "evaluating" || liveJudgeStatus === "available" || event?.status === "live") {
+    // 3. If live judge_status is 'evaluating' or event status is 'live', explicitly UNLOCK it
+    if (liveJudgeStatus === "evaluating" || event?.status === "live") {
       return false;
     }
 
@@ -287,6 +287,10 @@ export function EventScoringClient({
     const slotKey = String(panel);
     const statusEntry = event?.judge_status?.[slotKey];
     const isLocked = lockedJudges.includes(panel);
+    if (statusEntry?.status === "closed") {
+      alert(`Judge ${panel} has been closed by the administration.`);
+      return;
+    }
     if (statusEntry?.status === "evaluating" || statusEntry?.status === "submitted" || isLocked) {
       alert(`Judge ${panel} is already claimed by another device. Please select an available slot.`);
       return;
@@ -663,9 +667,10 @@ export function EventScoringClient({
                 const statusEntry = event.judge_status?.[String(panel)];
                 const isLockedInArr = lockedJudges.includes(panel);
                 const isThisDevice = activeJudgePanel === panel && !showProfileGatewayModal;
-                const isEvaluating = (statusEntry?.status === "evaluating" || isLockedInArr) && !isThisDevice;
+                const isClosed = statusEntry?.status === "closed";
+                const isEvaluating = (statusEntry?.status === "evaluating" || isLockedInArr) && !isThisDevice && !isClosed;
                 const isSubmittedSlot = statusEntry?.status === "submitted";
-                const isBlocked = isEvaluating || isSubmittedSlot;
+                const isBlocked = isEvaluating || isSubmittedSlot || isClosed;
 
                 return (
                   <button
@@ -674,7 +679,9 @@ export function EventScoringClient({
                     disabled={isBlocked}
                     className={cn(
                       "w-full p-4 rounded-2xl border transition-all flex items-center justify-between group text-left shadow-md",
-                      isBlocked
+                      isClosed
+                        ? "bg-rose-500/5 border-rose-500/30 opacity-70 cursor-not-allowed text-zinc-500"
+                        : isBlocked
                         ? "bg-zinc-900/40 border-zinc-800/60 opacity-60 cursor-not-allowed text-zinc-500"
                         : isThisDevice
                         ? "border-[#86f5f6] bg-[#86f5f6]/5 text-white"
@@ -684,7 +691,9 @@ export function EventScoringClient({
                     <div className="flex items-center gap-3.5">
                       <div className={cn(
                         "w-10 h-10 rounded-xl flex items-center justify-center font-black text-sm border font-mono",
-                        isEvaluating
+                        isClosed
+                          ? "bg-rose-500/10 text-rose-400 border-rose-500/30"
+                          : isEvaluating
                           ? "bg-red-500/10 text-red-400 border-red-500/30"
                           : isSubmittedSlot
                           ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/30"
@@ -694,7 +703,9 @@ export function EventScoringClient({
                       </div>
                       <div>
                         <h4 className="font-extrabold text-white text-base">
-                          {isEvaluating ? (
+                          {isClosed ? (
+                            <span className="text-rose-400">J{panel} (Closed / Disabled)</span>
+                          ) : isEvaluating ? (
                             <span className="text-red-400">J{panel} (Currently in Use)</span>
                           ) : isSubmittedSlot ? (
                             <span className="text-emerald-400">J{panel} (Submitted/Locked)</span>
@@ -703,11 +714,13 @@ export function EventScoringClient({
                           )}
                         </h4>
                         <p className="text-[11px] text-zinc-400">
-                          {isEvaluating
+                          {isClosed
+                            ? "Panel is closed by administration"
+                            : isEvaluating
                             ? "Active session on another tablet"
                             : isSubmittedSlot
                             ? "Scores submitted & locked"
-                            : "Slot available for evaluation"}
+                            : "Slot ready for evaluation"}
                         </p>
                       </div>
                     </div>
@@ -715,13 +728,19 @@ export function EventScoringClient({
                     <div className="flex items-center gap-2">
                       <span className={cn(
                         "px-3 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider border font-mono flex items-center gap-1.5",
-                        isEvaluating
+                        isClosed
+                          ? "bg-rose-500/20 text-rose-300 border-rose-500/40"
+                          : isEvaluating
                           ? "bg-red-500/20 text-red-400 border-red-500/50"
                           : isSubmittedSlot
                           ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/50"
                           : "bg-[#86f5f6]/10 text-[#86f5f6] border-[#86f5f6]/40 group-hover:bg-[#86f5f6] group-hover:text-black transition-all"
                       )}>
-                        {isEvaluating ? (
+                        {isClosed ? (
+                          <>
+                            <Lock className="w-3.5 h-3.5 text-rose-400" /> Closed
+                          </>
+                        ) : isEvaluating ? (
                           <>
                             <Lock className="w-3.5 h-3.5 text-red-400" /> In Use
                           </>

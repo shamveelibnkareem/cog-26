@@ -675,6 +675,9 @@ export async function insertCandidate(cand: {
   section?: "Hizone" | "Pzone" | "Dzone";
   place?: string;
 }): Promise<Candidate> {
+  const formattedName = cand.name.trim().toUpperCase();
+  const formattedPlace = cand.place && cand.place.trim() ? cand.place.trim().toUpperCase() : undefined;
+
   const generatedId =
     cand.id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cand.id)
       ? cand.id
@@ -685,7 +688,7 @@ export async function insertCandidate(cand: {
   const newCand: Candidate = {
     id: generatedId,
     chest_number: cand.chest_number,
-    name: cand.name,
+    name: formattedName,
     team_id: `team-${cand.team_name.toLowerCase()}`,
     team_name: cand.team_name,
     team_color: cand.team_color || "#3B82F6",
@@ -693,20 +696,20 @@ export async function insertCandidate(cand: {
     qr_hash: `qr_hash_${generatedId}`,
     total_points: 0,
     section: cand.section || "Hizone",
-    place: cand.place || undefined,
+    place: formattedPlace,
   };
 
   if (isSupabaseConfigured()) {
     try {
       const supabase = createClient();
       const payload: Record<string, any> = {
-        name: cand.name,
+        name: formattedName,
         chest_no: cand.chest_number,
         team_name: cand.team_name,
         team_color: cand.team_color || "#3B82F6",
         class_grade: "Grade 11-A",
         zone: cand.section || "Hizone",
-        place: cand.place || null,
+        place: formattedPlace || null,
       };
 
       // Only pass id in payload if it is a valid UUID

@@ -410,4 +410,15 @@ export async function resetEventJudgeSlotsAction(
   }
 }
 
+import { toggleJudgePanelOpenStateAction as toggleJudgePanelOpenStateActionFromJudge } from "./judgeActions";
+
+export async function toggleJudgePanelOpenStateAction(
+  eventId: string,
+  panelNumber: number | string,
+  isOpen: boolean
+) {
+  return toggleJudgePanelOpenStateActionFromJudge(eventId, panelNumber, isOpen);
+}
+
+
 

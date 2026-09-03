@@ -14,7 +14,7 @@ export function clampMaxJudges(currentCount: number, increment: number): number 
   return Math.max(1, Math.min(3, next));
 }
 
-export type SlotStatus = "available" | "evaluating" | "submitted";
+export type SlotStatus = "available" | "evaluating" | "submitted" | "closed";
 
 export interface JudgeSlotState {
   status: SlotStatus;
@@ -25,12 +25,20 @@ export interface JudgeSlotState {
 export function evaluateSlotState(
   panelNumber: number,
   activeJudgePanel: number | null,
-  judgeStatusMap: Record<string, { status: "evaluating" | "submitted" }>,
+  judgeStatusMap: Record<string, { status: "evaluating" | "submitted" | "closed" }>,
   lockedJudges: number[]
 ): JudgeSlotState {
   const panelStr = String(panelNumber);
   const statusEntry = judgeStatusMap[panelStr];
   const isLockedInArray = lockedJudges.includes(panelNumber);
+
+  if (statusEntry?.status === "closed") {
+    return {
+      status: "closed",
+      isLocked: true,
+      canSelect: false,
+    };
+  }
 
   if (statusEntry?.status === "submitted") {
     return {
@@ -263,6 +271,22 @@ async function runTests() {
   const slot2StateAfterInUse = evaluateSlotState(2, null, toggledToInUse.nextStatus, toggledToInUse.nextLocks);
   if (slot2StateAfterInUse.status !== "evaluating" || slot2StateAfterInUse.canSelect !== false) {
     throw new Error("Test 12 Failed: Slot 2 must be locked and in-use after manual override");
+  }
+
+  // Test 13: Admin Panel Close Override (toggleJudgePanelOpenStateAction with isOpen: false)
+  const closedStatusMap = { ...initialBusyMap, "2": { status: "closed" } };
+  const closedLocks = initialBusyLocks.filter((p) => p !== 2);
+  const slot2StateClosed = evaluateSlotState(2, null, closedStatusMap as any, closedLocks);
+  if (slot2StateClosed.status !== "closed" || slot2StateClosed.canSelect !== false || slot2StateClosed.isLocked !== true) {
+    throw new Error("Test 13 Failed: Closed slot must have status 'closed', isLocked true, and canSelect false");
+  }
+
+  // Test 14: Admin Panel Re-Open Override (toggleJudgePanelOpenStateAction with isOpen: true)
+  const afterAdminOpenStatusMap = { ...closedStatusMap };
+  delete (afterAdminOpenStatusMap as any)["2"];
+  const slot2StateReOpened = evaluateSlotState(2, null, afterAdminOpenStatusMap as any, closedLocks);
+  if (slot2StateReOpened.status !== "available" || slot2StateReOpened.canSelect !== true || slot2StateReOpened.isLocked !== false) {
+    throw new Error("Test 14 Failed: Re-opened slot must be restored to available, isLocked false, and canSelect true");
   }
 
   console.log("All Synchronized Multi-Judge Evaluation tests passed successfully!");
