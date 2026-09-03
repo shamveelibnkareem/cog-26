@@ -10,7 +10,9 @@ import {
   updateEventMaxJudges,
   lockJudgeSlot,
   subscribeToEventJudgeUpdates,
+  subscribeToAllEventsUpdates,
 } from "@/lib/supabaseData";
+import { setJudgeSlotStatusAction } from "@/app/actions/judgeActions";
 import {
   ClipboardCheck,
   MapPin,
@@ -53,9 +55,17 @@ export default function JudgePortalPage() {
       setIsLoading(false);
     }
     init();
+
+    // Background real-time updates for events dashboard
+    const unsub = subscribeToAllEventsUpdates(() => {
+      loadData();
+    });
+    return () => {
+      unsub();
+    };
   }, []);
 
-  // Real-time subscription when modal is open
+  // Real-time subscription when modal is open for instantaneous slot locking across tablets
   useEffect(() => {
     if (!selectedEventModal?.id) return;
 
@@ -73,9 +83,19 @@ export default function JudgePortalPage() {
     };
   }, [selectedEventModal?.id]);
 
-  const handleOpenGatewayModal = (evt: CompetitionEvent) => {
+  const handleOpenGatewayModal = async (evt: CompetitionEvent) => {
     setSelectedEventModal(evt);
     setModalMaxJudges(Math.max(1, Math.min(3, Number(evt.max_judges) || 1)));
+
+    // Immediately fetch freshest event data from server to avoid stale slot race conditions
+    try {
+      const freshEvents = await fetchEvents();
+      const fresh = freshEvents.find((e) => e.id === evt.id);
+      if (fresh) {
+        setSelectedEventModal(fresh);
+        setModalMaxJudges(Math.max(1, Math.min(3, Number(fresh.max_judges) || 1)));
+      }
+    } catch {}
   };
 
   const handleAddJudgeSlot = async () => {
@@ -112,8 +132,30 @@ export default function JudgePortalPage() {
     if (!selectedEventModal) return;
     setIsUpdatingSlot(true);
 
-    // Lock J slot in Supabase
-    await lockJudgeSlot(selectedEventModal.id, panel);
+    const slotKey = String(panel);
+    const statusEntry = selectedEventModal.judge_status?.[slotKey];
+    const isLockedInArr = selectedEventModal.locked_judges?.includes(panel);
+    if (statusEntry?.status === "evaluating" || statusEntry?.status === "submitted" || isLockedInArr) {
+      alert(`Judge ${panel} is already claimed by another device. Please select an available slot.`);
+      setIsUpdatingSlot(false);
+      return;
+    }
+
+    // Optimistically mark evaluating locally
+    setSelectedEventModal((prev) => {
+      if (!prev) return null;
+      const js = { ...(prev.judge_status || {}) };
+      js[slotKey] = { status: "evaluating", updated_at: new Date().toISOString() };
+      const currentLocks = Array.from(new Set([...(prev.locked_judges || []), panel]));
+      return { ...prev, judge_status: js, locked_judges: currentLocks };
+    });
+
+    // INSTANT CLAIM: Immediately trigger Server Action with Service Role Key to lock the slot globally
+    try {
+      await setJudgeSlotStatusAction(selectedEventModal.id, panel, "evaluating");
+    } catch {
+      await lockJudgeSlot(selectedEventModal.id, panel);
+    }
 
     if (typeof window !== "undefined") {
       localStorage.setItem(`cognizium_judge_panel_${selectedEventModal.id}`, String(panel));
@@ -295,7 +337,15 @@ export default function JudgePortalPage() {
                         J{panel}
                       </div>
                       <div>
-                        <h4 className="font-extrabold text-white text-base">Judge {panel} (J{panel})</h4>
+                        <h4 className="font-extrabold text-white text-base">
+                          {isEvaluating ? (
+                            <span className="text-red-400">J{panel} (Active/In Use)</span>
+                          ) : isSubmitted ? (
+                            <span className="text-emerald-400">J{panel} (Submitted/Locked)</span>
+                          ) : (
+                            <span>Select Judge {panel} (J{panel})</span>
+                          )}
+                        </h4>
                         <p className="text-[11px] text-zinc-400">
                           {isEvaluating
                             ? "Active evaluation session on another tablet"
@@ -308,28 +358,27 @@ export default function JudgePortalPage() {
 
                     <div className="flex items-center gap-2">
                       <span className={cn(
-                        "px-3 py-1 rounded-lg text-[10px] font-extrabold uppercase tracking-wider border font-mono flex items-center gap-1",
+                        "px-3 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider border font-mono flex items-center gap-1.5",
                         isEvaluating
-                          ? "bg-red-500/15 text-red-400 border-red-500/40"
+                          ? "bg-red-500/20 text-red-400 border-red-500/50"
                           : isSubmitted
-                          ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/40"
-                          : "bg-[#86f5f6]/10 text-[#86f5f6] border-[#86f5f6]/40"
+                          ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/50"
+                          : "bg-[#86f5f6]/10 text-[#86f5f6] border-[#86f5f6]/40 group-hover:bg-[#86f5f6] group-hover:text-black transition-all"
                       )}>
                         {isEvaluating ? (
                           <>
-                            <Lock className="w-3 h-3 text-red-400" /> Currently in Use
+                            <Lock className="w-3.5 h-3.5 text-red-400" /> J{panel} (Active/In Use)
                           </>
                         ) : isSubmitted ? (
                           <>
-                            <CheckCircle2 className="w-3 h-3 text-emerald-400" /> Submitted
+                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> Submitted
                           </>
                         ) : (
-                          "Available"
+                          <>
+                            Select J{panel} <ChevronRight className="w-3.5 h-3.5 ml-1" />
+                          </>
                         )}
                       </span>
-                      {!isBlocked && (
-                        <ChevronRight className="w-4 h-4 text-zinc-500 group-hover:text-white group-hover:translate-x-0.5 transition-all" />
-                      )}
                     </div>
                   </button>
                 );

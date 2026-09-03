@@ -142,31 +142,94 @@ export async function submitJudgeRawScoresAction(
     });
 
     if (scores.length > 0) {
-      const panel = scores[0]?.judgePanel || 1;
+      const panelsToSubmit = Array.from(
+        new Set(scores.map((s) => Number(s.judgePanel) || 1))
+      );
 
-      // Update slot status
-      await setJudgeSlotStatusInternal(supabase, eventId, panel, "submitted");
+      // Directly update judge_status and locked_judges in system_settings
+      let currentJudgeStatus: Record<string, any> = {};
+      let currentLocks: number[] = [];
 
-      // Check if ALL active judges have submitted
-      const [evtRes, settingRes] = await Promise.all([
-        supabase.from("events").select("max_judges, judge_status, status").eq("id", eventId).maybeSingle(),
-        supabase.from("system_settings").select("setting_value").eq("setting_key", `judge_status_${eventId}`).maybeSingle(),
+      const { data: statusRows } = await supabase
+        .from("system_settings")
+        .select("setting_key, setting_value")
+        .in("setting_key", [
+          `judge_status_${eventId}`,
+          `locked_judges_${eventId}`,
+        ]);
+
+      if (statusRows) {
+        for (const row of statusRows) {
+          try {
+            if (row.setting_key === `judge_status_${eventId}`) {
+              const parsed = JSON.parse(row.setting_value);
+              currentJudgeStatus = { ...currentJudgeStatus, ...parsed };
+            } else if (row.setting_key === `locked_judges_${eventId}`) {
+              const parsed = JSON.parse(row.setting_value);
+              if (Array.isArray(parsed)) currentLocks = Array.from(new Set([...currentLocks, ...parsed]));
+            }
+          } catch {}
+        }
+      }
+
+      for (const p of panelsToSubmit) {
+        currentJudgeStatus[String(p)] = {
+          status: "submitted",
+          updated_at: new Date().toISOString(),
+        };
+        if (!currentLocks.includes(p)) currentLocks.push(p);
+      }
+
+      // Ensure all statuses in currentJudgeStatus are normalized to lowercase
+      Object.keys(currentJudgeStatus).forEach((k) => {
+        if (currentJudgeStatus[k] && typeof currentJudgeStatus[k] === "object") {
+          currentJudgeStatus[k].status = (currentJudgeStatus[k].status || "").toLowerCase().trim();
+        }
+      });
+
+      // Atomic upsert into system_settings
+      await Promise.all([
+        supabase.from("system_settings").upsert({
+          setting_key: `judge_status_${eventId}`,
+          setting_value: JSON.stringify(currentJudgeStatus),
+          updated_at: new Date().toISOString(),
+        }),
+        supabase.from("system_settings").upsert({
+          setting_key: `locked_judges_${eventId}`,
+          setting_value: JSON.stringify(currentLocks),
+          updated_at: new Date().toISOString(),
+        }),
       ]);
 
-      let currentJudgeStatus: Record<string, any> = {};
-      if (evtRes.data?.judge_status && typeof evtRes.data.judge_status === "object") {
-        currentJudgeStatus = { ...evtRes.data.judge_status };
-      }
-      if (settingRes.data?.setting_value) {
-        try {
-          const parsed = JSON.parse(settingRes.data.setting_value);
-          currentJudgeStatus = { ...currentJudgeStatus, ...parsed };
-        } catch {}
+      // Broadcast realtime event on shared channel
+      try {
+        const syncChannel = supabase.channel("cognizium-realtime-sync");
+        await syncChannel.subscribe();
+        await syncChannel.send({
+          type: "broadcast",
+          event: "judge_status_changed",
+          payload: {
+            eventId,
+            judgePanels: panelsToSubmit,
+            status: "submitted",
+            judgeStatus: currentJudgeStatus,
+          },
+        });
+        await supabase.removeChannel(syncChannel);
+      } catch (e) {
+        console.warn("Realtime broadcast error:", e);
       }
 
-      const maxJudges = Math.max(1, Math.min(3, Number(evtRes.data?.max_judges) || 1));
+      // Check if ALL active judges have submitted
+      const { data: evtRow } = await supabase
+        .from("events")
+        .select("max_judges, status")
+        .eq("id", eventId)
+        .maybeSingle();
+
+      const maxJudges = Math.max(1, Math.min(3, Number(evtRow?.max_judges) || 1));
       const allJudgesSubmitted = Array.from({ length: maxJudges }, (_, i) => i + 1).every(
-        (p) => currentJudgeStatus[String(p)]?.status === "submitted"
+        (p) => (currentJudgeStatus[String(p)]?.status || "").toLowerCase() === "submitted"
       );
 
       if (allJudgesSubmitted) {
@@ -218,12 +281,13 @@ export async function submitJudgeRawScoresAction(
  */
 export async function setJudgeSlotStatusAction(
   eventId: string,
-  panelNumber: number,
+  panelNumber: number | string,
   status: "evaluating" | "submitted" | "available"
 ): Promise<{ success: boolean; error?: string }> {
   try {
+    const pNum = Number(panelNumber) || 1;
     const supabase = getAdminSupabaseClient();
-    await setJudgeSlotStatusInternal(supabase, eventId, panelNumber, status);
+    await setJudgeSlotStatusInternal(supabase, eventId, pNum, status);
 
     try {
       revalidatePath("/admin");
@@ -247,23 +311,16 @@ async function setJudgeSlotStatusInternal(
   let currentLocks: number[] = [];
   let currentStatusMap: Record<string, any> = {};
 
-  const [evtRes, settingsRows] = await Promise.all([
-    supabase.from("events").select("locked_judges, judge_status").eq("id", eventId).maybeSingle(),
-    supabase.from("system_settings").select("setting_key, setting_value").in("setting_key", [
+  const { data: settingsRows } = await supabase
+    .from("system_settings")
+    .select("setting_key, setting_value")
+    .in("setting_key", [
       `judge_status_${eventId}`,
       `locked_judges_${eventId}`,
-    ]),
-  ]);
+    ]);
 
-  if (evtRes.data && Array.isArray(evtRes.data.locked_judges)) {
-    currentLocks = [...evtRes.data.locked_judges];
-  }
-  if (evtRes.data?.judge_status && typeof evtRes.data.judge_status === "object") {
-    currentStatusMap = { ...evtRes.data.judge_status };
-  }
-
-  if (settingsRows.data) {
-    for (const row of settingsRows.data) {
+  if (settingsRows) {
+    for (const row of settingsRows) {
       try {
         if (row.setting_key === `judge_status_${eventId}`) {
           const parsed = JSON.parse(row.setting_value);
@@ -307,11 +364,22 @@ async function setJudgeSlotStatusInternal(
     }),
   ]);
 
-  // Fail-safe update on events table
+  // Broadcast realtime event on shared channel
   try {
-    await supabase.from("events").update({
-      locked_judges: currentLocks,
-      judge_status: currentStatusMap,
-    }).eq("id", eventId);
-  } catch {}
+    const syncChannel = supabase.channel("cognizium-realtime-sync");
+    await syncChannel.subscribe();
+    await syncChannel.send({
+      type: "broadcast",
+      event: "judge_status_changed",
+      payload: {
+        eventId,
+        judgePanels: [panelNumber],
+        status,
+        judgeStatus: currentStatusMap,
+      },
+    });
+    await supabase.removeChannel(syncChannel);
+  } catch (e) {
+    console.warn("Realtime broadcast error in setJudgeSlotStatusInternal:", e);
+  }
 }

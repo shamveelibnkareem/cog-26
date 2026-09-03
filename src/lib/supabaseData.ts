@@ -2015,27 +2015,20 @@ export async function setJudgeSlotStatus(
   try {
     const supabase = createClient();
 
-    // 1. Fetch current locks & status from system_settings and events table
+    // 1. Fetch current locks & status from system_settings
     let currentLocks: number[] = [];
     let currentStatusMap: Record<string, any> = {};
 
-    const [evtRes, settingsRows] = await Promise.all([
-      supabase.from("events").select("locked_judges, judge_status").eq("id", eventId).maybeSingle(),
-      supabase.from("system_settings").select("setting_key, setting_value").in("setting_key", [
+    const { data: settingsRows } = await supabase
+      .from("system_settings")
+      .select("setting_key, setting_value")
+      .in("setting_key", [
         `judge_status_${eventId}`,
         `locked_judges_${eventId}`,
-      ]),
-    ]);
+      ]);
 
-    if (evtRes.data && Array.isArray(evtRes.data.locked_judges)) {
-      currentLocks = [...evtRes.data.locked_judges];
-    }
-    if (evtRes.data?.judge_status && typeof evtRes.data.judge_status === "object") {
-      currentStatusMap = { ...evtRes.data.judge_status };
-    }
-
-    if (settingsRows.data) {
-      for (const row of settingsRows.data) {
+    if (settingsRows) {
+      for (const row of settingsRows) {
         try {
           if (row.setting_key === `judge_status_${eventId}`) {
             const parsed = JSON.parse(row.setting_value);
@@ -2079,14 +2072,6 @@ export async function setJudgeSlotStatus(
         updated_at: new Date().toISOString(),
       }),
     ]);
-
-    // Also attempt to update events table if columns exist (fail-safe)
-    try {
-      await supabase.from("events").update({
-        locked_judges: currentLocks,
-        judge_status: currentStatusMap,
-      }).eq("id", eventId);
-    } catch {}
 
     return true;
   } catch (err) {
@@ -2172,6 +2157,24 @@ export function subscribeToEventJudgeUpdates(eventId: string, onChange: (event: 
           }
         }
       )
+      .on(
+        "broadcast",
+        { event: "judge_status_changed" },
+        (payload: any) => {
+          if (payload.payload?.eventId === eventId) {
+            onChange({ id: eventId, judge_status: payload.payload.judgeStatus });
+          }
+        }
+      )
+      .on(
+        "broadcast",
+        { event: "event_config_updated" },
+        (payload: any) => {
+          if (payload.payload?.eventId === eventId) {
+            onChange({ id: eventId, ...payload.payload });
+          }
+        }
+      )
       .subscribe();
 
     return () => {
@@ -2197,7 +2200,7 @@ export function subscribeToAllEventsUpdates(onChange: (updatedEvent?: any) => vo
   }
   try {
     const supabase = createClient();
-    const channelName = `realtime-all-events-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
+    const channelName = `cognizium-realtime-sync`;
     const channel = supabase
       .channel(channelName)
       .on(
@@ -2218,6 +2221,27 @@ export function subscribeToAllEventsUpdates(onChange: (updatedEvent?: any) => vo
           ) {
             onChange(payload.new);
           }
+        }
+      )
+      .on(
+        "broadcast",
+        { event: "judge_status_changed" },
+        (payload: any) => {
+          onChange(payload.payload || payload);
+        }
+      )
+      .on(
+        "broadcast",
+        { event: "scores_submitted" },
+        (payload: any) => {
+          onChange(payload.payload || payload);
+        }
+      )
+      .on(
+        "broadcast",
+        { event: "event_config_updated" },
+        (payload: any) => {
+          onChange(payload.payload || payload);
         }
       )
       .subscribe();
@@ -2401,14 +2425,11 @@ export async function submitJudgeRawScores(
 
       // Check if ALL active judges have submitted
       const [evtRes, settingRes] = await Promise.all([
-        supabase.from("events").select("max_judges, judge_status, status").eq("id", eventId).maybeSingle(),
+        supabase.from("events").select("max_judges, status").eq("id", eventId).maybeSingle(),
         supabase.from("system_settings").select("setting_value").eq("setting_key", `judge_status_${eventId}`).maybeSingle(),
       ]);
 
       let currentJudgeStatus: Record<string, any> = {};
-      if (evtRes.data?.judge_status && typeof evtRes.data.judge_status === "object") {
-        currentJudgeStatus = { ...evtRes.data.judge_status };
-      }
       if (settingRes.data?.setting_value) {
         try {
           const parsed = JSON.parse(settingRes.data.setting_value);
@@ -2416,9 +2437,26 @@ export async function submitJudgeRawScores(
         } catch {}
       }
 
+      // Broadcast on shared channel
+      try {
+        const syncChannel = supabase.channel("cognizium-realtime-sync");
+        await syncChannel.subscribe();
+        await syncChannel.send({
+          type: "broadcast",
+          event: "judge_status_changed",
+          payload: {
+            eventId,
+            judgePanels: [panel],
+            status: "submitted",
+            judgeStatus: currentJudgeStatus,
+          },
+        });
+        await supabase.removeChannel(syncChannel);
+      } catch {}
+
       const maxJudges = Math.max(1, Math.min(3, Number(evtRes.data?.max_judges) || 1));
       const allJudgesSubmitted = Array.from({ length: maxJudges }, (_, i) => i + 1).every(
-        (p) => currentJudgeStatus[String(p)]?.status === "submitted"
+        (p) => (currentJudgeStatus[String(p)]?.status || "").toLowerCase() === "submitted"
       );
 
       if (allJudgesSubmitted) {
@@ -2867,6 +2905,104 @@ export async function unlockEventForJudging(eventId: string): Promise<boolean> {
     return true;
   } catch (err: any) {
     console.error("[Supabase Exception] unlockEventForJudging failed:", err?.message || err);
+    return false;
+  }
+}
+
+/**
+ * Admin completely resets an event from Publish Center / Results back to pending draft state.
+ * Purges judge scores, locks, and wipes test candidate marks.
+ */
+export async function resetEventForJudging(eventId: string): Promise<boolean> {
+  if (typeof window !== "undefined") {
+    try {
+      const { resetEventAction } = await import("@/app/actions/adminActions");
+      const res = await resetEventAction(eventId);
+      if (res?.success) return true;
+    } catch (e) {
+      console.warn("resetEventAction fallback to direct:", e);
+    }
+  }
+
+  if (!isSupabaseConfigured()) return true;
+
+  try {
+    const supabase = createClient();
+
+    // 1. Reset event status to pending & draft
+    await supabase
+      .from("events")
+      .update({
+        status: "pending",
+        publication_status: "draft",
+      })
+      .eq("id", eventId);
+
+    // 2. Clear judge status, scores, and locks from system_settings
+    await Promise.all([
+      supabase.from("system_settings").upsert({
+        setting_key: `judge_status_${eventId}`,
+        setting_value: "{}",
+        updated_at: new Date().toISOString(),
+      }),
+      supabase.from("system_settings").upsert({
+        setting_key: `locked_judges_${eventId}`,
+        setting_value: "[]",
+        updated_at: new Date().toISOString(),
+      }),
+      supabase.from("system_settings").upsert({
+        setting_key: `judge_scores_${eventId}`,
+        setting_value: "{}",
+        updated_at: new Date().toISOString(),
+      }),
+    ]);
+
+    // 3. Wipe candidate marks in event_candidates
+    await supabase
+      .from("event_candidates")
+      .update({
+        avg_score: null,
+        raw_judge_score: null,
+        marks_out_of_100: null,
+        points_awarded: 0,
+        total_calculated_points: 0,
+        rank: null,
+        status: "pending",
+        publication_status: "draft",
+      })
+      .eq("event_id", eventId);
+
+    try {
+      await supabase
+        .from("event_candidates")
+        .update({
+          mark_judge_1: null,
+          mark_judge_2: null,
+          mark_judge_3: null,
+          final_mark: null,
+          grade: null,
+          grade_points: 0,
+          position_points: 0,
+        })
+        .eq("event_id", eventId);
+    } catch {}
+
+    // 4. Delete associated prize claims
+    const { data: eventCands } = await supabase
+      .from("event_candidates")
+      .select("candidate_id")
+      .eq("event_id", eventId);
+
+    if (eventCands && eventCands.length > 0) {
+      const candIds = eventCands.map((c: any) => c.candidate_id).filter(Boolean);
+      if (candIds.length > 0) {
+        await supabase.from("prize_claims").delete().in("candidate_id", candIds);
+      }
+    }
+
+    return true;
+  } catch (err: any) {
+    console.error("[Supabase Exception] resetEventForJudging failed:", err?.message || err);
     return false;
   }
 }

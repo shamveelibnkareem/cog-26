@@ -145,3 +145,269 @@ export async function unlockEventServerAction(
     return { success: false, error: err?.message || "Unexpected server error" };
   }
 }
+
+/**
+ * Server Action: Reset an event completely back to pending draft state and wipe test marks.
+ */
+export async function resetEventAction(
+  eventId: string
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    const { revalidatePath } = await import("next/cache");
+    const { resetEventForJudging } = await import("@/lib/supabaseData");
+
+    const success = await resetEventForJudging(eventId);
+    if (!success) {
+      return { success: false, error: "Failed to reset event" };
+    }
+
+    try {
+      revalidatePath("/admin");
+      revalidatePath("/admin/zone-desk");
+      revalidatePath("/results");
+      revalidatePath("/standings");
+      revalidatePath("/judge");
+      revalidatePath(`/judge/${eventId}`);
+    } catch {}
+
+    return { success: true };
+  } catch (err: any) {
+    console.error("[Server Action Error] Reset event failed:", err);
+    return { success: false, error: err?.message || "Unexpected server error" };
+  }
+}
+
+/**
+ * Server Action: Update event configuration (name, max_judges, venue, category, event_type).
+ * Broadcasts real-time changes to connected judge portals and admin consoles.
+ */
+export async function updateEventConfigAction(
+  eventId: string,
+  config: {
+    name?: string;
+    max_judges?: number;
+    venue?: string;
+    category?: string;
+    event_type?: string;
+  }
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    const { createClient } = await import("@supabase/supabase-js");
+    const { revalidatePath } = await import("next/cache");
+
+    const serviceRoleKey =
+      process.env.SUPABASE_SERVICE_ROLE_KEY ||
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
+    const adminSupabase = createClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      serviceRoleKey,
+      { auth: { persistSession: false, autoRefreshToken: false } }
+    );
+
+    const updatePayload: Record<string, any> = {};
+    if (config.name !== undefined) updatePayload.name = config.name.trim();
+    if (config.venue !== undefined) updatePayload.venue = config.venue.trim();
+    if (config.category !== undefined) updatePayload.category = config.category.trim();
+    if (config.event_type !== undefined) updatePayload.event_type = config.event_type.trim();
+
+    let targetMaxJudges: number | undefined;
+    if (config.max_judges !== undefined) {
+      targetMaxJudges = Math.max(1, Math.min(3, Math.round(Number(config.max_judges)) || 1));
+      updatePayload.max_judges = targetMaxJudges;
+    }
+
+    const { error: evtErr } = await adminSupabase
+      .from("events")
+      .update(updatePayload)
+      .eq("id", eventId);
+
+    if (evtErr) {
+      console.error("[Server Action Error] Failed to update event config:", evtErr);
+      return { success: false, error: evtErr.message };
+    }
+
+    // If max_judges was reduced, clean up stale higher panels from system_settings
+    if (targetMaxJudges !== undefined) {
+      const { data: settingRows } = await adminSupabase
+        .from("system_settings")
+        .select("setting_key, setting_value")
+        .in("setting_key", [
+          `judge_status_${eventId}`,
+          `locked_judges_${eventId}`,
+        ]);
+
+      let jStatus: Record<string, any> = {};
+      let locks: number[] = [];
+
+      if (settingRows) {
+        for (const row of settingRows) {
+          try {
+            if (row.setting_key === `judge_status_${eventId}`) {
+              jStatus = JSON.parse(row.setting_value);
+            } else if (row.setting_key === `locked_judges_${eventId}`) {
+              locks = JSON.parse(row.setting_value);
+            }
+          } catch {}
+        }
+      }
+
+      let statusModified = false;
+      Object.keys(jStatus).forEach((key) => {
+        if (Number(key) > targetMaxJudges!) {
+          delete jStatus[key];
+          statusModified = true;
+        }
+      });
+
+      const nextLocks = locks.filter((p) => p <= targetMaxJudges!);
+      const locksModified = nextLocks.length !== locks.length;
+
+      if (statusModified || locksModified) {
+        await Promise.all([
+          adminSupabase.from("system_settings").upsert({
+            setting_key: `judge_status_${eventId}`,
+            setting_value: JSON.stringify(jStatus),
+            updated_at: new Date().toISOString(),
+          }),
+          adminSupabase.from("system_settings").upsert({
+            setting_key: `locked_judges_${eventId}`,
+            setting_value: JSON.stringify(nextLocks),
+            updated_at: new Date().toISOString(),
+          }),
+        ]);
+      }
+    }
+
+    // Broadcast on shared real-time topic
+    try {
+      const syncChannel = adminSupabase.channel("cognizium-realtime-sync");
+      await syncChannel.subscribe();
+      await syncChannel.send({
+        type: "broadcast",
+        event: "event_config_updated",
+        payload: {
+          eventId,
+          ...updatePayload,
+        },
+      });
+      await adminSupabase.removeChannel(syncChannel);
+    } catch (e) {
+      console.warn("Realtime broadcast error in updateEventConfigAction:", e);
+    }
+
+    try {
+      revalidatePath("/admin");
+      revalidatePath("/judge");
+      revalidatePath(`/judge/${eventId}`);
+      revalidatePath("/results");
+    } catch {}
+
+    return { success: true };
+  } catch (err: any) {
+    console.error("[Server Action Error] updateEventConfigAction failed:", err);
+    return { success: false, error: err?.message || "Unexpected server error" };
+  }
+}
+
+/**
+ * Server Action: Reset or unlock judge slots for an event.
+ * If panelNumber is provided, unlocks that specific slot (e.g. J1, J2, or J3).
+ * If omitted, resets all slots back to available READY state.
+ */
+export async function resetEventJudgeSlotsAction(
+  eventId: string,
+  panelNumber?: number
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    const { createClient } = await import("@supabase/supabase-js");
+    const { revalidatePath } = await import("next/cache");
+
+    const serviceRoleKey =
+      process.env.SUPABASE_SERVICE_ROLE_KEY ||
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
+    const adminSupabase = createClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      serviceRoleKey,
+      { auth: { persistSession: false, autoRefreshToken: false } }
+    );
+
+    let nextStatusMap: Record<string, any> = {};
+    let nextLocks: number[] = [];
+
+    if (panelNumber !== undefined) {
+      // Fetch existing
+      const { data: settingRows } = await adminSupabase
+        .from("system_settings")
+        .select("setting_key, setting_value")
+        .in("setting_key", [
+          `judge_status_${eventId}`,
+          `locked_judges_${eventId}`,
+        ]);
+
+      if (settingRows) {
+        for (const row of settingRows) {
+          try {
+            if (row.setting_key === `judge_status_${eventId}`) {
+              nextStatusMap = JSON.parse(row.setting_value);
+            } else if (row.setting_key === `locked_judges_${eventId}`) {
+              nextLocks = JSON.parse(row.setting_value);
+            }
+          } catch {}
+        }
+      }
+
+      delete nextStatusMap[String(panelNumber)];
+      delete nextStatusMap[panelNumber];
+      nextLocks = nextLocks.filter((p) => p !== panelNumber);
+    } else {
+      // Reset all slots
+      nextStatusMap = {};
+      nextLocks = [];
+    }
+
+    await Promise.all([
+      adminSupabase.from("system_settings").upsert({
+        setting_key: `judge_status_${eventId}`,
+        setting_value: JSON.stringify(nextStatusMap),
+        updated_at: new Date().toISOString(),
+      }),
+      adminSupabase.from("system_settings").upsert({
+        setting_key: `locked_judges_${eventId}`,
+        setting_value: JSON.stringify(nextLocks),
+        updated_at: new Date().toISOString(),
+      }),
+    ]);
+
+    // Broadcast on shared real-time topic
+    try {
+      const syncChannel = adminSupabase.channel("cognizium-realtime-sync");
+      await syncChannel.subscribe();
+      await syncChannel.send({
+        type: "broadcast",
+        event: "judge_status_changed",
+        payload: {
+          eventId,
+          judgePanels: panelNumber ? [panelNumber] : [1, 2, 3],
+          status: "available",
+          judgeStatus: nextStatusMap,
+        },
+      });
+      await adminSupabase.removeChannel(syncChannel);
+    } catch (e) {
+      console.warn("Realtime broadcast error in resetEventJudgeSlotsAction:", e);
+    }
+
+    try {
+      revalidatePath("/admin");
+      revalidatePath("/judge");
+      revalidatePath(`/judge/${eventId}`);
+    } catch {}
+
+    return { success: true };
+  } catch (err: any) {
+    console.error("[Server Action Error] resetEventJudgeSlotsAction failed:", err);
+    return { success: false, error: err?.message || "Unexpected server error" };
+  }
+}
+
+

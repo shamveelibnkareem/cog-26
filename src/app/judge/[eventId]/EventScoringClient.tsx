@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef, memo } from "react";
 import Link from "next/link";
 import { IsolatedOfficialHeader } from "@/components/layout/IsolatedOfficialHeader";
 import { DarkToast } from "@/components/ui/DarkToast";
@@ -12,6 +12,7 @@ import {
   releaseJudgeSlot,
   subscribeToEventJudgeUpdates,
 } from "@/lib/supabaseData";
+import { setJudgeSlotStatusAction } from "@/app/actions/judgeActions";
 import {
   ArrowLeft,
   CheckCircle2,
@@ -29,6 +30,63 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
+
+interface CandidateScoringRowProps {
+  cand: EventCandidate;
+  scoreVal: number | "";
+  isSubmitted: boolean;
+  onScoreChange: (cand: EventCandidate, val: string) => void;
+  isGroupEvent: boolean;
+}
+
+const CandidateScoringRow = memo(function CandidateScoringRow({
+  cand,
+  scoreVal,
+  isSubmitted,
+  onScoreChange,
+  isGroupEvent,
+}: CandidateScoringRowProps) {
+  const chestNo = cand.chest_number || (isGroupEvent ? "Group" : "COG4011");
+  const rawCode = cand.secret_code || "Code A";
+  const codeLetter = rawCode.replace(/^Code\s*/i, "");
+
+  return (
+    <tr className="hover:bg-zinc-900/40 transition-colors">
+      {/* Chest # */}
+      <td className="py-4 px-4 sm:px-6 font-bold text-white font-mono">
+        {chestNo}
+      </td>
+
+      {/* Code Letter Pill */}
+      <td className="py-4 px-4 text-center">
+        <span className="inline-block px-4 py-1.5 rounded-xl border border-zinc-700 bg-zinc-900 text-white font-black text-sm shadow-inner min-w-[56px] font-mono">
+          {codeLetter}
+        </span>
+      </td>
+
+      {/* Targeted Input Column strictly for active judge panel */}
+      <td className="py-3 px-4 text-center bg-indigo-500/5 border-x border-zinc-800/80">
+        <input
+          type="number"
+          min="0"
+          max="100"
+          step="any"
+          placeholder="0-100"
+          value={scoreVal}
+          onChange={(e) => onScoreChange(cand, e.target.value)}
+          disabled={isSubmitted}
+          readOnly={isSubmitted}
+          className={cn(
+            "w-24 sm:w-32 px-3 py-2.5 rounded-xl border text-center font-mono font-bold text-base transition-all shadow-inner mx-auto block",
+            isSubmitted
+              ? "bg-zinc-900/90 border-zinc-800 text-zinc-400 opacity-60 cursor-not-allowed select-none"
+              : "bg-black border-zinc-800 text-white focus:outline-none focus:border-[#86f5f6] focus:ring-1 focus:ring-[#86f5f6]"
+          )}
+        />
+      </td>
+    </tr>
+  );
+});
 
 interface EventScoringClientProps {
   eventId: string;
@@ -99,8 +157,12 @@ export function EventScoringClient({
   // Gateway Modal State: forces selection before entering scoring grid if not set
   const [showProfileGatewayModal, setShowProfileGatewayModal] = useState<boolean>(false);
 
+  // Guard to ensure mount slot claim only executes once per eventId
+  const hasClaimedSlotOnMountRef = useRef<boolean>(false);
+
   // Check saved judge profile for this event on mount
   useEffect(() => {
+    if (hasClaimedSlotOnMountRef.current) return;
     if (typeof window !== "undefined") {
       const urlParams = new URLSearchParams(window.location.search);
       const queryPanel = urlParams.get("panel");
@@ -109,10 +171,22 @@ export function EventScoringClient({
       if (savedPanelStr) {
         const savedPanel = parseInt(savedPanelStr, 10);
         if (!isNaN(savedPanel) && savedPanel >= 1 && savedPanel <= 3) {
+          const slotStatus = initialEvent?.judge_status?.[String(savedPanel)]?.status;
+          const isSlotLocked = initialEvent?.locked_judges?.includes(savedPanel);
+
+          // If opening without explicit query param and slot is taken, prompt selection
+          if (!queryPanel && (slotStatus === "evaluating" || isSlotLocked)) {
+            setShowProfileGatewayModal(true);
+            return;
+          }
+
+          hasClaimedSlotOnMountRef.current = true;
           setActiveJudgePanel(savedPanel);
           setShowProfileGatewayModal(false);
-          // Lock slot in Supabase for this active session
-          lockJudgeSlot(eventId, savedPanel);
+          // Instant claim slot in Supabase for this active session via Server Action
+          setJudgeSlotStatusAction(eventId, savedPanel, "evaluating").catch(() => {
+            lockJudgeSlot(eventId, savedPanel);
+          });
         } else {
           setShowProfileGatewayModal(true);
         }
@@ -127,12 +201,28 @@ export function EventScoringClient({
     if (!eventId) return;
 
     const unsubscribe = subscribeToEventJudgeUpdates(eventId, (updatedEvt) => {
-      setEvent((prev) => (prev ? { ...prev, ...updatedEvt } : null));
+      setEvent((prev) => {
+        if (!prev) return updatedEvt;
+        // Avoid state update if nothing meaningful changed to prevent re-render flashing
+        const isSameStatus = prev.status === updatedEvt.status && prev.publication_status === updatedEvt.publication_status;
+        const isSameMaxJudges = prev.max_judges === updatedEvt.max_judges;
+        const isSameJudgeStatus = JSON.stringify(prev.judge_status) === JSON.stringify(updatedEvt.judge_status);
+        const isSameLocks = JSON.stringify(prev.locked_judges) === JSON.stringify(updatedEvt.locked_judges);
+        if (isSameStatus && isSameMaxJudges && isSameJudgeStatus && isSameLocks) {
+          return prev;
+        }
+        return { ...prev, ...updatedEvt };
+      });
+
       if (updatedEvt.max_judges) {
-        setMaxJudges(Math.max(1, Math.min(3, Number(updatedEvt.max_judges))));
+        const parsed = Math.max(1, Math.min(3, Number(updatedEvt.max_judges)));
+        setMaxJudges((prev) => (prev === parsed ? prev : parsed));
       }
       if (Array.isArray(updatedEvt.locked_judges)) {
-        setLockedJudges(updatedEvt.locked_judges);
+        setLockedJudges((prev) => {
+          if (JSON.stringify(prev) === JSON.stringify(updatedEvt.locked_judges)) return prev;
+          return updatedEvt.locked_judges;
+        });
       }
       // Dynamically react to current judge's status in updatedEvt
       const currentPanelStatus = updatedEvt.judge_status?.[String(activeJudgePanel)]?.status;
@@ -193,15 +283,28 @@ export function EventScoringClient({
 
   // Selecting a profile slot from the Gateway Modal
   const handleSelectProfile = async (panel: number) => {
+    const slotKey = String(panel);
+    const statusEntry = event?.judge_status?.[slotKey];
+    const isLocked = lockedJudges.includes(panel);
+    if (statusEntry?.status === "evaluating" || statusEntry?.status === "submitted" || isLocked) {
+      alert(`Judge ${panel} is already claimed by another device. Please select an available slot.`);
+      return;
+    }
+
     // Release previous slot if different
     if (activeJudgePanel && activeJudgePanel !== panel && !isSubmitted) {
       await releaseJudgeSlot(eventId, activeJudgePanel);
     }
 
     setActiveJudgePanel(panel);
-    await lockJudgeSlot(eventId, panel);
-
     setLockedJudges((prev) => Array.from(new Set([...prev, panel])));
+
+    // INSTANT CLAIM: Immediately call Server Action with Service Role Key to lock globally
+    try {
+      await setJudgeSlotStatusAction(eventId, panel, "evaluating");
+    } catch {
+      await lockJudgeSlot(eventId, panel);
+    }
 
     if (typeof window !== "undefined") {
       localStorage.setItem(`cognizium_judge_panel_${eventId}`, String(panel));
@@ -210,8 +313,20 @@ export function EventScoringClient({
     setShowProfileGatewayModal(false);
   };
 
+  // Set of candidate keys that have unsubmitted in-flight edits on this tablet
+  const locallyEditedKeysRef = useRef<Set<string>>(new Set());
+
   // Local draft scores strictly for this tablet's active judge panel: candidateKey -> score (0-100 or "")
   const [panelDraftScores, setPanelDraftScores] = useState<Record<string, number | "">>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const cached = localStorage.getItem(`cognizium_draft_${eventId}_panel_1`);
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (parsed && typeof parsed === "object") return parsed;
+        }
+      } catch {}
+    }
     const initialMap: Record<string, number | ""> = {};
     initialEventCandidates.forEach((cand) => {
       const key = cand.id || cand.candidate_id;
@@ -222,9 +337,22 @@ export function EventScoringClient({
     return initialMap;
   });
 
+  const panelDraftScoresRef = useRef<Record<string, number | "">>(panelDraftScores);
+  useEffect(() => {
+    panelDraftScoresRef.current = panelDraftScores;
+  }, [panelDraftScores]);
+
   // Sort criteria state: "code" | "marks"
   const [sortBy, setSortBy] = useState<"code" | "marks">("code");
+  // Frozen snapshot of scores for sorting so typing never shuffles rows under user's fingers
+  const [sortSnapshotScores, setSortSnapshotScores] = useState<Record<string, number | "">>(panelDraftScores);
 
+  const handleSetSortBy = useCallback((type: "code" | "marks") => {
+    setSortBy(type);
+    if (type === "marks") {
+      setSortSnapshotScores({ ...panelDraftScoresRef.current });
+    }
+  }, []);
 
   const [showConfirmModal, setShowConfirmModal] = useState<boolean>(false);
   const [showSuccessToast, setShowSuccessToast] = useState<boolean>(false);
@@ -257,70 +385,108 @@ export function EventScoringClient({
     return Array.from(teamMap.values());
   }, [eventCandidates, isGroupEvent]);
 
-  // Sync draft score map STRICTLY for current active judge panel (isolated - NO fallback to other judges!)
+  // Load draft score map when activeJudgePanel changes WITHOUT wiping active edits
   useEffect(() => {
-    setEvent((prev) => prev || initialEvent);
-    setEventCandidates(initialEventCandidates);
-
-    if (initialEvent?.max_judges) {
-      setMaxJudges(Math.max(1, Math.min(3, Number(initialEvent.max_judges))));
-    }
-    if (initialEvent?.locked_judges) {
-      setLockedJudges(initialEvent.locked_judges);
+    let localDrafts: Record<string, number | ""> = {};
+    if (typeof window !== "undefined") {
+      try {
+        const saved = localStorage.getItem(`cognizium_draft_${eventId}_panel_${activeJudgePanel}`);
+        if (saved) localDrafts = JSON.parse(saved);
+      } catch {}
     }
 
-    const currentEvt = event || initialEvent;
-    const panelStatus = currentEvt?.judge_status?.[String(activeJudgePanel)]?.status;
-    if (panelStatus === "submitted") {
-      setIsSubmitted(true);
-    } else if (
-      panelStatus === "evaluating" ||
-      panelStatus === "available" ||
-      currentEvt?.status === "live"
-    ) {
-      setIsSubmitted(false);
-    }
+    setPanelDraftScores((current) => {
+      const merged: Record<string, number | ""> = {};
+      const panelKey = `mark_judge_${activeJudgePanel}` as keyof EventCandidate;
 
-    setPanelDraftScores(() => {
-      const updated: Record<string, number | ""> = {};
       initialEventCandidates.forEach((cand) => {
         const key = cand.id || cand.candidate_id;
-        const panelKey = `mark_judge_${activeJudgePanel}` as keyof EventCandidate;
-        const panelScore = cand[panelKey];
-
-        // STRICT ISOLATION: ONLY use exact score for activeJudgePanel. Never leak other judge marks!
-        updated[key] = typeof panelScore === "number" && !isNaN(panelScore) ? panelScore : "";
+        // Priority 1: User's active in-memory edit
+        if (locallyEditedKeysRef.current.has(key) && current[key] !== undefined) {
+          merged[key] = current[key];
+          return;
+        }
+        // Priority 2: Cached local draft in localStorage
+        if (localDrafts[key] !== undefined && localDrafts[key] !== "") {
+          merged[key] = localDrafts[key];
+          return;
+        }
+        // Priority 3: Remote persisted score for this active judge panel
+        const remoteScore = cand[panelKey];
+        merged[key] = typeof remoteScore === "number" && !isNaN(remoteScore) ? remoteScore : (current[key] ?? "");
       });
-      return updated;
+
+      return merged;
     });
-  }, [initialEvent, initialEventCandidates, activeJudgePanel]);
+  }, [activeJudgePanel, eventId]);
 
-  // Helper: Update score input for candidate on this tablet (strictly for activeJudgePanel)
-  const handleScoreChange = (cand: EventCandidate, valueStr: string) => {
-    if (isCurrentJudgeSubmitted) return;
-
-    let numVal: number | "" = "";
-    if (valueStr.trim() !== "") {
-      const parsed = parseFloat(valueStr);
-      if (!isNaN(parsed)) {
-        numVal = Math.min(100, Math.max(0, parsed));
-      }
-    }
-
-    const candKeys = isGroupEvent && (cand as any).member_ids
-      ? (cand as any).member_ids
-      : [cand.id, cand.candidate_id].filter(Boolean);
+  // Synchronize candidate list updates from background without wiping draft scores
+  useEffect(() => {
+    setEventCandidates(initialEventCandidates);
 
     setPanelDraftScores((prev) => {
+      let changed = false;
       const next = { ...prev };
-      candKeys.forEach((key: string) => {
-        next[key] = numVal;
-      });
-      return next;
-    });
-  };
+      const panelKey = `mark_judge_${activeJudgePanel}` as keyof EventCandidate;
 
-  // Sort display candidates by Code Letter or Entered Marks
+      initialEventCandidates.forEach((cand) => {
+        const key = cand.id || cand.candidate_id;
+        // ONLY populate if key doesn't exist yet! NEVER overwrite existing typed marks!
+        if (next[key] === undefined) {
+          changed = true;
+          const remoteScore = cand[panelKey];
+          next[key] = typeof remoteScore === "number" && !isNaN(remoteScore) ? remoteScore : "";
+        }
+      });
+
+      return changed ? next : prev;
+    });
+  }, [initialEventCandidates, activeJudgePanel]);
+
+  // Helper: Update score input for candidate on this tablet (strictly for activeJudgePanel)
+  const handleScoreChange = useCallback(
+    (cand: EventCandidate, valueStr: string) => {
+      if (isCurrentJudgeSubmitted) return;
+
+      let numVal: number | "" = "";
+      if (valueStr.trim() !== "") {
+        const parsed = parseFloat(valueStr);
+        if (!isNaN(parsed)) {
+          numVal = Math.min(100, Math.max(0, parsed));
+        }
+      }
+
+      const candKeys = isGroupEvent && (cand as any).member_ids
+        ? (cand as any).member_ids
+        : [cand.id, cand.candidate_id].filter(Boolean);
+
+      candKeys.forEach((key: string) => {
+        locallyEditedKeysRef.current.add(key);
+      });
+
+      setPanelDraftScores((prev) => {
+        const next = { ...prev };
+        candKeys.forEach((key: string) => {
+          next[key] = numVal;
+        });
+
+        // Persist local draft state to localStorage for fail-safe protection
+        if (typeof window !== "undefined") {
+          try {
+            localStorage.setItem(
+              `cognizium_draft_${eventId}_panel_${activeJudgePanel}`,
+              JSON.stringify(next)
+            );
+          } catch {}
+        }
+
+        return next;
+      });
+    },
+    [isCurrentJudgeSubmitted, isGroupEvent, eventId, activeJudgePanel]
+  );
+
+  // Sort display candidates by Code Letter or Entered Marks (using stable snapshot)
   const sortedDisplayCandidates = useMemo(() => {
     const list = [...displayCandidates];
     if (sortBy === "code") {
@@ -330,16 +496,16 @@ export function EventScoringClient({
         return codeA.localeCompare(codeB);
       });
     } else {
-      // Sort by this judge's mark descending
+      // Sort by snapshot scores so typing does not re-order rows while typing
       return list.sort((a, b) => {
         const keyA = a.id || a.candidate_id;
         const keyB = b.id || b.candidate_id;
-        const scoreA = typeof panelDraftScores[keyA] === "number" ? (panelDraftScores[keyA] as number) : -1;
-        const scoreB = typeof panelDraftScores[keyB] === "number" ? (panelDraftScores[keyB] as number) : -1;
+        const scoreA = typeof sortSnapshotScores[keyA] === "number" ? (sortSnapshotScores[keyA] as number) : -1;
+        const scoreB = typeof sortSnapshotScores[keyB] === "number" ? (sortSnapshotScores[keyB] as number) : -1;
         return scoreB - scoreA;
       });
     }
-  }, [displayCandidates, panelDraftScores, sortBy]);
+  }, [displayCandidates, sortSnapshotScores, sortBy]);
 
   // Submit Final Scores strictly for this Judge Panel
   const handleFinalSubmission = async () => {
@@ -350,16 +516,27 @@ export function EventScoringClient({
       const key = cand.id || cand.candidate_id;
       const rawScoreVal = panelDraftScores[key];
       const scoreNum = typeof rawScoreVal === "number" ? rawScoreVal : 0;
+      const panelNum = Math.max(1, Math.min(3, Number(activeJudgePanel) || 1));
       return {
         id: cand.id,
         candidate_id: cand.candidate_id,
         chest_number: cand.chest_number,
         rawScore: scoreNum,
-        judgePanel: activeJudgePanel,
+        judgePanel: panelNum,
       };
     });
 
+    const panelNum = Math.max(1, Math.min(3, Number(activeJudgePanel) || 1));
     await submitJudgeRawScores(event.id, payload);
+
+    // Clean up local draft cache upon successful submission
+    if (typeof window !== "undefined") {
+      try {
+        localStorage.removeItem(`cognizium_draft_${event.id}_panel_${panelNum}`);
+      } catch {}
+    }
+    locallyEditedKeysRef.current.clear();
+
     setIsSubmitted(true);
     setEvent((prev) => {
       if (!prev) return null;
@@ -367,7 +544,7 @@ export function EventScoringClient({
         ...prev,
         judge_status: {
           ...(prev.judge_status || {}),
-          [String(activeJudgePanel)]: {
+          [String(panelNum)]: {
             status: "submitted",
             updated_at: new Date().toISOString(),
           },
@@ -515,7 +692,15 @@ export function EventScoringClient({
                         J{panel}
                       </div>
                       <div>
-                        <h4 className="font-extrabold text-white text-base">Judge {panel} Panel (J{panel})</h4>
+                        <h4 className="font-extrabold text-white text-base">
+                          {isEvaluating ? (
+                            <span className="text-red-400">J{panel} (Active/In Use)</span>
+                          ) : isSubmittedSlot ? (
+                            <span className="text-emerald-400">J{panel} (Submitted/Locked)</span>
+                          ) : (
+                            <span>Select Judge {panel} (J{panel})</span>
+                          )}
+                        </h4>
                         <p className="text-[11px] text-zinc-400">
                           {isEvaluating
                             ? "Active session on another tablet"
@@ -528,28 +713,27 @@ export function EventScoringClient({
 
                     <div className="flex items-center gap-2">
                       <span className={cn(
-                        "px-3 py-1 rounded-lg text-[10px] font-extrabold uppercase tracking-wider border font-mono flex items-center gap-1",
+                        "px-3 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider border font-mono flex items-center gap-1.5",
                         isEvaluating
-                          ? "bg-red-500/15 text-red-400 border-red-500/30"
+                          ? "bg-red-500/20 text-red-400 border-red-500/50"
                           : isSubmittedSlot
-                          ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/40"
-                          : "bg-[#86f5f6]/10 text-[#86f5f6] border-[#86f5f6]/40"
+                          ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/50"
+                          : "bg-[#86f5f6]/10 text-[#86f5f6] border-[#86f5f6]/40 group-hover:bg-[#86f5f6] group-hover:text-black transition-all"
                       )}>
                         {isEvaluating ? (
                           <>
-                            <Lock className="w-3 h-3 text-red-400" /> Currently in Use
+                            <Lock className="w-3.5 h-3.5 text-red-400" /> J{panel} (Active/In Use)
                           </>
                         ) : isSubmittedSlot ? (
                           <>
-                            <CheckCircle2 className="w-3 h-3 text-emerald-400" /> Submitted
+                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> Submitted
                           </>
                         ) : (
-                          "Available"
+                          <>
+                            Select J{panel} <ChevronRight className="w-3.5 h-3.5 ml-1" />
+                          </>
                         )}
                       </span>
-                      {!isBlocked && (
-                        <ChevronRight className="w-4 h-4 text-zinc-500 group-hover:text-white group-hover:translate-x-0.5 transition-all" />
-                      )}
                     </div>
                   </button>
                 );
@@ -771,46 +955,17 @@ export function EventScoringClient({
               <tbody className="divide-y divide-zinc-800/60">
                 {sortedDisplayCandidates.map((cand) => {
                   const key = cand.id || cand.candidate_id;
-                  const chestNo = cand.chest_number || (isGroupEvent ? "Group" : "COG4011");
-                  const rawCode = cand.secret_code || "Code A";
-                  const codeLetter = rawCode.replace(/^Code\s*/i, "");
                   const scoreVal = panelDraftScores[key] ?? "";
 
                   return (
-                    <tr key={key} className="hover:bg-zinc-900/40 transition-colors">
-                      {/* Chest # */}
-                      <td className="py-4 px-4 sm:px-6 font-bold text-white">
-                        {chestNo}
-                      </td>
-
-                      {/* Code Letter Pill */}
-                      <td className="py-4 px-4 text-center">
-                        <span className="inline-block px-4 py-1.5 rounded-xl border border-zinc-700 bg-zinc-900 text-white font-black text-sm shadow-inner min-w-[56px]">
-                          {codeLetter}
-                        </span>
-                      </td>
-
-                      {/* Targeted Input Column strictly for active judge panel */}
-                      <td className="py-3 px-4 text-center bg-indigo-500/5 border-x border-zinc-800/80">
-                        <input
-                          type="number"
-                          min="0"
-                          max="100"
-                          step="any"
-                          placeholder="0-100"
-                          value={scoreVal}
-                          onChange={(e) => handleScoreChange(cand, e.target.value)}
-                          disabled={isCurrentJudgeSubmitted}
-                          readOnly={isCurrentJudgeSubmitted}
-                          className={cn(
-                            "w-24 sm:w-32 px-3 py-2.5 rounded-xl border text-center font-mono font-bold text-base transition-all shadow-inner mx-auto block",
-                            isCurrentJudgeSubmitted
-                              ? "bg-zinc-900/90 border-zinc-800 text-zinc-400 opacity-60 cursor-not-allowed select-none"
-                              : "bg-black border-zinc-800 text-white focus:outline-none focus:border-[#86f5f6] focus:ring-1 focus:ring-[#86f5f6]"
-                          )}
-                        />
-                      </td>
-                    </tr>
+                    <CandidateScoringRow
+                      key={key}
+                      cand={cand}
+                      scoreVal={scoreVal}
+                      isSubmitted={isCurrentJudgeSubmitted}
+                      onScoreChange={handleScoreChange}
+                      isGroupEvent={isGroupEvent}
+                    />
                   );
                 })}
               </tbody>
@@ -821,7 +976,7 @@ export function EventScoringClient({
           <div className="flex flex-wrap items-center justify-between gap-4 pt-2">
             <div className="flex flex-wrap items-center gap-3">
               <button
-                onClick={() => setSortBy("code")}
+                onClick={() => handleSetSortBy("code")}
                 className={cn(
                   "px-4 py-2.5 rounded-xl font-extrabold text-xs font-mono transition-all border shadow-sm flex items-center gap-2 cursor-pointer",
                   sortBy === "code"
@@ -832,7 +987,7 @@ export function EventScoringClient({
                 <ArrowUpDown className="w-3.5 h-3.5" /> Sort by Code Letter
               </button>
               <button
-                onClick={() => setSortBy("marks")}
+                onClick={() => handleSetSortBy("marks")}
                 className={cn(
                   "px-4 py-2.5 rounded-xl font-extrabold text-xs font-mono transition-all border shadow-sm flex items-center gap-2 cursor-pointer",
                   sortBy === "marks"

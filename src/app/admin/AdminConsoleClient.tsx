@@ -11,6 +11,8 @@ import {
   togglePortalLockServerAction,
   revokeResultsServerAction,
   unlockEventServerAction,
+  updateEventConfigAction,
+  resetEventJudgeSlotsAction,
 } from "@/app/actions/adminActions";
 import {
   fetchEvents,
@@ -37,6 +39,7 @@ import { ZoneDeskClient } from "./zone-desk/ZoneDeskClient";
 import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
 import {
   Settings,
+  Settings2,
   RefreshCw,
   CheckCircle2,
   Clock,
@@ -140,63 +143,63 @@ const getEventStageCategory = (evt: CompetitionEvent): "Stage" | "Off-Stage" => 
   return "Stage";
 };
 
-// Clean, icon-based badge indicator for live judge submission status (no emojis)
+// Clean, minimal text-only indicator for live judge submission status with inline icons
 function RenderLiveJudgeStatusBadges({
   maxJudges,
   judgeStatus,
   lockedJudges,
+  candidates,
 }: {
   maxJudges?: number;
   judgeStatus?: Record<string, { status: "evaluating" | "submitted"; device_id?: string; updated_at?: string }>;
   lockedJudges?: number[];
+  candidates?: EventCandidate[];
 }) {
   const count = Math.max(1, Math.min(3, Number(maxJudges) || 1));
   const statusMap = judgeStatus && typeof judgeStatus === "object" ? judgeStatus : {};
   const locks = Array.isArray(lockedJudges) ? lockedJudges : [];
 
   return (
-    <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-black/60 border border-zinc-800/80 font-mono text-[11px] shadow-sm flex-wrap">
-      <span className="text-zinc-400 font-bold flex items-center gap-1">
+    <div className="inline-flex items-center gap-2 font-mono text-xs text-zinc-400 flex-wrap">
+      <span className="font-semibold text-zinc-400 flex items-center gap-1.5">
         <Users size={14} className="text-zinc-400 shrink-0" />
         <span>Judges ({count})</span>
       </span>
       <span className="text-zinc-600 font-normal">•</span>
-      <div className="flex items-center gap-1.5 flex-wrap">
+      <div className="flex items-center gap-2 flex-wrap">
         {Array.from({ length: count }, (_, i) => i + 1).map((p) => {
-          const st = statusMap[String(p)]?.status;
+          const rawSt = statusMap[String(p)]?.status ?? statusMap[p]?.status;
+          const st = typeof rawSt === "string" ? rawSt.trim().toLowerCase() : "";
           const isLck = locks.includes(p);
-          const isSubmitted = st === "submitted";
-          const isEvaluating = st === "evaluating" || isLck;
+          const hasCandidateMarksForPanel = candidates && candidates.length > 0 && candidates.some((c) => {
+            const m = (c as any)[`mark_judge_${p}`];
+            return typeof m === "number" && !isNaN(m) && m > 0;
+          });
+          const hasSingleJudgeMarks = count === 1 && candidates && candidates.some((c) => (typeof c.avg_score === "number" && c.avg_score > 0) || (typeof c.raw_judge_score === "number" && c.raw_judge_score > 0) || (c.publication_status || "").toLowerCase() === "submitted");
+
+          const isSubmitted = st === "submitted" || st === "completed" || !!hasCandidateMarksForPanel || !!hasSingleJudgeMarks;
+          const isEvaluating = !isSubmitted && (st === "evaluating" || isLck);
 
           return (
-            <div key={p} className="flex items-center gap-1.5">
+            <div key={p} className="flex items-center gap-2">
               {p > 1 && <span className="text-zinc-600 font-normal">|</span>}
-              <span
-                className={cn(
-                  "inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-extrabold uppercase tracking-tight border font-mono",
-                  isSubmitted
-                    ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/30"
-                    : isEvaluating
-                    ? "bg-amber-500/10 text-amber-400 border-amber-500/30"
-                    : "bg-zinc-900 text-zinc-400 border-zinc-800"
-                )}
-              >
-                <span>J{p}:</span>
+              <span className="inline-flex items-center gap-1 text-xs">
+                <span className="text-zinc-400 font-medium">J{p}:</span>
                 {isSubmitted ? (
-                  <>
-                    <CheckCircle2 size={14} className="text-emerald-400 shrink-0" />
+                  <span className="inline-flex items-center gap-1 text-emerald-400 font-semibold">
+                    <CheckCircle2 size={13} className="text-emerald-400 shrink-0" />
                     <span>Submitted</span>
-                  </>
+                  </span>
                 ) : isEvaluating ? (
-                  <>
+                  <span className="inline-flex items-center gap-1 text-amber-400 font-semibold">
                     <LoadingSpinner size="xs" color="#fbbf24" />
                     <span>Evaluating</span>
-                  </>
+                  </span>
                 ) : (
-                  <>
-                    <Clock size={14} className="text-zinc-400 shrink-0" />
+                  <span className="inline-flex items-center gap-1 text-zinc-400 font-semibold">
+                    <Clock size={13} className="text-zinc-400 shrink-0" />
                     <span>Ready</span>
-                  </>
+                  </span>
                 )}
               </span>
             </div>
@@ -352,6 +355,8 @@ export function AdminConsoleClient({
   const [resultsSubTab, setResultsSubTab] = useState<"approvals" | "publish">("approvals");
   const [approvedEventIds, setApprovedEventIds] = useState<Set<string>>(new Set());
   const [expandedResultsRows, setExpandedResultsRows] = useState<Record<string, boolean>>({});
+  const [editingEvent, setEditingEvent] = useState<CompetitionEvent | null>(null);
+  const [isSavingEventConfig, setIsSavingEventConfig] = useState<boolean>(false);
 
   const toggleResultsRowExpansion = async (eventId: string) => {
     const willExpand = !expandedResultsRows[eventId];
@@ -432,11 +437,25 @@ export function AdminConsoleClient({
     const evt = events.find((e) => e.id === eventId);
     if (!evt) return;
 
+    const evtRegs = registrations.filter((r) => r.event_id === evt.id);
     const maxJ = Math.max(1, Math.min(3, Number(evt.max_judges) || 1));
-    const submittedJudgesCount = Array.from({ length: maxJ }, (_, i) => i + 1).filter(
-      (p) => evt.judge_status?.[String(p)]?.status === "submitted"
-    ).length;
-    const allJudgesSubmitted = maxJ > 0 && submittedJudgesCount === maxJ;
+    const submittedJudgesCount = Array.from({ length: maxJ }, (_, i) => i + 1).filter((p) => {
+      const s = (evt.judge_status?.[String(p)]?.status || evt.judge_status?.[p]?.status || "").toLowerCase().trim();
+      if (s === "submitted" || s === "completed") return true;
+
+      const hasMarksForPanel = evtRegs.some((r) => {
+        const mark = (r as any)[`mark_judge_${p}`];
+        return typeof mark === "number" && !isNaN(mark) && mark > 0;
+      });
+      if (hasMarksForPanel) return true;
+
+      if (maxJ === 1 && evtRegs.some((r) => (typeof r.avg_score === "number" && r.avg_score > 0) || (typeof r.raw_judge_score === "number" && r.raw_judge_score > 0) || r.publication_status === "submitted" || r.status === "PENDING_ADMIN_APPROVAL")) {
+        return true;
+      }
+
+      return false;
+    }).length;
+    const allJudgesSubmitted = maxJ > 0 && submittedJudgesCount >= maxJ;
 
     if (!allJudgesSubmitted) {
       showToast(`Cannot approve: ${submittedJudgesCount}/${maxJ} judges submitted. All assigned judges must submit marks first.`);
@@ -660,9 +679,10 @@ export function AdminConsoleClient({
       const maxJ = Math.max(1, Math.min(3, Number(evt.max_judges) || 1));
       const allJudgesSubmitted =
         maxJ > 0 &&
-        Array.from({ length: maxJ }, (_, i) => i + 1).every(
-          (p) => evt.judge_status?.[String(p)]?.status === "submitted"
-        );
+        Array.from({ length: maxJ }, (_, i) => i + 1).every((p) => {
+          const s = (evt.judge_status?.[String(p)]?.status || evt.judge_status?.[p]?.status || "").toLowerCase().trim();
+          return s === "submitted" || s === "completed";
+        });
 
       const isLive = statusLower === "live";
 
@@ -968,8 +988,17 @@ export function AdminConsoleClient({
       if (isMounted) setIsTlPortalLocked(status);
     }, supabase);
 
-    const unsubEvents = subscribeToAllEventsUpdates(() => {
+    const unsubEvents = subscribeToAllEventsUpdates((payload: any) => {
       if (!isMounted) return;
+      if (payload?.eventId && payload?.judgeStatus) {
+        setEvents((prev) =>
+          prev.map((e) =>
+            e.id === payload.eventId
+              ? { ...e, judge_status: { ...(e.judge_status || {}), ...payload.judgeStatus } }
+              : e
+          )
+        );
+      }
       reloadData();
     });
 
@@ -988,8 +1017,16 @@ export function AdminConsoleClient({
       }
     );
 
+    // Ultra-reliable fallback polling heartbeat for live evaluation events
+    const pollInterval = setInterval(() => {
+      if (isMounted) {
+        reloadData();
+      }
+    }, 4000);
+
     return () => {
       isMounted = false;
+      clearInterval(pollInterval);
       if (unsub) unsub();
       if (unsubEvents) unsubEvents();
       if (unsubRegs) unsubRegs();
@@ -1371,6 +1408,81 @@ export function AdminConsoleClient({
       showToast("Error unlocking event for judging. Please try again.");
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const handleResetJudgeSlots = async (targetEvtId: string, panelNumber?: number) => {
+    const targetEvt = events.find((e) => e.id === targetEvtId);
+    const slotLabel = panelNumber ? `Judge ${panelNumber}` : "all judge slots";
+    if (
+      !confirm(
+        `Are you sure you want to reset ${slotLabel} for "${targetEvt?.name || "this event"}"?\n\nThis will clear any stuck tablet lock and reset the slot back to READY.`
+      )
+    ) {
+      return;
+    }
+
+    try {
+      const res = await resetEventJudgeSlotsAction(targetEvtId, panelNumber);
+      if (res.success) {
+        setEvents((prev) =>
+          prev.map((e) => {
+            if (e.id !== targetEvtId) return e;
+            const nextStatus = { ...(e.judge_status || {}) };
+            let nextLocks = [...(e.locked_judges || [])];
+            if (panelNumber !== undefined) {
+              delete nextStatus[String(panelNumber)];
+              delete nextStatus[panelNumber];
+              nextLocks = nextLocks.filter((p) => p !== panelNumber);
+            } else {
+              Object.keys(nextStatus).forEach((k) => delete nextStatus[k]);
+              nextLocks = [];
+            }
+            return { ...e, judge_status: nextStatus, locked_judges: nextLocks };
+          })
+        );
+        showToast(
+          panelNumber
+            ? `Judge ${panelNumber} slot reset to READY.`
+            : `All judge slots for "${targetEvt?.name || "Event"}" reset to READY.`
+        );
+        await reloadData();
+      } else {
+        showToast(`Failed to reset judge slots: ${res.error || "Unknown error"}`);
+      }
+    } catch (err: any) {
+      showToast(`Error resetting judge slots: ${err?.message || "Failed"}`);
+    }
+  };
+
+  const handleSaveEventConfig = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingEvent) return;
+    setIsSavingEventConfig(true);
+    try {
+      const targetMax = Math.max(1, Math.min(3, Math.round(Number(editingEvent.max_judges)) || 1));
+      const res = await updateEventConfigAction(editingEvent.id, {
+        name: editingEvent.name,
+        max_judges: targetMax,
+        venue: editingEvent.venue,
+        category: editingEvent.category,
+        event_type: editingEvent.event_type,
+      });
+
+      if (res.success) {
+        setEvents((prev) =>
+          prev.map((e) => (e.id === editingEvent.id ? { ...e, ...editingEvent, max_judges: targetMax } : e))
+        );
+        showToast(`Updated "${editingEvent.name}" (${targetMax} Assigned Judges).`);
+        setEditingEvent(null);
+        await reloadData();
+      } else {
+        showToast(`Failed to update event: ${res.error || "Unknown error"}`);
+      }
+    } catch (err: any) {
+      showToast(`Error updating event: ${err?.message || "Failed"}`);
+    } finally {
+      setIsSavingEventConfig(false);
     }
   };
 
@@ -2144,6 +2256,7 @@ export function AdminConsoleClient({
                       <th className="py-2.5 px-4 text-left">Stage / Platform</th>
                       <th className="py-2.5 px-4 text-left">Venue Location</th>
                       <th className="py-2.5 px-4 text-left">Type</th>
+                      <th className="py-2.5 px-4 text-center">Judges</th>
                       <th className="py-2.5 px-4 text-right">Participants</th>
                       <th className="py-2.5 px-4 text-right">Actions</th>
                     </tr>
@@ -2151,7 +2264,7 @@ export function AdminConsoleClient({
                   <tbody className="divide-y divide-zinc-800/80">
                     {filteredCompetitionsList.length === 0 ? (
                       <tr>
-                        <td colSpan={7} className="py-6 text-center text-zinc-500 font-mono text-xs">
+                        <td colSpan={8} className="py-6 text-center text-zinc-500 font-mono text-xs">
                           No competitions found matching your search.
                         </td>
                       </tr>
@@ -2168,10 +2281,20 @@ export function AdminConsoleClient({
                             <td className="py-2.5 px-4 text-left text-zinc-400">{stageCategory}</td>
                             <td className="py-2.5 px-4 text-left text-zinc-300">{evt.venue || "Stage 1"}</td>
                             <td className="py-2.5 px-4 text-left text-zinc-400">{evt.event_type || "Individual"}</td>
+                            <td className="py-2.5 px-4 text-center">
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-zinc-900 border border-zinc-800 text-[11px] font-mono text-zinc-300">
+                                <Users className="w-3 h-3 text-[#86f5f6]" /> {evt.max_judges || 1}
+                              </span>
+                            </td>
                             <td className="py-2.5 px-4 text-right font-bold text-[#86f5f6]">{count}</td>
                             <td className="py-2.5 px-4 text-right">
-                              <button className="p-1 rounded bg-zinc-900 text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors">
-                                <MoreHorizontal className="w-4 h-4" />
+                              <button
+                                onClick={() => setEditingEvent(evt)}
+                                className="px-2.5 py-1 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-300 hover:text-white hover:border-[#86f5f6]/50 transition-all text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shadow-sm"
+                                title="Configure event details & max judges"
+                              >
+                                <Settings2 className="w-3.5 h-3.5 text-[#86f5f6]" />
+                                <span>Configure</span>
                               </button>
                             </td>
                           </tr>
@@ -2299,10 +2422,24 @@ export function AdminConsoleClient({
                             const calculated = calculateEventCandidatesResults(evtRegs, partCount, isGroupEvt);
 
                             const maxJ = Math.max(1, Math.min(3, Number(evt.max_judges) || 1));
-                            const submittedJudgesCount = Array.from({ length: maxJ }, (_, i) => i + 1).filter(
-                              (p) => evt.judge_status?.[String(p)]?.status === "submitted"
-                            ).length;
-                            const allJudgesSubmitted = maxJ > 0 && submittedJudgesCount === maxJ;
+                            const submittedJudgesCount = Array.from({ length: maxJ }, (_, i) => i + 1).filter((p) => {
+                              const s = (evt.judge_status?.[String(p)]?.status || evt.judge_status?.[p]?.status || "").toLowerCase().trim();
+                              if (s === "submitted" || s === "completed") return true;
+
+                              // Fallback check: if candidates in this event have marks for this judge panel
+                              const hasMarksForPanel = evtRegs.some((r) => {
+                                const mark = (r as any)[`mark_judge_${p}`];
+                                return typeof mark === "number" && !isNaN(mark) && mark > 0;
+                              });
+                              if (hasMarksForPanel) return true;
+
+                              if (maxJ === 1 && evtRegs.some((r) => (typeof r.avg_score === "number" && r.avg_score > 0) || (typeof r.raw_judge_score === "number" && r.raw_judge_score > 0) || r.publication_status === "submitted" || r.status === "PENDING_ADMIN_APPROVAL")) {
+                                return true;
+                              }
+
+                              return false;
+                            }).length;
+                            const allJudgesSubmitted = maxJ > 0 && submittedJudgesCount >= maxJ;
                             const canApprove = allJudgesSubmitted;
 
                             return (
@@ -2311,7 +2448,7 @@ export function AdminConsoleClient({
                                   onClick={() => toggleResultsRowExpansion(evt.id)}
                                   className={cn(
                                     "border-b border-zinc-800/80 hover:bg-zinc-900/40 cursor-pointer transition-colors",
-                                    isExpanded && "bg-zinc-900/30"
+                                    isExpanded && "bg-zinc-900/20 border-b-0"
                                   )}
                                 >
                                   <td className="py-2.5 px-4 text-center font-bold text-zinc-400">{idx + 1}</td>
@@ -2325,6 +2462,7 @@ export function AdminConsoleClient({
                                         maxJudges={evt.max_judges}
                                         judgeStatus={evt.judge_status}
                                         lockedJudges={evt.locked_judges}
+                                        candidates={evtRegs}
                                       />
                                     </div>
                                   </td>
@@ -2373,15 +2511,15 @@ export function AdminConsoleClient({
                                 </tr>
 
                                 {isExpanded && (
-                                  <tr className="bg-black/90 border-b border-zinc-800 font-mono text-xs">
-                                    <td colSpan={5} className="p-4 sm:pl-8">
-                                      <div className="bg-zinc-950 rounded-xl border border-zinc-800 p-4 space-y-3 shadow-2xl">
-                                        <div className="flex items-center justify-between border-b border-zinc-900 pb-2 flex-wrap gap-2">
+                                  <tr className="bg-zinc-900/20 border-b border-zinc-800/80 font-mono text-xs">
+                                    <td colSpan={5} className="p-0">
+                                      <div className="border-t border-zinc-800/50 px-4 sm:px-8 py-5 space-y-4">
+                                        <div className="flex items-center justify-between border-b border-zinc-800/40 pb-3 flex-wrap gap-2">
                                           <div>
-                                            <span className="font-bold text-zinc-300 uppercase tracking-wider block">
+                                            <span className="font-bold text-zinc-200 uppercase tracking-wider block text-xs">
                                               Candidate Marks & Rulebook Point Breakdown ({calculated.length})
                                             </span>
-                                            <span className="text-[10px] text-zinc-500">
+                                            <span className="text-[11px] text-zinc-400">
                                               Venue: {evt.venue || "Main Stage"} • Type: {evt.event_type || "Individual"}
                                             </span>
                                           </div>
@@ -2389,6 +2527,7 @@ export function AdminConsoleClient({
                                             maxJudges={evt.max_judges}
                                             judgeStatus={evt.judge_status}
                                             lockedJudges={evt.locked_judges}
+                                            candidates={evtRegs}
                                           />
                                         </div>
 
@@ -2397,7 +2536,7 @@ export function AdminConsoleClient({
                                             No candidate registrations found for this event.
                                           </div>
                                         ) : (
-                                          <div className="overflow-x-auto rounded-xl border border-zinc-800 bg-zinc-950">
+                                          <div className="overflow-x-auto rounded-xl border border-zinc-800/80 bg-black/40">
                                             <table className="w-full text-left border-collapse font-mono text-xs">
                                               <thead>
                                                 <tr className="bg-zinc-900/80 border-b border-zinc-800 text-zinc-400 font-semibold uppercase">
@@ -2482,36 +2621,102 @@ export function AdminConsoleClient({
                                           </div>
                                         )}
 
-                                        <div className="flex items-center justify-end gap-3 pt-2 border-t border-zinc-900 flex-wrap">
-                                          {canApprove ? (
-                                            <button
-                                              onClick={() => handleApproveResultInternal(evt.id)}
-                                              className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold text-xs shadow-md hover:scale-105 transition-all flex items-center gap-1.5 cursor-pointer"
-                                            >
-                                              <CheckCircle2 className="w-4 h-4 text-black" /> Approve Result
-                                            </button>
-                                          ) : (
+                                        <div className="flex items-center justify-between gap-3 pt-3 border-t border-zinc-800/50 flex-wrap">
+                                            {/* Administrative Slot Controls */}
                                             <div className="flex items-center gap-2 flex-wrap">
-                                              <span className="text-[11px] text-amber-400 font-mono flex items-center gap-1.5 bg-amber-500/10 border border-amber-500/20 px-3 py-1.5 rounded-xl">
-                                                <Clock className="w-3.5 h-3.5 text-amber-400 animate-pulse" />
-                                                Judging in Progress ({submittedJudgesCount}/{maxJ} Submitted)
+                                              <span className="text-[11px] font-mono text-zinc-400 font-semibold flex items-center gap-1">
+                                                <Users className="w-3.5 h-3.5 text-[#86f5f6]" /> Slots:
                                               </span>
+                                              {Array.from({ length: maxJ }, (_, i) => i + 1).map((p) => {
+                                                const rawSt = evt.judge_status?.[String(p)]?.status ?? evt.judge_status?.[p]?.status;
+                                                const st = typeof rawSt === "string" ? rawSt.trim().toLowerCase() : "";
+                                                const isLck = evt.locked_judges?.includes(p);
+                                                const isDone = st === "submitted" || st === "completed";
+                                                const isInUse = !isDone && (st === "evaluating" || isLck);
+
+                                                return (
+                                                  <div
+                                                    key={p}
+                                                    className="inline-flex items-center gap-1.5 bg-zinc-900 border border-zinc-800/90 rounded-lg px-2 py-1 text-xs font-mono"
+                                                  >
+                                                    <span className="text-zinc-300 font-bold">J{p}:</span>
+                                                    <span
+                                                      className={cn(
+                                                        "text-[10px] font-semibold",
+                                                        isDone
+                                                          ? "text-emerald-400"
+                                                          : isInUse
+                                                          ? "text-amber-400"
+                                                          : "text-zinc-400"
+                                                      )}
+                                                    >
+                                                      {isDone ? "Submitted" : isInUse ? "In Use" : "Ready"}
+                                                    </span>
+                                                    {(isInUse || isDone) && (
+                                                      <button
+                                                        type="button"
+                                                        onClick={() => handleResetJudgeSlots(evt.id, p)}
+                                                        className="ml-0.5 text-zinc-400 hover:text-amber-300 hover:bg-zinc-800 p-0.5 rounded transition-colors"
+                                                        title={`Unlock J${p} slot back to Ready`}
+                                                      >
+                                                        <Unlock className="w-3 h-3 text-amber-400" />
+                                                      </button>
+                                                    )}
+                                                  </div>
+                                                );
+                                              })}
+
                                               <button
-                                                disabled
-                                                className="px-4 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-500 font-extrabold text-xs cursor-not-allowed opacity-50 flex items-center gap-1.5"
-                                                title="Judging in progress — all assigned judges must submit marks before approval"
+                                                type="button"
+                                                onClick={() => handleResetJudgeSlots(evt.id)}
+                                                className="px-2.5 py-1 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-400 hover:text-amber-300 text-xs font-mono inline-flex items-center gap-1 transition-all cursor-pointer"
+                                                title="Reset all judge slots for this event back to Ready"
                                               >
-                                                <CheckCircle2 className="w-4 h-4 text-zinc-600" /> Approve Result
+                                                <RotateCcw className="w-3 h-3 text-amber-400" /> Reset Judge Slots
+                                              </button>
+
+                                              <button
+                                                type="button"
+                                                onClick={() => setEditingEvent(evt)}
+                                                className="px-2.5 py-1 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-400 hover:text-[#86f5f6] text-xs font-mono inline-flex items-center gap-1 transition-all cursor-pointer"
+                                                title="Change Max Judges or Event details"
+                                              >
+                                                <Settings2 className="w-3 h-3 text-[#86f5f6]" /> Configure ({maxJ} Judges)
                                               </button>
                                             </div>
-                                          )}
-                                          <button
-                                            onClick={() => handleUnlockEvent(evt.id)}
-                                            className="px-4 py-2 rounded-xl bg-amber-500/20 text-amber-300 border border-amber-500/40 font-bold text-xs hover:bg-amber-500/30 transition-all flex items-center gap-1.5"
-                                          >
-                                            <Unlock className="w-4 h-4 text-amber-400" /> Unlock Event
-                                          </button>
-                                        </div>
+
+                                            {/* Approval & Unlock Actions */}
+                                            <div className="flex items-center gap-2 flex-wrap">
+                                              {canApprove ? (
+                                                <button
+                                                  onClick={() => handleApproveResultInternal(evt.id)}
+                                                  className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold text-xs shadow-md hover:scale-105 transition-all flex items-center gap-1.5 cursor-pointer"
+                                                >
+                                                  <CheckCircle2 className="w-4 h-4 text-black" /> Approve Result
+                                                </button>
+                                              ) : (
+                                                <div className="flex items-center gap-2 flex-wrap">
+                                                  <span className="text-[11px] text-amber-400 font-mono flex items-center gap-1.5 bg-amber-500/10 border border-amber-500/20 px-3 py-1.5 rounded-xl">
+                                                    <Clock className="w-3.5 h-3.5 text-amber-400 animate-pulse" />
+                                                    Judging in Progress ({submittedJudgesCount}/{maxJ} Submitted)
+                                                  </span>
+                                                  <button
+                                                    disabled
+                                                    className="px-4 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-500 font-extrabold text-xs cursor-not-allowed opacity-50 flex items-center gap-1.5"
+                                                    title="Judging in progress — all assigned judges must submit marks before approval"
+                                                  >
+                                                    <CheckCircle2 className="w-4 h-4 text-zinc-600" /> Approve Result
+                                                  </button>
+                                                </div>
+                                              )}
+                                              <button
+                                                onClick={() => handleUnlockEvent(evt.id)}
+                                                className="px-4 py-2 rounded-xl bg-amber-500/20 text-amber-300 border border-amber-500/40 font-bold text-xs hover:bg-amber-500/30 transition-all flex items-center gap-1.5 cursor-pointer"
+                                              >
+                                                <Unlock className="w-4 h-4 text-amber-400" /> Unlock Event
+                                              </button>
+                                            </div>
+                                          </div>
                                       </div>
                                     </td>
                                   </tr>
@@ -3101,6 +3306,176 @@ export function AdminConsoleClient({
             </div>
           )}
         </main>
+
+        {/* EVENT CONFIGURATION & JUDGING SLOTS EDIT MODAL */}
+        {editingEvent && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
+            <div className="bg-zinc-950 border border-zinc-800 rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden font-mono text-xs">
+              {/* Modal Header */}
+              <div className="flex items-center justify-between px-6 py-4 border-b border-zinc-800 bg-zinc-900/50">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-xl bg-[#86f5f6]/10 border border-[#86f5f6]/30 flex items-center justify-center text-[#86f5f6]">
+                    <Settings2 className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-white font-mono">
+                      Configure Event & Judging Slots
+                    </h3>
+                    <p className="text-[11px] text-zinc-400 truncate max-w-xs">
+                      {editingEvent.name}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setEditingEvent(null)}
+                  className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Modal Form */}
+              <form onSubmit={handleSaveEventConfig} className="p-6 space-y-4">
+                {/* Event Name */}
+                <div>
+                  <label className="block text-[11px] font-bold text-zinc-300 uppercase tracking-wider mb-1.5">
+                    Event Name
+                  </label>
+                  <input
+                    type="text"
+                    value={editingEvent.name}
+                    onChange={(e) =>
+                      setEditingEvent({ ...editingEvent, name: e.target.value })
+                    }
+                    required
+                    className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 text-white text-xs focus:outline-none focus:border-[#86f5f6] transition-all"
+                  />
+                </div>
+
+                {/* Max Judges / Assigned Panels */}
+                <div className="bg-zinc-900/60 border border-zinc-800 rounded-xl p-3.5 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <label className="text-[11px] font-bold text-[#86f5f6] uppercase tracking-wider flex items-center gap-1.5">
+                      <Users className="w-3.5 h-3.5 text-[#86f5f6]" /> Max Judges / Assigned Panels
+                    </label>
+                    <span className="text-[10px] text-zinc-400 font-mono">
+                      (1 to 3 Judges)
+                    </span>
+                  </div>
+                  <p className="text-[10px] text-zinc-400 leading-relaxed">
+                    Controls active judge evaluation slots in the Judge Portal. Setting to 1 displays only J1, while 3 enables J1, J2, and J3.
+                  </p>
+                  <div className="grid grid-cols-3 gap-2 pt-1">
+                    {[1, 2, 3].map((num) => {
+                      const isSelected = Number(editingEvent.max_judges || 1) === num;
+                      return (
+                        <button
+                          type="button"
+                          key={num}
+                          onClick={() =>
+                            setEditingEvent({ ...editingEvent, max_judges: num })
+                          }
+                          className={cn(
+                            "py-2.5 px-3 rounded-xl border text-xs font-bold transition-all flex flex-col items-center gap-1 cursor-pointer",
+                            isSelected
+                              ? "bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black border-transparent shadow-md font-black"
+                              : "bg-zinc-950 border-zinc-800 text-zinc-300 hover:border-zinc-700 hover:text-white"
+                          )}
+                        >
+                          <span className="text-xs">
+                            {num === 1 ? "1 Judge" : `${num} Judges`}
+                          </span>
+                          <span
+                            className={cn(
+                              "text-[9px] font-mono",
+                              isSelected ? "text-black/75" : "text-zinc-500"
+                            )}
+                          >
+                            {num === 1 ? "J1" : num === 2 ? "J1, J2" : "J1, J2, J3"}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Venue Location */}
+                <div>
+                  <label className="block text-[11px] font-bold text-zinc-300 uppercase tracking-wider mb-1.5">
+                    Venue / Stage Location
+                  </label>
+                  <input
+                    type="text"
+                    value={editingEvent.venue || ""}
+                    onChange={(e) =>
+                      setEditingEvent({ ...editingEvent, venue: e.target.value })
+                    }
+                    placeholder="e.g., Stage 1, Aud A, Non-Stage"
+                    className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 text-white text-xs focus:outline-none focus:border-[#86f5f6] transition-all"
+                  />
+                </div>
+
+                {/* Category & Event Type */}
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-bold text-zinc-300 uppercase tracking-wider mb-1.5">
+                      Category
+                    </label>
+                    <select
+                      value={editingEvent.category || "Stage"}
+                      onChange={(e) =>
+                        setEditingEvent({ ...editingEvent, category: e.target.value as any })
+                      }
+                      className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 text-white text-xs focus:outline-none focus:border-[#86f5f6] transition-all"
+                    >
+                      <option value="Stage">Stage</option>
+                      <option value="Off-Stage">Off-Stage</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-zinc-300 uppercase tracking-wider mb-1.5">
+                      Event Type
+                    </label>
+                    <select
+                      value={editingEvent.event_type || "Individual"}
+                      onChange={(e) =>
+                        setEditingEvent({ ...editingEvent, event_type: e.target.value as "Individual" | "Group" })
+                      }
+                      className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 text-white text-xs focus:outline-none focus:border-[#86f5f6] transition-all"
+                    >
+                      <option value="Individual">Individual</option>
+                      <option value="Group">Group</option>
+                    </select>
+                  </div>
+                </div>
+
+                {/* Modal Actions */}
+                <div className="flex items-center justify-end gap-2.5 pt-4 border-t border-zinc-800">
+                  <button
+                    type="button"
+                    onClick={() => setEditingEvent(null)}
+                    className="px-4 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-400 hover:text-white text-xs font-bold transition-colors cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isSavingEventConfig}
+                    className="px-5 py-2 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold text-xs shadow-md hover:scale-105 transition-all flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                  >
+                    {isSavingEventConfig ? (
+                      <LoadingSpinner size="xs" color="black" />
+                    ) : (
+                      <CheckCircle2 className="w-4 h-4 text-black" />
+                    )}
+                    <span>{isSavingEventConfig ? "Saving..." : "Save Configuration"}</span>
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
