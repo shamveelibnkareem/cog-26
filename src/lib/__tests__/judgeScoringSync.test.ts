@@ -220,6 +220,51 @@ async function runTests() {
     throw new Error("Test 10 Failed: After unlock, evaluating status in LIVE event must immediately unlock read-only mode!");
   }
 
+  // Test 11: Manual Override - Toggle Slot from "Currently in Use" back to "Available"
+  function manualToggleSlot(
+    currentStatusMap: Record<string, any>,
+    currentLocks: number[],
+    panel: number,
+    newState: "evaluating" | "ready"
+  ) {
+    const nextStatus = { ...currentStatusMap };
+    let nextLocks = [...currentLocks];
+    const key = String(panel);
+
+    if (newState === "evaluating") {
+      nextStatus[key] = { status: "evaluating", updated_at: new Date().toISOString() };
+      if (!nextLocks.includes(panel)) nextLocks.push(panel);
+    } else {
+      delete nextStatus[key];
+      nextLocks = nextLocks.filter((p) => p !== panel);
+    }
+
+    return { nextStatus, nextLocks };
+  }
+
+  const initialBusyMap = { "1": { status: "evaluating" }, "2": { status: "evaluating" } };
+  const initialBusyLocks = [1, 2];
+
+  // Force slot 2 to "ready" (Available)
+  const toggledToAvailable = manualToggleSlot(initialBusyMap, initialBusyLocks, 2, "ready");
+  if (toggledToAvailable.nextStatus["2"] !== undefined || toggledToAvailable.nextLocks.includes(2)) {
+    throw new Error("Test 11 Failed: Manual override to 'ready' must remove slot 2 from status map and locks");
+  }
+  const slot2StateAfterToggle = evaluateSlotState(2, null, toggledToAvailable.nextStatus, toggledToAvailable.nextLocks);
+  if (slot2StateAfterToggle.status !== "available" || slot2StateAfterToggle.canSelect !== true) {
+    throw new Error("Test 11 Failed: Slot 2 must be selectable and available after manual override");
+  }
+
+  // Test 12: Manual Override - Toggle Slot from "Available" to "Currently in Use"
+  const toggledToInUse = manualToggleSlot(toggledToAvailable.nextStatus, toggledToAvailable.nextLocks, 2, "evaluating");
+  if (toggledToInUse.nextStatus["2"]?.status !== "evaluating" || !toggledToInUse.nextLocks.includes(2)) {
+    throw new Error("Test 12 Failed: Manual override to 'evaluating' must record status and locks");
+  }
+  const slot2StateAfterInUse = evaluateSlotState(2, null, toggledToInUse.nextStatus, toggledToInUse.nextLocks);
+  if (slot2StateAfterInUse.status !== "evaluating" || slot2StateAfterInUse.canSelect !== false) {
+    throw new Error("Test 12 Failed: Slot 2 must be locked and in-use after manual override");
+  }
+
   console.log("All Synchronized Multi-Judge Evaluation tests passed successfully!");
 }
 

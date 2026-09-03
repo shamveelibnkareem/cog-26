@@ -28,6 +28,7 @@ import {
   ChevronRight,
   ShieldCheck,
   Lock,
+  Unlock,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
@@ -339,7 +340,7 @@ export default function JudgePortalPage() {
                       <div>
                         <h4 className="font-extrabold text-white text-base">
                           {isEvaluating ? (
-                            <span className="text-red-400">J{panel} (Active/In Use)</span>
+                            <span className="text-red-400">J{panel} (Currently in Use)</span>
                           ) : isSubmitted ? (
                             <span className="text-emerald-400">J{panel} (Submitted/Locked)</span>
                           ) : (
@@ -351,7 +352,7 @@ export default function JudgePortalPage() {
                             ? "Active evaluation session on another tablet"
                             : isSubmitted
                             ? "Scores already submitted & locked"
-                            : "Slot ready for evaluation"}
+                            : "Slot available for evaluation"}
                         </p>
                       </div>
                     </div>
@@ -367,7 +368,7 @@ export default function JudgePortalPage() {
                       )}>
                         {isEvaluating ? (
                           <>
-                            <Lock className="w-3.5 h-3.5 text-red-400" /> J{panel} (Active/In Use)
+                            <Lock className="w-3.5 h-3.5 text-red-400" /> In Use
                           </>
                         ) : isSubmitted ? (
                           <>

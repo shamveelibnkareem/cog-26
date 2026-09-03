@@ -282,7 +282,7 @@ export async function submitJudgeRawScoresAction(
 export async function setJudgeSlotStatusAction(
   eventId: string,
   panelNumber: number | string,
-  status: "evaluating" | "submitted" | "available"
+  status: "evaluating" | "submitted" | "available" | "ready"
 ): Promise<{ success: boolean; error?: string }> {
   try {
     const pNum = Number(panelNumber) || 1;
@@ -306,7 +306,7 @@ async function setJudgeSlotStatusInternal(
   supabase: any,
   eventId: string,
   panelNumber: number,
-  status: "evaluating" | "submitted" | "available"
+  status: "evaluating" | "submitted" | "available" | "ready"
 ) {
   let currentLocks: number[] = [];
   let currentStatusMap: Record<string, any> = {};
@@ -346,6 +346,7 @@ async function setJudgeSlotStatusInternal(
       updated_at: new Date().toISOString(),
     };
   } else {
+    // "available" or "ready"
     currentLocks = currentLocks.filter((p) => p !== panelNumber);
     delete currentStatusMap[String(panelNumber)];
   }
@@ -374,8 +375,9 @@ async function setJudgeSlotStatusInternal(
       payload: {
         eventId,
         judgePanels: [panelNumber],
-        status,
+        status: status === "ready" ? "available" : status,
         judgeStatus: currentStatusMap,
+        lockedJudges: currentLocks,
       },
     });
     await supabase.removeChannel(syncChannel);

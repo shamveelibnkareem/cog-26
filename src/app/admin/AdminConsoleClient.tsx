@@ -14,6 +14,7 @@ import {
   updateEventConfigAction,
   resetEventJudgeSlotsAction,
 } from "@/app/actions/adminActions";
+import { setJudgeSlotStatusAction } from "@/app/actions/judgeActions";
 import {
   fetchEvents,
   fetchTeams,
@@ -184,7 +185,7 @@ function RenderLiveJudgeStatusBadges({
             <div key={p} className="flex items-center gap-2">
               {p > 1 && <span className="text-zinc-600 font-normal">|</span>}
               <span className="inline-flex items-center gap-1 text-xs">
-                <span className="text-zinc-400 font-medium">J{p}:</span>
+                <span className="text-zinc-400 font-medium">Judge{p}:</span>
                 {isSubmitted ? (
                   <span className="inline-flex items-center gap-1 text-emerald-400 font-semibold">
                     <CheckCircle2 size={13} className="text-emerald-400 shrink-0" />
@@ -1455,6 +1456,82 @@ export function AdminConsoleClient({
     }
   };
 
+  const [togglingSlotMap, setTogglingSlotMap] = useState<Record<string, boolean>>({});
+
+  const handleToggleJudgeSlotStatus = async (
+    targetEvtId: string,
+    panelNumber: number,
+    targetState: "evaluating" | "ready"
+  ) => {
+    const slotKey = `${targetEvtId}_${panelNumber}`;
+    setTogglingSlotMap((prev) => ({ ...prev, [slotKey]: true }));
+
+    // Optimistic update
+    setEvents((prev) =>
+      prev.map((e) => {
+        if (e.id !== targetEvtId) return e;
+        const nextStatus = { ...(e.judge_status || {}) };
+        let nextLocks = [...(e.locked_judges || [])];
+        if (targetState === "evaluating") {
+          nextStatus[String(panelNumber)] = {
+            status: "evaluating",
+            updated_at: new Date().toISOString(),
+          };
+          if (!nextLocks.includes(panelNumber)) nextLocks.push(panelNumber);
+        } else {
+          delete nextStatus[String(panelNumber)];
+          delete nextStatus[panelNumber];
+          nextLocks = nextLocks.filter((p) => p !== panelNumber);
+        }
+        return { ...e, judge_status: nextStatus, locked_judges: nextLocks };
+      })
+    );
+
+    try {
+      const res = await setJudgeSlotStatusAction(targetEvtId, panelNumber, targetState);
+      if (res.success) {
+        showToast(
+          targetState === "evaluating"
+            ? `Judge ${panelNumber} slot set to In Use.`
+            : `Judge ${panelNumber} slot unlocked & set to Available.`
+        );
+        await reloadData();
+      } else {
+        showToast(`Failed to update slot: ${res.error || "Unknown error"}`);
+        await reloadData();
+      }
+    } catch (err: any) {
+      showToast(`Error updating slot: ${err?.message || "Failed"}`);
+      await reloadData();
+    } finally {
+      setTogglingSlotMap((prev) => {
+        const next = { ...prev };
+        delete next[slotKey];
+        return next;
+      });
+    }
+  };
+
+  const handleQuickUpdateMaxJudges = async (targetEvtId: string, newMax: number) => {
+    const clamped = Math.max(1, Math.min(3, newMax));
+    try {
+      setEvents((prev) =>
+        prev.map((e) => (e.id === targetEvtId ? { ...e, max_judges: clamped } : e))
+      );
+      const res = await updateEventConfigAction(targetEvtId, { max_judges: clamped });
+      if (res.success) {
+        showToast(`Max judges set to ${clamped}.`);
+        await reloadData();
+      } else {
+        showToast(`Failed to update max judges: ${res.error || "Unknown error"}`);
+        await reloadData();
+      }
+    } catch (err: any) {
+      showToast(`Error updating max judges: ${err?.message || "Failed"}`);
+      await reloadData();
+    }
+  };
+
   const handleSaveEventConfig = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingEvent) return;
@@ -2565,9 +2642,9 @@ export function AdminConsoleClient({
                                                   const j3 = origReg?.mark_judge_3 ?? (cand as any).mark_judge_3;
 
                                                   const rawScoresList = [
-                                                    typeof j1 === "number" && !isNaN(j1) ? `J1:${j1}` : null,
-                                                    typeof j2 === "number" && !isNaN(j2) ? `J2:${j2}` : null,
-                                                    typeof j3 === "number" && !isNaN(j3) ? `J3:${j3}` : null,
+                                                    typeof j1 === "number" && !isNaN(j1) ? `Judge1:${j1}` : null,
+                                                    typeof j2 === "number" && !isNaN(j2) ? `Judge2:${j2}` : null,
+                                                    typeof j3 === "number" && !isNaN(j3) ? `Judge3:${j3}` : null,
                                                   ].filter(Boolean);
 
                                                   const jMarks = [j1, j2, j3].filter((m) => typeof m === "number" && !isNaN(m)) as number[];
@@ -2621,67 +2698,125 @@ export function AdminConsoleClient({
                                           </div>
                                         )}
 
-                                        <div className="flex items-center justify-between gap-3 pt-3 border-t border-zinc-800/50 flex-wrap">
-                                            {/* Administrative Slot Controls */}
-                                            <div className="flex items-center gap-2 flex-wrap">
-                                              <span className="text-[11px] font-mono text-zinc-400 font-semibold flex items-center gap-1">
-                                                <Users className="w-3.5 h-3.5 text-[#86f5f6]" /> Slots:
-                                              </span>
-                                              {Array.from({ length: maxJ }, (_, i) => i + 1).map((p) => {
-                                                const rawSt = evt.judge_status?.[String(p)]?.status ?? evt.judge_status?.[p]?.status;
-                                                const st = typeof rawSt === "string" ? rawSt.trim().toLowerCase() : "";
-                                                const isLck = evt.locked_judges?.includes(p);
-                                                const isDone = st === "submitted" || st === "completed";
-                                                const isInUse = !isDone && (st === "evaluating" || isLck);
-
-                                                return (
-                                                  <div
-                                                    key={p}
-                                                    className="inline-flex items-center gap-1.5 bg-zinc-900 border border-zinc-800/90 rounded-lg px-2 py-1 text-xs font-mono"
-                                                  >
-                                                    <span className="text-zinc-300 font-bold">J{p}:</span>
-                                                    <span
+                                        <div className="flex items-center justify-between gap-4 pt-3.5 border-t border-zinc-800/50 flex-wrap">
+                                            {/* Administrative Slot Management Controls */}
+                                            <div className="flex items-center gap-2.5 flex-wrap">
+                                              {/* Quick Max Judges Selector */}
+                                              <div className="inline-flex items-center gap-1.5 bg-zinc-950 border border-zinc-800/90 rounded-xl px-2.5 py-1 text-xs font-mono">
+                                                <span className="text-zinc-400 font-bold flex items-center gap-1">
+                                                  <Users className="w-3.5 h-3.5 text-[#86f5f6]" /> Panels:
+                                                </span>
+                                                <div className="inline-flex items-center rounded-lg border border-zinc-800 bg-zinc-900 p-0.5">
+                                                  {[1, 2, 3].map((num) => (
+                                                    <button
+                                                      key={num}
+                                                      type="button"
+                                                      onClick={() => handleQuickUpdateMaxJudges(evt.id, num)}
                                                       className={cn(
-                                                        "text-[10px] font-semibold",
+                                                        "px-2 py-0.5 rounded text-[10px] font-bold font-mono transition-all cursor-pointer",
+                                                        maxJ === num
+                                                          ? "bg-[#86f5f6] text-black shadow"
+                                                          : "text-zinc-400 hover:text-white hover:bg-zinc-800"
+                                                      )}
+                                                      title={`Set ${num} Active Judge ${num === 1 ? "Panel" : "Panels"}`}
+                                                    >
+                                                      {num}
+                                                    </button>
+                                                  ))}
+                                                </div>
+                                              </div>
+
+                                              {/* Individual Slot Chips with Direct In-Use / Available Toggle */}
+                                              <div className="flex items-center gap-1.5 flex-wrap">
+                                                {Array.from({ length: maxJ }, (_, i) => i + 1).map((p) => {
+                                                  const rawSt = evt.judge_status?.[String(p)]?.status ?? evt.judge_status?.[p]?.status;
+                                                  const st = typeof rawSt === "string" ? rawSt.trim().toLowerCase() : "";
+                                                  const isLck = evt.locked_judges?.includes(p);
+                                                  const isDone = st === "submitted" || st === "completed";
+                                                  const isInUse = !isDone && (st === "evaluating" || isLck);
+                                                  const isBusyToggling = !!togglingSlotMap[`${evt.id}_${p}`];
+
+                                                  return (
+                                                    <div
+                                                      key={p}
+                                                      className={cn(
+                                                        "inline-flex items-center gap-2 border rounded-xl px-2.5 py-1 text-xs font-mono transition-all shadow-sm",
                                                         isDone
-                                                          ? "text-emerald-400"
+                                                          ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300"
                                                           : isInUse
-                                                          ? "text-amber-400"
-                                                          : "text-zinc-400"
+                                                          ? "bg-amber-500/10 border-amber-500/30 text-amber-300"
+                                                          : "bg-zinc-900 border-zinc-800 text-zinc-300"
                                                       )}
                                                     >
-                                                      {isDone ? "Submitted" : isInUse ? "In Use" : "Ready"}
-                                                    </span>
-                                                    {(isInUse || isDone) && (
-                                                      <button
-                                                        type="button"
-                                                        onClick={() => handleResetJudgeSlots(evt.id, p)}
-                                                        className="ml-0.5 text-zinc-400 hover:text-amber-300 hover:bg-zinc-800 p-0.5 rounded transition-colors"
-                                                        title={`Unlock J${p} slot back to Ready`}
+                                                      <span className="font-extrabold text-white">Judge{p}:</span>
+                                                      <span
+                                                        className={cn(
+                                                          "text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded",
+                                                          isDone
+                                                            ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"
+                                                            : isInUse
+                                                            ? "bg-amber-500/20 text-amber-300 border border-amber-500/30"
+                                                            : "bg-zinc-800/80 text-zinc-400 border border-zinc-700/60"
+                                                        )}
                                                       >
-                                                        <Unlock className="w-3 h-3 text-amber-400" />
-                                                      </button>
-                                                    )}
-                                                  </div>
-                                                );
-                                              })}
+                                                        {isDone ? "Submitted" : isInUse ? "In Use" : "Available"}
+                                                      </span>
 
+                                                      {/* Direct Set Available / Set In Use Toggle */}
+                                                      {isInUse || isDone ? (
+                                                        <button
+                                                          type="button"
+                                                          onClick={() => handleToggleJudgeSlotStatus(evt.id, p, "ready")}
+                                                          disabled={isBusyToggling}
+                                                          className="text-[10px] font-semibold px-2 py-0.5 rounded-lg bg-zinc-800/90 hover:bg-emerald-500/20 hover:text-emerald-300 text-zinc-300 border border-zinc-700/70 hover:border-emerald-500/50 transition-all flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                                                          title={`Force unlock Judge${p} back to Available`}
+                                                        >
+                                                          {isBusyToggling ? (
+                                                            <LoadingSpinner size="xs" />
+                                                          ) : (
+                                                            <Unlock className="w-3 h-3 text-emerald-400" />
+                                                          )}
+                                                          <span>Set Available</span>
+                                                        </button>
+                                                      ) : (
+                                                        <button
+                                                          type="button"
+                                                          onClick={() => handleToggleJudgeSlotStatus(evt.id, p, "evaluating")}
+                                                          disabled={isBusyToggling}
+                                                          className="text-[10px] font-semibold px-2 py-0.5 rounded-lg bg-zinc-800/90 hover:bg-amber-500/20 hover:text-amber-300 text-zinc-400 border border-zinc-700/70 hover:border-amber-500/50 transition-all flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                                                          title={`Mark Judge${p} as Currently in Use`}
+                                                        >
+                                                          {isBusyToggling ? (
+                                                            <LoadingSpinner size="xs" />
+                                                          ) : (
+                                                            <Lock className="w-3 h-3 text-zinc-400" />
+                                                          )}
+                                                          <span>Set In Use</span>
+                                                        </button>
+                                                      )}
+                                                    </div>
+                                                  );
+                                                })}
+                                              </div>
+
+                                              {/* Reset All Slots Button */}
                                               <button
                                                 type="button"
                                                 onClick={() => handleResetJudgeSlots(evt.id)}
-                                                className="px-2.5 py-1 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-400 hover:text-amber-300 text-xs font-mono inline-flex items-center gap-1 transition-all cursor-pointer"
-                                                title="Reset all judge slots for this event back to Ready"
+                                                className="px-2.5 py-1 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-400 hover:text-amber-300 text-xs font-mono inline-flex items-center gap-1.5 transition-all cursor-pointer"
+                                                title="Reset all judge slots for this event back to Available"
                                               >
-                                                <RotateCcw className="w-3 h-3 text-amber-400" /> Reset Judge Slots
+                                                <RotateCcw className="w-3.5 h-3.5 text-amber-400" /> Reset Slots
                                               </button>
 
+                                              {/* Configure Event Modal */}
                                               <button
                                                 type="button"
                                                 onClick={() => setEditingEvent(evt)}
-                                                className="px-2.5 py-1 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-400 hover:text-[#86f5f6] text-xs font-mono inline-flex items-center gap-1 transition-all cursor-pointer"
-                                                title="Change Max Judges or Event details"
+                                                className="px-2.5 py-1 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-400 hover:text-[#86f5f6] text-xs font-mono inline-flex items-center gap-1.5 transition-all cursor-pointer"
+                                                title="Configure Max Judges and Event details"
                                               >
-                                                <Settings2 className="w-3 h-3 text-[#86f5f6]" /> Configure ({maxJ} Judges)
+                                                <Settings2 className="w-3.5 h-3.5 text-[#86f5f6]" /> Configure
                                               </button>
                                             </div>
 
@@ -2873,9 +3008,9 @@ export function AdminConsoleClient({
                                                   {calculated.map((cand) => {
                                                     const origReg = evtRegs.find((r) => r.candidate_id === cand.id || String(r.id) === cand.id || (r.chest_number && r.chest_number === cand.chest_number));
                                                     const rawScoresList = [
-                                                      origReg?.mark_judge_1 !== undefined && origReg?.mark_judge_1 !== null ? `J1:${origReg.mark_judge_1}` : null,
-                                                      origReg?.mark_judge_2 !== undefined && origReg?.mark_judge_2 !== null ? `J2:${origReg.mark_judge_2}` : null,
-                                                      origReg?.mark_judge_3 !== undefined && origReg?.mark_judge_3 !== null ? `J3:${origReg.mark_judge_3}` : null,
+                                                      origReg?.mark_judge_1 !== undefined && origReg?.mark_judge_1 !== null ? `Judge1:${origReg.mark_judge_1}` : null,
+                                                      origReg?.mark_judge_2 !== undefined && origReg?.mark_judge_2 !== null ? `Judge2:${origReg.mark_judge_2}` : null,
+                                                      origReg?.mark_judge_3 !== undefined && origReg?.mark_judge_3 !== null ? `Judge3:${origReg.mark_judge_3}` : null,
                                                     ].filter(Boolean);
 
                                                     return (
@@ -3364,7 +3499,7 @@ export function AdminConsoleClient({
                     </span>
                   </div>
                   <p className="text-[10px] text-zinc-400 leading-relaxed">
-                    Controls active judge evaluation slots in the Judge Portal. Setting to 1 displays only J1, while 3 enables J1, J2, and J3.
+                    Controls active judge evaluation slots in the Judge Portal. Setting to 1 displays only Judge1, while 3 enables Judge1, Judge2, and Judge3.
                   </p>
                   <div className="grid grid-cols-3 gap-2 pt-1">
                     {[1, 2, 3].map((num) => {
@@ -3392,7 +3527,7 @@ export function AdminConsoleClient({
                               isSelected ? "text-black/75" : "text-zinc-500"
                             )}
                           >
-                            {num === 1 ? "J1" : num === 2 ? "J1, J2" : "J1, J2, J3"}
+                            {num === 1 ? "Judge1" : num === 2 ? "Judge1, Judge2" : "Judge1, Judge2, Judge3"}
                           </span>
                         </button>
                       );

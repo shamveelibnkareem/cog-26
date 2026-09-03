@@ -2162,7 +2162,11 @@ export function subscribeToEventJudgeUpdates(eventId: string, onChange: (event: 
         { event: "judge_status_changed" },
         (payload: any) => {
           if (payload.payload?.eventId === eventId) {
-            onChange({ id: eventId, judge_status: payload.payload.judgeStatus });
+            onChange({
+              id: eventId,
+              judge_status: payload.payload.judgeStatus,
+              locked_judges: payload.payload.lockedJudges,
+            });
           }
         }
       )

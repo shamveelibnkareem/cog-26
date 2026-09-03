@@ -27,6 +27,7 @@ import {
   ChevronRight,
   Plus,
   Minus,
+  Unlock,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
@@ -694,7 +695,7 @@ export function EventScoringClient({
                       <div>
                         <h4 className="font-extrabold text-white text-base">
                           {isEvaluating ? (
-                            <span className="text-red-400">J{panel} (Active/In Use)</span>
+                            <span className="text-red-400">J{panel} (Currently in Use)</span>
                           ) : isSubmittedSlot ? (
                             <span className="text-emerald-400">J{panel} (Submitted/Locked)</span>
                           ) : (
@@ -706,7 +707,7 @@ export function EventScoringClient({
                             ? "Active session on another tablet"
                             : isSubmittedSlot
                             ? "Scores submitted & locked"
-                            : "Slot ready for evaluation"}
+                            : "Slot available for evaluation"}
                         </p>
                       </div>
                     </div>
@@ -722,7 +723,7 @@ export function EventScoringClient({
                       )}>
                         {isEvaluating ? (
                           <>
-                            <Lock className="w-3.5 h-3.5 text-red-400" /> J{panel} (Active/In Use)
+                            <Lock className="w-3.5 h-3.5 text-red-400" /> In Use
                           </>
                         ) : isSubmittedSlot ? (
                           <>
