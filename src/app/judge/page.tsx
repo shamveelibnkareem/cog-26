@@ -2,26 +2,129 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { IsolatedOfficialHeader } from "@/components/layout/IsolatedOfficialHeader";
 import { CompetitionEvent } from "@/lib/types";
-import { fetchEvents } from "@/lib/supabaseData";
-import { ClipboardCheck, MapPin, Clock, Users, ArrowRight, CheckCircle2, Loader2, Search, X } from "lucide-react";
+import {
+  fetchEvents,
+  updateEventMaxJudges,
+  lockJudgeSlot,
+  subscribeToEventJudgeUpdates,
+} from "@/lib/supabaseData";
+import {
+  ClipboardCheck,
+  MapPin,
+  Clock,
+  Users,
+  ArrowRight,
+  CheckCircle2,
+  Loader2,
+  Search,
+  X,
+  Plus,
+  Minus,
+  UserCheck,
+  ChevronRight,
+  ShieldCheck,
+  Lock,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export default function JudgePortalPage() {
+  const router = useRouter();
   const [events, setEvents] = useState<CompetitionEvent[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [searchQuery, setSearchQuery] = useState<string>("");
 
+  // Pre-Evaluation Pop-up Modal State
+  const [selectedEventModal, setSelectedEventModal] = useState<CompetitionEvent | null>(null);
+  const [modalMaxJudges, setModalMaxJudges] = useState<number>(1);
+  const [isUpdatingSlot, setIsUpdatingSlot] = useState<boolean>(false);
+
+  const loadData = async () => {
+    const data = await fetchEvents();
+    setEvents(data);
+  };
+
   useEffect(() => {
-    async function loadData() {
+    async function init() {
       setIsLoading(true);
-      const data = await fetchEvents();
-      setEvents(data);
+      await loadData();
       setIsLoading(false);
     }
-    loadData();
+    init();
   }, []);
+
+  // Real-time subscription when modal is open
+  useEffect(() => {
+    if (!selectedEventModal?.id) return;
+
+    const unsubscribe = subscribeToEventJudgeUpdates(selectedEventModal.id, (updatedEvt) => {
+      setSelectedEventModal((prev) => (prev ? { ...prev, ...updatedEvt } : null));
+      if (updatedEvt.max_judges) {
+        setModalMaxJudges(Math.max(1, Math.min(3, Number(updatedEvt.max_judges))));
+      }
+      // Also refresh full events list in background
+      loadData();
+    });
+
+    return () => {
+      unsubscribe();
+    };
+  }, [selectedEventModal?.id]);
+
+  const handleOpenGatewayModal = (evt: CompetitionEvent) => {
+    setSelectedEventModal(evt);
+    setModalMaxJudges(Math.max(1, Math.min(3, Number(evt.max_judges) || 1)));
+  };
+
+  const handleAddJudgeSlot = async () => {
+    if (!selectedEventModal || modalMaxJudges >= 3 || isUpdatingSlot) return;
+    setIsUpdatingSlot(true);
+    const next = Math.min(3, modalMaxJudges + 1);
+    setModalMaxJudges(next);
+    setSelectedEventModal({ ...selectedEventModal, max_judges: next });
+    await updateEventMaxJudges(selectedEventModal.id, next);
+    await loadData();
+    setIsUpdatingSlot(false);
+  };
+
+  const handleRemoveJudgeSlot = async () => {
+    if (!selectedEventModal || modalMaxJudges <= 1 || isUpdatingSlot) return;
+    const slotToRemove = modalMaxJudges;
+    const statusEntry = selectedEventModal.judge_status?.[String(slotToRemove)];
+    const isLocked = selectedEventModal.locked_judges?.includes(slotToRemove);
+    if (statusEntry?.status === "evaluating" || statusEntry?.status === "submitted" || isLocked) {
+      alert(`Cannot remove Judge ${slotToRemove} slot because it is currently in use or submitted.`);
+      return;
+    }
+
+    setIsUpdatingSlot(true);
+    const next = Math.max(1, modalMaxJudges - 1);
+    setModalMaxJudges(next);
+    setSelectedEventModal({ ...selectedEventModal, max_judges: next });
+    await updateEventMaxJudges(selectedEventModal.id, next);
+    await loadData();
+    setIsUpdatingSlot(false);
+  };
+
+  const handleSelectJudgePanel = async (panel: number) => {
+    if (!selectedEventModal) return;
+    setIsUpdatingSlot(true);
+
+    // Lock J slot in Supabase
+    await lockJudgeSlot(selectedEventModal.id, panel);
+
+    if (typeof window !== "undefined") {
+      localStorage.setItem(`cognizium_judge_panel_${selectedEventModal.id}`, String(panel));
+      localStorage.setItem("cognizium_judge_panel", String(panel));
+    }
+
+    const eventId = selectedEventModal.id;
+    setSelectedEventModal(null);
+    setIsUpdatingSlot(false);
+    router.push(`/judge/${eventId}?panel=${panel}`);
+  };
 
   const statusPriority: Record<string, number> = {
     live: 1,
@@ -53,6 +156,16 @@ export default function JudgePortalPage() {
       return a.name.localeCompare(b.name);
     });
 
+  // Safety check for Remove Judge Slot
+  const slotToRemove = modalMaxJudges;
+  const slotToRemoveStatus = selectedEventModal?.judge_status?.[String(slotToRemove)];
+  const isSlotToRemoveLocked = selectedEventModal?.locked_judges?.includes(slotToRemove);
+  const isSlotToRemoveBusy =
+    slotToRemoveStatus?.status === "evaluating" ||
+    slotToRemoveStatus?.status === "submitted" ||
+    isSlotToRemoveLocked;
+  const canRemoveJudgeSlot = modalMaxJudges > 1 && !isSlotToRemoveBusy;
+
   if (isLoading) {
     return (
       <div className="min-h-screen bg-black text-white flex flex-col">
@@ -81,6 +194,154 @@ export default function JudgePortalPage() {
         icon={ClipboardCheck}
       />
 
+      {/* Pre-Evaluation Pop-up Modal */}
+      {selectedEventModal && (
+        <div className="fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in duration-200">
+          <div className="bg-zinc-950 border border-zinc-800 rounded-3xl p-6 md:p-8 max-w-xl w-full space-y-6 shadow-2xl relative font-sans">
+            {/* Modal Header */}
+            <div className="flex items-start justify-between border-b border-zinc-900 pb-5">
+              <div className="flex items-center gap-3.5">
+                <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#86f5f6]/20 to-[#f5f8a9]/20 border border-[#86f5f6]/30 flex items-center justify-center text-[#86f5f6] shadow-lg shadow-[#86f5f6]/10">
+                  <UserCheck className="w-6 h-6 text-[#86f5f6]" />
+                </div>
+                <div>
+                  <h2 className="text-2xl font-extrabold text-white tracking-tight">
+                    Select Your Judge Profile
+                  </h2>
+                  <p className="text-xs text-zinc-400 font-mono">
+                    Event: <strong className="text-white">{selectedEventModal.name}</strong> ({selectedEventModal.category})
+                  </p>
+                </div>
+              </div>
+
+              <button
+                onClick={() => setSelectedEventModal(null)}
+                className="p-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-white border border-zinc-800 transition-all"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Controls Bar: Dynamic Add & Remove Judge Slots */}
+            <div className="flex items-center justify-between bg-black/60 border border-zinc-800/80 p-3 rounded-2xl font-mono text-xs flex-wrap gap-2">
+              <div className="flex items-center gap-2">
+                <span className="text-zinc-400">Assigned Panels:</span>
+                <span className="font-extrabold text-white bg-zinc-900 px-2.5 py-1 rounded-lg border border-zinc-800">
+                  {modalMaxJudges} / 3 Active
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2">
+                {/* Remove Judge Button */}
+                <button
+                  onClick={handleRemoveJudgeSlot}
+                  disabled={!canRemoveJudgeSlot || isUpdatingSlot}
+                  className="px-3 py-1.5 rounded-xl text-xs font-bold font-mono transition-all flex items-center gap-1.5 border bg-zinc-900 text-rose-400 border-rose-500/30 hover:bg-rose-500/10 hover:border-rose-500 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                  title={
+                    modalMaxJudges <= 1
+                      ? "Minimum 1 judge required"
+                      : isSlotToRemoveBusy
+                      ? `Cannot remove Judge ${slotToRemove} because it is currently in use or submitted`
+                      : `Remove Judge ${slotToRemove} slot`
+                  }
+                >
+                  <Minus className="w-3.5 h-3.5" />
+                  <span>Remove Judge</span>
+                </button>
+
+                {/* Add Judge Button */}
+                <button
+                  onClick={handleAddJudgeSlot}
+                  disabled={modalMaxJudges >= 3 || isUpdatingSlot}
+                  className="px-3 py-1.5 rounded-xl text-xs font-bold font-mono transition-all flex items-center gap-1.5 border bg-zinc-900 text-[#86f5f6] border-[#86f5f6]/30 hover:bg-[#86f5f6]/10 hover:border-[#86f5f6] disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                  title={modalMaxJudges >= 3 ? "Maximum 3 judges reached" : "Add judge slot"}
+                >
+                  {isUpdatingSlot ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
+                  <span>Add Judge</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Dynamic Judge Slots (J1, J2, J3) */}
+            <div className="space-y-3 font-mono max-h-80 overflow-y-auto pr-1">
+              {Array.from({ length: modalMaxJudges }, (_, i) => i + 1).map((panel) => {
+                const statusEntry = selectedEventModal.judge_status?.[String(panel)];
+                const isLockedInArr = selectedEventModal.locked_judges?.includes(panel);
+                const isEvaluating = statusEntry?.status === "evaluating" || isLockedInArr;
+                const isSubmitted = statusEntry?.status === "submitted";
+
+                const isBlocked = isEvaluating || isSubmitted;
+
+                return (
+                  <button
+                    key={panel}
+                    onClick={() => handleSelectJudgePanel(panel)}
+                    disabled={isBlocked || isUpdatingSlot}
+                    className={cn(
+                      "w-full p-4 rounded-2xl border transition-all flex items-center justify-between group text-left shadow-md",
+                      isEvaluating
+                        ? "bg-red-500/5 border-red-500/40 text-zinc-400 opacity-80 cursor-not-allowed"
+                        : isSubmitted
+                        ? "bg-zinc-900/60 border-zinc-800/80 text-zinc-400 opacity-80 cursor-not-allowed"
+                        : "bg-black border-zinc-800 text-zinc-300 hover:border-[#86f5f6]/60 hover:bg-zinc-900/60 cursor-pointer"
+                    )}
+                  >
+                    <div className="flex items-center gap-3.5">
+                      <div className={cn(
+                        "w-10 h-10 rounded-xl flex items-center justify-center font-black text-sm border font-mono",
+                        isEvaluating
+                          ? "bg-red-500/10 text-red-400 border-red-500/30"
+                          : isSubmitted
+                          ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/30"
+                          : "bg-[#86f5f6]/10 text-[#86f5f6] border-[#86f5f6]/30"
+                      )}>
+                        J{panel}
+                      </div>
+                      <div>
+                        <h4 className="font-extrabold text-white text-base">Judge {panel} (J{panel})</h4>
+                        <p className="text-[11px] text-zinc-400">
+                          {isEvaluating
+                            ? "Active evaluation session on another tablet"
+                            : isSubmitted
+                            ? "Scores already submitted & locked"
+                            : "Slot ready for evaluation"}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <span className={cn(
+                        "px-3 py-1 rounded-lg text-[10px] font-extrabold uppercase tracking-wider border font-mono flex items-center gap-1",
+                        isEvaluating
+                          ? "bg-red-500/15 text-red-400 border-red-500/40"
+                          : isSubmitted
+                          ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/40"
+                          : "bg-[#86f5f6]/10 text-[#86f5f6] border-[#86f5f6]/40"
+                      )}>
+                        {isEvaluating ? (
+                          <>
+                            <Lock className="w-3 h-3 text-red-400" /> Currently in Use
+                          </>
+                        ) : isSubmitted ? (
+                          <>
+                            <CheckCircle2 className="w-3 h-3 text-emerald-400" /> Submitted
+                          </>
+                        ) : (
+                          "Available"
+                        )}
+                      </span>
+                      {!isBlocked && (
+                        <ChevronRight className="w-4 h-4 text-zinc-500 group-hover:text-white group-hover:translate-x-0.5 transition-all" />
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8 flex-1 w-full space-y-8">
         {/* Header */}
         <div className="bg-zinc-950 p-6 md:p-8 rounded-2xl border border-[#86f5f6]/20">
@@ -91,7 +352,7 @@ export default function JudgePortalPage() {
             Judge Event Dashboard
           </h1>
           <p className="text-sm text-zinc-400 mt-2 max-w-2xl">
-            Select an active or upcoming event to enter candidate scores. Optimized for touch input on tablets and mobile phones.
+            Select an active event to start judgment. Real-time multi-tablet presence and isolated mark submission.
           </p>
         </div>
 
@@ -146,6 +407,7 @@ export default function JudgePortalPage() {
                 const isLive = evt.status === "live";
                 const isCompleted = evt.status === "completed" || evt.status === "PUBLISHED" || evt.publication_status === "published";
                 const isPending = evt.status === "pending" || (!isLive && !isCompleted);
+                const assignedJudgesCount = Math.max(1, Math.min(3, Number(evt.max_judges) || 1));
 
                 return (
                   <div
@@ -191,16 +453,40 @@ export default function JudgePortalPage() {
                           <Users className="w-4 h-4 text-[#f5f8a9] shrink-0" />
                           <span>{evt.enrolled_count} Enrolled Candidates</span>
                         </div>
+
+                        {/* Live Judge Presence Badges */}
+                        <div className="flex items-center gap-2 pt-1 border-t border-zinc-900/60 flex-wrap">
+                          <span className="text-[11px] text-zinc-500 font-semibold">Judges ({assignedJudgesCount}):</span>
+                          {Array.from({ length: assignedJudgesCount }, (_, i) => i + 1).map((p) => {
+                            const st = evt.judge_status?.[String(p)]?.status;
+                            const isLck = evt.locked_judges?.includes(p);
+                            return (
+                              <span
+                                key={p}
+                                className={cn(
+                                  "px-1.5 py-0.5 rounded text-[10px] font-extrabold uppercase tracking-tight font-mono border",
+                                  st === "submitted"
+                                    ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/30"
+                                    : st === "evaluating" || isLck
+                                    ? "bg-amber-500/15 text-amber-400 border-amber-500/30"
+                                    : "bg-zinc-900 text-zinc-400 border-zinc-800"
+                                )}
+                              >
+                                J{p}: {st === "submitted" ? "Submitted" : st === "evaluating" || isLck ? "Evaluating" : "Ready"}
+                              </span>
+                            );
+                          })}
+                        </div>
                       </div>
                     </div>
 
                     {isLive ? (
-                      <Link
-                        href={`/judge/${evt.id}`}
-                        className="w-full py-3 px-4 rounded-xl font-extrabold text-center text-sm flex items-center justify-center gap-2 transition-all bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black hover:scale-[1.02] shadow-md"
+                      <button
+                        onClick={() => handleOpenGatewayModal(evt)}
+                        className="w-full py-3 px-4 rounded-xl font-extrabold text-center text-sm flex items-center justify-center gap-2 transition-all bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black hover:scale-[1.02] shadow-md cursor-pointer"
                       >
-                        Start Judging Event <ArrowRight className="w-4 h-4 text-black" />
-                      </Link>
+                        Start Judgement <ArrowRight className="w-4 h-4 text-black" />
+                      </button>
                     ) : isCompleted ? (
                       <Link
                         href={`/judge/${evt.id}`}

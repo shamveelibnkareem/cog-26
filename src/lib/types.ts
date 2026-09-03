@@ -61,6 +61,7 @@ export interface CompetitionEvent {
   is_group_event?: boolean;
   group_size?: number;
   locked_judges?: number[];
+  judge_status?: Record<string, { status: 'evaluating' | 'submitted'; device_id?: string; updated_at?: string }>;
 }
 
 export interface EventCandidate {

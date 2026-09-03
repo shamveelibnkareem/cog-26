@@ -10,6 +10,7 @@ import {
   updateEventMaxJudges,
   lockJudgeSlot,
   releaseJudgeSlot,
+  subscribeToEventJudgeUpdates,
 } from "@/lib/supabaseData";
 import {
   ArrowLeft,
@@ -44,14 +45,24 @@ export function EventScoringClient({
   const [eventCandidates, setEventCandidates] = useState<EventCandidate[]>(initialEventCandidates);
   const [isLoading, setIsLoading] = useState<boolean>(false);
 
-  // Dynamic max judges count for this event (synced to Supabase)
-  const [maxJudges, setMaxJudges] = useState<number>(initialEvent?.max_judges || 3);
+  // Dynamic max judges count for this event (synced to Supabase, clamped 1 to 3)
+  const [maxJudges, setMaxJudges] = useState<number>(
+    Math.max(1, Math.min(3, Number(initialEvent?.max_judges) || 1))
+  );
 
   // Locked judge slots across tablets for real-time presence isolation
   const [lockedJudges, setLockedJudges] = useState<number[]>(initialEvent?.locked_judges || []);
 
-  // Active Judge Panel state for this tablet (1, 2, 3, etc.)
+  // Active Judge Panel state for this tablet (1, 2, or 3)
   const [activeJudgePanel, setActiveJudgePanel] = useState<number>(1);
+
+  const initialReadOnly =
+    initialEvent?.status === "completed" ||
+    initialEvent?.status === "PUBLISHED" ||
+    initialEvent?.publication_status === "published" ||
+    initialEvent?.judge_status?.["1"]?.status === "submitted";
+
+  const [isSubmitted, setIsSubmitted] = useState<boolean>(initialReadOnly);
 
   // Gateway Modal State: forces selection before entering scoring grid if not set
   const [showProfileGatewayModal, setShowProfileGatewayModal] = useState<boolean>(false);
@@ -59,10 +70,13 @@ export function EventScoringClient({
   // Check saved judge profile for this event on mount
   useEffect(() => {
     if (typeof window !== "undefined") {
-      const savedPanelStr = localStorage.getItem(`cognizium_judge_panel_${eventId}`);
+      const urlParams = new URLSearchParams(window.location.search);
+      const queryPanel = urlParams.get("panel");
+      const savedPanelStr = queryPanel || localStorage.getItem(`cognizium_judge_panel_${eventId}`);
+
       if (savedPanelStr) {
         const savedPanel = parseInt(savedPanelStr, 10);
-        if (!isNaN(savedPanel) && savedPanel >= 1) {
+        if (!isNaN(savedPanel) && savedPanel >= 1 && savedPanel <= 3) {
           setActiveJudgePanel(savedPanel);
           setShowProfileGatewayModal(false);
           // Lock slot in Supabase for this active session
@@ -76,18 +90,42 @@ export function EventScoringClient({
     }
   }, [eventId]);
 
-  // Clean up lock when unmounting or changing slot
+  // Real-time synchronization of event configuration and judge presence
   useEffect(() => {
-    return () => {
-      if (eventId && activeJudgePanel) {
-        releaseJudgeSlot(eventId, activeJudgePanel);
+    if (!eventId) return;
+
+    const unsubscribe = subscribeToEventJudgeUpdates(eventId, (updatedEvt) => {
+      setEvent((prev) => (prev ? { ...prev, ...updatedEvt } : null));
+      if (updatedEvt.max_judges) {
+        setMaxJudges(Math.max(1, Math.min(3, Number(updatedEvt.max_judges))));
       }
+      if (Array.isArray(updatedEvt.locked_judges)) {
+        setLockedJudges(updatedEvt.locked_judges);
+      }
+      // Check if current panel is submitted in DB
+      if (updatedEvt.judge_status?.[String(activeJudgePanel)]?.status === "submitted") {
+        setIsSubmitted(true);
+      }
+    });
+
+    return () => {
+      unsubscribe();
     };
   }, [eventId, activeJudgePanel]);
 
-  // Dynamic Add Judge Slot (Max 5)
+  // Clean up lock when unmounting or leaving if not yet submitted
+  useEffect(() => {
+    return () => {
+      if (eventId && activeJudgePanel && !isSubmitted) {
+        releaseJudgeSlot(eventId, activeJudgePanel);
+      }
+    };
+  }, [eventId, activeJudgePanel, isSubmitted]);
+
+  // Dynamic Add Judge Slot (Max 3)
   const handleAddJudgeSlot = async () => {
-    const nextCount = Math.min(5, maxJudges + 1);
+    if (maxJudges >= 3) return;
+    const nextCount = Math.min(3, maxJudges + 1);
     setMaxJudges(nextCount);
     if (event) {
       setEvent({ ...event, max_judges: nextCount });
@@ -95,8 +133,17 @@ export function EventScoringClient({
     await updateEventMaxJudges(eventId, nextCount);
   };
 
-  // Dynamic Remove Judge Slot (Min 1)
+  // Dynamic Remove Judge Slot (Min 1, with safety check)
   const handleRemoveJudgeSlot = async () => {
+    if (maxJudges <= 1) return;
+    const slotToRemove = maxJudges;
+    const statusEntry = event?.judge_status?.[String(slotToRemove)];
+    const isLocked = lockedJudges.includes(slotToRemove);
+    if (statusEntry?.status === "evaluating" || statusEntry?.status === "submitted" || isLocked) {
+      alert(`Cannot remove Judge ${slotToRemove} because it is currently in use or submitted.`);
+      return;
+    }
+
     const nextCount = Math.max(1, maxJudges - 1);
     setMaxJudges(nextCount);
     if (event) {
@@ -108,14 +155,13 @@ export function EventScoringClient({
   // Selecting a profile slot from the Gateway Modal
   const handleSelectProfile = async (panel: number) => {
     // Release previous slot if different
-    if (activeJudgePanel && activeJudgePanel !== panel) {
+    if (activeJudgePanel && activeJudgePanel !== panel && !isSubmitted) {
       await releaseJudgeSlot(eventId, activeJudgePanel);
     }
 
     setActiveJudgePanel(panel);
     await lockJudgeSlot(eventId, panel);
 
-    // Update local state locks
     setLockedJudges((prev) => Array.from(new Set([...prev, panel])));
 
     if (typeof window !== "undefined") {
@@ -125,7 +171,7 @@ export function EventScoringClient({
     setShowProfileGatewayModal(false);
   };
 
-  // Local draft scores for this tablet's active judge panel ONLY: candidateKey -> score (0-100 or "")
+  // Local draft scores strictly for this tablet's active judge panel: candidateKey -> score (0-100 or "")
   const [panelDraftScores, setPanelDraftScores] = useState<Record<string, number | "">>(() => {
     const initialMap: Record<string, number | ""> = {};
     initialEventCandidates.forEach((cand) => {
@@ -140,12 +186,7 @@ export function EventScoringClient({
   // Sort criteria state: "code" | "marks"
   const [sortBy, setSortBy] = useState<"code" | "marks">("code");
 
-  const isReadOnly =
-    initialEvent?.status === "completed" ||
-    initialEvent?.status === "PUBLISHED" ||
-    initialEvent?.publication_status === "published";
 
-  const [isSubmitted, setIsSubmitted] = useState<boolean>(isReadOnly);
   const [showConfirmModal, setShowConfirmModal] = useState<boolean>(false);
   const [showSuccessToast, setShowSuccessToast] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
@@ -177,22 +218,24 @@ export function EventScoringClient({
     return Array.from(teamMap.values());
   }, [eventCandidates, isGroupEvent]);
 
-  // Sync draft score map STRICTLY for current active judge panel (NO fallback to Judge 1!)
+  // Sync draft score map STRICTLY for current active judge panel (isolated - NO fallback to other judges!)
   useEffect(() => {
     setEvent(initialEvent);
     setEventCandidates(initialEventCandidates);
 
     if (initialEvent?.max_judges) {
-      setMaxJudges(initialEvent.max_judges);
+      setMaxJudges(Math.max(1, Math.min(3, Number(initialEvent.max_judges))));
     }
     if (initialEvent?.locked_judges) {
       setLockedJudges(initialEvent.locked_judges);
     }
 
+    const panelSubmitted = initialEvent?.judge_status?.[String(activeJudgePanel)]?.status === "submitted";
     const readOnlyMode =
       initialEvent?.status === "completed" ||
       initialEvent?.status === "PUBLISHED" ||
-      initialEvent?.publication_status === "published";
+      initialEvent?.publication_status === "published" ||
+      panelSubmitted;
 
     setIsSubmitted(readOnlyMode);
 
@@ -203,7 +246,7 @@ export function EventScoringClient({
         const panelKey = `mark_judge_${activeJudgePanel}` as keyof EventCandidate;
         const panelScore = cand[panelKey];
 
-        // STRICT ISOLATION: ONLY use exact score for activeJudgePanel. Never leak Judge 1 marks!
+        // STRICT ISOLATION: ONLY use exact score for activeJudgePanel. Never leak other judge marks!
         updated[key] = typeof panelScore === "number" && !isNaN(panelScore) ? panelScore : "";
       });
       return updated;
@@ -235,30 +278,7 @@ export function EventScoringClient({
     });
   };
 
-  // Helper: Get candidate calculated row average combining DB judge marks with this panel's score
-  const getRowFinalMark = (cand: EventCandidate): number | null => {
-    const key = cand.id || cand.candidate_id;
-    const currentTabletScore = panelDraftScores[key];
-
-    const validMarks: number[] = [];
-    for (let p = 1; p <= maxJudges; p++) {
-      if (p === activeJudgePanel && typeof currentTabletScore === "number") {
-        validMarks.push(currentTabletScore);
-      } else {
-        const pKey = `mark_judge_${p}` as keyof EventCandidate;
-        const dbScore = cand[pKey];
-        if (typeof dbScore === "number" && dbScore !== null && !isNaN(dbScore)) {
-          validMarks.push(dbScore);
-        }
-      }
-    }
-
-    if (validMarks.length === 0) return null;
-    const sum = validMarks.reduce((acc, curr) => acc + curr, 0);
-    return Number((sum / validMarks.length).toFixed(2));
-  };
-
-  // Sort display candidates by Code Letter or Final Mark
+  // Sort display candidates by Code Letter or Entered Marks
   const sortedDisplayCandidates = useMemo(() => {
     const list = [...displayCandidates];
     if (sortBy === "code") {
@@ -268,13 +288,16 @@ export function EventScoringClient({
         return codeA.localeCompare(codeB);
       });
     } else {
+      // Sort by this judge's mark descending
       return list.sort((a, b) => {
-        const avgA = getRowFinalMark(a) ?? -1;
-        const avgB = getRowFinalMark(b) ?? -1;
-        return avgB - avgA;
+        const keyA = a.id || a.candidate_id;
+        const keyB = b.id || b.candidate_id;
+        const scoreA = typeof panelDraftScores[keyA] === "number" ? (panelDraftScores[keyA] as number) : -1;
+        const scoreB = typeof panelDraftScores[keyB] === "number" ? (panelDraftScores[keyB] as number) : -1;
+        return scoreB - scoreA;
       });
     }
-  }, [displayCandidates, panelDraftScores, activeJudgePanel, maxJudges, sortBy]);
+  }, [displayCandidates, panelDraftScores, sortBy]);
 
   // Submit Final Scores strictly for this Judge Panel
   const handleFinalSubmission = async () => {
@@ -303,7 +326,7 @@ export function EventScoringClient({
   };
 
   const handleExitOrReleaseSlot = async () => {
-    if (eventId && activeJudgePanel) {
+    if (eventId && activeJudgePanel && !isSubmitted) {
       await releaseJudgeSlot(eventId, activeJudgePanel);
     }
     setShowProfileGatewayModal(true);
@@ -351,8 +374,8 @@ export function EventScoringClient({
         <div className="fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in duration-200">
           <div className="bg-zinc-950 border border-zinc-800 rounded-3xl p-6 md:p-8 max-w-xl w-full space-y-6 shadow-2xl relative font-sans">
             {/* Modal Header */}
-            <div className="flex items-center justify-between border-b border-zinc-900 pb-5">
-              <div className="flex items-center gap-3">
+            <div className="flex items-start justify-between border-b border-zinc-900 pb-5">
+              <div className="flex items-center gap-3.5">
                 <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#86f5f6]/20 to-[#f5f8a9]/20 border border-[#86f5f6]/30 flex items-center justify-center text-[#86f5f6] shadow-lg shadow-[#86f5f6]/10">
                   <UserCheck className="w-6 h-6 text-[#86f5f6]" />
                 </div>
@@ -366,48 +389,71 @@ export function EventScoringClient({
                 </div>
               </div>
 
-              {/* Dynamic Add / Remove Judge Slot Controls */}
-              <div className="flex items-center gap-2 bg-black border border-zinc-800 p-1.5 rounded-xl font-mono text-xs">
-                <span className="text-[11px] text-zinc-400 pl-1 font-bold">Slots: {maxJudges}</span>
-                <button
-                  onClick={handleRemoveJudgeSlot}
-                  disabled={maxJudges <= 1}
-                  className="w-7 h-7 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 flex items-center justify-center text-zinc-300 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-                  title="Remove Judge Slot"
-                >
-                  <Minus className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  onClick={handleAddJudgeSlot}
-                  disabled={maxJudges >= 5}
-                  className="w-7 h-7 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 flex items-center justify-center text-[#86f5f6] disabled:opacity-30 disabled:cursor-not-allowed transition-all"
-                  title="Add Judge Slot"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                </button>
+              {/* Dynamic Add & Remove Judge Slot Controls */}
+              <div className="flex items-center gap-2">
+                {(() => {
+                  const slotToRemove = maxJudges;
+                  const slotToRemoveStatus = event.judge_status?.[String(slotToRemove)];
+                  const isSlotToRemoveLocked = lockedJudges.includes(slotToRemove);
+                  const isSlotToRemoveBusy =
+                    slotToRemoveStatus?.status === "evaluating" ||
+                    slotToRemoveStatus?.status === "submitted" ||
+                    isSlotToRemoveLocked;
+                  const canRemoveJudgeSlot = maxJudges > 1 && !isSlotToRemoveBusy;
+
+                  return (
+                    <>
+                      <button
+                        onClick={handleRemoveJudgeSlot}
+                        disabled={!canRemoveJudgeSlot}
+                        className="px-3 py-1.5 rounded-xl text-xs font-bold font-mono transition-all flex items-center gap-1.5 border bg-zinc-900 text-rose-400 border-rose-500/30 hover:bg-rose-500/10 hover:border-rose-500 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                        title={
+                          maxJudges <= 1
+                            ? "Minimum 1 judge required"
+                            : isSlotToRemoveBusy
+                            ? `Cannot remove Judge ${slotToRemove} because it is active or submitted`
+                            : `Remove Judge ${slotToRemove} slot`
+                        }
+                      >
+                        <Minus className="w-3.5 h-3.5" />
+                        <span>Remove Judge</span>
+                      </button>
+
+                      <button
+                        onClick={handleAddJudgeSlot}
+                        disabled={maxJudges >= 3}
+                        className="px-3 py-1.5 rounded-xl text-xs font-bold font-mono transition-all flex items-center gap-1.5 border bg-zinc-900 text-[#86f5f6] border-[#86f5f6]/30 hover:bg-[#86f5f6]/10 hover:border-[#86f5f6] disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                        title={maxJudges >= 3 ? "Maximum 3 judges reached" : "Add judge slot"}
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Add Judge ({maxJudges}/3)</span>
+                      </button>
+                    </>
+                  );
+                })()}
               </div>
             </div>
 
-            {/* Dynamic Judge Slots */}
+            {/* Dynamic Judge Slots (J1, J2, J3) */}
             <div className="space-y-3 font-mono max-h-80 overflow-y-auto pr-1">
               {Array.from({ length: maxJudges }, (_, i) => i + 1).map((panel) => {
-                const panelKey = `mark_judge_${panel}` as keyof EventCandidate;
-                const hasRecordedMarks = eventCandidates.some(
-                  (c) => typeof c[panelKey] === "number" && c[panelKey] !== null
-                );
-                const isLockedOtherDevice = lockedJudges.includes(panel) && activeJudgePanel !== panel;
-                const isCurrentActive = activeJudgePanel === panel && !showProfileGatewayModal;
+                const statusEntry = event.judge_status?.[String(panel)];
+                const isLockedInArr = lockedJudges.includes(panel);
+                const isThisDevice = activeJudgePanel === panel && !showProfileGatewayModal;
+                const isEvaluating = (statusEntry?.status === "evaluating" || isLockedInArr) && !isThisDevice;
+                const isSubmittedSlot = statusEntry?.status === "submitted";
+                const isBlocked = isEvaluating || isSubmittedSlot;
 
                 return (
                   <button
                     key={panel}
                     onClick={() => handleSelectProfile(panel)}
-                    disabled={isLockedOtherDevice}
+                    disabled={isBlocked}
                     className={cn(
                       "w-full p-4 rounded-2xl border transition-all flex items-center justify-between group text-left shadow-md",
-                      isLockedOtherDevice
+                      isBlocked
                         ? "bg-zinc-900/40 border-zinc-800/60 opacity-60 cursor-not-allowed text-zinc-500"
-                        : isCurrentActive
+                        : isThisDevice
                         ? "border-[#86f5f6] bg-[#86f5f6]/5 text-white"
                         : "bg-black border-zinc-800 text-zinc-300 hover:border-[#86f5f6]/60 hover:bg-zinc-900/60 cursor-pointer"
                     )}
@@ -415,42 +461,48 @@ export function EventScoringClient({
                     <div className="flex items-center gap-3.5">
                       <div className={cn(
                         "w-10 h-10 rounded-xl flex items-center justify-center font-black text-sm border font-mono",
-                        isLockedOtherDevice
-                          ? "bg-zinc-900 text-zinc-600 border-zinc-800"
-                          : hasRecordedMarks
-                          ? "bg-amber-500/10 text-amber-300 border-amber-500/30"
+                        isEvaluating
+                          ? "bg-red-500/10 text-red-400 border-red-500/30"
+                          : isSubmittedSlot
+                          ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/30"
                           : "bg-[#86f5f6]/10 text-[#86f5f6] border-[#86f5f6]/30"
                       )}>
                         J{panel}
                       </div>
                       <div>
-                        <h4 className="font-extrabold text-white text-base">Judge {panel} Panel</h4>
+                        <h4 className="font-extrabold text-white text-base">Judge {panel} Panel (J{panel})</h4>
                         <p className="text-[11px] text-zinc-400">
-                          {isLockedOtherDevice
+                          {isEvaluating
                             ? "Active session on another tablet"
-                            : hasRecordedMarks
-                            ? "Scores active in database"
-                            : "Ready for evaluation"}
+                            : isSubmittedSlot
+                            ? "Scores submitted & locked"
+                            : "Slot ready for evaluation"}
                         </p>
                       </div>
                     </div>
 
                     <div className="flex items-center gap-2">
                       <span className={cn(
-                        "px-3 py-1 rounded-lg text-[10px] font-extrabold uppercase tracking-wider border font-mono",
-                        isLockedOtherDevice
+                        "px-3 py-1 rounded-lg text-[10px] font-extrabold uppercase tracking-wider border font-mono flex items-center gap-1",
+                        isEvaluating
                           ? "bg-red-500/15 text-red-400 border-red-500/30"
-                          : hasRecordedMarks
-                          ? "bg-amber-500/15 text-amber-300 border-amber-500/40"
-                          : "bg-emerald-500/15 text-emerald-300 border-emerald-500/40"
+                          : isSubmittedSlot
+                          ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/40"
+                          : "bg-[#86f5f6]/10 text-[#86f5f6] border-[#86f5f6]/40"
                       )}>
-                        {isLockedOtherDevice
-                          ? "In Use (Locked)"
-                          : hasRecordedMarks
-                          ? "Marks Recorded"
-                          : "Available"}
+                        {isEvaluating ? (
+                          <>
+                            <Lock className="w-3 h-3 text-red-400" /> Currently in Use
+                          </>
+                        ) : isSubmittedSlot ? (
+                          <>
+                            <CheckCircle2 className="w-3 h-3 text-emerald-400" /> Submitted
+                          </>
+                        ) : (
+                          "Available"
+                        )}
                       </span>
-                      {!isLockedOtherDevice && (
+                      {!isBlocked && (
                         <ChevronRight className="w-4 h-4 text-zinc-500 group-hover:text-white group-hover:translate-x-0.5 transition-all" />
                       )}
                     </div>
@@ -486,7 +538,7 @@ export function EventScoringClient({
 
             <div className="space-y-4">
               <p className="text-xs text-zinc-300">
-                You are submitting marks as <strong className="text-[#86f5f6]">Judge {activeJudgePanel}</strong>. Your scores will update your column independently in the database.
+                You are submitting raw marks as <strong className="text-[#86f5f6]">Judge {activeJudgePanel}</strong>. Your scores will update your column independently in the database without overwriting or viewing other judges.
               </p>
 
               <div className="max-h-60 overflow-y-auto space-y-2 pr-1 font-mono">
@@ -515,7 +567,7 @@ export function EventScoringClient({
               <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-start gap-3 text-amber-300 text-xs font-mono">
                 <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" />
                 <span>
-                  <strong>Concurrent Judging Rule:</strong> Once submitted, your panel score locks. Other judges on their tablets can submit concurrently.
+                  <strong>Independent Submission:</strong> Once submitted, your panel score locks. The final result will be the mathematical average of all active judges&apos; scores.
                 </span>
               </div>
             </div>
@@ -523,14 +575,14 @@ export function EventScoringClient({
             <div className="flex items-center justify-end gap-3 pt-2">
               <button
                 onClick={() => setShowConfirmModal(false)}
-                className="px-5 py-2.5 rounded-xl text-xs font-bold bg-zinc-900 hover:bg-zinc-800 text-zinc-300 transition-all font-mono"
+                className="px-5 py-2.5 rounded-xl text-xs font-bold bg-zinc-900 hover:bg-zinc-800 text-zinc-300 transition-all font-mono cursor-pointer"
               >
                 Go Back & Edit
               </button>
               <button
                 onClick={handleFinalSubmission}
                 disabled={isSubmitting}
-                className="px-6 py-2.5 rounded-xl text-xs font-extrabold bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black transition-all hover:scale-105 flex items-center gap-2 shadow-lg"
+                className="px-6 py-2.5 rounded-xl text-xs font-extrabold bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black transition-all hover:scale-105 flex items-center gap-2 shadow-lg cursor-pointer"
               >
                 {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
                 Submit Judge {activeJudgePanel} Marks
@@ -546,7 +598,7 @@ export function EventScoringClient({
           <Link
             href="/judge"
             onClick={async () => {
-              if (eventId && activeJudgePanel) {
+              if (eventId && activeJudgePanel && !isSubmitted) {
                 await releaseJudgeSlot(eventId, activeJudgePanel);
               }
             }}
@@ -555,15 +607,41 @@ export function EventScoringClient({
             <ArrowLeft className="w-4 h-4" /> Back to Events
           </Link>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 flex-wrap">
             <span className="px-3 py-1.5 rounded-lg text-xs font-mono font-bold bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-[#86f5f6] flex items-center gap-1.5">
               <Lock className="w-3.5 h-3.5 text-[#86f5f6]" /> Blind Judging Active • {isGroupEvent ? "Group Entries" : "Participant Codes"}
             </span>
 
             {/* Active Profile Slot Badge */}
             <span className="px-3 py-1.5 rounded-lg text-xs font-mono font-extrabold bg-indigo-500/10 border border-indigo-500/30 text-indigo-300 flex items-center gap-1.5">
-              <UserCheck className="w-3.5 h-3.5 text-indigo-400" /> Role: Judge {activeJudgePanel} Panel
+              <UserCheck className="w-3.5 h-3.5 text-indigo-400" /> Active: Judge {activeJudgePanel} (J{activeJudgePanel})
             </span>
+
+            {/* Live Judge Presence Badges */}
+            <div className="flex items-center gap-1.5 font-mono text-xs">
+              {Array.from({ length: maxJudges }, (_, i) => i + 1).map((p) => {
+                const st = event.judge_status?.[String(p)]?.status;
+                const isLck = lockedJudges.includes(p);
+                const isYou = p === activeJudgePanel;
+                return (
+                  <span
+                    key={p}
+                    className={cn(
+                      "px-2 py-1 rounded-lg text-[10px] font-extrabold uppercase font-mono border",
+                      st === "submitted"
+                        ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/30"
+                        : st === "evaluating" || isLck
+                        ? isYou
+                          ? "bg-indigo-500/20 text-indigo-300 border-indigo-500/40"
+                          : "bg-amber-500/15 text-amber-400 border-amber-500/30"
+                        : "bg-zinc-900 text-zinc-500 border-zinc-800"
+                    )}
+                  >
+                    J{p}: {st === "submitted" ? "Submitted" : isYou ? "Evaluating (You)" : st === "evaluating" || isLck ? "Evaluating" : "Ready"}
+                  </span>
+                );
+              })}
+            </div>
 
             {!isSubmitted && (
               <button
@@ -591,13 +669,13 @@ export function EventScoringClient({
 
           <div className="flex flex-wrap items-center gap-3">
             <span className="text-xs text-zinc-300 font-mono font-semibold bg-black px-3.5 py-2 rounded-xl border border-zinc-800">
-              Evaluated on Tablet: <strong className="text-[#86f5f6]">{evaluatedCount}</strong> / {displayCandidates.length}
+              Evaluated on Your Tablet: <strong className="text-[#86f5f6]">{evaluatedCount}</strong> / {displayCandidates.length}
             </span>
 
             {!isSubmitted ? (
               <button
                 onClick={() => setShowConfirmModal(true)}
-                className="px-5 py-2.5 rounded-xl text-xs font-extrabold bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black transition-all hover:scale-105 flex items-center gap-2 shadow-lg"
+                className="px-5 py-2.5 rounded-xl text-xs font-extrabold bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black transition-all hover:scale-105 flex items-center gap-2 shadow-lg cursor-pointer"
               >
                 <Send className="w-4 h-4 text-black" /> Submit Judge {activeJudgePanel} Marks
               </button>
@@ -617,7 +695,7 @@ export function EventScoringClient({
               <div>
                 <h4 className="text-sm font-bold text-white">Scores Submitted for Admin Verification</h4>
                 <p className="text-xs text-zinc-400 font-mono">
-                  Your Judge {activeJudgePanel} marks have been saved and merged into the Master Admin Tabulation View.
+                  Your Judge {activeJudgePanel} marks have been securely submitted. Final result will be the mathematical average of all active judges.
                 </p>
               </div>
             </div>
@@ -627,15 +705,15 @@ export function EventScoringClient({
           </div>
         )}
 
-        {/* Scoring Table Section strictly for activeJudgePanel */}
+        {/* Scoring Table Section strictly for activeJudgePanel (ISOLATED) */}
         <div className="bg-zinc-950 p-6 md:p-8 rounded-3xl border border-zinc-800/80 space-y-6 shadow-2xl">
           <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 pb-4 border-b border-zinc-800/60">
             <div>
               <h2 className="text-lg font-bold text-white flex items-center gap-2 font-mono">
-                Judge {activeJudgePanel} Mark Entry
+                Judge {activeJudgePanel} Mark Entry (Isolated)
               </h2>
               <p className="text-xs text-zinc-400 font-mono mt-0.5">
-                Input your marks (0 - 100). Strictly updating Judge {activeJudgePanel} column in real-time.
+                Enter your evaluation marks (0 - 100). Fully isolated: other judges cannot view or edit your raw marks.
               </p>
             </div>
           </div>
@@ -648,9 +726,8 @@ export function EventScoringClient({
                   <th className="py-4 px-4 sm:px-6">Chest #</th>
                   <th className="py-4 px-4 text-center">Code Letter</th>
                   <th className="py-4 px-4 text-center bg-indigo-500/10 text-[#86f5f6] border-x border-zinc-800">
-                    judge {activeJudgePanel} mark
+                    Judge {activeJudgePanel} Mark (0 - 100)
                   </th>
-                  <th className="py-4 px-4 sm:px-6 text-right">Final Mark (Avg)</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-800/60">
@@ -660,7 +737,6 @@ export function EventScoringClient({
                   const rawCode = cand.secret_code || "Code A";
                   const codeLetter = rawCode.replace(/^Code\s*/i, "");
                   const scoreVal = panelDraftScores[key] ?? "";
-                  const rowFinalMark = getRowFinalMark(cand);
 
                   return (
                     <tr key={key} className="hover:bg-zinc-900/40 transition-colors">
@@ -687,19 +763,8 @@ export function EventScoringClient({
                           value={scoreVal}
                           onChange={(e) => handleScoreChange(cand, e.target.value)}
                           disabled={isSubmitted}
-                          className="w-24 sm:w-28 px-3 py-2.5 rounded-xl bg-black border border-zinc-800 text-center font-mono font-bold text-base text-white focus:outline-none focus:border-[#86f5f6] focus:ring-1 focus:ring-[#86f5f6] transition-all disabled:opacity-50 disabled:bg-zinc-900 shadow-inner"
+                          className="w-24 sm:w-32 px-3 py-2.5 rounded-xl bg-black border border-zinc-800 text-center font-mono font-bold text-base text-white focus:outline-none focus:border-[#86f5f6] focus:ring-1 focus:ring-[#86f5f6] transition-all disabled:opacity-50 disabled:bg-zinc-900 shadow-inner mx-auto block"
                         />
-                      </td>
-
-                      {/* Final Mark Average */}
-                      <td className="py-4 px-4 sm:px-6 text-right font-black font-mono text-base text-white">
-                        {rowFinalMark !== null ? (
-                          <span className="text-[#f5f8a9] bg-amber-500/10 px-3.5 py-1.5 rounded-xl border border-amber-500/30 inline-block shadow-sm">
-                            {rowFinalMark.toFixed(2)}
-                          </span>
-                        ) : (
-                          <span className="text-zinc-600 font-normal">-</span>
-                        )}
                       </td>
                     </tr>
                   );
@@ -714,7 +779,7 @@ export function EventScoringClient({
               <button
                 onClick={() => setSortBy("code")}
                 className={cn(
-                  "px-4 py-2.5 rounded-xl font-extrabold text-xs font-mono transition-all border shadow-sm flex items-center gap-2",
+                  "px-4 py-2.5 rounded-xl font-extrabold text-xs font-mono transition-all border shadow-sm flex items-center gap-2 cursor-pointer",
                   sortBy === "code"
                     ? "bg-[#86f5f6]/10 border-[#86f5f6] text-[#86f5f6]"
                     : "bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-white hover:border-zinc-700"
@@ -725,7 +790,7 @@ export function EventScoringClient({
               <button
                 onClick={() => setSortBy("marks")}
                 className={cn(
-                  "px-4 py-2.5 rounded-xl font-extrabold text-xs font-mono transition-all border shadow-sm flex items-center gap-2",
+                  "px-4 py-2.5 rounded-xl font-extrabold text-xs font-mono transition-all border shadow-sm flex items-center gap-2 cursor-pointer",
                   sortBy === "marks"
                     ? "bg-[#86f5f6]/10 border-[#86f5f6] text-[#86f5f6]"
                     : "bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-white hover:border-zinc-700"
@@ -736,7 +801,7 @@ export function EventScoringClient({
             </div>
 
             <span className="text-xs font-mono text-zinc-400">
-              Active Role: <strong className="text-[#86f5f6]">Judge {activeJudgePanel} Tablet</strong>
+              Active Session: <strong className="text-[#86f5f6]">Judge {activeJudgePanel} (J{activeJudgePanel})</strong>
             </span>
           </div>
         </div>

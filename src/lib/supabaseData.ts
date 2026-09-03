@@ -62,48 +62,48 @@ const INITIAL_SEED_TEAMS: Team[] = [
 
 const INITIAL_SEED_EVENTS: CompetitionEvent[] = [
   // Stage Events
-  { id: "evt-01", name: "ഖിറാഅത്ത്", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Main Auditorium", scheduled_time: "2026-08-12T09:00:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 2, group_size: 1 },
-  { id: "evt-02", name: "സ്വർഫ് ടെസ്റ്റ്", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Hall A", scheduled_time: "2026-08-12T09:30:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 2, group_size: 1 },
-  { id: "evt-03", name: "ഫിക്വസ്റ്റ്", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Hall B", scheduled_time: "2026-08-12T10:00:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 2, group_size: 1 },
-  { id: "evt-04", name: "ഹിഫ്ളുൽ മുതൂൻ", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Main Auditorium", scheduled_time: "2026-08-12T10:30:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 2, group_size: 1 },
-  { id: "evt-05", name: "പ്രസംഗം മലയാളം", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Stage 1", scheduled_time: "2026-08-12T11:00:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 2, group_size: 1 },
-  { id: "evt-06", name: "പ്രസംഗം ഇംഗ്ലീഷ്", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Stage 2", scheduled_time: "2026-08-12T11:30:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 2, group_size: 1 },
-  { id: "evt-07", name: "പ്രസംഗം അറബി", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Stage 1", scheduled_time: "2026-08-12T12:00:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 2, group_size: 1 },
-  { id: "evt-08", name: "പോഡ്കാസ്റ്റ്", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Media Studio", scheduled_time: "2026-08-12T14:00:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Group", max_per_team: 1, group_size: 2 },
-  { id: "evt-09", name: "മാപ്പിളപ്പാട്ട്", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Main Stage", scheduled_time: "2026-08-12T14:30:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 2, group_size: 1 },
-  { id: "evt-10", name: "മദ്ഹ് ഗാനം", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Main Stage", scheduled_time: "2026-08-12T15:00:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 2, group_size: 1 },
-  { id: "evt-11", name: "സംഘഗാനം", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Main Stage", scheduled_time: "2026-08-12T15:30:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Group", max_per_team: 1, group_size: 4 },
-  { id: "evt-12", name: "ഖവാലി", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Open Amphitheatre", scheduled_time: "2026-08-12T16:00:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Group", max_per_team: 1, group_size: 4 },
-  { id: "evt-13", name: "ക്വിസ്സ്", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Seminar Hall", scheduled_time: "2026-08-12T16:30:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Group", max_per_team: 1, group_size: 2 },
-  { id: "evt-14", name: "മൗലിദ് വിസ്റ്റ", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Main Stage", scheduled_time: "2026-08-12T17:00:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Group", max_per_team: 1, group_size: 4 },
+  { id: "evt-01", name: "ഖിറാഅത്ത്", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Main Auditorium", scheduled_time: "2026-08-12T09:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 2, group_size: 1 },
+  { id: "evt-02", name: "സ്വർഫ് ടെസ്റ്റ്", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Hall A", scheduled_time: "2026-08-12T09:30:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 2, group_size: 1 },
+  { id: "evt-03", name: "ഫിക്വസ്റ്റ്", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Hall B", scheduled_time: "2026-08-12T10:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 2, group_size: 1 },
+  { id: "evt-04", name: "ഹിഫ്ളുൽ മുതൂൻ", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Main Auditorium", scheduled_time: "2026-08-12T10:30:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 2, group_size: 1 },
+  { id: "evt-05", name: "പ്രസംഗം മലയാളം", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Stage 1", scheduled_time: "2026-08-12T11:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 2, group_size: 1 },
+  { id: "evt-06", name: "പ്രസംഗം ഇംഗ്ലീഷ്", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Stage 2", scheduled_time: "2026-08-12T11:30:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 2, group_size: 1 },
+  { id: "evt-07", name: "പ്രസംഗം അറബി", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Stage 1", scheduled_time: "2026-08-12T12:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 2, group_size: 1 },
+  { id: "evt-08", name: "പോഡ്കാസ്റ്റ്", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Media Studio", scheduled_time: "2026-08-12T14:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Group", max_per_team: 1, group_size: 2 },
+  { id: "evt-09", name: "മാപ്പിളപ്പാട്ട്", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Main Stage", scheduled_time: "2026-08-12T14:30:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 2, group_size: 1 },
+  { id: "evt-10", name: "മദ്ഹ് ഗാനം", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Main Stage", scheduled_time: "2026-08-12T15:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 2, group_size: 1 },
+  { id: "evt-11", name: "സംഘഗാനം", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Main Stage", scheduled_time: "2026-08-12T15:30:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Group", max_per_team: 1, group_size: 4 },
+  { id: "evt-12", name: "ഖവാലി", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Open Amphitheatre", scheduled_time: "2026-08-12T16:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Group", max_per_team: 1, group_size: 4 },
+  { id: "evt-13", name: "ക്വിസ്സ്", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Seminar Hall", scheduled_time: "2026-08-12T16:30:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Group", max_per_team: 1, group_size: 2 },
+  { id: "evt-14", name: "മൗലിദ് വിസ്റ്റ", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Main Stage", scheduled_time: "2026-08-12T17:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Group", max_per_team: 1, group_size: 4 },
 
   // Off-Stage Events
-  { id: "evt-15", name: "ഉപന്യാസം", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Writing Hall 1", scheduled_time: "2026-08-13T09:00:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 3, group_size: 1 },
-  { id: "evt-16", name: "ആർട്ടിക്കിൾ", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Writing Hall 2", scheduled_time: "2026-08-13T09:00:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 3, group_size: 1 },
-  { id: "evt-17", name: "മഖാല", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Writing Hall 1", scheduled_time: "2026-08-13T09:30:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 3, group_size: 1 },
-  { id: "evt-18", name: "വിവർത്തനം (അറബി-മലയാളം)", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Translation Lab", scheduled_time: "2026-08-13T10:00:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 2, group_size: 1 },
-  { id: "evt-19", name: "വിവർത്തനം (ഇംഗ്ലീഷ്-മലയാളം)", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Translation Lab", scheduled_time: "2026-08-13T10:30:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 2, group_size: 1 },
-  { id: "evt-20", name: "കവിതാ രചന മലയാളം", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Creative Studio", scheduled_time: "2026-08-13T11:00:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 3, group_size: 1 },
-  { id: "evt-21", name: "കഥാ രചന മലയാളം", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Creative Studio", scheduled_time: "2026-08-13T11:30:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 3, group_size: 1 },
-  { id: "evt-22", name: "ഇൻതിബാഖ്", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Writing Hall 2", scheduled_time: "2026-08-13T12:00:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 3, group_size: 1 },
-  { id: "evt-23", name: "മുദ്രാവാക്യ രചന", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Writing Hall 1", scheduled_time: "2026-08-13T13:00:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 3, group_size: 1 },
-  { id: "evt-24", name: "പിക് തോട്ട് (മലയാളം)", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Art Studio", scheduled_time: "2026-08-13T13:30:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 3, group_size: 1 },
-  { id: "evt-25", name: "സോഷ്യൽ ട്വീറ്റ് (മലയാളം)", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Digital Media Lab", scheduled_time: "2026-08-13T14:00:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 3, group_size: 1 },
-  { id: "evt-26", name: "കലിഗ്രഫി", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Calligraphy Studio", scheduled_time: "2026-08-13T14:30:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 3, group_size: 1 },
-  { id: "evt-27", name: "സ്പോട്ട് മാഗസിൻ", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Publication Workshop", scheduled_time: "2026-08-13T15:00:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Group", max_per_team: 1, group_size: 5 },
-  { id: "evt-28", name: "ഹിവാർ", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Discussion Room A", scheduled_time: "2026-08-13T15:30:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 3, group_size: 1 },
-  { id: "evt-29", name: "പെൻസിൽ ഡ്രോയിങ്", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Fine Arts Studio", scheduled_time: "2026-08-13T16:00:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 3, group_size: 1 },
-  { id: "evt-30", name: "ബുക് ടെസ്റ്റ്", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Library Hall", scheduled_time: "2026-08-13T16:30:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 2, group_size: 1 },
-  { id: "evt-31", name: "പോസ്റ്റർ ഡിസൈനിംഗ്", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Design Studio", scheduled_time: "2026-08-14T09:00:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 2, group_size: 1 },
-  { id: "evt-32", name: "ഫീച്ചർ റൈറ്റിംഗ്", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Journalism Lab", scheduled_time: "2026-08-14T09:30:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 3, group_size: 1 },
-  { id: "evt-33", name: "കൊളാഷ്", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Craft Center", scheduled_time: "2026-08-14T10:00:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Group", max_per_team: 1, group_size: 3 },
-  { id: "evt-34", name: "വോളി വേഡ്", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Linguistics Room", scheduled_time: "2026-08-14T10:30:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 3, group_size: 1 },
-  { id: "evt-35", name: "ആഡ് ക്രിയേഷൻ", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Media Studio", scheduled_time: "2026-08-14T11:00:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Group", max_per_team: 1, group_size: 3 },
-  { id: "evt-36", name: "ഇ-പോസ്റ്റർ", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Computer Lab 1", scheduled_time: "2026-08-14T11:30:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 2, group_size: 1 },
-  { id: "evt-37", name: "റീൽ മേക്കിംഗ്", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Digital Studio", scheduled_time: "2026-08-14T12:00:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Group", max_per_team: 1, group_size: 2 },
-  { id: "evt-38", name: "എക്കോ ക്വസ്റ്റ് ഇംഗ്ലീഷ്", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Seminar Room 2", scheduled_time: "2026-08-14T14:00:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 2, group_size: 1 },
-  { id: "evt-39", name: "കവിത റിവ്യൂ (ഇംഗ്ലീഷ്)", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Writing Room 3", scheduled_time: "2026-08-14T14:30:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 2, group_size: 1 },
-  { id: "evt-40", name: "ഇംലാഅ്", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Calligraphy Room", scheduled_time: "2026-08-14T15:00:00Z", max_judges: 3, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 2, group_size: 1 }
+  { id: "evt-15", name: "ഉപന്യാസം", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Writing Hall 1", scheduled_time: "2026-08-13T09:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 3, group_size: 1 },
+  { id: "evt-16", name: "ആർട്ടിക്കിൾ", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Writing Hall 2", scheduled_time: "2026-08-13T09:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 3, group_size: 1 },
+  { id: "evt-17", name: "മഖാല", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Writing Hall 1", scheduled_time: "2026-08-13T09:30:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 3, group_size: 1 },
+  { id: "evt-18", name: "വിവർത്തനം (അറബി-മലയാളം)", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Translation Lab", scheduled_time: "2026-08-13T10:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 2, group_size: 1 },
+  { id: "evt-19", name: "വിവർത്തനം (ഇംഗ്ലീഷ്-മലയാളം)", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Translation Lab", scheduled_time: "2026-08-13T10:30:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 2, group_size: 1 },
+  { id: "evt-20", name: "കവിതാ രചന മലയാളം", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Creative Studio", scheduled_time: "2026-08-13T11:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 3, group_size: 1 },
+  { id: "evt-21", name: "കഥാ രചന മലയാളം", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Creative Studio", scheduled_time: "2026-08-13T11:30:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 3, group_size: 1 },
+  { id: "evt-22", name: "ഇൻതിബാഖ്", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Writing Hall 2", scheduled_time: "2026-08-13T12:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 3, group_size: 1 },
+  { id: "evt-23", name: "മുദ്രാവാക്യ രചന", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Writing Hall 1", scheduled_time: "2026-08-13T13:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 3, group_size: 1 },
+  { id: "evt-24", name: "പിക് തോട്ട് (മലയാളം)", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Art Studio", scheduled_time: "2026-08-13T13:30:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 3, group_size: 1 },
+  { id: "evt-25", name: "സോഷ്യൽ ട്വീറ്റ് (മലയാളം)", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Digital Media Lab", scheduled_time: "2026-08-13T14:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 3, group_size: 1 },
+  { id: "evt-26", name: "കലിഗ്രഫി", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Calligraphy Studio", scheduled_time: "2026-08-13T14:30:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 3, group_size: 1 },
+  { id: "evt-27", name: "സ്പോട്ട് മാഗസിൻ", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Publication Workshop", scheduled_time: "2026-08-13T15:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Group", max_per_team: 1, group_size: 5 },
+  { id: "evt-28", name: "ഹിവാർ", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Discussion Room A", scheduled_time: "2026-08-13T15:30:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 3, group_size: 1 },
+  { id: "evt-29", name: "പെൻസിൽ ഡ്രോയിങ്", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Fine Arts Studio", scheduled_time: "2026-08-13T16:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 3, group_size: 1 },
+  { id: "evt-30", name: "ബുക് ടെസ്റ്റ്", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Library Hall", scheduled_time: "2026-08-13T16:30:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 2, group_size: 1 },
+  { id: "evt-31", name: "പോസ്റ്റർ ഡിസൈനിംഗ്", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Design Studio", scheduled_time: "2026-08-14T09:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 2, group_size: 1 },
+  { id: "evt-32", name: "ഫീച്ചർ റൈറ്റിംഗ്", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Journalism Lab", scheduled_time: "2026-08-14T09:30:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 3, group_size: 1 },
+  { id: "evt-33", name: "കൊളാഷ്", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Craft Center", scheduled_time: "2026-08-14T10:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Group", max_per_team: 1, group_size: 3 },
+  { id: "evt-34", name: "വോളി വേഡ്", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Linguistics Room", scheduled_time: "2026-08-14T10:30:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 3, group_size: 1 },
+  { id: "evt-35", name: "ആഡ് ക്രിയേഷൻ", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Media Studio", scheduled_time: "2026-08-14T11:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Group", max_per_team: 1, group_size: 3 },
+  { id: "evt-36", name: "ഇ-പോസ്റ്റർ", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Computer Lab 1", scheduled_time: "2026-08-14T11:30:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 2, group_size: 1 },
+  { id: "evt-37", name: "റീൽ മേക്കിംഗ്", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Digital Studio", scheduled_time: "2026-08-14T12:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Group", max_per_team: 1, group_size: 2 },
+  { id: "evt-38", name: "എക്കോ ക്വസ്റ്റ് ഇംഗ്ലീഷ്", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Seminar Room 2", scheduled_time: "2026-08-14T14:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 2, group_size: 1 },
+  { id: "evt-39", name: "കവിത റിവ്യൂ (ഇംഗ്ലീഷ്)", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Writing Room 3", scheduled_time: "2026-08-14T14:30:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 2, group_size: 1 },
+  { id: "evt-40", name: "ഇംലാഅ്", category: "Off-Stage", bucket: "HI_ZONE_CAMPUS", venue: "Calligraphy Room", scheduled_time: "2026-08-14T15:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", max_per_team: 2, group_size: 1 }
 ];
 
 const INITIAL_SEED_REGISTRATIONS: EventCandidate[] = [
@@ -461,6 +461,12 @@ export async function fetchEvents(): Promise<CompetitionEvent[]> {
 
     return eventsRes.data.map((e: any) => {
       const realTimeCount = countsMap.get(e.id) ?? Number(e.enrolled_count) ?? 0;
+      const jStatus = e.judge_status && typeof e.judge_status === "object" ? e.judge_status : {};
+      const locks = Array.isArray(e.locked_judges) ? e.locked_judges : (typeof e.locked_judges === "string" ? JSON.parse(e.locked_judges || "[]") : []);
+      const hasActiveJ2OrJ3 = Boolean(jStatus["2"] || jStatus["3"] || locks.includes(2) || locks.includes(3));
+      const parsedNum = Number(e.max_judges);
+      const effectiveMaxJudges = (!parsedNum || (parsedNum === 3 && !hasActiveJ2OrJ3)) ? 1 : Math.max(1, Math.min(3, parsedNum));
+
       return {
         id: e.id,
         name: e.name,
@@ -468,7 +474,7 @@ export async function fetchEvents(): Promise<CompetitionEvent[]> {
         bucket: e.bucket,
         venue: e.venue,
         scheduled_time: e.scheduled_time,
-        max_judges: e.max_judges,
+        max_judges: effectiveMaxJudges,
         status: e.status,
         enrolled_count: realTimeCount,
         event_type: e.event_type || "Individual",
@@ -477,7 +483,8 @@ export async function fetchEvents(): Promise<CompetitionEvent[]> {
         max_per_team: Number(e.max_per_team) || (e.event_type === "Group" ? 1 : (e.category === "Off-Stage" ? 3 : 2)),
         publish_sequence: typeof e.publish_sequence === "number" ? e.publish_sequence : typeof e.publish_sequence === "string" ? parseInt(e.publish_sequence, 10) : undefined,
         publication_status: e.publication_status,
-        locked_judges: Array.isArray(e.locked_judges) ? e.locked_judges : (typeof e.locked_judges === "string" ? JSON.parse(e.locked_judges || "[]") : []),
+        locked_judges: locks,
+        judge_status: jStatus,
       };
     });
   } catch (err) {
@@ -1804,15 +1811,16 @@ export async function insertEvent(event: CompetitionEvent): Promise<CompetitionE
 }
 
 /**
- * Update dynamic max judges count for an event in Supabase `events` table.
+ * Update dynamic max judges count for an event in Supabase `events` table (clamped 1 to 3).
  */
 export async function updateEventMaxJudges(eventId: string, maxJudges: number): Promise<boolean> {
   if (!isSupabaseConfigured()) return true;
   try {
     const supabase = createClient();
+    const clamped = Math.max(1, Math.min(3, maxJudges));
     const { error } = await supabase
       .from("events")
-      .update({ max_judges: Math.max(1, Math.min(5, maxJudges)) })
+      .update({ max_judges: clamped })
       .eq("id", eventId);
     if (error) {
       console.error("Failed to update max_judges:", error);
@@ -1826,46 +1834,106 @@ export async function updateEventMaxJudges(eventId: string, maxJudges: number): 
 }
 
 /**
- * Lock a judge slot (1, 2, 3...) in Supabase events table for real-time tablet presence.
+ * Update a judge slot status ('evaluating', 'submitted', 'available') in Supabase events table.
+ * Synchronizes both `judge_status` JSONB and `locked_judges` array.
  */
-export async function lockJudgeSlot(eventId: string, panelNumber: number): Promise<boolean> {
+export async function setJudgeSlotStatus(
+  eventId: string,
+  panelNumber: number,
+  status: 'evaluating' | 'submitted' | 'available'
+): Promise<boolean> {
   if (!isSupabaseConfigured()) return true;
   try {
     const supabase = createClient();
-    const { data: evt } = await supabase.from("events").select("locked_judges").eq("id", eventId).maybeSingle();
+    const { data: evt } = await supabase
+      .from("events")
+      .select("locked_judges, judge_status")
+      .eq("id", eventId)
+      .maybeSingle();
+
     let currentLocks: number[] = [];
     if (evt && Array.isArray(evt.locked_judges)) {
-      currentLocks = evt.locked_judges;
+      currentLocks = [...evt.locked_judges];
     }
-    if (!currentLocks.includes(panelNumber)) {
-      currentLocks.push(panelNumber);
+    const currentStatusMap = evt?.judge_status && typeof evt.judge_status === "object" ? { ...evt.judge_status } : {};
+
+    if (status === "evaluating") {
+      if (!currentLocks.includes(panelNumber)) currentLocks.push(panelNumber);
+      currentStatusMap[String(panelNumber)] = {
+        status: "evaluating",
+        updated_at: new Date().toISOString(),
+      };
+    } else if (status === "submitted") {
+      if (!currentLocks.includes(panelNumber)) currentLocks.push(panelNumber);
+      currentStatusMap[String(panelNumber)] = {
+        status: "submitted",
+        updated_at: new Date().toISOString(),
+      };
+    } else {
+      // available: release lock
+      currentLocks = currentLocks.filter((p) => p !== panelNumber);
+      delete currentStatusMap[String(panelNumber)];
     }
-    await supabase.from("events").update({ locked_judges: currentLocks }).eq("id", eventId);
+
+    await supabase.from("events").update({
+      locked_judges: currentLocks,
+      judge_status: currentStatusMap,
+    }).eq("id", eventId);
+
     return true;
   } catch (err) {
-    console.error("Error locking judge slot:", err);
+    console.error("Error updating judge slot status:", err);
     return false;
   }
+}
+
+/**
+ * Lock a judge slot (1, 2, 3) in Supabase events table for real-time tablet presence.
+ */
+export async function lockJudgeSlot(eventId: string, panelNumber: number): Promise<boolean> {
+  return setJudgeSlotStatus(eventId, panelNumber, "evaluating");
 }
 
 /**
  * Release a locked judge slot when judge leaves or changes slot.
  */
 export async function releaseJudgeSlot(eventId: string, panelNumber: number): Promise<boolean> {
-  if (!isSupabaseConfigured()) return true;
+  return setJudgeSlotStatus(eventId, panelNumber, "available");
+}
+
+/**
+ * Subscribe to real-time updates for an event's judge configuration and slot statuses.
+ */
+export function subscribeToEventJudgeUpdates(eventId: string, onChange: (event: any) => void): () => void {
+  if (!isSupabaseConfigured()) {
+    return () => {};
+  }
   try {
     const supabase = createClient();
-    const { data: evt } = await supabase.from("events").select("locked_judges").eq("id", eventId).maybeSingle();
-    let currentLocks: number[] = [];
-    if (evt && Array.isArray(evt.locked_judges)) {
-      currentLocks = evt.locked_judges;
-    }
-    const updatedLocks = currentLocks.filter((p) => p !== panelNumber);
-    await supabase.from("events").update({ locked_judges: updatedLocks }).eq("id", eventId);
-    return true;
+    const channelName = `realtime-event-judges-${eventId}-${Date.now()}`;
+    const channel = supabase
+      .channel(channelName)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "events", filter: `id=eq.${eventId}` },
+        (payload: any) => {
+          if (payload.new) {
+            onChange(payload.new);
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      try {
+        supabase.removeChannel(channel);
+      } catch (e) {
+        console.error("Error removing channel:", e);
+      }
+    };
   } catch (err) {
-    console.error("Error releasing judge slot:", err);
-    return false;
+    console.error("Error creating event judge subscription:", err);
+    return () => {};
   }
 }
 
@@ -1966,7 +2034,11 @@ export async function submitJudgeRawScores(
         .from("event_candidates")
         .update(updateFields)
         .eq("event_id", eventId)
-        .eq("candidate_id", candId);
+    }
+
+    if (scores.length > 0) {
+      const panel = scores[0]?.judgePanel || 1;
+      await setJudgeSlotStatus(eventId, panel, "submitted");
     }
 
     return true;

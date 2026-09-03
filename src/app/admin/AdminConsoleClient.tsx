@@ -2110,9 +2110,31 @@ export function AdminConsoleClient({
                                 >
                                   <td className="py-2.5 px-4 text-center font-bold text-zinc-400">{idx + 1}</td>
                                   <td className="py-2.5 px-4 text-left">
-                                    <div className="flex items-center gap-2">
+                                    <div className="flex items-center gap-2 flex-wrap">
                                       <span className="font-medium text-zinc-100">{evt.name}</span>
                                       <span className="text-zinc-400 text-xs">({evtZone})</span>
+                                      <div className="flex items-center gap-1.5 ml-2">
+                                        <span className="text-[10px] text-zinc-500 font-mono">Judges ({Math.max(1, Math.min(3, Number(evt.max_judges) || 1))}):</span>
+                                        {Array.from({ length: Math.max(1, Math.min(3, Number(evt.max_judges) || 1)) }, (_, i) => i + 1).map((p) => {
+                                          const st = evt.judge_status?.[String(p)]?.status;
+                                          const isLck = evt.locked_judges?.includes(p);
+                                          return (
+                                            <span
+                                              key={p}
+                                              className={cn(
+                                                "px-1.5 py-0.5 rounded text-[9px] font-extrabold font-mono uppercase border",
+                                                st === "submitted"
+                                                  ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/30"
+                                                  : st === "evaluating" || isLck
+                                                  ? "bg-amber-500/15 text-amber-400 border-amber-500/30"
+                                                  : "bg-zinc-900 text-zinc-500 border-zinc-800"
+                                              )}
+                                            >
+                                              J{p}: {st === "submitted" ? "Submitted" : st === "evaluating" || isLck ? "Evaluating" : "Ready"}
+                                            </span>
+                                          );
+                                        })}
+                                      </div>
                                     </div>
                                   </td>
                                   <td className="py-2.5 px-4 text-left text-zinc-300">{evt.venue || "Main Stage"}</td>
@@ -2171,22 +2193,40 @@ export function AdminConsoleClient({
                                                 </tr>
                                               </thead>
                                               <tbody className="divide-y divide-zinc-800/80">
-                                                {calculated.map((cand) => (
-                                                  <tr key={cand.id} className="border-b border-zinc-800/80 hover:bg-zinc-900/40">
-                                                    <td className="py-2 px-3 text-center font-bold text-zinc-300">
-                                                      {cand.rank ? `#${cand.rank}` : "-"}
-                                                    </td>
-                                                    <td className="py-2 px-3 text-left font-medium text-zinc-100">
-                                                      {formatCandidateNameWithPlace(cand.candidate_name, cand.place)}
-                                                    </td>
-                                                    <td className="py-2 px-3 text-left text-zinc-300 font-bold">{cand.chest_number}</td>
-                                                    <td className="py-2 px-3 text-left text-zinc-300">{cand.team_name}</td>
-                                                    <td className="py-2 px-3 text-right font-bold text-zinc-200">{cand.marks}</td>
-                                                    <td className="py-2 px-3 text-center text-[#86f5f6] font-bold">{cand.grade || "N/G"}</td>
-                                                    <td className="py-2 px-3 text-right text-[#f5f8a9] font-bold">+{cand.positionPoints}</td>
-                                                    <td className="py-2 px-3 text-right text-[#86f5f6] font-extrabold">{cand.totalPoints} Pts</td>
-                                                  </tr>
-                                                ))}
+                                                {calculated.map((cand) => {
+                                                  const origReg = evtRegs.find((r) => r.candidate_id === cand.id || String(r.id) === cand.id || (r.chest_number && r.chest_number === cand.chest_number));
+                                                  const rawScoresList = [
+                                                    origReg?.mark_judge_1 !== undefined && origReg?.mark_judge_1 !== null ? `J1:${origReg.mark_judge_1}` : null,
+                                                    origReg?.mark_judge_2 !== undefined && origReg?.mark_judge_2 !== null ? `J2:${origReg.mark_judge_2}` : null,
+                                                    origReg?.mark_judge_3 !== undefined && origReg?.mark_judge_3 !== null ? `J3:${origReg.mark_judge_3}` : null,
+                                                  ].filter(Boolean);
+
+                                                  return (
+                                                    <tr key={cand.id} className="border-b border-zinc-800/80 hover:bg-zinc-900/40">
+                                                      <td className="py-2 px-3 text-center font-bold text-zinc-300">
+                                                        {cand.rank ? `#${cand.rank}` : "-"}
+                                                      </td>
+                                                      <td className="py-2 px-3 text-left font-medium text-zinc-100">
+                                                        {formatCandidateNameWithPlace(cand.candidate_name, cand.place)}
+                                                      </td>
+                                                      <td className="py-2 px-3 text-left text-zinc-300 font-bold">{cand.chest_number}</td>
+                                                      <td className="py-2 px-3 text-left text-zinc-300">{cand.team_name}</td>
+                                                      <td className="py-2 px-3 text-right">
+                                                        <div className="flex flex-col items-end">
+                                                          <span className="font-extrabold text-white">{cand.marks} <span className="text-[10px] text-zinc-500 font-normal">(Avg)</span></span>
+                                                          {rawScoresList.length > 1 && (
+                                                            <span className="text-[9px] text-zinc-400 font-mono">
+                                                              {rawScoresList.join(" | ")}
+                                                            </span>
+                                                          )}
+                                                        </div>
+                                                      </td>
+                                                      <td className="py-2 px-3 text-center text-[#86f5f6] font-bold">{cand.grade || "N/G"}</td>
+                                                      <td className="py-2 px-3 text-right text-[#f5f8a9] font-bold">+{cand.positionPoints}</td>
+                                                      <td className="py-2 px-3 text-right text-[#86f5f6] font-extrabold">{cand.totalPoints} Pts</td>
+                                                    </tr>
+                                                  );
+                                                })}
                                               </tbody>
                                             </table>
                                           </div>
@@ -2275,7 +2315,33 @@ export function AdminConsoleClient({
                                     )}
                                   >
                                     <td className="py-2.5 px-4 text-center font-bold text-zinc-400">{idx + 1}</td>
-                                    <td className="py-2.5 px-4 text-left font-medium text-zinc-100">{evt.name}</td>
+                                    <td className="py-2.5 px-4 text-left font-medium text-zinc-100">
+                                      <div className="flex items-center gap-2 flex-wrap">
+                                        <span>{evt.name}</span>
+                                        <div className="flex items-center gap-1.5 ml-2">
+                                          <span className="text-[10px] text-zinc-500 font-mono">Judges ({Math.max(1, Math.min(3, Number(evt.max_judges) || 1))}):</span>
+                                          {Array.from({ length: Math.max(1, Math.min(3, Number(evt.max_judges) || 1)) }, (_, i) => i + 1).map((p) => {
+                                            const st = evt.judge_status?.[String(p)]?.status;
+                                            const isLck = evt.locked_judges?.includes(p);
+                                            return (
+                                              <span
+                                                key={p}
+                                                className={cn(
+                                                  "px-1.5 py-0.5 rounded text-[9px] font-extrabold font-mono uppercase border",
+                                                  st === "submitted"
+                                                    ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/30"
+                                                    : st === "evaluating" || isLck
+                                                    ? "bg-amber-500/15 text-amber-400 border-amber-500/30"
+                                                    : "bg-zinc-900 text-zinc-500 border-zinc-800"
+                                                )}
+                                              >
+                                                J{p}: {st === "submitted" ? "Submitted" : st === "evaluating" || isLck ? "Evaluating" : "Ready"}
+                                              </span>
+                                            );
+                                          })}
+                                        </div>
+                                      </div>
+                                    </td>
                                     <td className="py-2.5 px-4 text-left text-zinc-300">{evtZone}</td>
                                     <td className="py-2.5 px-4 text-left">
                                       <span className={cn("text-xs font-bold font-mono", isPub ? "text-emerald-400" : "text-[#86f5f6]")}>
@@ -2346,22 +2412,40 @@ export function AdminConsoleClient({
                                                   </tr>
                                                 </thead>
                                                 <tbody className="divide-y divide-zinc-800/80">
-                                                  {calculated.map((cand) => (
-                                                    <tr key={cand.id} className="border-b border-zinc-800/80 hover:bg-zinc-900/40">
-                                                      <td className="py-2 px-3 text-center font-bold text-zinc-300">
-                                                        {cand.rank ? `#${cand.rank}` : "-"}
-                                                      </td>
-                                                      <td className="py-2 px-3 text-left font-medium text-zinc-100">
-                                                        {formatCandidateNameWithPlace(cand.candidate_name, cand.place)}
-                                                      </td>
-                                                      <td className="py-2 px-3 text-left text-zinc-300 font-bold">{cand.chest_number}</td>
-                                                      <td className="py-2 px-3 text-left text-zinc-300">{cand.team_name}</td>
-                                                      <td className="py-2 px-3 text-right font-bold text-zinc-200">{cand.marks}</td>
-                                                      <td className="py-2 px-3 text-center text-[#86f5f6] font-bold">{cand.grade || "N/G"}</td>
-                                                      <td className="py-2 px-3 text-right text-[#f5f8a9] font-bold">+{cand.positionPoints}</td>
-                                                      <td className="py-2 px-3 text-right text-[#86f5f6] font-extrabold">{cand.totalPoints} Pts</td>
-                                                    </tr>
-                                                  ))}
+                                                  {calculated.map((cand) => {
+                                                    const origReg = evtRegs.find((r) => r.candidate_id === cand.id || String(r.id) === cand.id || (r.chest_number && r.chest_number === cand.chest_number));
+                                                    const rawScoresList = [
+                                                      origReg?.mark_judge_1 !== undefined && origReg?.mark_judge_1 !== null ? `J1:${origReg.mark_judge_1}` : null,
+                                                      origReg?.mark_judge_2 !== undefined && origReg?.mark_judge_2 !== null ? `J2:${origReg.mark_judge_2}` : null,
+                                                      origReg?.mark_judge_3 !== undefined && origReg?.mark_judge_3 !== null ? `J3:${origReg.mark_judge_3}` : null,
+                                                    ].filter(Boolean);
+
+                                                    return (
+                                                      <tr key={cand.id} className="border-b border-zinc-800/80 hover:bg-zinc-900/40">
+                                                        <td className="py-2 px-3 text-center font-bold text-zinc-300">
+                                                          {cand.rank ? `#${cand.rank}` : "-"}
+                                                        </td>
+                                                        <td className="py-2 px-3 text-left font-medium text-zinc-100">
+                                                          {formatCandidateNameWithPlace(cand.candidate_name, cand.place)}
+                                                        </td>
+                                                        <td className="py-2 px-3 text-left text-zinc-300 font-bold">{cand.chest_number}</td>
+                                                        <td className="py-2 px-3 text-left text-zinc-300">{cand.team_name}</td>
+                                                        <td className="py-2 px-3 text-right">
+                                                          <div className="flex flex-col items-end">
+                                                            <span className="font-extrabold text-white">{cand.marks} <span className="text-[10px] text-zinc-500 font-normal">(Avg)</span></span>
+                                                            {rawScoresList.length > 1 && (
+                                                              <span className="text-[9px] text-zinc-400 font-mono">
+                                                                {rawScoresList.join(" | ")}
+                                                              </span>
+                                                            )}
+                                                          </div>
+                                                        </td>
+                                                        <td className="py-2 px-3 text-center text-[#86f5f6] font-bold">{cand.grade || "N/G"}</td>
+                                                        <td className="py-2 px-3 text-right text-[#f5f8a9] font-bold">+{cand.positionPoints}</td>
+                                                        <td className="py-2 px-3 text-right text-[#86f5f6] font-extrabold">{cand.totalPoints} Pts</td>
+                                                      </tr>
+                                                    );
+                                                  })}
                                                 </tbody>
                                               </table>
                                             </div>
