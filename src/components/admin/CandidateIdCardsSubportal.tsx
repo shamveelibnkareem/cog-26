@@ -2,7 +2,9 @@
 
 import { useState, useMemo, useEffect } from "react";
 import { QRCodeSVG } from "qrcode.react";
-import { X, Printer, Search, CreditCard, QrCode } from "lucide-react";
+import { X, Printer, Search, CreditCard, QrCode, Download, Loader2 } from "lucide-react";
+import JSZip from "jszip";
+import html2canvas from "html2canvas";
 import { cn, formatCandidateNameWithPlace } from "@/lib/utils";
 import { Candidate, Team } from "@/lib/types";
 
@@ -49,6 +51,9 @@ export function CandidateIdCardsSubportal({
   const [selectedSection, setSelectedSection] = useState<"ALL" | "Hizone" | "Pzone" | "Dzone">("ALL");
   const [selectedTeam, setSelectedTeam] = useState<string>("ALL");
   const [imgErrorMap, setImgErrorMap] = useState<Record<string, boolean>>({});
+  const [isExportingZip, setIsExportingZip] = useState(false);
+  const [exportProgress, setExportProgress] = useState<{ current: number; total: number } | null>(null);
+  const [downloadingCardId, setDownloadingCardId] = useState<string | null>(null);
 
   useEffect(() => {
     if (isOpen) {
@@ -131,6 +136,101 @@ export function CandidateIdCardsSubportal({
     window.print();
   };
 
+  const handleExportZip = async () => {
+    if (filteredCards.length === 0 || isExportingZip) return;
+    setIsExportingZip(true);
+    setExportProgress({ current: 0, total: filteredCards.length });
+
+    try {
+      const zip = new JSZip();
+      const folder = zip.folder("cognizium-id-cards") || zip;
+
+      for (let i = 0; i < filteredCards.length; i++) {
+        const card = filteredCards[i];
+        setExportProgress({ current: i + 1, total: filteredCards.length });
+
+        const cardEl = document.getElementById(`id-card-${card.id}`);
+        if (!cardEl) continue;
+
+        const canvas = await html2canvas(cardEl, {
+          scale: 3,
+          useCORS: true,
+          allowTaint: true,
+          backgroundColor: "#0d0f12",
+          logging: false,
+          imageTimeout: 6000,
+          ignoreElements: (element) => element.classList.contains("no-print"),
+        });
+
+        const dataUrl = canvas.toDataURL("image/jpeg", 0.95);
+        const base64Data = dataUrl.split(",")[1];
+        if (!base64Data) continue;
+
+        const safeChest = (card.chestNumber || `CAND_${i + 1}`).replace(/[^a-zA-Z0-9_-]/g, "_");
+        const safeName = (card.name || "Candidate").replace(/[^a-zA-Z0-9_-]/g, "_");
+        const filename = `${safeChest}_${safeName}.jpg`;
+
+        folder.file(filename, base64Data, { base64: true });
+      }
+
+      const content = await zip.generateAsync({
+        type: "blob",
+        compression: "DEFLATE",
+        compressionOptions: { level: 6 },
+      });
+
+      const downloadUrl = URL.createObjectURL(content);
+      const link = document.createElement("a");
+      const sectionTag = selectedSection !== "ALL" ? `-${selectedSection.toLowerCase()}` : "";
+      const teamTag = selectedTeam !== "ALL" ? `-${selectedTeam.toLowerCase().replace(/[^a-z0-9]/g, "")}` : "";
+      link.href = downloadUrl;
+      link.download = `cognizium-id-cards${sectionTag}${teamTag}.zip`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(downloadUrl);
+    } catch (err: any) {
+      console.error("Failed to export ID cards to ZIP:", err);
+      alert(`Export failed: ${err?.message || "Unknown error"}`);
+    } finally {
+      setIsExportingZip(false);
+      setExportProgress(null);
+    }
+  };
+
+  const handleDownloadSingleCard = async (card: IdCardData) => {
+    if (downloadingCardId || isExportingZip) return;
+    setDownloadingCardId(card.id);
+    try {
+      const cardEl = document.getElementById(`id-card-${card.id}`);
+      if (!cardEl) return;
+
+      const canvas = await html2canvas(cardEl, {
+        scale: 3,
+        useCORS: true,
+        allowTaint: true,
+        backgroundColor: "#0d0f12",
+        logging: false,
+        imageTimeout: 6000,
+        ignoreElements: (element) => element.classList.contains("no-print"),
+      });
+
+      const dataUrl = canvas.toDataURL("image/jpeg", 0.95);
+      const link = document.createElement("a");
+      const safeChest = (card.chestNumber || "CAND").replace(/[^a-zA-Z0-9_-]/g, "_");
+      const safeName = (card.name || "Candidate").replace(/[^a-zA-Z0-9_-]/g, "_");
+      link.href = dataUrl;
+      link.download = `${safeChest}_${safeName}.jpg`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    } catch (err: any) {
+      console.error("Error downloading single card:", err);
+    } finally {
+      setDownloadingCardId(null);
+    }
+  };
+
   if (!isOpen) return null;
 
   return (
@@ -193,17 +293,44 @@ export function CandidateIdCardsSubportal({
             </p>
           </div>
 
-          <div className="flex items-center gap-3 w-full md:w-auto justify-between md:justify-end">
+          <div className="flex items-center gap-2.5 w-full md:w-auto justify-between md:justify-end flex-wrap">
+            {/* Export all filtered cards as ZIP */}
+            <button
+              onClick={handleExportZip}
+              disabled={filteredCards.length === 0 || isExportingZip}
+              className="px-5 py-2.5 rounded-xl font-extrabold text-xs bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black transition-all hover:scale-105 flex items-center gap-2 shadow-lg disabled:opacity-50 disabled:hover:scale-100 cursor-pointer"
+              title="Download all filtered ID cards as high-resolution JPEG images inside a ZIP archive"
+            >
+              {isExportingZip ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin text-black" />
+                  <span>
+                    Exporting {exportProgress ? `(${exportProgress.current}/${exportProgress.total})` : "..."}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <Download className="w-4 h-4 text-black" />
+                  <span>Export as ZIP ({filteredCards.length})</span>
+                </>
+              )}
+            </button>
+
+            {/* Print fallback button */}
             <button
               onClick={handlePrint}
-              disabled={filteredCards.length === 0}
-              className="px-5 py-2.5 rounded-xl font-extrabold text-xs bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black transition-all hover:scale-105 flex items-center gap-2 shadow-lg disabled:opacity-50"
+              disabled={filteredCards.length === 0 || isExportingZip}
+              className="px-4 py-2.5 rounded-xl font-bold text-xs bg-zinc-900 hover:bg-zinc-800 text-zinc-300 hover:text-white border border-zinc-800 transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
+              title="Print ID Badges via Browser Print Dialog"
             >
-              <Printer className="w-4 h-4 text-black" /> Print All ID Cards ({filteredCards.length})
+              <Printer className="w-4 h-4 text-zinc-400" />
+              <span className="hidden sm:inline">Print</span>
             </button>
+
             <button
               onClick={onClose}
-              className="p-2.5 rounded-xl bg-zinc-900 text-zinc-400 hover:text-white hover:bg-zinc-800 border border-zinc-800 transition-colors"
+              disabled={isExportingZip}
+              className="p-2.5 rounded-xl bg-zinc-900 text-zinc-400 hover:text-white hover:bg-zinc-800 border border-zinc-800 transition-colors cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
@@ -280,53 +407,89 @@ export function CandidateIdCardsSubportal({
                 return (
                   <div
                     key={card.id}
-                    className="id-card-badge printable-id-card w-[2.9in] h-[4.1in] bg-[#0a0a0a] border border-[#86f5f6]/30 rounded-3xl p-5 flex flex-col justify-between items-center text-center relative overflow-hidden shadow-2xl font-sans"
+                    id={`id-card-${card.id}`}
+                    className="group id-card-badge printable-id-card w-[2.9in] h-[4.1in] bg-gradient-to-b from-[#0d0f12] via-[#08090b] to-[#0d0f12] border border-[#86f5f6]/35 rounded-[24px] p-4 flex flex-col justify-between items-center text-center relative overflow-hidden shadow-2xl font-sans select-none"
                   >
-                    {/* Top Branding & Candidate Header */}
+                    {/* Hover Single Card Download (No Print) */}
+                    <button
+                      type="button"
+                      onClick={() => handleDownloadSingleCard(card)}
+                      disabled={downloadingCardId === card.id || isExportingZip}
+                      className="no-print absolute top-2.5 right-2.5 p-1.5 rounded-lg bg-zinc-900/90 hover:bg-[#86f5f6] text-zinc-400 hover:text-black border border-zinc-800 transition-all opacity-0 group-hover:opacity-100 cursor-pointer shadow-md z-10 disabled:opacity-50"
+                      title="Download this card as high-res JPEG"
+                    >
+                      {downloadingCardId === card.id ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin text-[#86f5f6]" />
+                      ) : (
+                        <Download className="w-3.5 h-3.5" />
+                      )}
+                    </button>
+
+                    {/* 1. TOP SECTION: Branding & Badge Credentials */}
                     <div className="w-full flex flex-col items-center">
+                      {/* Lanyard punch hole accent */}
+                      <div className="w-8 h-1 rounded-full bg-zinc-800/80 mx-auto -mt-0.5 mb-1.5 opacity-60" />
+
                       {!imgErrorMap[card.id] ? (
                         /* eslint-disable-next-line @next/next/no-img-element */
                         <img
                           src="/title.webp"
                           alt="Cognizium Title"
+                          crossOrigin="anonymous"
                           onError={() => setImgErrorMap((prev) => ({ ...prev, [card.id]: true }))}
-                          className="h-8 max-w-[130px] object-contain mx-auto"
+                          className="h-7 max-w-[125px] object-contain mx-auto"
                         />
                       ) : (
-                        <div className="w-8 h-8 rounded-xl bg-[#86f5f6]/10 border border-[#86f5f6]/30 flex items-center justify-center text-[#86f5f6] mx-auto shadow-sm">
-                          <QrCode className="w-4 h-4" />
+                        <div className="w-7 h-7 rounded-xl bg-[#86f5f6]/10 border border-[#86f5f6]/30 flex items-center justify-center text-[#86f5f6] mx-auto shadow-sm">
+                          <QrCode className="w-3.5 h-3.5" />
                         </div>
                       )}
 
-                      {/* Subtitle */}
-                      <span className="text-[10px] font-mono font-bold tracking-[0.25em] text-[#86f5f6] uppercase block mt-1">
-                        OFFICIAL QR PASS
-                      </span>
+                      {/* Official Pass & Zone Pill */}
+                      <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#86f5f6]/10 border border-[#86f5f6]/25 text-[#86f5f6] text-[8.5px] font-mono font-bold tracking-[0.2em] uppercase mt-1">
+                        <span>OFFICIAL PASS</span>
+                        {card.section && (
+                          <>
+                            <span className="text-zinc-600">•</span>
+                            <span>{card.section.toUpperCase()}</span>
+                          </>
+                        )}
+                      </div>
+                    </div>
 
+                    {/* 2. MIDDLE SECTION: Candidate Profile & Chest Number */}
+                    <div className="w-full flex flex-col items-center px-1 my-auto">
                       {/* Candidate Name & Place */}
-                      <h3 className="font-extrabold text-base text-white tracking-tight leading-snug px-1 mt-2 uppercase max-h-12 overflow-hidden text-ellipsis line-clamp-2">
+                      <h3 className="font-black text-[14px] text-white tracking-tight leading-snug px-1 uppercase line-clamp-2">
                         {displayNameWithPlace}
                       </h3>
 
                       {/* Team Name */}
-                      <span className="text-xs font-mono font-bold text-[#f5f8a9] uppercase tracking-wider block mt-1">
+                      <div className="text-[11px] font-mono font-extrabold text-[#f5f8a9] uppercase tracking-wider mt-1">
                         {card.teamName}
-                      </span>
+                      </div>
 
-                      {/* Chest Number */}
-                      <div className="text-xs font-mono text-zinc-400 mt-1">
-                        Chest No: <strong className="text-white font-bold tracking-wider">{card.chestNumber}</strong>
+                      {/* Chest Number Credential Pill */}
+                      <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-zinc-900/90 border border-zinc-700/70 text-xs font-mono mt-1.5 shadow-sm">
+                        <span className="text-zinc-400 text-[10px] uppercase tracking-wider font-semibold">Chest:</span>
+                        <span className="text-white font-black tracking-widest text-xs">{card.chestNumber}</span>
                       </div>
                     </div>
 
-                    {/* Central Large QR Code Container */}
-                    <div className="bg-white p-3.5 rounded-3xl mx-auto my-1 border border-[#86f5f6]/30 shadow-lg flex items-center justify-center shrink-0">
-                      <QRCodeSVG
-                        value={card.qrPayload}
-                        size={135}
-                        level="H"
-                        includeMargin={false}
-                      />
+                    {/* 3. BOTTOM SECTION: Proportional QR Code & Scan Prompt */}
+                    <div className="w-full flex flex-col items-center">
+                      <div className="bg-white p-2.5 rounded-2xl mx-auto border-2 border-[#86f5f6]/35 shadow-xl flex items-center justify-center shrink-0">
+                        <QRCodeSVG
+                          value={card.qrPayload}
+                          size={106}
+                          level="M"
+                          includeMargin={false}
+                        />
+                      </div>
+
+                      <div className="text-[8px] font-mono text-zinc-500 uppercase tracking-widest mt-1.5">
+                        Scan for Venue Check-in
+                      </div>
                     </div>
                   </div>
                 );
