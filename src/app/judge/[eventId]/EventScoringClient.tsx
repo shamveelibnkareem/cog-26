@@ -28,6 +28,7 @@ import {
   Plus,
   Minus,
   Unlock,
+  Eye,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
@@ -93,12 +94,14 @@ interface EventScoringClientProps {
   eventId: string;
   initialEvent: CompetitionEvent | null;
   initialEventCandidates: EventCandidate[];
+  initialJudgePanel?: number;
 }
 
 export function EventScoringClient({
   eventId,
   initialEvent,
   initialEventCandidates,
+  initialJudgePanel,
 }: EventScoringClientProps) {
   const [event, setEvent] = useState<CompetitionEvent | null>(initialEvent);
   const [eventCandidates, setEventCandidates] = useState<EventCandidate[]>(initialEventCandidates);
@@ -112,31 +115,67 @@ export function EventScoringClient({
   // Locked judge slots across tablets for real-time presence isolation
   const [lockedJudges, setLockedJudges] = useState<number[]>(initialEvent?.locked_judges || []);
 
-  // Active Judge Panel state for this tablet (1, 2, or 3)
-  const [activeJudgePanel, setActiveJudgePanel] = useState<number>(1);
+  // Active Judge Panel state for this tablet (1, 2, or 3) - eager initialization from URL/localStorage
+  const [activeJudgePanel, setActiveJudgePanel] = useState<number>(() => {
+    if (typeof initialJudgePanel === "number" && initialJudgePanel >= 1 && initialJudgePanel <= 3) {
+      return initialJudgePanel;
+    }
+    if (typeof window !== "undefined") {
+      const urlParams = new URLSearchParams(window.location.search);
+      const q = urlParams.get("panel");
+      const saved = q || localStorage.getItem(`cognizium_judge_panel_${eventId}`);
+      if (saved) {
+        const p = parseInt(saved, 10);
+        if (!isNaN(p) && p >= 1 && p <= 3) return p;
+      }
+    }
+    return 1;
+  });
 
-  const initialPanelStatus = initialEvent?.judge_status?.[String(activeJudgePanel)]?.status;
+  const initialPanelStatus = (initialEvent?.judge_status?.[String(activeJudgePanel)]?.status)?.toLowerCase();
+  const hasInitialMarksForActivePanel = initialEventCandidates.some((c) => {
+    const m = (c as any)[`mark_judge_${activeJudgePanel}`];
+    return typeof m === "number" && !isNaN(m) && m > 0;
+  });
+
   const initialReadOnly =
     initialPanelStatus === "submitted" ||
     initialPanelStatus === "closed" ||
-    (initialPanelStatus !== "evaluating" &&
-      initialEvent?.status !== "live" &&
-      (initialEvent?.status === "completed" ||
-        initialEvent?.status === "PUBLISHED" ||
-        initialEvent?.status === "SUBMITTED" ||
-        initialEvent?.publication_status === "published"));
+    (hasInitialMarksForActivePanel && initialPanelStatus !== "evaluating") ||
+    (initialEvent?.status === "completed" ||
+      initialEvent?.status === "PUBLISHED" ||
+      initialEvent?.status === "SUBMITTED" ||
+      initialEvent?.publication_status === "published");
 
   const [isSubmitted, setIsSubmitted] = useState<boolean>(initialReadOnly);
+
+  // Authoritative check if active panel has persisted candidate marks in the database
+  const hasCandidateMarksForActivePanel = useMemo(() => {
+    return eventCandidates.some((c) => {
+      const m = (c as any)[`mark_judge_${activeJudgePanel}`];
+      return typeof m === "number" && !isNaN(m) && m > 0;
+    });
+  }, [eventCandidates, activeJudgePanel]);
 
   // Authoritative read-only determination for current active judge
   const liveJudgeStatus = event?.judge_status?.[String(activeJudgePanel)]?.status;
   const isCurrentJudgeSubmitted = useMemo(() => {
-    // 1. If live judge_status explicitly marks this panel as 'submitted' or 'closed', lock it
+    // 1. If live judge_status is explicitly 'evaluating' (e.g. Admin unlocked the event), allow editing unless locally submitted
+    if (liveJudgeStatus === "evaluating") {
+      return isSubmitted;
+    }
+
+    // 2. If live judge_status explicitly marks this panel as 'submitted' or 'closed', lock it strictly into Read-Only
     if (liveJudgeStatus === "submitted" || liveJudgeStatus === "closed") {
       return true;
     }
 
-    // 2. If event has reached terminal/published/submitted state, lock it
+    // 3. If candidate rows already contain submitted marks for this panel and panel is not evaluating, lock it
+    if (hasCandidateMarksForActivePanel) {
+      return true;
+    }
+
+    // 4. If event has reached terminal/published/submitted state, lock it
     if (
       event?.status === "completed" ||
       event?.status === "PUBLISHED" ||
@@ -146,14 +185,9 @@ export function EventScoringClient({
       return true;
     }
 
-    // 3. If live judge_status is 'evaluating' or event status is 'live', explicitly UNLOCK it
-    if (liveJudgeStatus === "evaluating" || event?.status === "live") {
-      return false;
-    }
-
-    // 4. Fallback to local submission state
+    // 5. Fallback to local submission state
     return isSubmitted;
-  }, [liveJudgeStatus, event?.status, event?.publication_status, isSubmitted]);
+  }, [liveJudgeStatus, hasCandidateMarksForActivePanel, event?.status, event?.publication_status, isSubmitted]);
 
   // Gateway Modal State: forces selection before entering scoring grid if not set
   const [showProfileGatewayModal, setShowProfileGatewayModal] = useState<boolean>(false);
@@ -167,16 +201,29 @@ export function EventScoringClient({
     if (typeof window !== "undefined") {
       const urlParams = new URLSearchParams(window.location.search);
       const queryPanel = urlParams.get("panel");
-      const savedPanelStr = queryPanel || localStorage.getItem(`cognizium_judge_panel_${eventId}`);
+      const savedPanelStr =
+        (typeof initialJudgePanel === "number" ? String(initialJudgePanel) : null) ||
+        queryPanel ||
+        localStorage.getItem(`cognizium_judge_panel_${eventId}`);
 
       if (savedPanelStr) {
         const savedPanel = parseInt(savedPanelStr, 10);
         if (!isNaN(savedPanel) && savedPanel >= 1 && savedPanel <= 3) {
-          const slotStatus = initialEvent?.judge_status?.[String(savedPanel)]?.status;
-          const isSlotLocked = initialEvent?.locked_judges?.includes(savedPanel);
+          const slotStatus = (event?.judge_status?.[String(savedPanel)]?.status ?? initialEvent?.judge_status?.[String(savedPanel)]?.status)?.toLowerCase();
+          const isSlotLocked = event?.locked_judges?.includes(savedPanel) ?? initialEvent?.locked_judges?.includes(savedPanel);
+          const hasSavedPanelMarks = initialEventCandidates.some((c) => {
+            const m = (c as any)[`mark_judge_${savedPanel}`];
+            return typeof m === "number" && !isNaN(m) && m > 0;
+          });
 
-          // If opening without explicit query param and slot is taken, prompt selection
-          if (!queryPanel && (slotStatus === "evaluating" || isSlotLocked)) {
+          // If slot is closed by admin, open gateway modal
+          if (slotStatus === "closed") {
+            setShowProfileGatewayModal(true);
+            return;
+          }
+
+          // If opening without explicit query param or initialJudgePanel and slot is evaluating by another device
+          if (!queryPanel && !initialJudgePanel && (slotStatus === "evaluating" || isSlotLocked)) {
             setShowProfileGatewayModal(true);
             return;
           }
@@ -184,10 +231,17 @@ export function EventScoringClient({
           hasClaimedSlotOnMountRef.current = true;
           setActiveJudgePanel(savedPanel);
           setShowProfileGatewayModal(false);
-          // Instant claim slot in Supabase for this active session via Server Action
-          setJudgeSlotStatusAction(eventId, savedPanel, "evaluating").catch(() => {
-            lockJudgeSlot(eventId, savedPanel);
-          });
+
+          // CRITICAL: If slot is already submitted or has marks, strictly preserve Read-Only!
+          // NEVER overwrite a submitted slot with 'evaluating' on re-mount or route transition!
+          if (slotStatus === "submitted" || (hasSavedPanelMarks && slotStatus !== "evaluating")) {
+            setIsSubmitted(true);
+          } else {
+            // Instant claim slot in Supabase for this active session via Server Action
+            setJudgeSlotStatusAction(eventId, savedPanel, "evaluating").catch(() => {
+              lockJudgeSlot(eventId, savedPanel);
+            });
+          }
         } else {
           setShowProfileGatewayModal(true);
         }
@@ -195,7 +249,7 @@ export function EventScoringClient({
         setShowProfileGatewayModal(true);
       }
     }
-  }, [eventId]);
+  }, [eventId, initialJudgePanel]);
 
   // Real-time synchronization of event configuration and judge presence
   useEffect(() => {
@@ -232,8 +286,9 @@ export function EventScoringClient({
       } else if (
         currentPanelStatus === "evaluating" ||
         currentPanelStatus === "available" ||
-        updatedEvt.status === "live"
+        currentPanelStatus === "ready"
       ) {
+        // Only unlock if slot itself was explicitly reset/unlocked by Admin
         setIsSubmitted(false);
       }
     });
@@ -285,13 +340,31 @@ export function EventScoringClient({
   // Selecting a profile slot from the Gateway Modal
   const handleSelectProfile = async (panel: number) => {
     const slotKey = String(panel);
-    const statusEntry = event?.judge_status?.[slotKey];
+    const statusEntry = event?.judge_status?.[slotKey] ?? initialEvent?.judge_status?.[slotKey];
     const isLocked = lockedJudges.includes(panel);
+    const hasPanelMarks = initialEventCandidates.some((c) => {
+      const m = (c as any)[`mark_judge_${panel}`];
+      return typeof m === "number" && !isNaN(m) && m > 0;
+    });
+
     if (statusEntry?.status === "closed") {
       alert(`Judge ${panel} has been closed by the administration.`);
       return;
     }
-    if (statusEntry?.status === "evaluating" || statusEntry?.status === "submitted" || isLocked) {
+
+    // REVIEW NAVIGATION: If slot is already submitted or has marks, open directly in Read-Only review mode!
+    if (statusEntry?.status === "submitted" || (hasPanelMarks && statusEntry?.status !== "evaluating")) {
+      setActiveJudgePanel(panel);
+      setIsSubmitted(true);
+      if (typeof window !== "undefined") {
+        localStorage.setItem(`cognizium_judge_panel_${eventId}`, String(panel));
+        localStorage.setItem("cognizium_judge_panel", String(panel));
+      }
+      setShowProfileGatewayModal(false);
+      return;
+    }
+
+    if (statusEntry?.status === "evaluating" || isLocked) {
       alert(`Judge ${panel} is already claimed by another device. Please select an available slot.`);
       return;
     }
@@ -670,7 +743,7 @@ export function EventScoringClient({
                 const isClosed = statusEntry?.status === "closed";
                 const isEvaluating = (statusEntry?.status === "evaluating" || isLockedInArr) && !isThisDevice && !isClosed;
                 const isSubmittedSlot = statusEntry?.status === "submitted";
-                const isBlocked = isEvaluating || isSubmittedSlot || isClosed;
+                const isBlocked = isEvaluating || isClosed;
 
                 return (
                   <button
@@ -683,6 +756,8 @@ export function EventScoringClient({
                         ? "bg-rose-500/5 border-rose-500/30 opacity-70 cursor-not-allowed text-zinc-500"
                         : isBlocked
                         ? "bg-zinc-900/40 border-zinc-800/60 opacity-60 cursor-not-allowed text-zinc-500"
+                        : isSubmittedSlot
+                        ? "bg-emerald-950/20 border-emerald-500/40 hover:border-emerald-500 hover:bg-emerald-900/30 text-zinc-300 cursor-pointer"
                         : isThisDevice
                         ? "border-[#86f5f6] bg-[#86f5f6]/5 text-white"
                         : "bg-black border-zinc-800 text-zinc-300 hover:border-[#86f5f6]/60 hover:bg-zinc-900/60 cursor-pointer"
@@ -696,7 +771,7 @@ export function EventScoringClient({
                           : isEvaluating
                           ? "bg-red-500/10 text-red-400 border-red-500/30"
                           : isSubmittedSlot
-                          ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/30"
+                          ? "bg-emerald-500/20 text-emerald-400 border-emerald-500/40"
                           : "bg-[#86f5f6]/10 text-[#86f5f6] border-[#86f5f6]/30"
                       )}>
                         J{panel}
@@ -708,7 +783,7 @@ export function EventScoringClient({
                           ) : isEvaluating ? (
                             <span className="text-red-400">J{panel} (Currently in Use)</span>
                           ) : isSubmittedSlot ? (
-                            <span className="text-emerald-400">J{panel} (Submitted/Locked)</span>
+                            <span className="text-emerald-400">J{panel} (Submitted)</span>
                           ) : (
                             <span>Select Judge {panel} (J{panel})</span>
                           )}
@@ -719,7 +794,7 @@ export function EventScoringClient({
                             : isEvaluating
                             ? "Active session on another tablet"
                             : isSubmittedSlot
-                            ? "Scores submitted & locked"
+                            ? "Scores submitted & locked • Tap to review entered marks"
                             : "Slot ready for evaluation"}
                         </p>
                       </div>
@@ -727,14 +802,14 @@ export function EventScoringClient({
 
                     <div className="flex items-center gap-2">
                       <span className={cn(
-                        "px-3 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider border font-mono flex items-center gap-1.5",
+                        "px-3 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider border font-mono flex items-center gap-1.5 transition-all shadow-sm",
                         isClosed
                           ? "bg-rose-500/20 text-rose-300 border-rose-500/40"
                           : isEvaluating
                           ? "bg-red-500/20 text-red-400 border-red-500/50"
                           : isSubmittedSlot
-                          ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/50"
-                          : "bg-[#86f5f6]/10 text-[#86f5f6] border-[#86f5f6]/40 group-hover:bg-[#86f5f6] group-hover:text-black transition-all"
+                          ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/50 group-hover:bg-emerald-500 group-hover:text-black"
+                          : "bg-[#86f5f6]/10 text-[#86f5f6] border-[#86f5f6]/40 group-hover:bg-[#86f5f6] group-hover:text-black"
                       )}>
                         {isClosed ? (
                           <>
@@ -746,7 +821,7 @@ export function EventScoringClient({
                           </>
                         ) : isSubmittedSlot ? (
                           <>
-                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> Submitted
+                            <Eye className="w-3.5 h-3.5 text-emerald-400 group-hover:text-black" /> Review <ChevronRight className="w-3.5 h-3.5 ml-0.5" />
                           </>
                         ) : (
                           <>
@@ -931,18 +1006,23 @@ export function EventScoringClient({
 
         {/* Read-Only Status Banner */}
         {isCurrentJudgeSubmitted && (
-          <div className="bg-emerald-500/10 border border-emerald-500/30 p-4 rounded-2xl flex items-center justify-between">
+          <div className="bg-emerald-500/10 border border-emerald-500/30 p-4 rounded-2xl flex items-center justify-between flex-wrap gap-3">
             <div className="flex items-center gap-3">
-              <Lock className="w-5 h-5 text-emerald-400 shrink-0" />
+              <ShieldCheck className="w-5 h-5 text-emerald-400 shrink-0" />
               <div>
-                <h4 className="text-sm font-bold text-white">Scores Submitted for Admin Verification</h4>
+                <h4 className="text-sm font-bold text-white flex items-center gap-2">
+                  <span>Review Mode • Judge {activeJudgePanel} Scores Submitted</span>
+                  <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-mono font-bold border border-emerald-500/30">
+                    Locked
+                  </span>
+                </h4>
                 <p className="text-xs text-zinc-400 font-mono">
-                  Your Judge {activeJudgePanel} marks have been securely submitted. Final result will be the mathematical average of all active judges.
+                  Your marks have been securely recorded and locked. Editing is strictly disabled unless an administrator unlocks this competition from the Admin Console.
                 </p>
               </div>
             </div>
-            <span className="text-xs font-mono font-bold px-3 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
-              Read-Only
+            <span className="text-xs font-mono font-bold px-3 py-1.5 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 flex items-center gap-1.5 shadow-sm">
+              <Eye className="w-3.5 h-3.5 text-emerald-400" /> Read-Only
             </span>
           </div>
         )}

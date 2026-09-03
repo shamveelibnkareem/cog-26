@@ -187,7 +187,7 @@ export async function submitJudgeRawScoresAction(
         }
       });
 
-      // Atomic upsert into system_settings
+      // Atomic upsert into system_settings and events table
       await Promise.all([
         supabase.from("system_settings").upsert({
           setting_key: `judge_status_${eventId}`,
@@ -199,6 +199,10 @@ export async function submitJudgeRawScoresAction(
           setting_value: JSON.stringify(currentLocks),
           updated_at: new Date().toISOString(),
         }),
+        supabase.from("events").update({
+          judge_status: currentJudgeStatus,
+          locked_judges: currentLocks,
+        }).eq("id", eventId),
       ]);
 
       // Broadcast realtime event on shared channel
@@ -386,7 +390,7 @@ async function setJudgeSlotStatusInternal(
     delete currentStatusMap[String(panelNumber)];
   }
 
-  // Persist into system_settings
+  // Persist into system_settings and events table
   await Promise.all([
     supabase.from("system_settings").upsert({
       setting_key: `judge_status_${eventId}`,
@@ -398,6 +402,10 @@ async function setJudgeSlotStatusInternal(
       setting_value: JSON.stringify(currentLocks),
       updated_at: new Date().toISOString(),
     }),
+    supabase.from("events").update({
+      judge_status: currentStatusMap,
+      locked_judges: currentLocks,
+    }).eq("id", eventId),
   ]);
 
   // Broadcast realtime event on shared channel

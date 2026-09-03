@@ -564,15 +564,15 @@ export async function fetchEvents(): Promise<CompetitionEvent[]> {
       const persistedStatus = settingsMap.get(`judge_status_${e.id}`);
       const persistedLocks = settingsMap.get(`locked_judges_${e.id}`);
 
-      const jStatus = (e.judge_status && typeof e.judge_status === "object" && Object.keys(e.judge_status).length > 0)
-        ? e.judge_status
-        : (persistedStatus && typeof persistedStatus === "object" ? persistedStatus : {});
+      const jStatus = {
+        ...(e.judge_status && typeof e.judge_status === "object" ? e.judge_status : {}),
+        ...(persistedStatus && typeof persistedStatus === "object" ? persistedStatus : {}),
+      };
 
-      const locks = Array.isArray(e.locked_judges) && e.locked_judges.length > 0
-        ? e.locked_judges
-        : (Array.isArray(persistedLocks)
-        ? persistedLocks
-        : (typeof e.locked_judges === "string" ? JSON.parse(e.locked_judges || "[]") : []));
+      const locks = Array.from(new Set([
+        ...(Array.isArray(e.locked_judges) ? e.locked_judges : (typeof e.locked_judges === "string" ? JSON.parse(e.locked_judges || "[]") : [])),
+        ...(Array.isArray(persistedLocks) ? persistedLocks : []),
+      ]));
 
       const hasActiveJ2OrJ3 = Boolean(jStatus["2"] || jStatus["3"] || locks.includes(2) || locks.includes(3));
       const parsedNum = Number(e.max_judges);

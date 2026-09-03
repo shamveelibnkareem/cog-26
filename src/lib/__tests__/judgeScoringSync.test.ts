@@ -20,6 +20,7 @@ export interface JudgeSlotState {
   status: SlotStatus;
   isLocked: boolean;
   canSelect: boolean;
+  action: "select" | "in_use" | "closed" | "review";
 }
 
 export function evaluateSlotState(
@@ -37,14 +38,17 @@ export function evaluateSlotState(
       status: "closed",
       isLocked: true,
       canSelect: false,
+      action: "closed",
     };
   }
 
+  // Submitted slot: clickable to Review in Read-Only mode!
   if (statusEntry?.status === "submitted") {
     return {
       status: "submitted",
-      isLocked: true,
-      canSelect: false,
+      isLocked: false,
+      canSelect: true,
+      action: "review",
     };
   }
 
@@ -55,6 +59,7 @@ export function evaluateSlotState(
       status: "evaluating",
       isLocked: !isThisDevice,
       canSelect: isThisDevice,
+      action: "in_use",
     };
   }
 
@@ -62,6 +67,7 @@ export function evaluateSlotState(
     status: "available",
     isLocked: false,
     canSelect: true,
+    action: "select",
   };
 }
 
@@ -96,10 +102,10 @@ async function runTests() {
     throw new Error("Test 3 Failed: J2 should be available and clickable for Device B");
   }
 
-  // J1 is submitted:
+  // J1 is submitted (now selectable to Review in read-only mode):
   const slotJ1Submitted = evaluateSlotState(1, 1, { "1": { status: "submitted" } }, [1]);
-  if (slotJ1Submitted.canSelect !== false || slotJ1Submitted.status !== "submitted") {
-    throw new Error("Test 3 Failed: Submitted slot should be locked");
+  if (slotJ1Submitted.canSelect !== true || slotJ1Submitted.status !== "submitted" || slotJ1Submitted.action !== "review") {
+    throw new Error("Test 3 Failed: Submitted slot should be selectable for review with action 'review'");
   }
 
   // Test 4: Defaulting max_judges strictly to 1 when no active J2 or J3
@@ -287,6 +293,86 @@ async function runTests() {
   const slot2StateReOpened = evaluateSlotState(2, null, afterAdminOpenStatusMap as any, closedLocks);
   if (slot2StateReOpened.status !== "available" || slot2StateReOpened.canSelect !== true || slot2StateReOpened.isLocked !== false) {
     throw new Error("Test 14 Failed: Re-opened slot must be restored to available, isLocked false, and canSelect true");
+  }
+
+  // Test 15: "Review" Status and Navigation on Slot Selection Modal
+  const submittedStatusMap = { "1": { status: "submitted" }, "2": { status: "evaluating" } };
+  const submittedSlotEval = evaluateSlotState(1, null, submittedStatusMap as any, [1, 2]);
+  if (submittedSlotEval.status !== "submitted" || submittedSlotEval.canSelect !== true || submittedSlotEval.action !== "review") {
+    throw new Error("Test 15 Failed: Submitted slot must be clickable for review with action 'review'");
+  }
+
+  // Test 16: Persistent Read-Only Mode on Tablet Refresh
+  function simulateMountSlotResolution(
+    initialSlotStatus: string | undefined,
+    currentIsSubmitted: boolean
+  ): { isSubmitted: boolean; shouldCallEvaluatingAction: boolean } {
+    if (initialSlotStatus === "submitted") {
+      return { isSubmitted: true, shouldCallEvaluatingAction: false };
+    }
+    return { isSubmitted: currentIsSubmitted, shouldCallEvaluatingAction: true };
+  }
+
+  const mountOnSubmitted = simulateMountSlotResolution("submitted", false);
+  if (!mountOnSubmitted.isSubmitted || mountOnSubmitted.shouldCallEvaluatingAction) {
+    throw new Error("Test 16 Failed: Mount on submitted slot must lock isSubmitted: true and NEVER call evaluating action");
+  }
+
+  const mountOnFresh = simulateMountSlotResolution(undefined, false);
+  if (mountOnFresh.isSubmitted || !mountOnFresh.shouldCallEvaluatingAction) {
+    throw new Error("Test 16 Failed: Mount on fresh available slot must allow claim");
+  }
+
+  // Test 17: Route Transition / Re-mount with Candidate Marks & Authoritative Status
+  function simulateReadOnlyDerivation({
+    liveStatus,
+    hasCandidateMarks,
+    eventStatus,
+    isLocalSubmitted,
+  }: {
+    liveStatus?: string;
+    hasCandidateMarks: boolean;
+    eventStatus?: string;
+    isLocalSubmitted: boolean;
+  }): boolean {
+    if (liveStatus === "evaluating") return isLocalSubmitted;
+    if (liveStatus === "submitted" || liveStatus === "closed") return true;
+    if (hasCandidateMarks) return true;
+    if (eventStatus === "completed" || eventStatus === "PUBLISHED" || eventStatus === "SUBMITTED") return true;
+    return isLocalSubmitted;
+  }
+
+  // Case A: Judge returns to /judge and re-enters /judge/[eventId] with submitted marks
+  const reEnterWithMarks = simulateReadOnlyDerivation({
+    liveStatus: "submitted",
+    hasCandidateMarks: true,
+    eventStatus: "live",
+    isLocalSubmitted: false,
+  });
+  if (!reEnterWithMarks) {
+    throw new Error("Test 17 Failed: Re-entering an event with submitted marks must evaluate to Read-Only (true)");
+  }
+
+  // Case B: Stale initial event prop from router cache where liveStatus is undefined, but candidates have marks
+  const reEnterWithStaleEvent = simulateReadOnlyDerivation({
+    liveStatus: undefined,
+    hasCandidateMarks: true,
+    eventStatus: "live",
+    isLocalSubmitted: false,
+  });
+  if (!reEnterWithStaleEvent) {
+    throw new Error("Test 17 Failed: Stale event status must still lock to Read-Only if candidate marks exist");
+  }
+
+  // Case C: Admin explicitly unlocked the event -> liveStatus becomes 'evaluating'
+  const afterAdminUnlock = simulateReadOnlyDerivation({
+    liveStatus: "evaluating",
+    hasCandidateMarks: true,
+    eventStatus: "live",
+    isLocalSubmitted: false,
+  });
+  if (afterAdminUnlock) {
+    throw new Error("Test 17 Failed: Explicit admin unlock must allow editing (isReadOnly false)");
   }
 
   console.log("All Synchronized Multi-Judge Evaluation tests passed successfully!");

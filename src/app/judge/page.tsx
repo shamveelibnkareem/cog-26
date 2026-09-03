@@ -29,6 +29,7 @@ import {
   ShieldCheck,
   Lock,
   Unlock,
+  Eye,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
@@ -141,7 +142,21 @@ export default function JudgePortalPage() {
       setIsUpdatingSlot(false);
       return;
     }
-    if (statusEntry?.status === "evaluating" || statusEntry?.status === "submitted" || isLockedInArr) {
+
+    // REVIEW NAVIGATION: If slot is already submitted, open directly in Read-Only review mode!
+    if (statusEntry?.status === "submitted") {
+      if (typeof window !== "undefined") {
+        localStorage.setItem(`cognizium_judge_panel_${selectedEventModal.id}`, String(panel));
+        localStorage.setItem("cognizium_judge_panel", String(panel));
+      }
+      const eventId = selectedEventModal.id;
+      setSelectedEventModal(null);
+      setIsUpdatingSlot(false);
+      router.push(`/judge/${eventId}?panel=${panel}`);
+      return;
+    }
+
+    if (statusEntry?.status === "evaluating" || isLockedInArr) {
       alert(`Judge ${panel} is already claimed by another device. Please select an available slot.`);
       setIsUpdatingSlot(false);
       return;
@@ -316,7 +331,7 @@ export default function JudgePortalPage() {
                 const isEvaluating = !isClosed && (statusEntry?.status === "evaluating" || isLockedInArr);
                 const isSubmitted = statusEntry?.status === "submitted";
 
-                const isBlocked = isEvaluating || isSubmitted || isClosed;
+                const isBlocked = isEvaluating || isClosed;
 
                 return (
                   <button
@@ -330,7 +345,7 @@ export default function JudgePortalPage() {
                         : isEvaluating
                         ? "bg-red-500/5 border-red-500/40 text-zinc-400 opacity-80 cursor-not-allowed"
                         : isSubmitted
-                        ? "bg-zinc-900/60 border-zinc-800/80 text-zinc-400 opacity-80 cursor-not-allowed"
+                        ? "bg-emerald-950/20 border-emerald-500/40 hover:border-emerald-500 hover:bg-emerald-900/30 text-zinc-300 cursor-pointer"
                         : "bg-black border-zinc-800 text-zinc-300 hover:border-[#86f5f6]/60 hover:bg-zinc-900/60 cursor-pointer"
                     )}
                   >
@@ -342,7 +357,7 @@ export default function JudgePortalPage() {
                           : isEvaluating
                           ? "bg-red-500/10 text-red-400 border-red-500/30"
                           : isSubmitted
-                          ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/30"
+                          ? "bg-emerald-500/20 text-emerald-400 border-emerald-500/40"
                           : "bg-[#86f5f6]/10 text-[#86f5f6] border-[#86f5f6]/30"
                       )}>
                         J{panel}
@@ -354,7 +369,7 @@ export default function JudgePortalPage() {
                           ) : isEvaluating ? (
                             <span className="text-red-400">J{panel} (Currently in Use)</span>
                           ) : isSubmitted ? (
-                            <span className="text-emerald-400">J{panel} (Submitted/Locked)</span>
+                            <span className="text-emerald-400">J{panel} (Submitted)</span>
                           ) : (
                             <span>Select Judge {panel} (J{panel})</span>
                           )}
@@ -365,7 +380,7 @@ export default function JudgePortalPage() {
                             : isEvaluating
                             ? "Active evaluation session on another tablet"
                             : isSubmitted
-                            ? "Scores already submitted & locked"
+                            ? "Scores submitted & locked • Tap to review entered marks"
                             : "Slot available for evaluation"}
                         </p>
                       </div>
@@ -373,14 +388,14 @@ export default function JudgePortalPage() {
 
                     <div className="flex items-center gap-2">
                       <span className={cn(
-                        "px-3 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider border font-mono flex items-center gap-1.5",
+                        "px-3 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider border font-mono flex items-center gap-1.5 transition-all shadow-sm",
                         isClosed
                           ? "bg-rose-500/20 text-rose-300 border-rose-500/40"
                           : isEvaluating
                           ? "bg-red-500/20 text-red-400 border-red-500/50"
                           : isSubmitted
-                          ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/50"
-                          : "bg-[#86f5f6]/10 text-[#86f5f6] border-[#86f5f6]/40 group-hover:bg-[#86f5f6] group-hover:text-black transition-all"
+                          ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/50 group-hover:bg-emerald-500 group-hover:text-black"
+                          : "bg-[#86f5f6]/10 text-[#86f5f6] border-[#86f5f6]/40 group-hover:bg-[#86f5f6] group-hover:text-black"
                       )}>
                         {isClosed ? (
                           <>
@@ -392,7 +407,7 @@ export default function JudgePortalPage() {
                           </>
                         ) : isSubmitted ? (
                           <>
-                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> Submitted
+                            <Eye className="w-3.5 h-3.5 text-emerald-400 group-hover:text-black" /> Review <ChevronRight className="w-3.5 h-3.5 ml-0.5" />
                           </>
                         ) : (
                           <>
