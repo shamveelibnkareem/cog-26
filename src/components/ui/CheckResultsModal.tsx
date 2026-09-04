@@ -11,7 +11,7 @@ import {
   Layers,
   ChevronRight,
   CheckCircle2,
-  Building2
+  Building2,
 } from "lucide-react";
 import { cn, formatCandidateNameWithPlace } from "@/lib/utils";
 import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
@@ -30,6 +30,30 @@ export function CheckResultsModal({ isOpen, onClose }: CheckResultsModalProps) {
   const [events, setEvents] = useState<CompetitionEvent[]>([]);
   const [registrations, setRegistrations] = useState<EventCandidate[]>([]);
   const [teams, setTeams] = useState<Team[]>([]);
+
+  // Close on Escape key
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isOpen, onClose]);
+
+  // Lock body scroll when modal is open
+  useEffect(() => {
+    if (isOpen) {
+      document.body.style.overflow = "hidden";
+    } else {
+      document.body.style.overflow = "";
+    }
+    return () => {
+      document.body.style.overflow = "";
+    };
+  }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -76,7 +100,7 @@ export function CheckResultsModal({ isOpen, onClose }: CheckResultsModalProps) {
     if (isGroup) {
       const teamMap = new Map<string, { rep: EventCandidate; count: number }>();
       eventRegs.forEach((r) => {
-        const tName = r.team_name || "House";
+        const tName = r.team_name || "Team";
         const existing = teamMap.get(tName);
         if (!existing) {
           teamMap.set(tName, { rep: r, count: 1 });
@@ -84,7 +108,7 @@ export function CheckResultsModal({ isOpen, onClose }: CheckResultsModalProps) {
           existing.count += 1;
         }
       });
-      eventRegs = Array.from(teamMap.values()).map(({ rep, count }) => {
+      eventRegs = Array.from(teamMap.values()).map(({ rep }) => {
         const firstCandName = rep.candidate_name || rep.team_name || "Participant";
         return {
           ...rep,
@@ -124,14 +148,22 @@ export function CheckResultsModal({ isOpen, onClose }: CheckResultsModalProps) {
   const sortedTeams = [...teams].sort((a, b) => (b.total_points || 0) - (a.total_points || 0));
 
   return (
-    <div className="fixed inset-0 z-[100] bg-black/90 backdrop-blur-md flex items-center justify-center p-4 sm:p-6 animate-fade-in">
-      <div className="bg-black border border-[#86f5f6]/30 rounded-3xl max-w-4xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl relative">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="check-results-title"
+      className="fixed inset-0 z-[100] bg-black/90 backdrop-blur-xl flex items-center justify-center p-4 sm:p-6 animate-fade-in"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="bg-black border border-zinc-800 rounded-3xl max-w-4xl w-full max-h-[90dvh] flex flex-col overflow-hidden shadow-2xl relative">
         {/* Modal Header */}
-        <div className="p-6 border-b border-zinc-900 flex items-center justify-between gap-4 bg-zinc-950/80 shrink-0">
+        <div className="p-5 sm:p-6 border-b border-zinc-900 flex items-center justify-between gap-4 bg-zinc-950/80 shrink-0">
           <div>
             <div className="flex items-center gap-2">
               <Trophy className="w-5 h-5 text-[#86f5f6]" />
-              <h2 className="text-xl sm:text-2xl font-extrabold text-white tracking-tight font-serif">
+              <h2 id="check-results-title" className="text-xl sm:text-2xl font-extrabold text-white tracking-tight font-serif">
                 Official Event Results & Standings
               </h2>
             </div>
@@ -142,8 +174,8 @@ export function CheckResultsModal({ isOpen, onClose }: CheckResultsModalProps) {
 
           <button
             onClick={onClose}
-            className="p-2.5 rounded-xl bg-zinc-900 text-zinc-400 hover:text-white hover:bg-zinc-800 border border-zinc-800 transition-colors"
-            title="Close results modal"
+            aria-label="Close results modal"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-zinc-900 text-zinc-400 hover:text-white hover:bg-zinc-800 border border-zinc-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#86f5f6]"
           >
             <X className="w-5 h-5" />
           </button>
@@ -153,13 +185,15 @@ export function CheckResultsModal({ isOpen, onClose }: CheckResultsModalProps) {
         <div className="p-4 sm:p-6 border-b border-zinc-900 space-y-4 bg-black shrink-0">
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
             {/* View Mode Tabs */}
-            <div className="flex items-center gap-2 p-1 bg-zinc-950 rounded-xl border border-zinc-800">
+            <div className="flex items-center gap-2 p-1 bg-zinc-950 rounded-xl border border-zinc-800" role="tablist">
               <button
+                role="tab"
+                aria-selected={activeTab === "winners"}
                 onClick={() => setActiveTab("winners")}
                 className={cn(
-                  "px-4 py-2 rounded-lg text-xs font-bold font-mono transition-all flex items-center gap-2",
+                  "min-h-[44px] px-4 py-2 rounded-lg text-xs font-bold font-mono transition-all flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#86f5f6]",
                   activeTab === "winners"
-                    ? "bg-[#86f5f6] text-black font-extrabold"
+                    ? "bg-[#86f5f6] text-black font-extrabold shadow-sm"
                     : "text-zinc-400 hover:text-white"
                 )}
               >
@@ -173,11 +207,13 @@ export function CheckResultsModal({ isOpen, onClose }: CheckResultsModalProps) {
               </button>
 
               <button
+                role="tab"
+                aria-selected={activeTab === "standings"}
                 onClick={() => setActiveTab("standings")}
                 className={cn(
-                  "px-4 py-2 rounded-lg text-xs font-bold font-mono transition-all flex items-center gap-2",
+                  "min-h-[44px] px-4 py-2 rounded-lg text-xs font-bold font-mono transition-all flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f5f8a9]",
                   activeTab === "standings"
-                    ? "bg-[#f5f8a9] text-black font-extrabold"
+                    ? "bg-[#f5f8a9] text-black font-extrabold shadow-sm"
                     : "text-zinc-400 hover:text-white"
                 )}
               >
@@ -189,14 +225,23 @@ export function CheckResultsModal({ isOpen, onClose }: CheckResultsModalProps) {
             {/* Search Input */}
             {activeTab === "winners" && (
               <div className="relative flex-1 max-w-sm">
-                <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-500" />
+                <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-500 pointer-events-none" />
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search candidate, chest no, or event..."
-                  className="w-full bg-zinc-950 border border-zinc-800 rounded-xl pl-9 pr-4 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-[#86f5f6]/50 font-mono"
+                  placeholder="Search candidate, chest no, event..."
+                  className="w-full min-h-[44px] bg-zinc-950 border border-zinc-800 rounded-xl pl-10 pr-10 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-[#86f5f6]/50 font-mono transition-colors"
                 />
+                {searchQuery && (
+                  <button
+                    onClick={() => setSearchQuery("")}
+                    aria-label="Clear search"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-zinc-500 hover:text-white transition-colors"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -240,7 +285,8 @@ export function CheckResultsModal({ isOpen, onClose }: CheckResultsModalProps) {
                             Result #{event.publish_sequence}
                           </span>
                         )}
-                        <span className="text-xs text-[#86f5f6] font-bold uppercase">
+                        <span className="inline-flex items-center gap-1.5 text-xs text-[#86f5f6] font-bold uppercase">
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#86f5f6] animate-pulse" />
                           Published
                         </span>
                       </div>
@@ -248,7 +294,7 @@ export function CheckResultsModal({ isOpen, onClose }: CheckResultsModalProps) {
 
                     {/* Candidates & Winners Cards */}
                     {winners.length === 0 ? (
-                      <p className="text-xs text-zinc-500 italic">No evaluated participants recorded for this event.</p>
+                      <p className="text-xs text-zinc-500 italic py-4">No evaluated participants recorded for this event.</p>
                     ) : (() => {
                       const sortedWinners = [...winners].sort((a, b) => {
                         const rankA = a.rank && a.rank <= 3 ? a.rank : 99;
@@ -299,7 +345,9 @@ export function CheckResultsModal({ isOpen, onClose }: CheckResultsModalProps) {
                                     </div>
 
                                     <div>
-                                      <h4 className="font-bold text-white text-sm">{formatCandidateNameWithPlace(w.candidate_name, w.place)}</h4>
+                                      <h4 className="font-bold text-white text-sm">
+                                        {formatCandidateNameWithPlace(w.candidate_name, w.place)}
+                                      </h4>
                                       <p className="text-xs text-zinc-400 mt-0.5">{w.team_name}</p>
                                     </div>
 
@@ -307,9 +355,7 @@ export function CheckResultsModal({ isOpen, onClose }: CheckResultsModalProps) {
                                       <span className="text-zinc-400">
                                         Grade: <strong className="text-white">{w.grade || "A"}</strong>
                                       </span>
-                                      <span className="text-zinc-300 font-bold">
-                                        Awarded
-                                      </span>
+                                      <span className="text-zinc-300 font-bold">Awarded</span>
                                     </div>
                                   </div>
                                 );
@@ -324,14 +370,23 @@ export function CheckResultsModal({ isOpen, onClose }: CheckResultsModalProps) {
                               </span>
                               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs font-mono">
                                 {others.map((cand) => (
-                                  <div key={cand.id} className="p-2.5 bg-black border border-zinc-900 rounded-lg flex items-center justify-between">
+                                  <div
+                                    key={cand.id}
+                                    className="p-2.5 bg-black border border-zinc-900 rounded-lg flex items-center justify-between"
+                                  >
                                     <div>
-                                      <span className="font-bold text-white block">{formatCandidateNameWithPlace(cand.candidate_name, cand.place)}</span>
+                                      <span className="font-bold text-white block">
+                                        {formatCandidateNameWithPlace(cand.candidate_name, cand.place)}
+                                      </span>
                                       <span className="text-zinc-400 text-[10px]">{cand.team_name}</span>
                                     </div>
                                     <div className="flex items-center gap-2">
-                                      <span className="px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-zinc-300">Grade: {cand.grade || "A"}</span>
-                                      <span className="text-[#f5f8a9] font-bold">+{cand.points_awarded || 0} Pts</span>
+                                      <span className="px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-zinc-300">
+                                        Grade: {cand.grade || "A"}
+                                      </span>
+                                      <span className="text-[#f5f8a9] font-bold">
+                                        +{cand.points_awarded || 0} Pts
+                                      </span>
                                     </div>
                                   </div>
                                 ))}
@@ -381,7 +436,7 @@ export function CheckResultsModal({ isOpen, onClose }: CheckResultsModalProps) {
           <Link
             href="/results"
             onClick={onClose}
-            className="w-full sm:w-auto px-5 py-2.5 rounded-xl text-xs font-extrabold bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black transition-all hover:scale-105 flex items-center justify-center gap-1.5 shadow-lg"
+            className="w-full sm:w-auto min-h-[44px] px-5 py-2.5 rounded-xl text-xs font-extrabold bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black transition-all hover:scale-105 flex items-center justify-center gap-1.5 shadow-lg active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#86f5f6]"
           >
             <span>View Full Results Page</span>
             <ChevronRight className="w-4 h-4 text-black" />

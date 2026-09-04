@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { Navbar } from "@/components/layout/Navbar";
+import { Footer } from "@/components/layout/Footer";
 import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
 import {
   Candidate,
@@ -33,8 +34,12 @@ import {
   ArrowRight,
   Camera,
   CheckCircle2,
+  Sparkles,
+  MapPin,
+  Clock,
+  ExternalLink,
 } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, formatCandidateNameWithPlace } from "@/lib/utils";
 import { Html5Qrcode } from "html5-qrcode";
 import { QRCodeSVG } from "qrcode.react";
 
@@ -187,7 +192,7 @@ export default function StudentPortalPage() {
       const firstCert = allCertificates.find((c) => c.candidate_id === found.id) || null;
       setSelectedCert(firstCert);
     } else {
-      setLoginError(`No student found matching "${trimmed}". Please use a valid Chest No.`);
+      setLoginError(`No student found matching "${trimmed}". Please use a valid Chest No (e.g. COG4011).`);
     }
   };
 
@@ -230,52 +235,60 @@ export default function StudentPortalPage() {
         <div className="flex-1 flex items-center justify-center p-6">
           <LoadingSpinner size="lg" label="Loading Student Portal..." />
         </div>
+        <Footer />
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-black text-white flex flex-col">
+    <div className="min-h-screen bg-black text-white flex flex-col selection:bg-[#86f5f6] selection:text-black">
       <Navbar />
 
       {!isAuthenticated || !activeStudent ? (
         /* ==================== LOGIN SCREEN ==================== */
-        <main className="max-w-4xl mx-auto px-4 sm:px-6 py-12 flex-1 w-full flex flex-col justify-center items-center">
-          <div className="w-full max-w-md bg-zinc-950 border border-[#86f5f6]/20 rounded-3xl p-8 space-y-6">
+        <main className="max-w-4xl mx-auto px-4 sm:px-6 py-16 md:py-24 flex-1 w-full flex flex-col justify-center items-center">
+          <div className="w-full max-w-md bg-zinc-950 border border-zinc-800 rounded-3xl p-8 sm:p-10 space-y-6 shadow-2xl relative overflow-hidden">
+            {/* Ambient subtle light */}
+            <div className="absolute top-0 right-0 w-48 h-48 bg-gradient-to-bl from-[#86f5f6]/10 to-transparent rounded-bl-full pointer-events-none" />
+
             {/* Header */}
-            <div className="text-center space-y-2">
+            <div className="text-center space-y-2 relative z-10">
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-[#86f5f6] text-xs font-mono uppercase tracking-wider">
                 <Lock className="w-3.5 h-3.5 text-[#86f5f6]" /> Student Portal Login
               </div>
               <h1 className="text-3xl font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9]">
                 Candidate Access
               </h1>
-              <p className="text-xs text-zinc-400">
-                Enter your Chest Number to view your digital QR entry pass, results, schedule, and certificates.
+              <p className="text-xs text-zinc-400 font-mono leading-relaxed">
+                Enter your official chest number to unlock your digital QR gate pass, verified scorecards, and certificates.
               </p>
             </div>
 
             {/* Login Form */}
-            <form onSubmit={handleLoginSubmit} className="space-y-4">
-              <div className="space-y-1.5">
-                <label className="text-xs font-bold text-zinc-300 uppercase tracking-wider block font-mono">
-                  Student Chest No / ID
+            <form onSubmit={handleLoginSubmit} className="space-y-4 relative z-10">
+              <div className="space-y-2">
+                <label
+                  htmlFor="chest-no-input"
+                  className="text-xs font-bold text-zinc-300 uppercase tracking-wider block font-mono"
+                >
+                  Candidate Chest No / ID
                 </label>
                 <div className="relative">
-                  <KeyRound className="w-4 h-4 text-zinc-500 absolute left-3.5 top-3.5" />
+                  <KeyRound className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
+                    id="chest-no-input"
                     type="text"
                     required
                     placeholder="e.g. COG4011"
                     value={inputRegNo}
                     onChange={(e) => setInputRegNo(e.target.value)}
-                    className="w-full bg-black border border-zinc-800 focus:border-[#86f5f6]/50 text-white text-sm rounded-xl pl-10 pr-4 py-3 focus:outline-none transition-colors font-mono"
+                    className="w-full min-h-[48px] bg-black border border-zinc-800 focus:border-[#86f5f6]/60 focus:ring-1 focus:ring-[#86f5f6]/40 text-white text-sm rounded-xl pl-10 pr-4 py-3 focus:outline-none transition-colors font-mono"
                   />
                 </div>
               </div>
 
               {loginError && (
-                <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs flex items-start gap-2">
+                <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs flex items-start gap-2 font-mono">
                   <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
                   <span>{loginError}</span>
                 </div>
@@ -283,46 +296,48 @@ export default function StudentPortalPage() {
 
               <button
                 type="submit"
-                className="w-full py-3 px-4 bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold text-sm rounded-xl transition-all hover:scale-105 flex items-center justify-center gap-2"
+                className="w-full min-h-[48px] py-3 px-4 bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold text-sm rounded-xl transition-all hover:scale-[1.02] active:scale-[0.98] flex items-center justify-center gap-2 shadow-lg shadow-[#86f5f6]/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#86f5f6]"
               >
-                Sign In to Student Portal <ArrowRight className="w-4 h-4 text-black" />
+                <span>Sign In to Student Portal</span>
+                <ArrowRight className="w-4 h-4 text-black" />
               </button>
             </form>
           </div>
         </main>
       ) : (
         /* ==================== PROTECTED DASHBOARD ==================== */
-        <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8 flex-1 w-full space-y-8">
+        <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8 md:py-12 flex-1 w-full space-y-8">
           {/* Header & Sign Out Bar */}
-          <div className="bg-zinc-950 p-6 md:p-8 rounded-2xl border border-[#86f5f6]/20 flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
-            <div>
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-[#86f5f6] text-xs font-mono uppercase tracking-wider mb-2">
+          <div className="bg-zinc-950 p-6 md:p-8 rounded-2xl border border-zinc-800 flex flex-col md:flex-row justify-between items-start md:items-center gap-6 relative overflow-hidden">
+            <div className="absolute top-0 right-0 w-80 h-80 bg-gradient-to-bl from-[#86f5f6]/5 to-transparent rounded-bl-full pointer-events-none" />
+            <div className="space-y-2 relative z-10">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-[#86f5f6] text-xs font-mono uppercase tracking-wider">
                 <User className="w-3.5 h-3.5 text-[#86f5f6]" /> Student Candidate Dashboard
               </div>
               <h1 className="text-3xl md:text-4xl font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9]">
                 My Festival Portal
               </h1>
-              <p className="text-sm text-zinc-400 mt-1">
-                Check your digital QR entry pass, personal scores, certificates, result posters, and team standings.
+              <p className="text-sm text-zinc-400 font-mono">
+                Candidate entry credentials, live event timetable, digital certificates, and overall team points.
               </p>
             </div>
 
             {/* Student Actions & Sign Out */}
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full md:w-auto">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full md:w-auto relative z-10">
               <div className="flex gap-2 w-full sm:w-auto">
                 <div className="relative flex-1 sm:w-56">
-                  <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-3" />
+                  <Search className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     placeholder="Lookup candidate..."
                     value={searchRegNo}
                     onChange={(e) => setSearchRegNo(e.target.value)}
-                    className="w-full bg-black border border-zinc-800 text-white text-xs rounded-xl pl-9 pr-4 py-2.5 focus:outline-none focus:border-[#86f5f6]/50 font-mono"
+                    className="w-full min-h-[44px] bg-black border border-zinc-800 text-white text-xs rounded-xl pl-9 pr-4 py-2.5 focus:outline-none focus:border-[#86f5f6]/60 font-mono transition-colors"
                   />
                 </div>
                 <button
                   onClick={handleSearch}
-                  className="px-4 py-2.5 bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold text-xs rounded-xl transition-all hover:scale-105"
+                  className="min-h-[44px] px-4 py-2.5 bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold text-xs rounded-xl transition-all hover:scale-105 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#86f5f6]"
                 >
                   Lookup
                 </button>
@@ -331,10 +346,11 @@ export default function StudentPortalPage() {
               {/* Sign Out Button */}
               <button
                 onClick={handleSignOut}
-                className="px-4 py-2.5 bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 font-bold text-xs rounded-xl transition-all flex items-center justify-center gap-1.5"
+                className="min-h-[44px] px-4 py-2.5 bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 font-bold text-xs rounded-xl transition-all flex items-center justify-center gap-2 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 font-mono"
                 title="Sign out of student portal session"
               >
-                <LogOut className="w-4 h-4 text-rose-400" /> Sign Out
+                <LogOut className="w-4 h-4 text-rose-400" />
+                <span>Sign Out</span>
               </button>
             </div>
           </div>
@@ -342,34 +358,39 @@ export default function StudentPortalPage() {
           {/* Candidate Info Profile Card */}
           <div className="bg-zinc-950 p-6 rounded-2xl border border-zinc-800 flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
             <div className="flex items-center space-x-4">
-              <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-[#86f5f6] to-[#f5f8a9] flex items-center justify-center text-2xl font-black text-black">
+              <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-[#86f5f6] to-[#f5f8a9] flex items-center justify-center text-2xl font-black text-black shrink-0 shadow-lg">
                 {activeStudent.name.charAt(0)}
               </div>
-              <div>
-                <div className="flex items-center gap-3">
-                  <h2 className="text-2xl font-bold text-white">{activeStudent.name}</h2>
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <h2 className="text-2xl font-bold text-white tracking-tight">{activeStudent.name}</h2>
                   <span
-                    className="px-2.5 py-0.5 rounded-xl text-xs font-bold text-white"
-                    style={{ backgroundColor: activeStudent.team_color }}
+                    className="px-2.5 py-0.5 rounded-lg text-xs font-bold text-white font-mono"
+                    style={{ backgroundColor: activeStudent.team_color || "#3b82f6" }}
                   >
                     {activeStudent.team_name}
                   </span>
                 </div>
-                <p className="text-xs text-zinc-400 mt-1">
-                  Chest No: <strong className="text-white font-mono">{activeStudent.chest_number}</strong> • Grade: <strong className="text-zinc-200">{activeStudent.class_grade}</strong>
+                <p className="text-xs text-zinc-400 font-mono">
+                  CHEST NO: <strong className="text-[#86f5f6] font-bold">{activeStudent.chest_number}</strong> • GRADE: <strong className="text-zinc-200">{activeStudent.class_grade}</strong>
                 </p>
               </div>
             </div>
 
-            <div className="flex items-center gap-4 bg-black p-4 rounded-xl border border-zinc-800 w-full md:w-auto justify-around">
-              <div className="text-center">
-                <span className="text-xs text-zinc-400 uppercase font-bold block">Accumulated Points</span>
-                <span className="text-3xl font-black font-mono text-[#86f5f6]">{activeStudent.total_points} <span className="text-xs text-zinc-400 font-sans">pts</span></span>
+            <div className="flex items-center gap-4 bg-black p-4 rounded-xl border border-zinc-800 w-full md:w-auto justify-around font-mono">
+              <div className="text-center px-3">
+                <span className="text-[10px] text-zinc-500 uppercase font-bold block">Accumulated Points</span>
+                <span className="text-2xl sm:text-3xl font-black text-[#86f5f6]">
+                  {activeStudent.total_points}{" "}
+                  <span className="text-xs text-zinc-500 font-sans">pts</span>
+                </span>
               </div>
               <div className="w-px h-8 bg-zinc-800" />
-              <div className="text-center">
-                <span className="text-xs text-zinc-400 uppercase font-bold block">Certificates</span>
-                <span className="text-3xl font-black font-mono text-[#f5f8a9]">{studentCertificates.length}</span>
+              <div className="text-center px-3">
+                <span className="text-[10px] text-zinc-500 uppercase font-bold block">Certificates</span>
+                <span className="text-2xl sm:text-3xl font-black text-[#f5f8a9]">
+                  {studentCertificates.length}
+                </span>
               </div>
             </div>
           </div>
@@ -379,17 +400,21 @@ export default function StudentPortalPage() {
             {/* Enrolled Events Schedule, QR Pass & Camera Scanner (Left Column) */}
             <div className="lg:col-span-5 space-y-6">
               {/* Digital Candidate QR Entry Pass Card */}
-              <div className="bg-zinc-950 p-6 rounded-2xl border border-zinc-800 text-center space-y-4 shadow-xl">
+              <div className="bg-zinc-950 p-6 rounded-2xl border border-zinc-800 text-center space-y-4 shadow-xl relative overflow-hidden">
+                {/* Precision Border Watermark */}
                 <div className="flex items-center justify-between border-b border-zinc-900 pb-3">
-                  <span className="text-xs font-bold text-[#86f5f6] uppercase tracking-wider font-mono">
-                    Digital Candidate Gate Pass
-                  </span>
-                  <span className="px-2.5 py-0.5 rounded-xl text-[10px] font-mono font-bold bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/30">
+                  <div className="flex items-center gap-2">
+                    <QrCode className="w-4 h-4 text-[#86f5f6]" />
+                    <span className="text-xs font-bold text-white uppercase tracking-wider font-mono">
+                      Digital Candidate Gate Pass
+                    </span>
+                  </div>
+                  <span className="px-2.5 py-0.5 rounded-lg text-[10px] font-mono font-bold bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/30">
                     {activeStudent.chest_number || "COG4011"}
                   </span>
                 </div>
 
-                <div className="bg-white p-4 rounded-2xl mx-auto w-48 h-48 flex items-center justify-center border-2 border-[#86f5f6]/40 shadow-inner">
+                <div className="bg-white p-4 rounded-2xl mx-auto w-48 h-48 flex items-center justify-center border-2 border-zinc-700 shadow-inner">
                   <QRCodeSVG
                     value={activeStudent.chest_number || activeStudent.qr_hash}
                     size={160}
@@ -398,12 +423,12 @@ export default function StudentPortalPage() {
                   />
                 </div>
 
-                <div className="space-y-1">
-                  <span className="text-xs font-mono text-zinc-400 block">
+                <div className="space-y-1 font-mono">
+                  <span className="text-xs text-zinc-400 block">
                     CHEST NO: <strong className="text-white font-bold">{activeStudent.chest_number}</strong>
                   </span>
-                  <p className="text-[11px] text-zinc-400">
-                    Present this auto-generated QR pass at entry hall gates for instant volunteer check-in.
+                  <p className="text-[11px] text-zinc-400 pt-1 font-sans">
+                    Present this auto-generated pass at entry hall gates for fast check-in.
                   </p>
                 </div>
               </div>
@@ -417,7 +442,7 @@ export default function StudentPortalPage() {
                   <button
                     onClick={() => setScannerActive((prev) => !prev)}
                     className={cn(
-                      "px-3 py-1.5 rounded-xl text-xs font-bold font-mono transition-all border flex items-center gap-1.5",
+                      "min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-bold font-mono transition-all border flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#86f5f6]",
                       scannerActive
                         ? "bg-rose-500/10 text-rose-400 border-rose-500/30 hover:bg-rose-500/20"
                         : "bg-[#86f5f6]/10 text-[#86f5f6] border-[#86f5f6]/30 hover:bg-[#86f5f6]/20"
@@ -435,8 +460,8 @@ export default function StudentPortalPage() {
                 ) : (
                   <div className="p-6 bg-black rounded-xl border border-zinc-900 text-center space-y-2">
                     <QrCode className="w-10 h-10 text-zinc-600 mx-auto" />
-                    <p className="text-xs text-zinc-400">
-                      Click <strong className="text-[#86f5f6]">Start Camera Scanner</strong> above to scan pass codes using device webcam.
+                    <p className="text-xs text-zinc-400 font-mono">
+                      Click <strong className="text-[#86f5f6]">Start Camera Scanner</strong> to scan candidate passes or venue tokens.
                     </p>
                   </div>
                 )}
@@ -451,33 +476,57 @@ export default function StudentPortalPage() {
 
               {/* My Schedule & Personal Results */}
               <div className="bg-zinc-950 p-6 rounded-2xl border border-zinc-800 space-y-4">
-                <h3 className="text-lg font-bold text-white flex items-center gap-2">
-                  <Calendar className="w-5 h-5 text-[#86f5f6]" /> Enrolled Competition Schedule
-                </h3>
+                <div className="flex items-center justify-between border-b border-zinc-900 pb-3">
+                  <h3 className="text-base font-bold text-white flex items-center gap-2">
+                    <Calendar className="w-4 h-4 text-[#86f5f6]" /> Enrolled Event Schedule
+                  </h3>
+                  <span className="text-[10px] font-mono text-zinc-500 uppercase">
+                    {studentEvents.length} Enrolled
+                  </span>
+                </div>
 
                 <div className="space-y-3">
-                  {studentEvents.map((se) => {
-                    const eventInfo = allEvents.find((e) => e.id === se.event_id) || { name: "Competition Event", venue: "Main Hall", scheduled_time: new Date().toISOString() };
+                  {studentEvents.length === 0 ? (
+                    <p className="text-xs text-zinc-500 font-mono italic p-4 text-center">
+                      No events enrolled for this candidate.
+                    </p>
+                  ) : (
+                    studentEvents.map((se) => {
+                      const eventInfo = allEvents.find((e) => e.id === se.event_id) || {
+                        name: "Competition Event",
+                        venue: "Main Hall",
+                        scheduled_time: new Date().toISOString(),
+                      };
 
-                    return (
-                      <div key={se.id} className="p-4 bg-black rounded-xl border border-zinc-800 space-y-2">
-                        <div className="flex justify-between items-start">
-                          <h4 className="font-bold text-white text-sm">{eventInfo.name}</h4>
-                          <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/30">
-                            {se.checkin_status}
-                          </span>
+                      return (
+                        <div key={se.id} className="p-4 bg-black rounded-xl border border-zinc-800 space-y-2 font-mono">
+                          <div className="flex justify-between items-start gap-2">
+                            <h4 className="font-bold text-white text-sm font-sans">{eventInfo.name}</h4>
+                            <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/30 shrink-0">
+                              {se.checkin_status || "PENDING"}
+                            </span>
+                          </div>
+                          <div className="text-xs text-zinc-400 flex justify-between items-center pt-1">
+                            <span className="flex items-center gap-1">
+                              <MapPin className="w-3 h-3 text-zinc-600" />
+                              {eventInfo.venue}
+                            </span>
+                            {se.rank ? (
+                              <span className="font-bold text-[#f5f8a9]">
+                                Placed #{se.rank} ({se.avg_score || 0} pts)
+                              </span>
+                            ) : (
+                              <span className="text-zinc-500">
+                                {eventInfo.scheduled_time
+                                  ? new Date(eventInfo.scheduled_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                                  : "TBD"}
+                              </span>
+                            )}
+                          </div>
                         </div>
-                        <div className="text-xs text-zinc-400 flex justify-between">
-                          <span>Venue: {eventInfo.venue}</span>
-                          {se.rank ? (
-                            <span className="font-mono font-bold text-[#f5f8a9]">Placed #{se.rank} ({se.avg_score} pts)</span>
-                          ) : (
-                            <span className="font-mono">{new Date(eventInfo.scheduled_time).toLocaleTimeString()}</span>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
+                      );
+                    })
+                  )}
                 </div>
               </div>
             </div>
@@ -485,49 +534,59 @@ export default function StudentPortalPage() {
             {/* Tabbed Generator Console (Right Column) */}
             <div className="lg:col-span-7 bg-zinc-950 p-6 md:p-8 rounded-2xl border border-zinc-800 space-y-6">
               {/* Nav Tabs */}
-              <div className="flex justify-between items-center pb-4 border-b border-zinc-900 gap-2 flex-wrap">
+              <div className="flex justify-between items-center pb-4 border-b border-zinc-900 gap-3 flex-wrap" role="tablist">
                 <div className="flex gap-2">
                   <button
+                    role="tab"
+                    aria-selected={activeTab === "certificates"}
                     onClick={() => setActiveTab("certificates")}
                     className={cn(
-                      "px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5",
+                      "min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold font-mono transition-all flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#86f5f6]",
                       activeTab === "certificates"
-                        ? "bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black"
+                        ? "bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black shadow-md"
                         : "bg-black text-zinc-400 hover:text-white border border-zinc-800"
                     )}
                   >
-                    <Award className="w-4 h-4" /> Certificates
+                    <Award className="w-4 h-4" />
+                    <span>Certificates</span>
                   </button>
                   <button
+                    role="tab"
+                    aria-selected={activeTab === "posters"}
                     onClick={() => setActiveTab("posters")}
                     className={cn(
-                      "px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5",
+                      "min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold font-mono transition-all flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#86f5f6]",
                       activeTab === "posters"
-                        ? "bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black"
+                        ? "bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black shadow-md"
                         : "bg-black text-zinc-400 hover:text-white border border-zinc-800"
                     )}
                   >
-                    <ImageIcon className="w-4 h-4" /> Result Posters
+                    <ImageIcon className="w-4 h-4" />
+                    <span>Result Posters</span>
                   </button>
                   <button
+                    role="tab"
+                    aria-selected={activeTab === "standings"}
                     onClick={() => setActiveTab("standings")}
                     className={cn(
-                      "px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5",
+                      "min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold font-mono transition-all flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#86f5f6]",
                       activeTab === "standings"
-                        ? "bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black"
+                        ? "bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black shadow-md"
                         : "bg-black text-zinc-400 hover:text-white border border-zinc-800"
                     )}
                   >
-                    <Trophy className="w-4 h-4" /> Team Point Table
+                    <Trophy className="w-4 h-4" />
+                    <span>Team Points</span>
                   </button>
                 </div>
 
                 {(activeTab === "certificates" || activeTab === "posters") && (
                   <button
                     onClick={handlePrintDocument}
-                    className="inline-flex items-center gap-2 text-xs font-extrabold px-4 py-2 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black transition-all hover:scale-105"
+                    className="min-h-[44px] inline-flex items-center gap-2 text-xs font-extrabold px-4 py-2 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black transition-all hover:scale-105 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#86f5f6]"
                   >
-                    <Printer className="w-4 h-4 text-black" /> Print / Save PDF
+                    <Printer className="w-4 h-4 text-black" />
+                    <span>Print / Save PDF</span>
                   </button>
                 )}
               </div>
@@ -538,13 +597,19 @@ export default function StudentPortalPage() {
                   {selectedCert ? (
                     <div
                       id="certificate-print-area"
-                      className="p-8 rounded-2xl border border-[#86f5f6]/30 bg-black text-center space-y-6 relative overflow-hidden"
+                      className="p-8 sm:p-10 rounded-2xl border border-zinc-800 bg-black text-center space-y-6 relative overflow-hidden shadow-2xl"
                     >
+                      <div className="flex items-center justify-between text-[10px] font-mono text-zinc-500 border-b border-zinc-900 pb-3">
+                        <span className="text-[#86f5f6] font-bold">COGNIZIUM 2026</span>
+                        <span>DOC_ID: {selectedCert.certificate_number}</span>
+                        <span>OFFICIAL VERIFIED ACCREDITATION</span>
+                      </div>
+
                       <div className="space-y-2">
                         <span className="text-xs font-mono font-bold uppercase tracking-widest text-[#86f5f6] block">
                           Annual Inter-School Art Festival 2026
                         </span>
-                        <h2 className="text-3xl font-bold font-serif text-white tracking-wide uppercase">
+                        <h2 className="text-3xl sm:text-4xl font-black font-serif text-white tracking-wide uppercase">
                           Certificate of Excellence
                         </h2>
                         <span className="w-24 h-0.5 bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] mx-auto block" />
@@ -555,40 +620,42 @@ export default function StudentPortalPage() {
                       </p>
 
                       <div className="py-2">
-                        <h1 className="text-4xl font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9]">
+                        <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9]">
                           {selectedCert.candidate_name}
                         </h1>
-                        <p className="text-xs font-semibold text-zinc-400 mt-2">
-                          representing <strong className="text-white">{selectedCert.team_name}</strong> (Chest No: {selectedCert.chest_number})
+                        <p className="text-xs font-semibold text-zinc-400 mt-2 font-mono">
+                          representing <strong className="text-white">{selectedCert.team_name}</strong> (CHEST NO: {selectedCert.chest_number})
                         </p>
                       </div>
 
-                      <div className="py-2 bg-zinc-950 border border-zinc-800 rounded-xl max-w-md mx-auto">
-                        <p className="text-sm text-zinc-200">
+                      <div className="py-3 px-6 bg-zinc-950 border border-zinc-800 rounded-xl max-w-md mx-auto space-y-1">
+                        <p className="text-xs text-zinc-400 font-mono">
                           for securing <strong className="text-[#86f5f6] font-bold uppercase">{selectedCert.certificate_type.replace('_', ' ')}</strong> in
                         </p>
-                        <h3 className="text-xl font-bold text-white mt-1">
+                        <h3 className="text-lg sm:text-xl font-bold text-white font-sans">
                           {selectedCert.event_name}
                         </h3>
                       </div>
 
-                      <div className="pt-6 border-t border-zinc-900 flex flex-col sm:flex-row justify-between items-center gap-4 text-xs text-zinc-400">
+                      <div className="pt-6 border-t border-zinc-900 flex flex-col sm:flex-row justify-between items-center gap-4 text-xs text-zinc-400 font-mono">
                         <div className="text-left">
-                          <span className="block text-[10px] uppercase font-bold text-zinc-500 font-mono">Verification ID</span>
-                          <span className="font-mono font-bold text-white">{selectedCert.certificate_number}</span>
+                          <span className="block text-[10px] uppercase font-bold text-zinc-500">Verification ID</span>
+                          <span className="font-bold text-white">{selectedCert.certificate_number}</span>
                         </div>
-                        <div className="w-14 h-14 rounded-xl border border-[#86f5f6]/40 bg-[#86f5f6]/10 flex items-center justify-center text-[#86f5f6] font-mono font-black text-xs">
+                        <div className="w-14 h-14 rounded-xl border border-[#86f5f6]/40 bg-[#86f5f6]/10 flex items-center justify-center text-[#86f5f6] font-black text-xs">
                           SEAL
                         </div>
                         <div className="text-right">
-                          <span className="block text-[10px] uppercase font-bold text-zinc-500 font-mono">Issue Date</span>
-                          <span className="text-zinc-300 font-mono">{new Date(selectedCert.issued_at).toLocaleDateString()}</span>
+                          <span className="block text-[10px] uppercase font-bold text-zinc-500">Issue Date</span>
+                          <span className="text-zinc-300">
+                            {selectedCert.issued_at ? new Date(selectedCert.issued_at).toLocaleDateString() : "2026-03-01"}
+                          </span>
                         </div>
                       </div>
                     </div>
                   ) : (
-                    <div className="p-12 text-center text-zinc-500 text-sm">
-                      No certificate issued yet for this student.
+                    <div className="p-12 text-center text-zinc-500 text-sm font-mono border border-dashed border-zinc-900 rounded-2xl">
+                      No certificate issued yet for this candidate.
                     </div>
                   )}
                 </div>
@@ -596,31 +663,60 @@ export default function StudentPortalPage() {
 
               {/* TAB 2: RESULT POSTERS */}
               {activeTab === "posters" && selectedPosterEvent && (
-                <div className="p-8 rounded-2xl border border-[#86f5f6]/30 bg-black text-center space-y-6 relative overflow-hidden">
+                <div className="p-8 sm:p-10 rounded-2xl border border-zinc-800 bg-black text-center space-y-6 relative overflow-hidden shadow-2xl">
+                  <div className="flex items-center justify-between text-[10px] font-mono text-zinc-500 border-b border-zinc-900 pb-3">
+                    <span className="text-[#86f5f6] font-bold">COGNIZIUM 2026</span>
+                    <span>RESULT POSTER</span>
+                  </div>
+
                   <div>
                     <span className="text-xs font-mono font-bold uppercase tracking-widest text-[#86f5f6] block">
                       FESTIVAL WINNERS RESULT POSTER
                     </span>
-                    <h1 className="text-3xl font-black text-white uppercase mt-1">
+                    <h1 className="text-3xl sm:text-4xl font-black text-white uppercase mt-1 tracking-tight">
                       {selectedPosterEvent.name}
                     </h1>
-                    <span className="text-xs text-zinc-400 mt-1 block">Category: {selectedPosterEvent.category}</span>
+                    <span className="text-xs text-zinc-400 mt-1 block font-mono">
+                      Category: {selectedPosterEvent.category}
+                    </span>
                   </div>
 
-                  <div className="grid grid-cols-3 gap-3 pt-2">
-                    {allEventCandidates.filter((ec) => ec.event_id === selectedPosterEvent.id && ec.rank !== null)
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
+                    {allEventCandidates
+                      .filter((ec) => ec.event_id === selectedPosterEvent.id && ec.rank !== null)
                       .sort((a, b) => (a.rank || 0) - (b.rank || 0))
+                      .slice(0, 3)
                       .map((w) => (
                         <div
                           key={w.id}
                           className={cn(
-                            "p-4 rounded-xl border flex flex-col justify-between items-center text-center space-y-1.5 bg-zinc-950",
-                            w.rank === 1 ? "border-[#86f5f6]/60" : w.rank === 2 ? "border-[#f5f8a9]/50" : "border-zinc-800"
+                            "p-4 rounded-xl border flex flex-col justify-between items-center text-center space-y-1.5 bg-zinc-950 font-mono",
+                            w.rank === 1
+                              ? "border-[#86f5f6]/60 bg-[#86f5f6]/5"
+                              : w.rank === 2
+                              ? "border-[#f5f8a9]/50 bg-[#f5f8a9]/5"
+                              : "border-zinc-800"
                           )}
                         >
-                          <span className="text-xs font-mono font-bold text-[#86f5f6]">#{w.rank} Place</span>
-                          <h4 className="font-bold text-white text-sm">{w.candidate_name}</h4>
-                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded text-white" style={{ backgroundColor: w.team_color }}>
+                          <span
+                            className={cn(
+                              "text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded",
+                              w.rank === 1
+                                ? "bg-[#86f5f6] text-black"
+                                : w.rank === 2
+                                ? "bg-[#f5f8a9] text-black"
+                                : "bg-zinc-800 text-zinc-300"
+                            )}
+                          >
+                            #{w.rank} Place
+                          </span>
+                          <h4 className="font-bold text-white text-sm font-sans">
+                            {formatCandidateNameWithPlace(w.candidate_name, w.place)}
+                          </h4>
+                          <span
+                            className="text-[10px] font-semibold px-2 py-0.5 rounded text-white"
+                            style={{ backgroundColor: w.team_color }}
+                          >
                             {w.team_name}
                           </span>
                         </div>
@@ -631,23 +727,36 @@ export default function StudentPortalPage() {
 
               {/* TAB 3: TEAM POINT TABLE PREVIEW */}
               {activeTab === "standings" && (
-                <div className="space-y-4">
-                  <h4 className="text-sm font-bold text-white">Current Championship Team Points</h4>
+                <div className="space-y-4 font-mono">
+                  <div className="flex items-center justify-between border-b border-zinc-900 pb-3">
+                    <h4 className="text-sm font-bold text-white">Current Championship Team Points</h4>
+                    <span className="text-xs text-zinc-500">Live Team Standings</span>
+                  </div>
                   <div className="space-y-3">
                     {allTeams.map((t, idx) => (
-                      <div key={t.id} className="p-4 bg-black rounded-xl border border-zinc-800 flex justify-between items-center">
+                      <div
+                        key={t.id}
+                        className="p-4 bg-black rounded-xl border border-zinc-800 flex justify-between items-center gap-4"
+                      >
                         <div className="flex items-center space-x-3">
-                          <span className="w-7 h-7 rounded bg-zinc-900 flex items-center justify-center text-xs font-mono font-bold text-zinc-300">
+                          <span className="w-8 h-8 rounded-lg bg-zinc-900 border border-zinc-800 flex items-center justify-center text-xs font-bold text-zinc-300">
                             #{idx + 1}
                           </span>
-                          <span className="text-[#86f5f6] font-mono font-bold">{t.houseCode}</span>
                           <div>
-                            <h5 className="font-bold text-white text-sm">{t.name}</h5>
-                            <span className="text-[10px] text-zinc-400 font-mono">Gold: {t.gold_count} • Silver: {t.silver_count}</span>
+                            <div className="flex items-center gap-2">
+                              <h5 className="font-bold text-white text-sm font-sans">{t.name}</h5>
+                              <span className="text-xs text-[#86f5f6] font-bold">[{t.houseCode || t.code}]</span>
+                            </div>
+                            <span className="text-[11px] text-zinc-400">
+                              Gold: {t.gold_count || 0} • Silver: {t.silver_count || 0}
+                            </span>
                           </div>
                         </div>
-                        <span className="text-xl font-mono font-bold text-[#86f5f6]" style={{ color: t.color_hex }}>
-                          {t.total_points} pts
+                        <span
+                          className="text-xl font-bold text-[#86f5f6]"
+                          style={{ color: t.color_hex || undefined }}
+                        >
+                          {t.total_points || 0} pts
                         </span>
                       </div>
                     ))}
@@ -658,6 +767,8 @@ export default function StudentPortalPage() {
           </div>
         </main>
       )}
+
+      <Footer />
     </div>
   );
 }

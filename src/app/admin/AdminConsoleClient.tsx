@@ -76,7 +76,6 @@ import {
   UserCheck,
   FileText,
   Flag,
-  Key,
   MapPin,
   ListChecks,
   MoreHorizontal,
@@ -230,9 +229,10 @@ function TeamRadarChart({ data }: { data: Record<string, number> }) {
     );
   }
 
-  const radarTeams = entries.slice(0, 8);
+  const radarTeams = entries;
   const numAxes = radarTeams.length;
-  const maxVal = Math.max(...radarTeams.map(([, val]) => val), 1);
+  const maxVal = Math.max(...radarTeams.map(([, val]) => val), 0);
+  const isAllZero = maxVal === 0;
 
   const cx = 160;
   const cy = 135;
@@ -249,8 +249,8 @@ function TeamRadarChart({ data }: { data: Record<string, number> }) {
 
   const dataPoints = radarTeams
     .map(([, val], i) => {
-      const ratio = val / maxVal;
-      const { x, y } = getCoordinates(i, Math.max(ratio, 0.2));
+      const ratio = isAllZero ? 0 : val / maxVal;
+      const { x, y } = getCoordinates(i, isAllZero ? 0 : Math.max(ratio, 0.15));
       return `${x},${y}`;
     })
     .join(" ");
@@ -291,20 +291,24 @@ function TeamRadarChart({ data }: { data: Record<string, number> }) {
           );
         })}
 
-        <polygon
-          points={dataPoints}
-          className="fill-[#86f5f6]/20 stroke-[#86f5f6]"
-          strokeWidth="2"
-        />
+        {!isAllZero && (
+          <polygon
+            points={dataPoints}
+            className="fill-[#86f5f6]/20 stroke-[#86f5f6]"
+            strokeWidth="2"
+          />
+        )}
 
         {radarTeams.map(([teamName, val], i) => {
-          const ratio = val / maxVal;
-          const { x, y } = getCoordinates(i, Math.max(ratio, 0.2));
+          const ratio = isAllZero ? 0 : val / maxVal;
+          const { x, y } = getCoordinates(i, isAllZero ? 0 : Math.max(ratio, 0.15));
           const labelCoord = getCoordinates(i, 1.25);
 
           return (
             <g key={teamName}>
-              <circle cx={x} cy={y} r="4" className="fill-[#86f5f6] stroke-black" strokeWidth="2" />
+              {!isAllZero && (
+                <circle cx={x} cy={y} r="4" className="fill-[#86f5f6] stroke-black" strokeWidth="2" />
+              )}
               <text
                 x={labelCoord.x}
                 y={labelCoord.y}
@@ -312,12 +316,17 @@ function TeamRadarChart({ data }: { data: Record<string, number> }) {
                 dominantBaseline="middle"
                 className="fill-zinc-400 text-[9px] font-mono font-bold"
               >
-                {teamName.length > 12 ? teamName.substring(0, 10) + "…" : teamName}
+                {teamName.length > 10 ? teamName.substring(0, 8) + "…" : teamName}
               </text>
             </g>
           );
         })}
       </svg>
+      {isAllZero && (
+        <span className="text-[10px] text-zinc-500 font-mono mt-1">
+          Awaiting Registrations (0 Candidates)
+        </span>
+      )}
     </div>
   );
 }
@@ -605,22 +614,68 @@ export function AdminConsoleClient({
   };
 
   const filterTeamsByZone = (teamsList: Team[], zoneFilter: string) => {
-    if (zoneFilter === "overall") {
+    const target = zoneFilter.toLowerCase().trim();
+
+    if (target === "overall") {
       const topTeams = teamsList.filter((t) => {
         const n = (t.name || "").toUpperCase();
         const c = (t.code || "").toUpperCase();
-        return n.includes("SCALARX") || n.includes("MATRIX") || n.includes("NABLAX") || c.includes("SCALARX") || c.includes("MATRIX") || c.includes("NABLAX");
+        return (
+          n.includes("SCALARX") ||
+          n.includes("MATRIX") ||
+          n.includes("NABLAX") ||
+          c.includes("SCL") ||
+          c.includes("MTX") ||
+          c.includes("NBL")
+        );
       });
       if (topTeams.length > 0) return topTeams;
       return teamsList.slice(0, 3);
     }
 
-    return teamsList.filter((t) => {
-      const z = getZoneFromCandidateOrEvent(t).toLowerCase();
-      const tZone = (t.zone || "").toLowerCase();
-      const targetZ = zoneFilter.toLowerCase();
-      return z.includes(targetZ) || tZone.includes(targetZ);
-    });
+    if (target.includes("p")) {
+      // P Zone: Group 1 teams set in Team Leader portal (NABLAX, MATRIX, SCALARX)
+      return teamsList.filter((t) => {
+        const n = (t.name || "").toUpperCase();
+        const c = (t.code || "").toUpperCase();
+        const pZones = (t.participating_zones || []).map((z) => String(z).toUpperCase());
+        const isGroup1 =
+          n.includes("NABLAX") ||
+          n.includes("MATRIX") ||
+          n.includes("SCALARX") ||
+          c.includes("NBL") ||
+          c.includes("MTX") ||
+          c.includes("SCL");
+        return isGroup1 || pZones.includes("P_ZONE") || pZones.includes("PZONE");
+      });
+    }
+
+    if (target.includes("d")) {
+      // D Zone: Group 1 (NABLAX, MATRIX, SCALARX) & Group 2 (RADIPHY, DECIPHY, LOGIPHY)
+      return teamsList.filter((t) => {
+        const n = (t.name || "").toUpperCase();
+        const c = (t.code || "").toUpperCase();
+        const pZones = (t.participating_zones || []).map((z) => String(z).toUpperCase());
+        const isGroup1 =
+          n.includes("NABLAX") ||
+          n.includes("MATRIX") ||
+          n.includes("SCALARX") ||
+          c.includes("NBL") ||
+          c.includes("MTX") ||
+          c.includes("SCL");
+        const isGroup2 =
+          n.includes("RADIPHY") ||
+          n.includes("DECIPHY") ||
+          n.includes("LOGIPHY") ||
+          c.includes("RAD") ||
+          c.includes("DEC") ||
+          c.includes("LOG");
+        return isGroup1 || isGroup2 || pZones.includes("D_ZONE") || pZones.includes("DZONE");
+      });
+    }
+
+    // Default Hi Zone: All 9 teams
+    return teamsList;
   };
 
   // Selected Event & Modal state for Results Evaluation
@@ -767,14 +822,6 @@ export function AdminConsoleClient({
 
   const liveEventsCount = useMemo(() => {
     return events.filter((e) => (e.status || "").toLowerCase() === "live").length;
-  }, [events]);
-
-  const registeredJudgesCount = useMemo(() => {
-    if (events.length > 0) {
-      const sumMax = events.reduce((acc, e) => acc + (e.max_judges || 1), 0);
-      return Math.min(Math.max(sumMax, 4), 16);
-    }
-    return 4;
   }, [events]);
 
   // 1. STAGES TAB DERIVED DATA (Database Driven)
@@ -930,22 +977,59 @@ export function AdminConsoleClient({
     });
   }, [topScorersList, topScorerSearchQuery, topScorerZoneFilter, topScorerTeamFilter]);
 
+  // Consolidated unique candidate list across both direct candidates and event registrations
+  const unifiedCandidates = useMemo(() => {
+    const seen = new Map<string, { id: string; name: string; chestNumber: string; teamName: string; section: string }>();
+
+    candidates.forEach((c) => {
+      const key = (c.chest_number && c.chest_number !== "COG4011")
+        ? c.chest_number
+        : `${(c.name || "").toLowerCase().trim()}@${(c.team_name || "").toLowerCase().trim()}`;
+      if (!seen.has(key)) {
+        seen.set(key, {
+          id: c.id,
+          name: c.name,
+          chestNumber: c.chest_number || "COG4011",
+          teamName: c.team_name,
+          section: c.section || "Hizone",
+        });
+      }
+    });
+
+    registrations.forEach((r) => {
+      const key = (r.chest_number && r.chest_number !== "COG4011")
+        ? r.chest_number
+        : `${(r.candidate_name || "").toLowerCase().trim()}@${(r.team_name || "").toLowerCase().trim()}`;
+      if (!seen.has(key)) {
+        seen.set(key, {
+          id: r.candidate_id || r.id,
+          name: r.candidate_name,
+          chestNumber: r.chest_number || "COG4011",
+          teamName: r.team_name,
+          section: r.section || "Hizone",
+        });
+      }
+    });
+
+    return Array.from(seen.values());
+  }, [candidates, registrations]);
+
   // Participants by Team computation for Radar Chart
   const participantsByTeam = useMemo(() => {
     const counts: Record<string, number> = {};
     teams.forEach((t) => {
       counts[t.name] = 0;
     });
-    candidates.forEach((c) => {
-      if (c.team_name && counts[c.team_name] !== undefined) {
-        counts[c.team_name]++;
-      } else if (c.team_name) {
-        counts[c.team_name] = (counts[c.team_name] || 0) + 1;
+    unifiedCandidates.forEach((c) => {
+      if (c.teamName && counts[c.teamName] !== undefined) {
+        counts[c.teamName]++;
+      } else if (c.teamName) {
+        counts[c.teamName] = (counts[c.teamName] || 0) + 1;
       }
     });
 
     return counts;
-  }, [teams, candidates]);
+  }, [teams, unifiedCandidates]);
 
   // Participants by Zone computation for Dashboard Bar Chart
   const participantsByZone = useMemo(() => {
@@ -955,20 +1039,13 @@ export function AdminConsoleClient({
       "P zone": 0,
     };
 
-    candidates.forEach((c) => {
+    unifiedCandidates.forEach((c) => {
       const z = getZoneFromCandidateOrEvent(c);
       counts[z] = (counts[z] || 0) + 1;
     });
 
-    if (Object.values(counts).every((v) => v === 0) && events.length > 0) {
-      events.forEach((e) => {
-        const z = getZoneFromCandidateOrEvent(e);
-        counts[z] = (counts[z] || 0) + (e.enrolled_count || 12);
-      });
-    }
-
     return counts;
-  }, [candidates, events]);
+  }, [unifiedCandidates]);
 
   const zoneBarStyles = [
     { barBg: "bg-[#86f5f6]", text: "text-[#86f5f6]", bgTint: "bg-[#86f5f6]/10" },
@@ -1633,7 +1710,7 @@ export function AdminConsoleClient({
       id: "zonedesk" as const,
       label: "Participants & Zone Desk",
       icon: Layers,
-      badge: `${candidates.length}`,
+      badge: `${unifiedCandidates.length}`,
     },
     {
       id: "teams" as const,
@@ -1836,8 +1913,8 @@ export function AdminConsoleClient({
                 {renderGlobalUtilityActions()}
               </div>
 
-              {/* TOP ROW: 6 METRIC CARDS */}
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
+              {/* TOP ROW: 5 METRIC CARDS */}
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
                 <div
                   onClick={() => setActiveTab("zonedesk")}
                   className="bg-zinc-950 border border-zinc-800 rounded-2xl p-4 space-y-2 relative overflow-hidden group hover:border-[#86f5f6]/40 transition-all cursor-pointer"
@@ -1852,7 +1929,7 @@ export function AdminConsoleClient({
                   </div>
                   <div>
                     <div className="text-2xl font-extrabold text-white font-mono">
-                      {candidates.length}
+                      {unifiedCandidates.length}
                     </div>
                     <div className="text-[10px] text-zinc-400 font-mono">
                       Registered
@@ -1931,26 +2008,7 @@ export function AdminConsoleClient({
                       {stagesList.length}
                     </div>
                     <div className="text-[10px] text-zinc-400 font-mono">
-                      Active stages
-                    </div>
-                  </div>
-                </div>
-
-                <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-4 space-y-2 relative overflow-hidden group hover:border-pink-500/40 transition-all">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-bold font-mono uppercase tracking-wider text-zinc-400">
-                      JUDGES
-                    </span>
-                    <div className="w-7 h-7 rounded-lg bg-pink-500/10 border border-pink-500/20 flex items-center justify-center text-pink-400 shrink-0">
-                      <Key className="w-3.5 h-3.5" />
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-2xl font-extrabold text-white font-mono">
-                      {registeredJudgesCount}
-                    </div>
-                    <div className="text-[10px] text-zinc-400 font-mono">
-                      Registered
+                      Active venues
                     </div>
                   </div>
                 </div>
@@ -1981,7 +2039,7 @@ export function AdminConsoleClient({
                       <div className="space-y-3 font-mono">
                         {Object.entries(participantsByZone).map(([zoneName, count], idx) => {
                           const style = zoneBarStyles[idx % zoneBarStyles.length];
-                          const pct = Math.round((count / maxZoneCount) * 100);
+                          const pct = maxZoneCount > 0 && count > 0 ? Math.round((count / maxZoneCount) * 100) : 0;
 
                           return (
                             <div key={zoneName} className="space-y-1.5">
@@ -1995,7 +2053,7 @@ export function AdminConsoleClient({
                               <div className="w-full bg-zinc-900 rounded-full h-3 overflow-hidden p-0.5 border border-zinc-850">
                                 <div
                                   className={cn("h-full rounded-full transition-all duration-500", style.barBg)}
-                                  style={{ width: `${Math.max(pct, 8)}%` }}
+                                  style={{ width: `${count === 0 ? 0 : Math.max(pct, 6)}%` }}
                                 />
                               </div>
                             </div>
@@ -3430,7 +3488,24 @@ export function AdminConsoleClient({
                             </div>
                           </td>
                           <td className="py-2.5 px-4 text-left text-zinc-400 text-xs">
-                            Code: <strong className="text-zinc-200">{t.code}</strong> • Zone: <strong className="text-zinc-200">{t.zone}</strong>
+                            Code: <strong className="text-zinc-200">{t.code}</strong> • Zones:{" "}
+                            <strong className="text-zinc-200">
+                              {Array.isArray(t.participating_zones) && t.participating_zones.length > 0
+                                ? t.participating_zones
+                                    .map((z) =>
+                                      z === "HI_ZONE_CAMPUS"
+                                        ? "Hi (Campus)"
+                                        : z === "HI_ZONE_INTER"
+                                        ? "Hi"
+                                        : z === "D_ZONE"
+                                        ? "D"
+                                        : z === "P_ZONE"
+                                        ? "P"
+                                        : z
+                                    )
+                                    .join(", ")
+                                : "Hi"}
+                            </strong>
                           </td>
                           <td className="py-2.5 px-4 text-right font-extrabold text-[#86f5f6] text-lg font-mono">
                             {t.total_points} Pts

@@ -611,7 +611,7 @@ export function ZoneDeskClient({
             Active Teams
           </span>
           <span className="text-2xl font-extrabold text-white">{activeTeamsCount}</span>
-          <span className="text-[10px] text-zinc-500 block mt-0.5">Houses</span>
+          <span className="text-[10px] text-zinc-500 block mt-0.5">Teams</span>
         </div>
       </div>
 

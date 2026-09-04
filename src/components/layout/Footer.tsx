@@ -3,92 +3,120 @@ import Image from "next/image";
 
 export function Footer() {
   return (
-    <footer className="w-full bg-black border-t border-zinc-800/50 pt-12 pb-8">
-      <div className="max-w-7xl mx-auto px-4 md:px-8 lg:px-12 grid grid-cols-1 md:grid-cols-3 gap-10 md:gap-8 items-start">
-        {/* Column 1: Brand & Info */}
-        <div className="flex flex-col items-start">
-          <Image
-            alt="Title"
-            className="h-10 w-auto object-contain object-left"
-            height={40}
-            src="/title.webp"
-            width={150}
-          />
-          <p className="text-sm text-zinc-400 mt-4 leading-relaxed">
-            Experience the pinnacle of artistic expression, live scoring, and digital candidate passes across all competition zones.
-          </p>
-          <div className="mt-6 flex items-center gap-3">
-            <span className="text-xs text-zinc-500 uppercase tracking-wider">
-              Organized By
-            </span>
+    <footer className="w-full bg-black border-t border-white/[0.08] pt-14 pb-10">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-10 md:gap-8 items-start pb-10 border-b border-white/[0.06]">
+          {/* Column 1: Brand & Festival Identity */}
+          <div className="md:col-span-2 flex flex-col items-start space-y-4">
             <Image
-              alt="HIDA"
-              className="h-8 w-auto object-contain object-left"
-              height={30}
-              src="/hidalogo.webp"
-              width={80}
+              alt="Cognizium 2026"
+              className="h-9 w-auto object-contain object-left"
+              height={36}
+              src="/title.webp"
+              width={160}
             />
+            <p className="text-sm text-zinc-400 max-w-md leading-relaxed font-light">
+              The official digital platform for Cognizium 2026 — The Next Decimal. An inter-team cultural and intellectual arena uniting 700+ candidates across 3 competition zones with live digital judging.
+            </p>
+            <div className="pt-2 flex items-center gap-3">
+              <span className="text-[11px] font-mono uppercase tracking-wider text-zinc-500">
+                Organized By
+              </span>
+              <Image
+                alt="HIDA"
+                className="h-7 w-auto object-contain object-left"
+                height={28}
+                src="/hidalogo.webp"
+                width={75}
+              />
+            </div>
+          </div>
+
+          {/* Column 2: Platform Navigation */}
+          <div className="flex flex-col space-y-3">
+            <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-[#86f5f6]">
+              Platform Directory
+            </h3>
+            <nav className="flex flex-col space-y-2.5 text-xs text-zinc-400">
+              <Link href="/" className="hover:text-white transition-colors">
+                Home
+              </Link>
+              <Link href="/standings" className="hover:text-white transition-colors">
+                Live Championship Standings
+              </Link>
+              <Link href="/results" className="hover:text-white transition-colors">
+                Event Results & Posters
+              </Link>
+              <Link href="/student" className="hover:text-white transition-colors">
+                Student Candidate Portal
+              </Link>
+              <Link href="/concept" className="hover:text-white transition-colors">
+                The Next Decimal Concept
+              </Link>
+              <Link href="/brochure" className="hover:text-white transition-colors">
+                Festival Brochure
+              </Link>
+            </nav>
+          </div>
+
+          {/* Column 3: Venue & Connect */}
+          <div className="flex flex-col space-y-3">
+            <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-[#f5f8a9]">
+              Venue & Connect
+            </h3>
+            <div className="text-xs text-zinc-400 space-y-1.5 font-light">
+              <span className="text-white font-medium block">Sirajul Huda Grand Auditorium</span>
+              <span>Kuttiady, Calicut</span>
+            </div>
+
+            <div className="pt-2">
+              <a
+                href="mailto:hidakuttiadi@gmail.com"
+                className="text-xs font-mono text-zinc-400 hover:text-[#86f5f6] transition-colors"
+              >
+                hidakuttiadi@gmail.com
+              </a>
+            </div>
+
+            <div className="flex items-center gap-4 pt-1 text-xs text-zinc-400">
+              <a
+                href="https://www.instagram.com/cognizium_/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="hover:text-[#86f5f6] transition-colors"
+              >
+                Instagram
+              </a>
+              <span className="text-zinc-700">•</span>
+              <a
+                href="https://www.youtube.com/@hidaofficialkty/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="hover:text-[#86f5f6] transition-colors"
+              >
+                YouTube
+              </a>
+              <span className="text-zinc-700">•</span>
+              <a
+                href="https://www.facebook.com/hidaofficial/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="hover:text-[#86f5f6] transition-colors"
+              >
+                Facebook
+              </a>
+            </div>
           </div>
         </div>
 
-        {/* Column 2: Navigation */}
-        <div className="flex flex-col">
-          <h3 className="bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] bg-clip-text text-transparent font-semibold mb-4">
-            Navigation
-          </h3>
-          <div className="flex flex-col gap-4 text-sm text-zinc-400">
-            <Link href="/" className="hover:text-[#86f5f6] transition-colors duration-300">
-              Home
-            </Link>
-            <Link href="/standings" className="hover:text-[#86f5f6] transition-colors duration-300">
-              Live Standings
-            </Link>
-            <Link href="/results" className="hover:text-[#86f5f6] transition-colors duration-300">
-              Event Results
-            </Link>
-            <Link href="/student" className="hover:text-[#86f5f6] transition-colors duration-300">
-              Student Portal
-            </Link>
+        {/* Bottom Bar: Copyright & Precision Indicator */}
+        <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-[11px] font-mono text-zinc-500">
+          <div>
+            © 2026 COGNIZIUM • ALL RIGHTS RESERVED • HIDA KUTTIADY
           </div>
-        </div>
-
-        {/* Column 3: Connect */}
-        <div className="flex flex-col">
-          <h3 className="bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] bg-clip-text text-transparent font-semibold mb-4">
-            Connect
-          </h3>
-          <p className="text-sm text-zinc-400">
-            hidakuttiadi@gmail.com
-          </p>
-          <div className="text-sm text-zinc-400 mt-3">
-            <span className="block">Sirajul Huda Grand Auditorium</span>
-            <span className="block mt-1">Kuttiady</span>
-          </div>
-          <div className="flex gap-5 mt-6 text-sm text-zinc-400">
-            <a
-              href="https://www.instagram.com/cognizium_/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="hover:text-[#86f5f6] transition-colors duration-300"
-            >
-              Instagram
-            </a>
-            <a
-              href="https://www.youtube.com/@hidaofficialkty/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="hover:text-[#86f5f6] transition-colors duration-300"
-            >
-              YouTube
-            </a>
-            <a
-              href="https://www.facebook.com/hidaofficial/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="hover:text-[#86f5f6] transition-colors duration-300"
-            >
-              Facebook
-            </a>
+          <div className="flex items-center gap-2">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#86f5f6]" />
+            <span>PRECISION ART & INTELLECTUAL PLATFORM</span>
           </div>
         </div>
       </div>

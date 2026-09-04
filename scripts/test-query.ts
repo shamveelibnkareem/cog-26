@@ -20,20 +20,31 @@ if (fs.existsSync(envPath)) {
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
-
 const supabase = createClient(supabaseUrl, supabaseKey);
 
 async function testQuery() {
-  const { data: allSettings, error: allErr } = await supabase
-    .from("system_settings")
-    .select("*");
-  console.log("All settings in table:", allSettings, allErr);
+  const updates = [
+    { name: "NABLAX", zones: ["HI_ZONE_CAMPUS", "D_ZONE", "P_ZONE"] },
+    { name: "MATRIX", zones: ["HI_ZONE_CAMPUS", "D_ZONE", "P_ZONE"] },
+    { name: "SCALARX", zones: ["HI_ZONE_CAMPUS", "D_ZONE", "P_ZONE"] },
+    { name: "RADIPHY", zones: ["HI_ZONE_INTER", "D_ZONE"] },
+    { name: "DECIPHY", zones: ["HI_ZONE_INTER", "D_ZONE"] },
+    { name: "LOGIPHY", zones: ["HI_ZONE_INTER", "D_ZONE"] },
+    { name: "METRIPHY", zones: ["HI_ZONE_INTER"] },
+    { name: "NOMOPHY", zones: ["HI_ZONE_INTER"] },
+    { name: "AXIOPHY", zones: ["HI_ZONE_INTER"] },
+  ];
 
-  const { data: orSettings, error: orErr } = await supabase
-    .from("system_settings")
-    .select("setting_key, setting_value")
-    .or("setting_key.ilike.judge_status_%,setting_key.ilike.locked_judges_%");
-  console.log("OR query result:", orSettings, orErr);
+  for (const u of updates) {
+    const { error } = await supabase
+      .from("teams")
+      .update({ participating_zones: u.zones })
+      .ilike("name", u.name);
+    console.log(`Updated ${u.name}:`, error ? error.message : "OK");
+  }
+
+  const { data } = await supabase.from("teams").select("name, participating_zones");
+  console.log("Updated teams in DB:", data);
 }
 
 testQuery();

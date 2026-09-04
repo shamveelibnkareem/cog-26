@@ -20,6 +20,7 @@
     "next": "^15.1.7",
     "qrcode.react": "^4.2.0",
     "react": "^19.0.0",
+    "react-countup": "^6.5.3",
     "react-dom": "^19.0.0",
     "react-pageflip": "^2.0.3",
     "react-pdf": "^10.5.0",

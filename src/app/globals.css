@@ -46,21 +46,71 @@ body {
   background: var(--background);
   font-family: var(--font-aguda), 'Aguda', sans-serif !important;
   min-height: 100vh;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  -webkit-tap-highlight-color: transparent;
+  overflow-x: hidden;
 }
 
-/* Flat, modern glassmorphism panel & card helpers without any glow shadows */
+/* Accessible focus ring for keyboard navigation */
+:focus-visible {
+  outline: 2px solid #86f5f6;
+  outline-offset: 2px;
+}
+
+/* Subtle dark precision scrollbar */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: #09090b;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #27272a;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #3f3f46;
+}
+
+/* Subtle precision grid pattern without heavy glow */
+.bg-precision-grid {
+  background-image: linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+                    linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+.bg-radial-vignette {
+  mask-image: radial-gradient(circle at center, black 60%, transparent 100%);
+  -webkit-mask-image: radial-gradient(circle at center, black 60%, transparent 100%);
+}
+
+/* Flat, modern precision panel & card helpers */
 .glass-panel {
-  background: rgba(10, 10, 10, 0.9);
+  background: rgba(10, 10, 12, 0.88);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(134, 245, 246, 0.2);
+  border: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .glass-card {
-  background: rgba(5, 5, 5, 0.85);
+  background: rgba(9, 9, 11, 0.75);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(134, 245, 246, 0.15);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+/* Precision hairline border helpers */
+.border-hairline {
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.border-hairline-accent {
+  border: 1px solid rgba(134, 245, 246, 0.25);
 }
 
 /* Smooth continuous floating animations for abstract hero composition */
@@ -134,6 +184,24 @@ body {
 
 .animate-marquee:hover {
   animation-play-state: paused;
+}
+
+/* Precision Astrolabe & Radar Rotation Keyframes */
+@keyframes spinReverse {
+  from {
+    transform: rotate(360deg);
+  }
+  to {
+    transform: rotate(0deg);
+  }
+}
+
+.animate-spin-slow {
+  animation: spin 60s linear infinite;
+}
+
+.animate-spin-reverse-slow {
+  animation: spinReverse 45s linear infinite;
 }
 
 /* Staggered Initial Page Load Entrance Keyframes */
@@ -276,4 +344,45 @@ body {
 .ndc-core {
   transform-origin: 50px 50px;
   animation: ndc-core-pulse 1.5s ease-in-out infinite;
+}
+
+/* Print optimization for official certificates and gate passes */
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  header,
+  nav,
+  footer,
+  button,
+  .no-print {
+    display: none !important;
+  }
+
+  #certificate-print-area {
+    border: 2px solid #000000 !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    box-shadow: none !important;
+    page-break-inside: avoid;
+  }
+
+  #certificate-print-area * {
+    color: #000000 !important;
+    text-shadow: none !important;
+  }
+}
+
+/* Reduced motion accessibility */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

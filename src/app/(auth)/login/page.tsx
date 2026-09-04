@@ -20,7 +20,7 @@ export default function LoginPage() {
       title: "Director & Admin Portal",
       href: "/login/admin",
       icon: Shield,
-      description: "Director operations, manual result publishing & house rank management",
+      description: "Director operations, manual result publishing & team rank management",
       badge: "Supabase Auth",
       color: "from-[#86f5f6]/20 to-[#f5f8a9]/10",
       accent: "text-[#86f5f6]",
