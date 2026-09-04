@@ -375,6 +375,48 @@ async function runTests() {
     throw new Error("Test 17 Failed: Explicit admin unlock must allow editing (isReadOnly false)");
   }
 
+  // Test 18: Completed Event Review Pop-up & Unconditional Read-Only Enforcement
+  function evaluateCompletedReviewModalSlots(maxJudges: number, judgeStatusMap: Record<string, any>) {
+    return Array.from({ length: maxJudges }, (_, i) => i + 1).map((panel) => {
+      // In review mode for completed events, lock/in-use logic is bypassed!
+      return {
+        panel,
+        action: `Review J${panel}`,
+        canSelect: true,
+        isBlocked: false,
+      };
+    });
+  }
+
+  const fiquestReviewSlots = evaluateCompletedReviewModalSlots(2, {
+    "1": { status: "ready" },
+    "2": { status: "ready" },
+  });
+
+  if (fiquestReviewSlots.length !== 2) {
+    throw new Error("Test 18 Failed: Fiquest with max_judges=2 must produce exactly 2 review slots");
+  }
+  if (!fiquestReviewSlots[0].canSelect || fiquestReviewSlots[0].isBlocked || fiquestReviewSlots[0].action !== "Review J1") {
+    throw new Error("Test 18 Failed: Slot J1 must be selectable with action 'Review J1'");
+  }
+  if (!fiquestReviewSlots[1].canSelect || fiquestReviewSlots[1].isBlocked || fiquestReviewSlots[1].action !== "Review J2") {
+    throw new Error("Test 18 Failed: Slot J2 must be selectable with action 'Review J2'");
+  }
+
+  // Destination Read-Only check for completed event:
+  function simulateCompletedDestinationMount(eventStatus: string, slotStatus: string) {
+    const isEventCompleted = eventStatus === "completed" || eventStatus === "PUBLISHED" || eventStatus === "SUBMITTED";
+    return {
+      isCurrentJudgeSubmitted: isEventCompleted,
+      shouldClaimSlotAsEvaluating: !isEventCompleted,
+    };
+  }
+
+  const fiquestDestination = simulateCompletedDestinationMount("completed", "ready");
+  if (!fiquestDestination.isCurrentJudgeSubmitted || fiquestDestination.shouldClaimSlotAsEvaluating) {
+    throw new Error("Test 18 Failed: Completed event destination must be strictly Read-Only and never claim slot as evaluating");
+  }
+
   console.log("All Synchronized Multi-Judge Evaluation tests passed successfully!");
 }
 

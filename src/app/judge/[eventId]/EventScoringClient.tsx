@@ -160,34 +160,38 @@ export function EventScoringClient({
   // Authoritative read-only determination for current active judge
   const liveJudgeStatus = event?.judge_status?.[String(activeJudgePanel)]?.status;
   const isCurrentJudgeSubmitted = useMemo(() => {
-    // 1. If live judge_status is explicitly 'evaluating' (e.g. Admin unlocked the event), allow editing unless locally submitted
-    if (liveJudgeStatus === "evaluating") {
-      return isSubmitted;
-    }
-
-    // 2. If live judge_status explicitly marks this panel as 'submitted' or 'closed', lock it strictly into Read-Only
-    if (liveJudgeStatus === "submitted" || liveJudgeStatus === "closed") {
-      return true;
-    }
-
-    // 3. If candidate rows already contain submitted marks for this panel and panel is not evaluating, lock it
-    if (hasCandidateMarksForActivePanel) {
-      return true;
-    }
-
-    // 4. If event has reached terminal/published/submitted state, lock it
+    // 1. If event has reached terminal/completed/published/submitted state, UNCONDITIONALLY lock into Read-Only!
     if (
       event?.status === "completed" ||
       event?.status === "PUBLISHED" ||
       event?.status === "SUBMITTED" ||
-      event?.publication_status === "published"
+      event?.publication_status === "published" ||
+      initialEvent?.status === "completed" ||
+      initialEvent?.status === "PUBLISHED" ||
+      initialEvent?.status === "SUBMITTED" ||
+      initialEvent?.publication_status === "published"
     ) {
+      return true;
+    }
+
+    // 2. If live judge_status is explicitly 'evaluating' (e.g. Admin unlocked the event), allow editing unless locally submitted
+    if (liveJudgeStatus === "evaluating") {
+      return isSubmitted;
+    }
+
+    // 3. If live judge_status explicitly marks this panel as 'submitted' or 'closed', lock it strictly into Read-Only
+    if (liveJudgeStatus === "submitted" || liveJudgeStatus === "closed") {
+      return true;
+    }
+
+    // 4. If candidate rows already contain submitted marks for this panel and panel is not evaluating, lock it
+    if (hasCandidateMarksForActivePanel) {
       return true;
     }
 
     // 5. Fallback to local submission state
     return isSubmitted;
-  }, [liveJudgeStatus, hasCandidateMarksForActivePanel, event?.status, event?.publication_status, isSubmitted]);
+  }, [liveJudgeStatus, hasCandidateMarksForActivePanel, event?.status, event?.publication_status, initialEvent?.status, initialEvent?.publication_status, isSubmitted]);
 
   // Gateway Modal State: forces selection before entering scoring grid if not set
   const [showProfileGatewayModal, setShowProfileGatewayModal] = useState<boolean>(false);
@@ -232,9 +236,19 @@ export function EventScoringClient({
           setActiveJudgePanel(savedPanel);
           setShowProfileGatewayModal(false);
 
-          // CRITICAL: If slot is already submitted or has marks, strictly preserve Read-Only!
-          // NEVER overwrite a submitted slot with 'evaluating' on re-mount or route transition!
-          if (slotStatus === "submitted" || (hasSavedPanelMarks && slotStatus !== "evaluating")) {
+          const isEventCompleted =
+            event?.status === "completed" ||
+            event?.status === "PUBLISHED" ||
+            event?.status === "SUBMITTED" ||
+            event?.publication_status === "published" ||
+            initialEvent?.status === "completed" ||
+            initialEvent?.status === "PUBLISHED" ||
+            initialEvent?.status === "SUBMITTED" ||
+            initialEvent?.publication_status === "published";
+
+          // CRITICAL: If event is completed, slot is already submitted, or has marks, strictly preserve Read-Only!
+          // NEVER overwrite a submitted slot or completed event with 'evaluating' on re-mount or route transition!
+          if (isEventCompleted || slotStatus === "submitted" || (hasSavedPanelMarks && slotStatus !== "evaluating")) {
             setIsSubmitted(true);
           } else {
             // Instant claim slot in Supabase for this active session via Server Action
@@ -352,8 +366,18 @@ export function EventScoringClient({
       return;
     }
 
-    // REVIEW NAVIGATION: If slot is already submitted or has marks, open directly in Read-Only review mode!
-    if (statusEntry?.status === "submitted" || (hasPanelMarks && statusEntry?.status !== "evaluating")) {
+    const isEventCompleted =
+      event?.status === "completed" ||
+      event?.status === "PUBLISHED" ||
+      event?.status === "SUBMITTED" ||
+      event?.publication_status === "published" ||
+      initialEvent?.status === "completed" ||
+      initialEvent?.status === "PUBLISHED" ||
+      initialEvent?.status === "SUBMITTED" ||
+      initialEvent?.publication_status === "published";
+
+    // REVIEW NAVIGATION: If event is completed, slot is already submitted, or has marks, open directly in Read-Only review mode!
+    if (isEventCompleted || statusEntry?.status === "submitted" || (hasPanelMarks && statusEntry?.status !== "evaluating")) {
       setActiveJudgePanel(panel);
       setIsSubmitted(true);
       if (typeof window !== "undefined") {
@@ -1011,13 +1035,19 @@ export function EventScoringClient({
               <ShieldCheck className="w-5 h-5 text-emerald-400 shrink-0" />
               <div>
                 <h4 className="text-sm font-bold text-white flex items-center gap-2">
-                  <span>Review Mode • Judge {activeJudgePanel} Scores Submitted</span>
+                  <span>
+                    {event?.status === "completed" || event?.status === "PUBLISHED" || initialEvent?.status === "completed"
+                      ? `Review Mode • Event Completed • Judge ${activeJudgePanel} Scores`
+                      : `Review Mode • Judge ${activeJudgePanel} Scores Submitted`}
+                  </span>
                   <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-mono font-bold border border-emerald-500/30">
                     Locked
                   </span>
                 </h4>
                 <p className="text-xs text-zinc-400 font-mono">
-                  Your marks have been securely recorded and locked. Editing is strictly disabled unless an administrator unlocks this competition from the Admin Console.
+                  {event?.status === "completed" || event?.status === "PUBLISHED" || initialEvent?.status === "completed"
+                    ? "This event has completed. All scores and criteria breakdowns are displayed in official Read-Only mode."
+                    : "Your marks have been securely recorded and locked. Editing is strictly disabled unless an administrator unlocks this competition from the Admin Console."}
                 </p>
               </div>
             </div>

@@ -236,7 +236,7 @@ export function CandidateIdCardsSubportal({
   return (
     <div className="fixed inset-0 z-50 bg-black/95 backdrop-blur-md flex flex-col overflow-hidden">
       {/* Print CSS Stylesheet */}
-      <style jsx global>{`
+      <style>{`
         @media print {
           body {
             background-color: black !important;

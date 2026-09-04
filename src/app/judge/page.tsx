@@ -42,6 +42,7 @@ export default function JudgePortalPage() {
 
   // Pre-Evaluation Pop-up Modal State
   const [selectedEventModal, setSelectedEventModal] = useState<CompetitionEvent | null>(null);
+  const [isReviewSelectionMode, setIsReviewSelectionMode] = useState<boolean>(false);
   const [modalMaxJudges, setModalMaxJudges] = useState<number>(1);
   const [isUpdatingSlot, setIsUpdatingSlot] = useState<boolean>(false);
 
@@ -87,6 +88,7 @@ export default function JudgePortalPage() {
 
   const handleOpenGatewayModal = async (evt: CompetitionEvent) => {
     setSelectedEventModal(evt);
+    setIsReviewSelectionMode(false);
     setModalMaxJudges(Math.max(1, Math.min(3, Number(evt.max_judges) || 1)));
 
     // Immediately fetch freshest event data from server to avoid stale slot race conditions
@@ -98,6 +100,24 @@ export default function JudgePortalPage() {
         setModalMaxJudges(Math.max(1, Math.min(3, Number(fresh.max_judges) || 1)));
       }
     } catch {}
+  };
+
+  const handleOpenReviewModal = (evt: CompetitionEvent) => {
+    setSelectedEventModal(evt);
+    setIsReviewSelectionMode(true);
+    setModalMaxJudges(Math.max(1, Math.min(3, Number(evt.max_judges) || 1)));
+  };
+
+  const handleSelectReviewPanel = (panel: number) => {
+    if (!selectedEventModal) return;
+    const eventId = selectedEventModal.id;
+    if (typeof window !== "undefined") {
+      localStorage.setItem(`cognizium_judge_panel_${eventId}`, String(panel));
+      localStorage.setItem("cognizium_judge_panel", String(panel));
+    }
+    setSelectedEventModal(null);
+    setIsReviewSelectionMode(false);
+    router.push(`/judge/${eventId}?panel=${panel}`);
   };
 
   const handleAddJudgeSlot = async () => {
@@ -261,70 +281,161 @@ export default function JudgePortalPage() {
             {/* Modal Header */}
             <div className="flex items-start justify-between border-b border-zinc-800 pb-5">
               <div className="flex items-center gap-3.5">
-                <div className="w-12 h-12 rounded-2xl bg-[#86f5f6]/10 border border-[#86f5f6]/30 flex items-center justify-center text-[#86f5f6]">
-                  <UserCheck className="w-6 h-6 text-[#86f5f6]" />
+                <div
+                  className={cn(
+                    "w-12 h-12 rounded-2xl border flex items-center justify-center",
+                    selectedEventModal.status === "completed" ||
+                      selectedEventModal.status === "PUBLISHED" ||
+                      selectedEventModal.publication_status === "published" ||
+                      isReviewSelectionMode
+                      ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-400"
+                      : "bg-[#86f5f6]/10 border-[#86f5f6]/30 text-[#86f5f6]"
+                  )}
+                >
+                  {selectedEventModal.status === "completed" ||
+                  selectedEventModal.status === "PUBLISHED" ||
+                  selectedEventModal.publication_status === "published" ||
+                  isReviewSelectionMode ? (
+                    <Eye className="w-6 h-6 text-emerald-400" />
+                  ) : (
+                    <UserCheck className="w-6 h-6 text-[#86f5f6]" />
+                  )}
                 </div>
                 <div>
-                  <h2 className="text-2xl font-black text-white tracking-tight">
-                    Select Your Judge Profile
+                  <h2 className="text-2xl font-black text-white tracking-tight flex items-center gap-2">
+                    <span>
+                      {selectedEventModal.status === "completed" ||
+                      selectedEventModal.status === "PUBLISHED" ||
+                      selectedEventModal.publication_status === "published" ||
+                      isReviewSelectionMode
+                        ? "Review Event Scores"
+                        : "Select Your Judge Profile"}
+                    </span>
+                    {(selectedEventModal.status === "completed" ||
+                      selectedEventModal.status === "PUBLISHED" ||
+                      selectedEventModal.publication_status === "published" ||
+                      isReviewSelectionMode) && (
+                      <span className="text-xs px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 font-mono font-bold border border-emerald-500/30">
+                        Read-Only
+                      </span>
+                    )}
                   </h2>
                   <p className="text-xs text-zinc-400 font-mono">
                     Event: <strong className="text-white">{selectedEventModal.name}</strong> ({selectedEventModal.category})
+                    {selectedEventModal.venue ? ` • ${selectedEventModal.venue}` : ""}
                   </p>
                 </div>
               </div>
 
               <button
-                onClick={() => setSelectedEventModal(null)}
-                className="p-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-white border border-zinc-800 transition-all"
+                onClick={() => {
+                  setSelectedEventModal(null);
+                  setIsReviewSelectionMode(false);
+                }}
+                className="p-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-white border border-zinc-800 transition-all cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            {/* Controls Bar: Dynamic Add & Remove Judge Slots */}
-            <div className="flex items-center justify-between bg-black/60 border border-zinc-800/80 p-3 rounded-2xl font-mono text-xs flex-wrap gap-2">
-              <div className="flex items-center gap-2">
-                <span className="text-zinc-400">Assigned Panels:</span>
-                <span className="font-extrabold text-white bg-zinc-900 px-2.5 py-1 rounded-lg border border-zinc-800">
-                  {modalMaxJudges} / 3 Active
-                </span>
+            {/* Controls Bar: In Review Mode, show completed summary; in Live mode, show Add/Remove Judge */}
+            {selectedEventModal.status === "completed" ||
+            selectedEventModal.status === "PUBLISHED" ||
+            selectedEventModal.publication_status === "published" ||
+            isReviewSelectionMode ? (
+              <div className="flex items-center justify-between bg-black/60 border border-zinc-800/80 p-3 rounded-2xl font-mono text-xs flex-wrap gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="text-zinc-400">Assigned Panels:</span>
+                  <span className="font-extrabold text-white bg-zinc-900 px-2.5 py-1 rounded-lg border border-zinc-800">
+                    {modalMaxJudges} Panel{modalMaxJudges > 1 ? "s" : ""} Completed
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="px-3 py-1.5 rounded-xl text-xs font-bold font-mono border bg-emerald-500/10 text-emerald-400 border-emerald-500/30 flex items-center gap-1.5">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> Event Completed (Read-Only)
+                  </span>
+                </div>
               </div>
+            ) : (
+              <div className="flex items-center justify-between bg-black/60 border border-zinc-800/80 p-3 rounded-2xl font-mono text-xs flex-wrap gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="text-zinc-400">Assigned Panels:</span>
+                  <span className="font-extrabold text-white bg-zinc-900 px-2.5 py-1 rounded-lg border border-zinc-800">
+                    {modalMaxJudges} / 3 Active
+                  </span>
+                </div>
 
-              <div className="flex items-center gap-2">
-                {/* Remove Judge Button */}
-                <button
-                  onClick={handleRemoveJudgeSlot}
-                  disabled={!canRemoveJudgeSlot || isUpdatingSlot}
-                  className="px-3 py-1.5 rounded-xl text-xs font-bold font-mono transition-all flex items-center gap-1.5 border bg-zinc-900 text-rose-400 border-rose-500/30 hover:bg-rose-500/10 hover:border-rose-500 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
-                  title={
-                    modalMaxJudges <= 1
-                      ? "Minimum 1 judge required"
-                      : isSlotToRemoveBusy
-                      ? `Cannot remove Judge ${slotToRemove} because it is currently in use or submitted`
-                      : `Remove Judge ${slotToRemove} slot`
-                  }
-                >
-                  <Minus className="w-3.5 h-3.5" />
-                  <span>Remove Judge</span>
-                </button>
+                <div className="flex items-center gap-2">
+                  {/* Remove Judge Button */}
+                  <button
+                    onClick={handleRemoveJudgeSlot}
+                    disabled={!canRemoveJudgeSlot || isUpdatingSlot}
+                    className="px-3 py-1.5 rounded-xl text-xs font-bold font-mono transition-all flex items-center gap-1.5 border bg-zinc-900 text-rose-400 border-rose-500/30 hover:bg-rose-500/10 hover:border-rose-500 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                    title={
+                      modalMaxJudges <= 1
+                        ? "Minimum 1 judge required"
+                        : isSlotToRemoveBusy
+                        ? `Cannot remove Judge ${slotToRemove} because it is currently in use or submitted`
+                        : `Remove Judge ${slotToRemove} slot`
+                    }
+                  >
+                    <Minus className="w-3.5 h-3.5" />
+                    <span>Remove Judge</span>
+                  </button>
 
-                {/* Add Judge Button */}
-                <button
-                  onClick={handleAddJudgeSlot}
-                  disabled={modalMaxJudges >= 3 || isUpdatingSlot}
-                  className="px-3 py-1.5 rounded-xl text-xs font-bold font-mono transition-all flex items-center gap-1.5 border bg-zinc-900 text-[#86f5f6] border-[#86f5f6]/30 hover:bg-[#86f5f6]/10 hover:border-[#86f5f6] disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
-                  title={modalMaxJudges >= 3 ? "Maximum 3 judges reached" : "Add judge slot"}
-                >
-                  {isUpdatingSlot ? <LoadingSpinner size="xs" /> : <Plus className="w-3.5 h-3.5" />}
-                  <span>Add Judge</span>
-                </button>
+                  {/* Add Judge Button */}
+                  <button
+                    onClick={handleAddJudgeSlot}
+                    disabled={modalMaxJudges >= 3 || isUpdatingSlot}
+                    className="px-3 py-1.5 rounded-xl text-xs font-bold font-mono transition-all flex items-center gap-1.5 border bg-zinc-900 text-[#86f5f6] border-[#86f5f6]/30 hover:bg-[#86f5f6]/10 hover:border-[#86f5f6] disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                    title={modalMaxJudges >= 3 ? "Maximum 3 judges reached" : "Add judge slot"}
+                  >
+                    {isUpdatingSlot ? <LoadingSpinner size="xs" /> : <Plus className="w-3.5 h-3.5" />}
+                    <span>Add Judge</span>
+                  </button>
+                </div>
               </div>
-            </div>
+            )}
 
             {/* Dynamic Judge Slots (J1, J2, J3) */}
             <div className="space-y-3 font-mono max-h-80 overflow-y-auto pr-1">
               {Array.from({ length: modalMaxJudges }, (_, i) => i + 1).map((panel) => {
+                // REVIEW MODE: Bypass lock/in-use logic for completed events! All panels selectable!
+                if (
+                  selectedEventModal.status === "completed" ||
+                  selectedEventModal.status === "PUBLISHED" ||
+                  selectedEventModal.publication_status === "published" ||
+                  isReviewSelectionMode
+                ) {
+                  return (
+                    <button
+                      key={panel}
+                      onClick={() => handleSelectReviewPanel(panel)}
+                      className="w-full p-4 rounded-2xl border transition-all flex items-center justify-between group text-left shadow-md bg-emerald-950/20 border-emerald-500/40 hover:border-emerald-400 hover:bg-emerald-900/30 text-zinc-300 cursor-pointer"
+                    >
+                      <div className="flex items-center gap-3.5">
+                        <div className="w-10 h-10 rounded-xl flex items-center justify-center font-black text-sm border font-mono bg-emerald-500/20 text-emerald-400 border-emerald-500/40">
+                          J{panel}
+                        </div>
+                        <div>
+                          <h4 className="font-extrabold text-white text-base">
+                            <span className="text-emerald-400">Review J{panel} (Judge {panel})</span>
+                          </h4>
+                          <p className="text-[11px] text-zinc-400">
+                            Inspect candidate scores & entered marks • Strictly Read-Only
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <span className="px-3.5 py-1.5 rounded-lg text-xs font-bold uppercase tracking-wider border font-mono flex items-center gap-1.5 transition-all shadow-sm bg-emerald-500/20 text-emerald-300 border-emerald-500/50 group-hover:bg-emerald-500 group-hover:text-black">
+                          <Eye className="w-3.5 h-3.5 text-emerald-400 group-hover:text-black" /> Review J{panel} <ChevronRight className="w-3.5 h-3.5 ml-0.5" />
+                        </span>
+                      </div>
+                    </button>
+                  );
+                }
+
                 const statusEntry = selectedEventModal.judge_status?.[String(panel)];
                 const isLockedInArr = selectedEventModal.locked_judges?.includes(panel);
                 const isClosed = statusEntry?.status === "closed";
@@ -570,12 +681,13 @@ export default function JudgePortalPage() {
                         Start Judgement <ArrowRight className="w-4 h-4 text-black" />
                       </button>
                     ) : isCompleted ? (
-                      <Link
-                        href={`/judge/${evt.id}`}
-                        className="w-full py-3 px-4 rounded-xl font-bold text-center text-xs flex items-center justify-center gap-2 transition-all bg-zinc-900 text-zinc-300 border border-zinc-800 hover:bg-zinc-800 hover:text-white font-mono"
+                      <button
+                        type="button"
+                        onClick={() => handleOpenReviewModal(evt)}
+                        className="w-full py-3 px-4 rounded-xl font-bold text-center text-xs flex items-center justify-center gap-2 transition-all bg-zinc-900 text-zinc-300 border border-zinc-800 hover:bg-zinc-800 hover:text-white font-mono cursor-pointer"
                       >
                         <CheckCircle2 className="w-4 h-4 text-[#86f5f6]" /> Review Scores (Read-Only)
-                      </Link>
+                      </button>
                     ) : (
                       <button
                         disabled

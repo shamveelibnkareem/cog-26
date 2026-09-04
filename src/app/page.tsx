@@ -14,7 +14,6 @@ import {
   Flame,
   Award,
   ChevronRight,
-  ShieldCheck,
   Terminal,
   Layers,
   Palette,
@@ -468,7 +467,51 @@ export default function Home() {
       </motion.section>
 
       {/* ========================================================================= */}
-      {/* 3. ZONES / STAGES GRID */}
+      {/* 3. BROCHURE CTA SECTION */}
+      {/* ========================================================================= */}
+      <motion.section
+        initial={{ opacity: 0, y: 50 }}
+        whileInView={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.7, ease: "easeOut" }}
+        viewport={{ once: true, margin: "0px" }}
+        className="w-full transform-gpu will-change-transform"
+      >
+        {/* Full-bleed gradient banner — mirrors the reference layout */}
+        <div className="w-full bg-gradient-to-r from-[#86f5f6] via-[#a8f5d0] to-[#f5f8a9] px-6 sm:px-12 lg:px-24 py-24 sm:py-28 lg:py-32 flex flex-col sm:flex-row items-center justify-between gap-8">
+
+          {/* Left: bold title + subtitle */}
+          <div className="space-y-2 max-w-xl">
+            <h2 className="text-2xl sm:text-3xl font-black text-black leading-snug">
+              Discover the Official Festival Brochure
+            </h2>
+            <p className="text-black/60 text-sm font-medium leading-relaxed">
+              Download the official Cognizium 2026 brochure to explore events, zones, schedules &amp; the full Decimal Voices theme.
+            </p>
+          </div>
+
+          {/* Right: pill button */}
+          <div className="flex flex-col sm:flex-row gap-3 shrink-0">
+            <Link
+              href="/brochure"
+              className="inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-full bg-black text-white font-extrabold text-sm uppercase tracking-wide hover:bg-zinc-900 transition-all hover:scale-105 whitespace-nowrap"
+            >
+              <Layers className="w-4 h-4" />
+              View Flipbook
+            </Link>
+            <a
+              href="/brochure.pdf"
+              download
+              className="inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-full bg-white/20 border border-black/20 text-black font-extrabold text-sm uppercase tracking-wide hover:bg-white/30 transition-all hover:scale-105 whitespace-nowrap"
+            >
+              <ArrowRight className="w-4 h-4" />
+              Download PDF
+            </a>
+          </div>
+        </div>
+      </motion.section>
+
+      {/* ========================================================================= */}
+      {/* 4. ZONES / STAGES GRID */}
       {/* ========================================================================= */}
       <motion.section
         id="zones"
