@@ -2,7 +2,6 @@
 
 import { useState, useEffect } from "react";
 import { Navbar } from "@/components/layout/Navbar";
-import { Footer } from "@/components/layout/Footer";
 import { CompetitionEvent, EventCandidate } from "@/lib/types";
 import { Activity, Search, Printer, X, Image as ImageIcon, MapPin, Clock, ChevronRight, CheckCircle2, Trophy, Award } from "lucide-react";
 import { cn, formatCandidateNameWithPlace } from "@/lib/utils";
@@ -650,8 +649,6 @@ export function ResultsClient({ initialEvents, initialCandidates }: ResultsClien
           </div>
         )}
       </main>
-
-      <Footer />
     </div>
   );
 }

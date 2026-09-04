@@ -70,10 +70,6 @@ export function Navbar() {
               className="h-8 sm:h-9 w-auto object-contain transition-opacity group-hover:opacity-90"
             />
           </Link>
-          <div className="hidden lg:flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-zinc-900/80 border border-white/[0.08] text-[10px] font-mono text-zinc-400">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#86f5f6] animate-pulse" />
-            <span className="tracking-wide">LIVE ARENA</span>
-          </div>
         </div>
 
         {/* Public Nav Links (Desktop md:flex) */}

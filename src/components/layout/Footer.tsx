@@ -1,16 +1,26 @@
+"use client";
+
 import Link from "next/link";
 import Image from "next/image";
+import { usePathname } from "next/navigation";
 
 export function Footer() {
+  const pathname = usePathname();
+
+  // Do not render footer on the student portal
+  if (pathname?.startsWith("/student")) {
+    return null;
+  }
+
   return (
     <footer className="w-full bg-black border-t border-white/[0.08] pt-14 pb-10">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 md:grid-cols-4 gap-10 md:gap-8 items-start pb-10 border-b border-white/[0.06]">
           {/* Column 1: Brand & Festival Identity */}
-          <div className="md:col-span-2 flex flex-col items-start space-y-4">
+          <div className="md:col-span-2 flex flex-col items-center md:items-start text-center md:text-left space-y-4">
             <Image
               alt="Cognizium 2026"
-              className="h-9 w-auto object-contain object-left"
+              className="h-9 w-auto object-contain mx-auto md:mx-0"
               height={36}
               src="/title.webp"
               width={160}
@@ -18,13 +28,13 @@ export function Footer() {
             <p className="text-sm text-zinc-400 max-w-md leading-relaxed font-light">
               The official digital platform for Cognizium 2026 — The Next Decimal. An inter-team cultural and intellectual arena uniting 700+ candidates across 3 competition zones with live digital judging.
             </p>
-            <div className="pt-2 flex items-center gap-3">
+            <div className="pt-2 flex items-center justify-center md:justify-start gap-3">
               <span className="text-[11px] font-mono uppercase tracking-wider text-zinc-500">
                 Organized By
               </span>
               <Image
                 alt="HIDA"
-                className="h-7 w-auto object-contain object-left"
+                className="h-7 w-auto object-contain"
                 height={28}
                 src="/hidalogo.webp"
                 width={75}
@@ -33,11 +43,11 @@ export function Footer() {
           </div>
 
           {/* Column 2: Platform Navigation */}
-          <div className="flex flex-col space-y-3">
+          <div className="flex flex-col items-center md:items-start text-center md:text-left space-y-3">
             <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-[#86f5f6]">
               Platform Directory
             </h3>
-            <nav className="flex flex-col space-y-2.5 text-xs text-zinc-400">
+            <nav className="flex flex-col items-center md:items-start space-y-2.5 text-xs text-zinc-400">
               <Link href="/" className="hover:text-white transition-colors">
                 Home
               </Link>
@@ -60,7 +70,7 @@ export function Footer() {
           </div>
 
           {/* Column 3: Venue & Connect */}
-          <div className="flex flex-col space-y-3">
+          <div className="flex flex-col items-center md:items-start text-center md:text-left space-y-3">
             <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-[#f5f8a9]">
               Venue & Connect
             </h3>
@@ -78,7 +88,7 @@ export function Footer() {
               </a>
             </div>
 
-            <div className="flex items-center gap-4 pt-1 text-xs text-zinc-400">
+            <div className="flex items-center justify-center md:justify-start gap-4 pt-1 text-xs text-zinc-400">
               <a
                 href="https://www.instagram.com/cognizium_/"
                 target="_blank"
@@ -110,7 +120,7 @@ export function Footer() {
         </div>
 
         {/* Bottom Bar: Copyright & Precision Indicator */}
-        <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-[11px] font-mono text-zinc-500">
+        <div className="pt-6 flex flex-col sm:flex-row items-center justify-center sm:justify-between text-center sm:text-left gap-3 text-[11px] font-mono text-zinc-500">
           <div>
             © 2026 COGNIZIUM • ALL RIGHTS RESERVED • HIDA KUTTIADY
           </div>

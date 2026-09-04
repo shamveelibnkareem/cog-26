@@ -2,7 +2,6 @@
 
 import { useState, useEffect } from "react";
 import { Navbar } from "@/components/layout/Navbar";
-import { Footer } from "@/components/layout/Footer";
 import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
 import {
   Candidate,
@@ -235,7 +234,6 @@ export default function StudentPortalPage() {
         <div className="flex-1 flex items-center justify-center p-6">
           <LoadingSpinner size="lg" label="Loading Student Portal..." />
         </div>
-        <Footer />
       </div>
     );
   }
@@ -767,8 +765,6 @@ export default function StudentPortalPage() {
           </div>
         </main>
       )}
-
-      <Footer />
     </div>
   );
 }

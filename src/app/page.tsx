@@ -232,13 +232,6 @@ export default function Home() {
             ref={textRef}
             className="max-w-3xl lg:max-w-4xl space-y-6 sm:space-y-7 text-left flex flex-col items-start w-full"
           >
-            {/* Editorial Kicker Pill */}
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-zinc-900/90 border border-white/[0.1] text-xs font-mono text-zinc-300">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#86f5f6] animate-pulse" />
-              <span className="text-white font-bold">COGNIZIUM 2026</span>
-              <span className="text-zinc-600">|</span>
-              <span className="text-[#86f5f6] font-semibold uppercase tracking-wider">THE NEXT DECIMAL</span>
-            </div>
 
             {/* Main Title */}
             <h1 className="text-4xl sm:text-6xl lg:text-5xl xl:text-6xl font-black tracking-tight leading-[1.05] uppercase">
@@ -322,9 +315,6 @@ export default function Home() {
       >
         <div className="flex flex-col lg:grid lg:grid-cols-12 gap-8 lg:gap-12 items-center">
           <div className="lg:col-span-7 space-y-6 w-full">
-            <div className="inline-block px-3 py-1 rounded-xl bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-[#86f5f6] text-xs font-mono font-bold uppercase tracking-widest">
-              FESTIVAL CONCEPT & THEME
-            </div>
 
             <h2 className="text-4xl sm:text-5xl font-black uppercase tracking-tight text-white leading-tight">
               Decimal Voices | <br />
@@ -595,27 +585,10 @@ export default function Home() {
         viewport={{ once: true, margin: "0px" }}
         className="py-20 sm:py-24 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto border-b border-white/[0.08]"
       >
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end gap-6 mb-12">
-          <div className="space-y-2">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-zinc-900 border border-white/[0.08] text-xs font-mono text-zinc-400">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#86f5f6] animate-pulse" />
-              <span>LIVE CHAMPIONSHIP DATA</span>
-            </div>
-            <h2 className="text-3xl sm:text-5xl font-black uppercase text-white tracking-tight">
-              Championship <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9]">Leaderboard</span>
-            </h2>
-          </div>
-
-          <Link
-            href="/standings"
-            className="group relative overflow-hidden inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold text-xs transition-all hover:scale-[1.02] shadow-sm min-h-[44px]"
-          >
-            <span className="absolute top-1 right-2 text-[8px] font-mono font-bold opacity-0 group-hover:opacity-100 transition-opacity text-black/80 select-none pointer-events-none">
-              [0.006]
-            </span>
-            <span>Open Full Leaderboard</span>
-            <ChevronRight className="w-4 h-4 text-black group-hover:translate-x-0.5 transition-transform" />
-          </Link>
+        <div className="mb-10 text-left flex flex-col items-start space-y-2">
+          <h2 className="text-3xl sm:text-5xl font-black uppercase text-white tracking-tight">
+            Championship <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9]">Leaderboard</span>
+          </h2>
         </div>
 
         {/* Top 3 Teams Leaderboard Cards */}
@@ -741,6 +714,20 @@ export default function Home() {
               );
             })
           )}
+        </div>
+
+        {/* Relocated CTA Button Wrapper */}
+        <div className="pt-10 sm:pt-14 mt-4 flex justify-start w-full">
+          <Link
+            href="/standings"
+            className="group relative overflow-hidden inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold text-xs transition-all hover:scale-[1.02] shadow-sm min-h-[44px]"
+          >
+            <span className="absolute top-1 right-2 text-[8px] font-mono font-bold opacity-0 group-hover:opacity-100 transition-opacity text-black/80 select-none pointer-events-none">
+              [0.006]
+            </span>
+            <span>Open Full Leaderboard</span>
+            <ChevronRight className="w-4 h-4 text-black group-hover:translate-x-0.5 transition-transform" />
+          </Link>
         </div>
       </motion.section>
 

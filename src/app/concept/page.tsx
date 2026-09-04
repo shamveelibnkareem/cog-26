@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { Navbar } from "@/components/layout/Navbar";
-import { Footer } from "@/components/layout/Footer";
 import { Scan, Brain, HeartHandshake, Leaf, ArrowLeft, Sparkles, Binary, Compass, Quote } from "lucide-react";
 
 export default function ConceptPage() {
@@ -242,8 +241,6 @@ export default function ConceptPage() {
           </div>
         </section>
       </main>
-
-      <Footer />
     </div>
   );
 }
