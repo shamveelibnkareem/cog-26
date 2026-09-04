@@ -251,7 +251,12 @@ export async function fetchRegistrations(): Promise<EventCandidate[]> {
     const error = candsRes.error;
 
     if (error || !data) {
-      if (error) console.error("Error fetching registrations:", error);
+      if (error) {
+        console.error(
+          "Error fetching registrations:",
+          error?.message || (typeof error === "object" ? JSON.stringify(error) : String(error))
+        );
+      }
       return [];
     }
 
@@ -408,8 +413,11 @@ export async function fetchRegistrations(): Promise<EventCandidate[]> {
         secret_code: secretCode,
       };
     });
-  } catch (err) {
-    console.error("Unexpected error fetching registrations:", err);
+  } catch (err: any) {
+    console.error(
+      "Unexpected error fetching registrations:",
+      err?.message || (typeof err === "object" ? JSON.stringify(err) : String(err))
+    );
     return [];
   }
 }

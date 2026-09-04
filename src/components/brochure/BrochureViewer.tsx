@@ -19,9 +19,22 @@ import {
 /* ── Dynamic PDF.js Loader (completely bypasses Webpack bundler evaluation) ── */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function loadPdfjsEngine(): Promise<any> {
-  // Method 1: Native browser dynamic import (Webpack and TS ignore this)
+  const dynamicImport = new Function("url", "return import(url)");
+
+  // Method 1: Local self-hosted static asset (Fastest, zero network fetch error, offline safe)
   try {
-    const dynamicImport = new Function("url", "return import(url)");
+    const mod = await dynamicImport("/pdfjs/pdf.min.mjs");
+    if (mod && (mod.getDocument || mod.default?.getDocument)) {
+      const lib = mod.getDocument ? mod : mod.default;
+      lib.GlobalWorkerOptions.workerSrc = "/pdfjs/pdf.worker.min.mjs";
+      return lib;
+    }
+  } catch (e) {
+    console.warn("Local static PDF.js load failed, trying CDN fallback:", e);
+  }
+
+  // Method 2: Unpkg ESM CDN
+  try {
     const mod = await dynamicImport(
       "https://unpkg.com/pdfjs-dist@4.4.168/build/pdf.min.mjs"
     );
@@ -35,17 +48,16 @@ async function loadPdfjsEngine(): Promise<any> {
     console.warn("Direct ESM CDN import failed, falling back to UMD script:", e);
   }
 
-  // Method 2: Global window.pdfjsLib (if already loaded)
+  // Method 3: Global window.pdfjsLib (if already loaded)
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   if (typeof window !== "undefined" && (window as any).pdfjsLib) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const lib = (window as any).pdfjsLib;
-    lib.GlobalWorkerOptions.workerSrc =
-      "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+    lib.GlobalWorkerOptions.workerSrc = "/pdfjs/pdf.worker.min.mjs";
     return lib;
   }
 
-  // Method 3: Dynamically inject standard UMD script tag
+  // Method 4: Dynamically inject standard UMD script tag
   return new Promise((resolve, reject) => {
     const script = document.createElement("script");
     script.src =

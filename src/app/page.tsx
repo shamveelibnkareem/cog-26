@@ -15,7 +15,6 @@ import {
   Award,
   ChevronRight,
   Terminal,
-  Layers,
   Palette,
   Image as ImageIcon
 } from "lucide-react";
@@ -203,12 +202,25 @@ export default function Home() {
       {/* ========================================================================= */}
       {/* 1. HERO SECTION (Clean Native Scroll, No Viewport Trapping) */}
       {/* ========================================================================= */}
-      <section className="relative py-12 lg:py-16 px-4 sm:px-6 md:px-12 border-b border-[#86f5f6]/20 bg-black">
+      <section className="relative py-6 lg:py-16 px-4 sm:px-6 md:px-12 border-b border-[#86f5f6]/20 bg-black">
         
-        <div className="max-w-7xl mx-auto w-full my-auto flex flex-col lg:grid lg:grid-cols-2 gap-8 lg:gap-8 items-center relative z-10 py-4 lg:py-2">
+        <div className="max-w-7xl mx-auto w-full my-auto flex flex-col lg:grid lg:grid-cols-2 gap-4 lg:gap-8 items-center relative z-10 py-1 lg:py-2">
           
-          {/* 1. GRAPHIC COLUMN (Hidden on Mobile/Tablet, Displayed ONLY on Desktop lg:block) */}
-          <div className="hidden lg:block w-full lg:min-h-0 order-2">
+          {/* 1. MOBILE-ONLY LIVE UPDATES TICKER BAR (Top of COGNIZIUM 2026 title on mobile) */}
+          <div className="order-1 lg:hidden w-full z-30 animate-slide-down-ticker">
+            <div className="p-3 bg-zinc-950 border border-[#86f5f6]/20 rounded-xl flex items-center gap-3 font-mono text-xs">
+              <div className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/30 font-bold shrink-0">
+                <Terminal className="w-3.5 h-3.5" /> LIVE UPDATES
+              </div>
+              <div className="text-[#86f5f6] tracking-wide truncate flex items-center">
+                <span>{displayText}</span>
+                <span className="inline-block w-2 h-4 bg-[#86f5f6] ml-1.5 animate-pulse shrink-0" />
+              </div>
+            </div>
+          </div>
+
+          {/* 2. GRAPHIC COLUMN (Hidden on Mobile/Tablet, Displayed ONLY on Desktop lg:block) */}
+          <div className="hidden lg:block w-full lg:min-h-0 order-3 lg:order-2">
             {/* Inner Graphic Container (Locks Coordinate System for Compact Card Clustering) */}
             <div className="relative w-full max-w-md h-[400px] lg:max-w-none lg:h-[400px] lg:max-h-[58vh] scale-90 lg:origin-center flex flex-col items-center justify-center py-0 animate-fade-in-graphic">
               {/* Background Geometric Radial Dot Pattern */}
@@ -287,23 +299,10 @@ export default function Home() {
             </div>
           </div>
 
-          {/* 2. MOBILE-ONLY LIVE UPDATES TICKER BAR */}
-          <div className="order-2 lg:hidden w-full pt-2 pb-4 z-30 animate-slide-down-ticker">
-            <div className="p-3 bg-zinc-950 border border-[#86f5f6]/20 rounded-xl flex items-center gap-3 font-mono text-xs">
-              <div className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/30 font-bold shrink-0">
-                <Terminal className="w-3.5 h-3.5" /> LIVE UPDATES
-              </div>
-              <div className="text-[#86f5f6] tracking-wide truncate flex items-center">
-                <span>{displayText}</span>
-                <span className="inline-block w-2 h-4 bg-[#86f5f6] ml-1.5 animate-pulse shrink-0" />
-              </div>
-            </div>
-          </div>
-
-          {/* 3. TEXT COLUMN (Order-1 across all screen sizes, full width on mobile) */}
+          {/* 3. TEXT COLUMN (Order-2 on mobile under ticker, Order-1 on desktop) */}
           <div
             ref={textRef}
-            className="order-1 space-y-6 lg:space-y-4 text-left flex flex-col items-start pt-2 lg:pt-0 w-full"
+            className="order-2 lg:order-1 space-y-6 lg:space-y-4 text-left flex flex-col items-start pt-0 lg:pt-0 w-full"
           >
             {/* Main Title */}
             <h1
@@ -477,35 +476,27 @@ export default function Home() {
         className="w-full transform-gpu will-change-transform"
       >
         {/* Full-bleed gradient banner — mirrors the reference layout */}
-        <div className="w-full bg-gradient-to-r from-[#86f5f6] via-[#a8f5d0] to-[#f5f8a9] px-6 sm:px-12 lg:px-24 py-24 sm:py-28 lg:py-32 flex flex-col sm:flex-row items-center justify-between gap-8">
+        <div className="w-full bg-gradient-to-r from-[#86f5f6] via-[#a8f5d0] to-[#f5f8a9] px-6 sm:px-12 lg:px-24 py-24 sm:py-28 lg:py-32 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-8 sm:gap-10">
 
-          {/* Left: bold title + subtitle */}
-          <div className="space-y-2 max-w-xl">
-            <h2 className="text-2xl sm:text-3xl font-black text-black leading-snug">
+          {/* Left: large bold title + subtitle */}
+          <div className="space-y-3 sm:space-y-4 max-w-3xl">
+            <h2 className="text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-black text-black leading-tight tracking-tight uppercase">
               Discover the Official Festival Brochure
             </h2>
-            <p className="text-black/60 text-sm font-medium leading-relaxed">
-              Download the official Cognizium 2026 brochure to explore events, zones, schedules &amp; the full Decimal Voices theme.
+            <p className="text-black/75 text-base sm:text-lg md:text-xl font-medium leading-relaxed max-w-2xl">
+              Explore the official Cognizium 2026 digital brochure to discover events, zones, schedules, and the full Decimal Voices theme.
             </p>
           </div>
 
-          {/* Right: pill button */}
-          <div className="flex flex-col sm:flex-row gap-3 shrink-0">
+          {/* Right: prominent large pill button */}
+          <div className="shrink-0 pt-2 lg:pt-0">
             <Link
               href="/brochure"
-              className="inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-full bg-black text-white font-extrabold text-sm uppercase tracking-wide hover:bg-zinc-900 transition-all hover:scale-105 whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-3 px-8 sm:px-10 py-4 sm:py-5 rounded-full bg-black text-white font-black text-base sm:text-lg uppercase tracking-wider hover:bg-zinc-900 transition-all hover:scale-105 shadow-2xl hover:shadow-black/40 whitespace-nowrap group"
             >
-              <Layers className="w-4 h-4" />
-              View Flipbook
+              <span>Read full brochure</span>
+              <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
             </Link>
-            <a
-              href="/brochure.pdf"
-              download
-              className="inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-full bg-white/20 border border-black/20 text-black font-extrabold text-sm uppercase tracking-wide hover:bg-white/30 transition-all hover:scale-105 whitespace-nowrap"
-            >
-              <ArrowRight className="w-4 h-4" />
-              Download PDF
-            </a>
           </div>
         </div>
       </motion.section>
