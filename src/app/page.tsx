@@ -21,11 +21,24 @@ import {
   Layers,
   TrendingUp,
 } from "lucide-react";
+import dynamic from "next/dynamic";
 import { cn } from "@/lib/utils";
-import { CheckResultsModal } from "@/components/ui/CheckResultsModal";
-import { GalleryLightbox } from "@/components/ui/GalleryLightbox";
-import { AstrolabeRadar } from "@/components/ui/AstrolabeRadar";
 import { fetchTeams, fetchRegistrations, fetchEvents } from "@/lib/supabaseData";
+
+const CheckResultsModal = dynamic(
+  () => import("@/components/ui/CheckResultsModal").then((mod) => mod.CheckResultsModal),
+  { ssr: false }
+);
+
+const GalleryLightbox = dynamic(
+  () => import("@/components/ui/GalleryLightbox").then((mod) => mod.GalleryLightbox),
+  { ssr: false }
+);
+
+const AstrolabeRadar = dynamic(
+  () => import("@/components/ui/AstrolabeRadar").then((mod) => mod.AstrolabeRadar),
+  { ssr: false }
+);
 
 const DEFAULT_TICKER_MESSAGES = [
   "NABLAX LEADS OVERALL CHAMPIONSHIP WITH 122 POINTS",

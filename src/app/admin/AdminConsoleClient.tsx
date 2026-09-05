@@ -41,7 +41,7 @@ import {
   fetchLastPublishedTelemetry,
   saveLastPublishedTelemetry,
 } from "@/lib/supabaseData";
-import { calculateEventCandidatesResults, calculateTeamTotalsFromCandidates, calculateLivePreviewPointsMap, formatDisplayGrade } from "@/lib/pointCalculator";
+import { calculateEventCandidatesResults, calculateTeamTotalsFromCandidates, calculateLivePreviewPointsMap, calculateIndividualStandings, formatDisplayGrade } from "@/lib/pointCalculator";
 import { ZoneDeskClient } from "./zone-desk/ZoneDeskClient";
 import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
 import {
@@ -924,58 +924,10 @@ export function AdminConsoleClient({
     });
   }, [events, resultsSearchQuery, resultsStatusFilter]);
 
-  // 5. TOP SCORERS TAB DERIVED DATA
+  // 5. TOP SCORERS TAB DERIVED DATA (Strict Individual Competitions Only)
   const topScorersList = useMemo(() => {
-    const scorerMap: Record<string, {
-      name: string;
-      team: string;
-      zone: string;
-      offstage: number;
-      stage: number;
-      total: number;
-      badge?: { text: string; colorStyle: string };
-    }> = {};
-
-    const publishedRegs = registrations.filter(
-      (r) => r.status === "PUBLISHED" || r.publication_status === "published" || (r.points_awarded || 0) > 0
-    );
-
-    publishedRegs.forEach((r) => {
-      if (!r.candidate_name) return;
-      const key = r.candidate_id || r.candidate_name;
-
-      if (!scorerMap[key]) {
-        scorerMap[key] = {
-          name: r.candidate_name,
-          team: r.team_name || "Unassigned",
-          zone: getZoneFromCandidateOrEvent(r),
-          offstage: 0,
-          stage: 0,
-          total: 0,
-        };
-      }
-
-      const points = r.points_awarded || 0;
-      const isStage = ((r as any).venue || "").toLowerCase().includes("stage") && !((r as any).venue || "").toLowerCase().includes("non");
-      if (isStage) {
-        scorerMap[key].stage += points;
-      } else {
-        scorerMap[key].offstage += points;
-      }
-      scorerMap[key].total += points;
-    });
-
-    const calculatedList = Object.values(scorerMap).sort((a, b) => b.total - a.total);
-
-    if (calculatedList.length > 0) {
-      if (calculatedList[0]) calculatedList[0].badge = { text: "Vocal of the Fest", colorStyle: "bg-rose-500/20 text-rose-300 border-rose-500/40" };
-      if (calculatedList[1]) calculatedList[1].badge = { text: "Pen of the Fest", colorStyle: "bg-zinc-800 text-zinc-200 border-zinc-700" };
-      if (calculatedList[2]) calculatedList[2].badge = { text: "Star of Cognizium", colorStyle: "bg-[#86f5f6]/20 text-[#86f5f6] border-[#86f5f6]/40" };
-      return calculatedList;
-    }
-
-    return [];
-  }, [registrations]);
+    return calculateIndividualStandings(registrations, events);
+  }, [registrations, events]);
 
   const filteredTopScorers = useMemo(() => {
     return topScorersList.filter((s) => {
@@ -1079,6 +1031,7 @@ export function AdminConsoleClient({
 
   const [isTlPortalLocked, setIsTlPortalLocked] = useState<boolean>(false);
   const [isTogglingLock, setIsTogglingLock] = useState<boolean>(false);
+  const [updatingMaxJudgesMap, setUpdatingMaxJudgesMap] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     let isMounted = true;
@@ -1099,7 +1052,14 @@ export function AdminConsoleClient({
 
     const unsubEvents = subscribeToAllEventsUpdates((payload: any) => {
       if (!isMounted) return;
-      if (payload?.eventId && payload?.judgeStatus) {
+      if (payload?.id && typeof payload?.max_judges !== "undefined") {
+        const pMax = Math.max(1, Math.min(3, Number(payload.max_judges) || 1));
+        setEvents((prev) =>
+          prev.map((e) =>
+            e.id === payload.id ? { ...e, ...payload, max_judges: pMax } : e
+          )
+        );
+      } else if (payload?.eventId && payload?.judgeStatus) {
         setEvents((prev) =>
           prev.map((e) =>
             e.id === payload.eventId
@@ -1680,21 +1640,46 @@ export function AdminConsoleClient({
 
   const handleQuickUpdateMaxJudges = async (targetEvtId: string, newMax: number) => {
     const clamped = Math.max(1, Math.min(3, newMax));
+    if (updatingMaxJudgesMap[targetEvtId]) return;
+
+    setUpdatingMaxJudgesMap((prev) => ({ ...prev, [targetEvtId]: true }));
+
+    // Optimistically update React state immediately
+    setEvents((prev) =>
+      prev.map((e) => (e.id === targetEvtId ? { ...e, max_judges: clamped } : e))
+    );
+
     try {
-      setEvents((prev) =>
-        prev.map((e) => (e.id === targetEvtId ? { ...e, max_judges: clamped } : e))
-      );
-      const res = await updateEventConfigAction(targetEvtId, { max_judges: clamped });
-      if (res.success) {
-        showToast(`Max judges set to ${clamped}.`);
-        await reloadData();
+      // 1. Direct Supabase Mutation
+      const { error: directErr } = await supabase
+        .from("events")
+        .update({ max_judges: clamped })
+        .eq("id", targetEvtId);
+
+      if (directErr) {
+        console.error("Direct Supabase update error for max_judges:", directErr);
+        // Fallback to server action
+        const res = await updateEventConfigAction(targetEvtId, { max_judges: clamped });
+        if (!res.success) {
+          throw new Error(directErr.message || res.error || "Failed to update max_judges");
+        }
       } else {
-        showToast(`Failed to update max judges: ${res.error || "Unknown error"}`);
-        await reloadData();
+        // Run server action in background for system_settings locks cleanup & broadcast
+        updateEventConfigAction(targetEvtId, { max_judges: clamped }).catch(console.error);
       }
+
+      showToast(`Event judge panels set to ${clamped}.`);
+      await reloadData();
     } catch (err: any) {
+      console.error("Failed to update max judges:", err);
       showToast(`Error updating max judges: ${err?.message || "Failed"}`);
       await reloadData();
+    } finally {
+      setUpdatingMaxJudgesMap((prev) => {
+        const next = { ...prev };
+        delete next[targetEvtId];
+        return next;
+      });
     }
   };
 
@@ -2836,22 +2821,32 @@ export function AdminConsoleClient({
                                                   <Users className="w-3.5 h-3.5 text-[#86f5f6]" /> Panels:
                                                 </span>
                                                 <div className="inline-flex items-center rounded-lg border border-zinc-800 bg-zinc-900 p-0.5">
-                                                  {[1, 2, 3].map((num) => (
-                                                    <button
-                                                      key={num}
-                                                      type="button"
-                                                      onClick={() => handleQuickUpdateMaxJudges(evt.id, num)}
-                                                      className={cn(
-                                                        "px-2 py-0.5 rounded text-[10px] font-bold font-mono transition-all cursor-pointer",
-                                                        maxJ === num
-                                                          ? "bg-[#86f5f6] text-black shadow"
-                                                          : "text-zinc-400 hover:text-white hover:bg-zinc-800"
-                                                      )}
-                                                      title={`Set ${num} Active Judge ${num === 1 ? "Panel" : "Panels"}`}
-                                                    >
-                                                      {num}
-                                                    </button>
-                                                  ))}
+                                                  {[1, 2, 3].map((num) => {
+                                                    const isUpdating = !!updatingMaxJudgesMap[evt.id];
+                                                    const isSelected = maxJ === num;
+                                                    return (
+                                                      <button
+                                                        key={num}
+                                                        type="button"
+                                                        disabled={isUpdating}
+                                                        onClick={() => handleQuickUpdateMaxJudges(evt.id, num)}
+                                                        className={cn(
+                                                          "px-2 py-0.5 rounded text-[10px] font-bold font-mono transition-all flex items-center justify-center min-w-[22px]",
+                                                          isUpdating ? "cursor-not-allowed opacity-60" : "cursor-pointer",
+                                                          isSelected
+                                                            ? "bg-[#86f5f6] text-black shadow"
+                                                            : "text-zinc-400 hover:text-white hover:bg-zinc-800"
+                                                        )}
+                                                        title={`Set ${num} Active Judge ${num === 1 ? "Panel" : "Panels"}`}
+                                                      >
+                                                        {isUpdating && isSelected ? (
+                                                          <LoadingSpinner size="xs" color="black" />
+                                                        ) : (
+                                                          num
+                                                        )}
+                                                      </button>
+                                                    );
+                                                  })}
                                                 </div>
                                               </div>
 

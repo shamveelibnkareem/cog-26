@@ -107,10 +107,8 @@ export function EventScoringClient({
   const [eventCandidates, setEventCandidates] = useState<EventCandidate[]>(initialEventCandidates);
   const [isLoading, setIsLoading] = useState<boolean>(false);
 
-  // Dynamic max judges count for this event (synced to Supabase, clamped 1 to 3)
-  const [maxJudges, setMaxJudges] = useState<number>(
-    Math.max(1, Math.min(3, Number(initialEvent?.max_judges) || 1))
-  );
+  // Strictly derived from real-time event.max_judges (clamped 1 to 3)
+  const maxJudges = Math.max(1, Math.min(3, Number(event?.max_judges) || 1));
 
   // Locked judge slots across tablets for real-time presence isolation
   const [lockedJudges, setLockedJudges] = useState<number[]>(initialEvent?.locked_judges || []);
@@ -283,10 +281,6 @@ export function EventScoringClient({
         return { ...prev, ...updatedEvt };
       });
 
-      if (updatedEvt.max_judges) {
-        const parsed = Math.max(1, Math.min(3, Number(updatedEvt.max_judges)));
-        setMaxJudges((prev) => (prev === parsed ? prev : parsed));
-      }
       if (Array.isArray(updatedEvt.locked_judges)) {
         setLockedJudges((prev) => {
           if (JSON.stringify(prev) === JSON.stringify(updatedEvt.locked_judges)) return prev;
@@ -325,10 +319,7 @@ export function EventScoringClient({
   const handleAddJudgeSlot = async () => {
     if (maxJudges >= 3) return;
     const nextCount = Math.min(3, maxJudges + 1);
-    setMaxJudges(nextCount);
-    if (event) {
-      setEvent({ ...event, max_judges: nextCount });
-    }
+    setEvent((prev) => (prev ? { ...prev, max_judges: nextCount } : null));
     await updateEventMaxJudges(eventId, nextCount);
   };
 
@@ -344,10 +335,7 @@ export function EventScoringClient({
     }
 
     const nextCount = Math.max(1, maxJudges - 1);
-    setMaxJudges(nextCount);
-    if (event) {
-      setEvent({ ...event, max_judges: nextCount });
-    }
+    setEvent((prev) => (prev ? { ...prev, max_judges: nextCount } : null));
     await updateEventMaxJudges(eventId, nextCount);
   };
 

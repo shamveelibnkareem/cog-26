@@ -108,27 +108,23 @@ async function runTests() {
     throw new Error("Test 3 Failed: Submitted slot should be selectable for review with action 'review'");
   }
 
-  // Test 4: Defaulting max_judges strictly to 1 when no active J2 or J3
-  function computeEffectiveMaxJudges(rawJudges: any, judgeStatus: Record<string, any> = {}, locked: number[] = []): number {
-    const hasActiveJ2OrJ3 = Boolean(judgeStatus["2"] || judgeStatus["3"] || locked.includes(2) || locked.includes(3));
+  // Test 4: Preserving max_judges strictly from database (1, 2, or 3)
+  function computeEffectiveMaxJudges(rawJudges: any): number {
     const parsed = Number(rawJudges);
-    if (!parsed || (parsed === 3 && !hasActiveJ2OrJ3)) {
-      return 1;
-    }
-    return Math.max(1, Math.min(3, parsed));
+    return Math.max(1, Math.min(3, parsed || 1));
   }
 
-  if (computeEffectiveMaxJudges(3, {}, []) !== 1) {
-    throw new Error("Test 4 Failed: Legacy max_judges=3 without active J2/J3 must default to 1");
+  if (computeEffectiveMaxJudges(3) !== 3) {
+    throw new Error("Test 4 Failed: Explicitly set max_judges=3 must remain 3");
   }
-  if (computeEffectiveMaxJudges(undefined, {}, []) !== 1) {
+  if (computeEffectiveMaxJudges(undefined) !== 1) {
     throw new Error("Test 4 Failed: Undefined max_judges must default to 1");
   }
-  if (computeEffectiveMaxJudges(2, {}, []) !== 2) {
+  if (computeEffectiveMaxJudges(2) !== 2) {
     throw new Error("Test 4 Failed: Explicitly set max_judges=2 should remain 2");
   }
-  if (computeEffectiveMaxJudges(3, { "2": { status: "evaluating" } }, []) !== 3) {
-    throw new Error("Test 4 Failed: max_judges=3 with active J2 should remain 3");
+  if (computeEffectiveMaxJudges(1) !== 1) {
+    throw new Error("Test 4 Failed: Explicitly set max_judges=1 should remain 1");
   }
 
   // Test 5: Remove Judge Slot Safety Check
@@ -599,6 +595,76 @@ async function runTests() {
   }
   if (caseEvaluating.statusBadge !== "LIVE (Judging in Progress)") {
     throw new Error(`Test 21 Failed: Status badge must be 'LIVE (Judging in Progress)', got '${caseEvaluating.statusBadge}'`);
+  }
+
+  // Test 22: Individual Championship Standings vs Team Totals - Strict Group Event Filter
+  const { calculateIndividualStandings: testCalcIndividualStandings, calculateTeamTotalsFromCandidates: testCalcTeamTotals } = await import("../pointCalculator");
+
+  const testEvents = [
+    { id: "evt_ind_1", name: "Light Music", event_type: "Individual", is_group_event: false, venue: "Main Stage" },
+    { id: "evt_grp_1", name: "Podcast", event_type: "Group", is_group_event: true, venue: "Main Stage", group_size: 2 },
+    { id: "evt_ind_2", name: "Elocution", event_type: "Individual", is_group_event: false, venue: "Seminar Hall Non-Stage" },
+  ];
+
+  const testRegistrations = [
+    // DEMO2: 5 pts in Light Music (Individual), 15 pts in Podcast (Group)
+    { id: "r1", event_id: "evt_ind_1", candidate_id: "cand_demo2", candidate_name: "DEMO2", team_name: "AXIOPHY", points_awarded: 5, status: "PUBLISHED", section: "Hizone" },
+    { id: "r2", event_id: "evt_grp_1", candidate_id: "cand_demo2", candidate_name: "DEMO2", team_name: "AXIOPHY", points_awarded: 15, status: "PUBLISHED", section: "Hizone" },
+
+    // DEMO01: 15 pts in Light Music (Individual)
+    { id: "r3", event_id: "evt_ind_1", candidate_id: "cand_demo1", candidate_name: "DEMO01", team_name: "AXIOPHY", points_awarded: 15, status: "PUBLISHED", section: "Hizone" },
+
+    // MED01: 14 pts in Elocution (Individual)
+    { id: "r4", event_id: "evt_ind_2", candidate_id: "cand_med1", candidate_name: "MED01", team_name: "NOMOPHY", points_awarded: 14, status: "PUBLISHED", section: "Hizone" },
+
+    // MED02: 2 pts in Elocution (Individual), 8 pts in Podcast (Group)
+    { id: "r5", event_id: "evt_ind_2", candidate_id: "cand_med2", candidate_name: "MED02", team_name: "NOMOPHY", points_awarded: 2, status: "PUBLISHED", section: "Hizone" },
+    { id: "r6", event_id: "evt_grp_1", candidate_id: "cand_med2", candidate_name: "MED02", team_name: "NOMOPHY", points_awarded: 8, status: "PUBLISHED", section: "Hizone" },
+  ];
+
+  // 1. Calculate Individual Standings
+  const individualStandings = testCalcIndividualStandings(testRegistrations, testEvents);
+
+  const demo2Standing = individualStandings.find((s) => s.name === "DEMO2");
+  if (!demo2Standing) throw new Error("Test 22 Failed: DEMO2 must be in individual standings");
+  if (demo2Standing.total !== 5) {
+    throw new Error(`Test 22 Failed: DEMO2 individual points must be 5 (excluding 15 from group event), got ${demo2Standing.total}`);
+  }
+
+  const med2Standing = individualStandings.find((s) => s.name === "MED02");
+  if (!med2Standing) throw new Error("Test 22 Failed: MED02 must be in individual standings");
+  if (med2Standing.total !== 2) {
+    throw new Error(`Test 22 Failed: MED02 individual points must be 2 (excluding 8 from group event), got ${med2Standing.total}`);
+  }
+
+  const demo1Standing = individualStandings.find((s) => s.name === "DEMO01");
+  if (demo1Standing?.total !== 15) {
+    throw new Error(`Test 22 Failed: DEMO01 individual points must be 15, got ${demo1Standing?.total}`);
+  }
+
+  const med1Standing = individualStandings.find((s) => s.name === "MED01");
+  if (med1Standing?.total !== 14) {
+    throw new Error(`Test 22 Failed: MED01 individual points must be 14, got ${med1Standing?.total}`);
+  }
+
+  // Top individual rank should be DEMO01 (15 pts), followed by MED01 (14 pts), then DEMO2 (5 pts)
+  if (individualStandings[0]?.name !== "DEMO01") {
+    throw new Error(`Test 22 Failed: Top individual scorer should be DEMO01 with 15 pts, got ${individualStandings[0]?.name}`);
+  }
+
+  // 2. Verify Team Totals remain unaffected (Group points still properly awarded to teams)
+  const teamTotals = testCalcTeamTotals(testRegistrations, testEvents);
+  const axiophyTotal = teamTotals.get("AXIOPHY")?.total || 0;
+  const nomophyTotal = teamTotals.get("NOMOPHY")?.total || 0;
+
+  // AXIOPHY should have 5 (DEMO2 Light Music) + 15 (DEMO01 Light Music) + 15 (Podcast Group) = 35 pts
+  if (axiophyTotal !== 35) {
+    throw new Error(`Test 22 Failed: Team AXIOPHY total points must include group event (35 pts), got ${axiophyTotal}`);
+  }
+
+  // NOMOPHY should have 14 (MED01 Elocution) + 2 (MED02 Elocution) + 8 (Podcast Group) = 24 pts
+  if (nomophyTotal !== 24) {
+    throw new Error(`Test 22 Failed: Team NOMOPHY total points must include group event (24 pts), got ${nomophyTotal}`);
   }
 
   console.log("All Synchronized Multi-Judge Evaluation tests passed successfully!");

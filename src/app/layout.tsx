@@ -28,6 +28,7 @@ const aguda = localFont({
   ],
   variable: "--font-aguda",
   display: "swap",
+  fallback: ["system-ui", "-apple-system", "BlinkMacSystemFont", "Segoe UI", "Roboto", "Helvetica", "Arial", "sans-serif"],
 });
 
 export const metadata: Metadata = {

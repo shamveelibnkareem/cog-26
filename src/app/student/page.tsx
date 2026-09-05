@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { Navbar } from "@/components/layout/Navbar";
 import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
 import {
@@ -227,6 +227,35 @@ export default function StudentPortalPage() {
     ? allEventCandidates.filter((ec) => ec.candidate_id === activeStudent.id)
     : [];
 
+  // Accumulated points strictly from published Individual competitions (Rulebook: Group points go to Team only)
+  const studentAccumulatedPoints = useMemo(() => {
+    if (!activeStudent) return 0;
+    const candRegs = allEventCandidates.filter(
+      (r) =>
+        (r.candidate_id === activeStudent.id ||
+          (r.chest_number && activeStudent.chest_number && r.chest_number.trim().toLowerCase() === activeStudent.chest_number.trim().toLowerCase())) &&
+        (r.status === "PUBLISHED" || r.publication_status === "published" || (r.points_awarded || 0) > 0)
+    );
+
+    if (candRegs.length > 0) {
+      const eventMap = new Map(allEvents.map((e) => [e.id, e]));
+      return candRegs.reduce((sum, r) => {
+        const evt = eventMap.get(r.event_id);
+        const isGroup =
+          evt?.event_type === "Group" ||
+          evt?.is_group_event === true ||
+          (typeof evt?.group_size === "number" && evt.group_size > 1) ||
+          (r as any).event_type === "Group" ||
+          (r as any).is_group_event === true ||
+          (r as any).isGroupEntry === true;
+        if (isGroup) return sum;
+        return sum + (r.points_awarded || 0);
+      }, 0);
+    }
+
+    return activeStudent.total_points || 0;
+  }, [activeStudent, allEventCandidates, allEvents]);
+
   if (isLoading) {
     return (
       <div className="min-h-screen bg-black text-white flex flex-col justify-between">
@@ -379,7 +408,7 @@ export default function StudentPortalPage() {
               <div className="text-center px-3">
                 <span className="text-[10px] text-zinc-500 uppercase font-bold block">Accumulated Points</span>
                 <span className="text-2xl sm:text-3xl font-black text-[#86f5f6]">
-                  {activeStudent.total_points}{" "}
+                  {studentAccumulatedPoints}{" "}
                   <span className="text-xs text-zinc-500 font-sans">pts</span>
                 </span>
               </div>

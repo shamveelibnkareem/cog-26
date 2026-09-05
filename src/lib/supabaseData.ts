@@ -580,14 +580,23 @@ export async function fetchEvents(): Promise<CompetitionEvent[]> {
         ...(persistedStatus && typeof persistedStatus === "object" ? persistedStatus : {}),
       };
 
+      let lockedList: any[] = [];
+      if (Array.isArray(e.locked_judges)) {
+        lockedList = e.locked_judges;
+      } else if (typeof e.locked_judges === "string" && e.locked_judges.trim()) {
+        try {
+          const parsed = JSON.parse(e.locked_judges);
+          if (Array.isArray(parsed)) lockedList = parsed;
+        } catch {}
+      }
+
       const locks = Array.from(new Set([
-        ...(Array.isArray(e.locked_judges) ? e.locked_judges : (typeof e.locked_judges === "string" ? JSON.parse(e.locked_judges || "[]") : [])),
+        ...lockedList,
         ...(Array.isArray(persistedLocks) ? persistedLocks : []),
       ]));
 
-      const hasActiveJ2OrJ3 = Boolean(jStatus["2"] || jStatus["3"] || locks.includes(2) || locks.includes(3));
       const parsedNum = Number(e.max_judges);
-      const effectiveMaxJudges = (!parsedNum || (parsedNum === 3 && !hasActiveJ2OrJ3)) ? 1 : Math.max(1, Math.min(3, parsedNum));
+      const effectiveMaxJudges = Math.max(1, Math.min(3, parsedNum || 1));
 
       return {
         id: e.id,

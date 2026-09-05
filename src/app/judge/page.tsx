@@ -43,8 +43,10 @@ export default function JudgePortalPage() {
   // Pre-Evaluation Pop-up Modal State
   const [selectedEventModal, setSelectedEventModal] = useState<CompetitionEvent | null>(null);
   const [isReviewSelectionMode, setIsReviewSelectionMode] = useState<boolean>(false);
-  const [modalMaxJudges, setModalMaxJudges] = useState<number>(1);
   const [isUpdatingSlot, setIsUpdatingSlot] = useState<boolean>(false);
+
+  // Strictly derived from real-time event.max_judges (clamped 1-3)
+  const modalMaxJudges = Math.max(1, Math.min(3, Number(selectedEventModal?.max_judges) || 1));
 
   const loadData = async () => {
     const data = await fetchEvents();
@@ -74,9 +76,6 @@ export default function JudgePortalPage() {
 
     const unsubscribe = subscribeToEventJudgeUpdates(selectedEventModal.id, (updatedEvt) => {
       setSelectedEventModal((prev) => (prev ? { ...prev, ...updatedEvt } : null));
-      if (updatedEvt.max_judges) {
-        setModalMaxJudges(Math.max(1, Math.min(3, Number(updatedEvt.max_judges))));
-      }
       // Also refresh full events list in background
       loadData();
     });
@@ -89,7 +88,6 @@ export default function JudgePortalPage() {
   const handleOpenGatewayModal = async (evt: CompetitionEvent) => {
     setSelectedEventModal(evt);
     setIsReviewSelectionMode(false);
-    setModalMaxJudges(Math.max(1, Math.min(3, Number(evt.max_judges) || 1)));
 
     // Immediately fetch freshest event data from server to avoid stale slot race conditions
     try {
@@ -97,7 +95,6 @@ export default function JudgePortalPage() {
       const fresh = freshEvents.find((e) => e.id === evt.id);
       if (fresh) {
         setSelectedEventModal(fresh);
-        setModalMaxJudges(Math.max(1, Math.min(3, Number(fresh.max_judges) || 1)));
       }
     } catch {}
   };
@@ -105,7 +102,6 @@ export default function JudgePortalPage() {
   const handleOpenReviewModal = (evt: CompetitionEvent) => {
     setSelectedEventModal(evt);
     setIsReviewSelectionMode(true);
-    setModalMaxJudges(Math.max(1, Math.min(3, Number(evt.max_judges) || 1)));
   };
 
   const handleSelectReviewPanel = (panel: number) => {
@@ -124,8 +120,7 @@ export default function JudgePortalPage() {
     if (!selectedEventModal || modalMaxJudges >= 3 || isUpdatingSlot) return;
     setIsUpdatingSlot(true);
     const next = Math.min(3, modalMaxJudges + 1);
-    setModalMaxJudges(next);
-    setSelectedEventModal({ ...selectedEventModal, max_judges: next });
+    setSelectedEventModal((prev) => (prev ? { ...prev, max_judges: next } : null));
     await updateEventMaxJudges(selectedEventModal.id, next);
     await loadData();
     setIsUpdatingSlot(false);
@@ -143,8 +138,7 @@ export default function JudgePortalPage() {
 
     setIsUpdatingSlot(true);
     const next = Math.max(1, modalMaxJudges - 1);
-    setModalMaxJudges(next);
-    setSelectedEventModal({ ...selectedEventModal, max_judges: next });
+    setSelectedEventModal((prev) => (prev ? { ...prev, max_judges: next } : null));
     await updateEventMaxJudges(selectedEventModal.id, next);
     await loadData();
     setIsUpdatingSlot(false);

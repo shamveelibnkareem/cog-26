@@ -145,6 +145,11 @@ export function CandidateIdCardsSubportal({
       const zip = new JSZip();
       const folder = zip.folder("cognizium-id-cards") || zip;
 
+      // Ensure all webfonts and typography layout bounds are ready before canvas capture
+      if (typeof document !== "undefined" && document.fonts) {
+        await document.fonts.ready;
+      }
+
       for (let i = 0; i < filteredCards.length; i++) {
         const card = filteredCards[i];
         setExportProgress({ current: i + 1, total: filteredCards.length });
@@ -159,6 +164,10 @@ export function CandidateIdCardsSubportal({
           backgroundColor: "#0d0f12",
           logging: false,
           imageTimeout: 6000,
+          scrollX: 0,
+          scrollY: 0,
+          windowWidth: document.documentElement.offsetWidth || 1440,
+          windowHeight: document.documentElement.offsetHeight || 900,
           ignoreElements: (element) => element.classList.contains("no-print"),
         });
 
@@ -205,6 +214,11 @@ export function CandidateIdCardsSubportal({
       const cardEl = document.getElementById(`id-card-${card.id}`);
       if (!cardEl) return;
 
+      // Ensure all webfonts are fully loaded and rasterized
+      if (typeof document !== "undefined" && document.fonts) {
+        await document.fonts.ready;
+      }
+
       const canvas = await html2canvas(cardEl, {
         scale: 3,
         useCORS: true,
@@ -212,6 +226,10 @@ export function CandidateIdCardsSubportal({
         backgroundColor: "#0d0f12",
         logging: false,
         imageTimeout: 6000,
+        scrollX: 0,
+        scrollY: 0,
+        windowWidth: document.documentElement.offsetWidth || 1440,
+        windowHeight: document.documentElement.offsetHeight || 900,
         ignoreElements: (element) => element.classList.contains("no-print"),
       });
 
@@ -408,7 +426,7 @@ export function CandidateIdCardsSubportal({
                   <div
                     key={card.id}
                     id={`id-card-${card.id}`}
-                    className="group id-card-badge printable-id-card w-[2.9in] h-[4.1in] bg-gradient-to-b from-[#0d0f12] via-[#08090b] to-[#0d0f12] border border-[#86f5f6]/35 rounded-[24px] p-4 flex flex-col justify-between items-center text-center relative overflow-hidden shadow-2xl font-sans select-none"
+                    className="group id-card-badge printable-id-card w-[278px] h-[393px] min-w-[278px] min-h-[393px] max-w-[278px] max-h-[393px] flex-shrink-0 shrink-0 bg-gradient-to-b from-[#0d0f12] via-[#08090b] to-[#0d0f12] border border-[#86f5f6]/35 rounded-[24px] p-4 flex flex-col items-center text-center relative overflow-hidden shadow-2xl font-sans select-none box-border"
                   >
                     {/* Hover Single Card Download (No Print) */}
                     <button
@@ -426,7 +444,7 @@ export function CandidateIdCardsSubportal({
                     </button>
 
                     {/* 1. TOP SECTION: Branding & Badge Credentials */}
-                    <div className="w-full flex flex-col items-center">
+                    <div className="w-full flex flex-col items-center shrink-0">
                       {/* Lanyard punch hole accent */}
                       <div className="w-8 h-1 rounded-full bg-zinc-800/80 mx-auto -mt-0.5 mb-1.5 opacity-60" />
 
@@ -446,7 +464,7 @@ export function CandidateIdCardsSubportal({
                       )}
 
                       {/* Official Pass & Zone Pill */}
-                      <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#86f5f6]/10 border border-[#86f5f6]/25 text-[#86f5f6] text-[8.5px] font-mono font-bold tracking-[0.2em] uppercase mt-1">
+                      <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#86f5f6]/10 border border-[#86f5f6]/25 text-[#86f5f6] text-[8.5px] font-mono font-bold tracking-[0.2em] uppercase mt-1 shrink-0">
                         <span>OFFICIAL PASS</span>
                         {card.section && (
                           <>
@@ -458,26 +476,28 @@ export function CandidateIdCardsSubportal({
                     </div>
 
                     {/* 2. MIDDLE SECTION: Candidate Profile & Chest Number */}
-                    <div className="w-full flex flex-col items-center px-1 my-auto">
-                      {/* Candidate Name & Place */}
-                      <h3 className="font-black text-[14px] text-white tracking-tight leading-snug px-1 uppercase line-clamp-2">
-                        {displayNameWithPlace}
-                      </h3>
+                    <div className="w-full flex flex-col items-center px-1 my-auto shrink-0 py-1">
+                      {/* Candidate Name & Place - Bounding box stabilized with leading-normal, vertical padding, and no clipping */}
+                      <div className="w-full flex items-center justify-center pt-1.5 pb-0.5 px-1">
+                        <h3 className="font-black text-[14px] text-white tracking-tight leading-normal uppercase text-center break-words max-w-full">
+                          {displayNameWithPlace}
+                        </h3>
+                      </div>
 
                       {/* Team Name */}
-                      <div className="text-[11px] font-mono font-extrabold text-[#f5f8a9] uppercase tracking-wider mt-1">
+                      <div className="text-[11px] font-mono font-extrabold text-[#f5f8a9] uppercase tracking-wider mt-0.5">
                         {card.teamName}
                       </div>
 
                       {/* Chest Number Credential Pill */}
-                      <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-zinc-900/90 border border-zinc-700/70 text-xs font-mono mt-1.5 shadow-sm">
+                      <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-zinc-900/90 border border-zinc-700/70 text-xs font-mono mt-1.5 shadow-sm shrink-0">
                         <span className="text-zinc-400 text-[10px] uppercase tracking-wider font-semibold">Chest:</span>
                         <span className="text-white font-black tracking-widest text-xs">{card.chestNumber}</span>
                       </div>
                     </div>
 
                     {/* 3. BOTTOM SECTION: Proportional QR Code & Scan Prompt */}
-                    <div className="w-full flex flex-col items-center">
+                    <div className="w-full flex flex-col items-center shrink-0 mt-auto pb-0.5">
                       <div className="bg-white p-2.5 rounded-2xl mx-auto border-2 border-[#86f5f6]/35 shadow-xl flex items-center justify-center shrink-0">
                         <QRCodeSVG
                           value={card.qrPayload}

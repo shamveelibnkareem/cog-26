@@ -67,6 +67,8 @@ export function Navbar() {
               width={160}
               height={38}
               priority
+              sizes="(max-width: 640px) 140px, 160px"
+              quality={75}
               className="h-8 sm:h-9 w-auto object-contain transition-opacity group-hover:opacity-90"
             />
           </Link>
@@ -130,16 +132,16 @@ export function Navbar() {
         </div>
       </div>
 
-      {/* Mobile Drawer Overlay */}
+      {/* Mobile Menu (Solid, Simple, Opaque Fullscreen Overlay) */}
       {isMobileMenuOpen && (
         <div
-          className="fixed inset-0 h-[100dvh] w-full bg-black/80 backdrop-blur-xl z-[9999] flex flex-col md:hidden animate-fade-in"
+          className="fixed inset-0 w-full h-full min-h-[100dvh] bg-black z-[99999] flex flex-col md:hidden overflow-y-auto"
           role="dialog"
           aria-modal="true"
           aria-label="Navigation Menu"
         >
-          {/* Top Bar inside Drawer */}
-          <div className="flex items-center justify-between px-6 py-4 border-b border-white/[0.08]">
+          {/* Top Bar inside Mobile Menu */}
+          <div className="flex items-center justify-between px-6 py-4 border-b border-zinc-800 bg-black shrink-0">
             <Link
               href="/"
               onClick={() => setIsMobileMenuOpen(false)}
@@ -150,23 +152,24 @@ export function Navbar() {
                 alt="Cognizium 2026"
                 width={140}
                 height={34}
-                priority
+                sizes="140px"
+                quality={75}
                 className="h-8 w-auto object-contain"
               />
             </Link>
             <button
               onClick={() => setIsMobileMenuOpen(false)}
-              className="min-w-[44px] min-h-[44px] p-2 text-zinc-400 hover:text-white rounded-xl bg-zinc-900/60 border border-white/[0.08] flex items-center justify-center transition-colors"
+              className="min-w-[44px] min-h-[44px] p-2 text-zinc-400 hover:text-white rounded-xl bg-zinc-900 border border-zinc-800 flex items-center justify-center transition-colors"
               aria-label="Close Menu"
             >
               <X className="w-5 h-5" />
             </button>
           </div>
 
-          {/* Navigation Items */}
-          <div className="flex-1 overflow-y-auto px-6 py-6 flex flex-col justify-between">
-            <nav className="space-y-2">
-              <div className="text-[10px] font-mono uppercase tracking-widest text-zinc-500 mb-3 px-1">
+          {/* Simple Clean Navigation Vertical List */}
+          <div className="flex-1 flex flex-col justify-between px-6 py-6 bg-black">
+            <nav className="flex flex-col gap-2">
+              <div className="text-[10px] font-mono uppercase tracking-widest text-zinc-500 mb-2 px-3">
                 Navigation
               </div>
               {navItems.map((item) => {
@@ -182,16 +185,16 @@ export function Navbar() {
                     href={item.href}
                     onClick={() => setIsMobileMenuOpen(false)}
                     className={cn(
-                      "flex items-center justify-between px-4 py-3.5 rounded-xl text-sm font-semibold transition-all min-h-[48px]",
+                      "flex items-center justify-between px-4 py-3 rounded-xl text-base font-medium transition-colors",
                       isActive
-                        ? "bg-white/[0.08] text-white border border-[#86f5f6]/40"
-                        : "text-zinc-300 hover:text-white hover:bg-white/[0.04] border border-transparent"
+                        ? "bg-zinc-900 text-[#86f5f6] border border-[#86f5f6]/30 font-semibold"
+                        : "text-zinc-200 hover:text-white hover:bg-zinc-900 border border-transparent"
                     )}
                   >
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-3.5">
                       <Icon
                         className={cn(
-                          "w-4 h-4",
+                          "w-5 h-5",
                           isActive ? "text-[#86f5f6]" : "text-zinc-400"
                         )}
                       />
@@ -206,7 +209,7 @@ export function Navbar() {
             </nav>
 
             {/* Bottom Actions inside Mobile Drawer */}
-            <div className="space-y-3 pt-6 border-t border-white/[0.08]">
+            <div className="space-y-4 pt-6 border-t border-zinc-900 mt-6 shrink-0">
               <Link
                 href="/student"
                 onClick={() => setIsMobileMenuOpen(false)}

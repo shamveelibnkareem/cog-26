@@ -24,6 +24,8 @@ export function Footer() {
               height={36}
               src="/title.webp"
               width={160}
+              sizes="160px"
+              quality={75}
             />
             <p className="text-sm text-zinc-400 max-w-md leading-relaxed font-light">
               The official digital platform for Cognizium 2026 — The Next Decimal. An inter-team cultural and intellectual arena uniting 700+ candidates across 3 competition zones with live digital judging.
@@ -38,6 +40,8 @@ export function Footer() {
                 height={28}
                 src="/hidalogo.webp"
                 width={75}
+                sizes="75px"
+                quality={75}
               />
             </div>
           </div>

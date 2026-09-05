@@ -24,7 +24,12 @@ import {
   subscribeToCandidates,
   isSupabaseConfigured,
 } from "@/lib/supabaseData";
-import { CandidateIdCardsSubportal } from "@/components/admin/CandidateIdCardsSubportal";
+import dynamic from "next/dynamic";
+
+const CandidateIdCardsSubportal = dynamic(
+  () => import("@/components/admin/CandidateIdCardsSubportal").then((mod) => mod.CandidateIdCardsSubportal),
+  { ssr: false }
+);
 import {
   Users,
   Search,

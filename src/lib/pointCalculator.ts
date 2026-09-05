@@ -447,3 +447,145 @@ export function calculateLivePreviewPointsMap<
     publishedEventsCount: publishedEvents.length,
   };
 }
+
+export interface IndividualStanding {
+  name: string;
+  team: string;
+  zone: string;
+  offstage: number;
+  stage: number;
+  total: number;
+  candidate_id?: string;
+  badge?: { text: string; colorStyle: string };
+}
+
+/**
+ * Calculate individual candidate standings strictly from published Individual competitions.
+ * Per the festival rulebook: Group competition points go exclusively to the Team total
+ * and MUST NOT be calculated into individual candidate championship profiles.
+ *
+ * @param registrations All candidate event registrations
+ * @param events List of competition events for event_type and venue inspection
+ * @returns Sorted list of individual candidate standings with awards/badges
+ */
+export function calculateIndividualStandings<
+  T extends {
+    id?: string;
+    event_id: string;
+    candidate_id?: string;
+    candidate_name?: string;
+    team_name?: string;
+    points_awarded?: number;
+    grade_points?: number;
+    position_points?: number;
+    section?: string;
+    status?: string;
+    publication_status?: string;
+    venue?: string;
+    event_type?: string;
+    is_group_event?: boolean;
+    isGroupEntry?: boolean;
+    group_size?: number;
+  },
+  E extends {
+    id: string;
+    venue?: string;
+    name?: string;
+    event_type?: string;
+    is_group_event?: boolean;
+    group_size?: number;
+    section?: string;
+    bucket?: string;
+    category?: string;
+  }
+>(
+  registrations: T[],
+  events: E[] = []
+): IndividualStanding[] {
+  const eventMap = new Map<string, E>();
+  events.forEach((e) => eventMap.set(e.id, e));
+
+  const scorerMap: Record<string, IndividualStanding> = {};
+
+  const publishedRegs = registrations.filter(
+    (r) => r.status === "PUBLISHED" || r.publication_status === "published" || (r.points_awarded || 0) > 0
+  );
+
+  publishedRegs.forEach((r) => {
+    if (!r.candidate_name) return;
+
+    const evt = eventMap.get(r.event_id);
+    const isGroup =
+      evt?.event_type === "Group" ||
+      evt?.is_group_event === true ||
+      (typeof evt?.group_size === "number" && evt.group_size > 1) ||
+      r.event_type === "Group" ||
+      r.is_group_event === true ||
+      r.isGroupEntry === true ||
+      (typeof r.group_size === "number" && r.group_size > 1);
+
+    // CRITICAL FESTIVAL RULE:
+    // Group competition points go exclusively to the Team total
+    // and MUST NOT be calculated into individual candidate championship profiles.
+    if (isGroup) {
+      return;
+    }
+
+    const key = r.candidate_id || r.candidate_name;
+
+    if (!scorerMap[key]) {
+      const sec = (r.section || (evt as any)?.section || "").toLowerCase();
+      const bucket = ((evt as any)?.bucket || "").toLowerCase();
+      const cat = ((evt as any)?.category || "").toLowerCase();
+      let zone = "Hi zone";
+      if (sec.includes("d") || sec.includes("dzone") || bucket.includes("d_zone") || cat.includes("d")) {
+        zone = "D zone";
+      } else if (sec.includes("p") || sec.includes("pzone") || bucket.includes("p_zone") || cat.includes("p")) {
+        zone = "P zone";
+      } else {
+        zone = "Hi zone";
+      }
+
+      scorerMap[key] = {
+        name: r.candidate_name,
+        team: r.team_name || "Unassigned",
+        zone,
+        offstage: 0,
+        stage: 0,
+        total: 0,
+        candidate_id: r.candidate_id || "",
+      };
+    }
+
+    const points = Number(r.points_awarded) || 0;
+    if (points <= 0) return;
+
+    const isStage = evt
+      ? !((evt.venue || "").toLowerCase().includes("non") ||
+          (evt.venue || "").toLowerCase().includes("off") ||
+          (evt.venue || "").toLowerCase().includes("classroom") ||
+          (evt.name || "").toLowerCase().includes("writing") ||
+          (evt.name || "").toLowerCase().includes("essay") ||
+          (evt.name || "").toLowerCase().includes("quiz") ||
+          (evt.name || "").toLowerCase().includes("drawing") ||
+          (evt.name || "").toLowerCase().includes("painting"))
+      : (((r as any).venue || "").toLowerCase().includes("stage") && !((r as any).venue || "").toLowerCase().includes("non"));
+
+    if (isStage) {
+      scorerMap[key].stage += points;
+    } else {
+      scorerMap[key].offstage += points;
+    }
+    scorerMap[key].total += points;
+  });
+
+  const calculatedList = Object.values(scorerMap).sort((a, b) => b.total - a.total);
+
+  if (calculatedList.length > 0) {
+    if (calculatedList[0]) calculatedList[0].badge = { text: "Vocal of the Fest", colorStyle: "bg-rose-500/20 text-rose-300 border-rose-500/40" };
+    if (calculatedList[1]) calculatedList[1].badge = { text: "Pen of the Fest", colorStyle: "bg-zinc-800 text-zinc-200 border-zinc-700" };
+    if (calculatedList[2]) calculatedList[2].badge = { text: "Star of Cognizium", colorStyle: "bg-[#86f5f6]/20 text-[#86f5f6] border-[#86f5f6]/40" };
+  }
+
+  return calculatedList;
+}
