@@ -1,6 +1,10 @@
 import { createClient as createBrowserSupabaseClient } from "@/lib/supabase/client";
 import { createClient as createClientNative } from "@supabase/supabase-js";
-import { togglePortalLockServerAction } from "@/app/actions/adminActions";
+import {
+  togglePortalLockServerAction,
+  saveLastPublishedTelemetryAction,
+  fetchLastPublishedTelemetryAction,
+} from "@/app/actions/adminActions";
 import {
   Team,
   Candidate,
@@ -70,8 +74,7 @@ const INITIAL_SEED_TEAMS: Team[] = [
   { id: "team-scalarx", name: "SCALARX", code: "SCL", houseCode: "SCL", passcode: "scalarx@173", team_index: 3, color_hex: "#EF4444", logo_symbol: "SCL", zone: "HI_ZONE", participating_zones: ["HI_ZONE_CAMPUS", "D_ZONE", "P_ZONE"], zone_points: { HI_ZONE_CAMPUS: 42, HI_ZONE_INTER: 0, D_ZONE: 35, P_ZONE: 40 }, total_points: 117, gold_count: 4, silver_count: 5, bronze_count: 2 },
   { id: "team-deciphy", name: "DECIPHY", code: "DEC", houseCode: "DEC", passcode: "deciphy@156", team_index: 4, color_hex: "#EC4899", logo_symbol: "DEC", zone: "HI_ZONE", participating_zones: ["HI_ZONE_INTER"], zone_points: { HI_ZONE_CAMPUS: 0, HI_ZONE_INTER: 48, D_ZONE: 0, P_ZONE: 0 }, total_points: 48, gold_count: 2, silver_count: 2, bronze_count: 1 },
   { id: "team-axiophy", name: "AXIOPHY", code: "AXI", houseCode: "AXI", passcode: "axiophy@194", team_index: 5, color_hex: "#F59E0B", logo_symbol: "AXI", zone: "HI_ZONE", participating_zones: ["HI_ZONE_INTER"], zone_points: { HI_ZONE_CAMPUS: 0, HI_ZONE_INTER: 44, D_ZONE: 0, P_ZONE: 0 }, total_points: 44, gold_count: 2, silver_count: 1, bronze_count: 2 },
-  { id: "team-ethophy", name: "ETHOPHY", code: "ETH", houseCode: "ETH", passcode: "ethophy@626", team_index: 6, color_hex: "#8B5CF6", logo_symbol: "ETH", zone: "HI_ZONE", participating_zones: ["HI_ZONE_INTER"], zone_points: { HI_ZONE_CAMPUS: 0, HI_ZONE_INTER: 40, D_ZONE: 0, P_ZONE: 0 }, total_points: 40, gold_count: 1, silver_count: 3, bronze_count: 1 },
-  { id: "team-radiphy", name: "RADIPHY", code: "RAD", houseCode: "RAD", passcode: "radiphy@209", team_index: 7, color_hex: "#06B6D4", logo_symbol: "RAD", zone: "HI_ZONE", participating_zones: ["HI_ZONE_INTER"], zone_points: { HI_ZONE_CAMPUS: 0, HI_ZONE_INTER: 36, D_ZONE: 0, P_ZONE: 0 }, total_points: 36, gold_count: 1, silver_count: 2, bronze_count: 1 },
+  { id: "team-radiphy", name: "RADIPHY", code: "RAD", houseCode: "RAD", passcode: "radiphy@209", team_index: 6, color_hex: "#06B6D4", logo_symbol: "RAD", zone: "HI_ZONE", participating_zones: ["HI_ZONE_INTER"], zone_points: { HI_ZONE_CAMPUS: 0, HI_ZONE_INTER: 36, D_ZONE: 0, P_ZONE: 0 }, total_points: 36, gold_count: 1, silver_count: 2, bronze_count: 1 },
   { id: "team-nomophy", name: "NOMOPHY", code: "NOM", houseCode: "NOM", passcode: "nomophy@859", team_index: 1, color_hex: "#34D399", logo_symbol: "NOM", zone: "D_ZONE", participating_zones: ["D_ZONE"], zone_points: { HI_ZONE_CAMPUS: 0, HI_ZONE_INTER: 0, D_ZONE: 36, P_ZONE: 0 }, total_points: 36, gold_count: 1, silver_count: 2, bronze_count: 1 },
   { id: "team-logiphy", name: "LOGIPHY", code: "LOG", houseCode: "LOG", passcode: "logiphy@430", team_index: 2, color_hex: "#FBBF24", logo_symbol: "LOG", zone: "D_ZONE", participating_zones: ["D_ZONE"], zone_points: { HI_ZONE_CAMPUS: 0, HI_ZONE_INTER: 0, D_ZONE: 30, P_ZONE: 0 }, total_points: 30, gold_count: 1, silver_count: 1, bronze_count: 1 },
   { id: "team-metriphy", name: "METRIPHY", code: "MET", houseCode: "MET", passcode: "metriphy@296", team_index: 3, color_hex: "#A78BFA", logo_symbol: "MET", zone: "D_ZONE", participating_zones: ["D_ZONE"], zone_points: { HI_ZONE_CAMPUS: 0, HI_ZONE_INTER: 0, D_ZONE: 26, P_ZONE: 0 }, total_points: 26, gold_count: 0, silver_count: 1, bronze_count: 2 }
@@ -2470,9 +2473,10 @@ export async function submitJudgeRawScores(
       } catch {}
 
       const maxJudges = Math.max(1, Math.min(3, Number(evtRes.data?.max_judges) || 1));
-      const allJudgesSubmitted = Array.from({ length: maxJudges }, (_, i) => i + 1).every(
-        (p) => (currentJudgeStatus[String(p)]?.status || "").toLowerCase() === "submitted"
-      );
+      const allJudgesSubmitted = Array.from({ length: maxJudges }, (_, i) => i + 1).every((p) => {
+        const s = (currentJudgeStatus[String(p)]?.status || "").toLowerCase().trim();
+        return s === "submitted" || s === "closed" || s === "completed";
+      });
 
       if (allJudgesSubmitted) {
         // Automatically update the events table status column from PENDING/LIVE to completed / submitted
@@ -3175,5 +3179,92 @@ export function subscribeToPortalLockStatus(onChange: (isLocked: boolean) => voi
       console.error("Error removing realtime-system-settings channel:", err);
     }
   };
+}
+
+const LAST_PUBLISHED_TELEMETRY_KEY = "last_published_team_points";
+
+/**
+ * Fetch Last Published Telemetry (timestamp & event count) from Supabase / localStorage.
+ */
+export async function fetchLastPublishedTelemetry(customClient?: any): Promise<{
+  timestamp: string | null;
+  eventCount: number;
+}> {
+  if (isSupabaseConfigured()) {
+    try {
+      const supabase = customClient || createClient();
+      const { data, error } = await supabase
+        .from("system_settings")
+        .select("setting_value, updated_at")
+        .eq("setting_key", LAST_PUBLISHED_TELEMETRY_KEY)
+        .maybeSingle();
+
+      if (!error && data && data.setting_value) {
+        try {
+          const parsed = JSON.parse(data.setting_value);
+          const res = {
+            timestamp: parsed.timestamp || data.updated_at || null,
+            eventCount:
+              typeof parsed.event_count === "number"
+                ? parsed.event_count
+                : typeof parsed.eventCount === "number"
+                ? parsed.eventCount
+                : 0,
+          };
+          if (typeof window !== "undefined") {
+            localStorage.setItem(LAST_PUBLISHED_TELEMETRY_KEY, JSON.stringify(res));
+          }
+          return res;
+        } catch {}
+      }
+    } catch (err) {
+      console.error("Error fetching last published telemetry from Supabase:", err);
+    }
+  }
+
+  if (typeof window !== "undefined") {
+    try {
+      const local = localStorage.getItem(LAST_PUBLISHED_TELEMETRY_KEY);
+      if (local) {
+        const parsed = JSON.parse(local);
+        return {
+          timestamp: parsed.timestamp || null,
+          eventCount:
+            typeof parsed.event_count === "number"
+              ? parsed.event_count
+              : typeof parsed.eventCount === "number"
+              ? parsed.eventCount
+              : 0,
+        };
+      }
+    } catch {}
+  }
+
+  return { timestamp: null, eventCount: 0 };
+}
+
+/**
+ * Save Last Published Telemetry (timestamp & event count) to Supabase & localStorage.
+ */
+export async function saveLastPublishedTelemetry(
+  eventCount: number,
+  timestamp?: string
+): Promise<boolean> {
+  const ts = timestamp || new Date().toISOString();
+  const payload = { timestamp: ts, event_count: eventCount };
+
+  if (typeof window !== "undefined") {
+    try {
+      localStorage.setItem(LAST_PUBLISHED_TELEMETRY_KEY, JSON.stringify(payload));
+    } catch {}
+  }
+
+  try {
+    const res = await saveLastPublishedTelemetryAction(eventCount, ts);
+    return res.success;
+  } catch (err) {
+    console.error("Error saving last published telemetry via action:", err);
+    return false;
+  }
 }
 

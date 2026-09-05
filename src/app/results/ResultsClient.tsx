@@ -5,6 +5,7 @@ import { Navbar } from "@/components/layout/Navbar";
 import { CompetitionEvent, EventCandidate } from "@/lib/types";
 import { Activity, Search, Printer, X, Image as ImageIcon, MapPin, Clock, ChevronRight, CheckCircle2, Trophy, Award } from "lucide-react";
 import { cn, formatCandidateNameWithPlace } from "@/lib/utils";
+import { formatDisplayGrade } from "@/lib/pointCalculator";
 
 interface ResultsClientProps {
   initialEvents: CompetitionEvent[];
@@ -223,7 +224,7 @@ export function ResultsClient({ initialEvents, initialCandidates }: ResultsClien
                               {w.team_name}
                             </span>
                             <div className="text-xs font-mono font-bold text-[#86f5f6] pt-1 flex items-center gap-2">
-                              <span>Grade: {w.grade || "A"}</span>
+                              <span>Grade: {formatDisplayGrade(w.grade)}</span>
                               <span>•</span>
                               <span>+{w.points_awarded || 0} Pts</span>
                             </div>
@@ -248,7 +249,7 @@ export function ResultsClient({ initialEvents, initialCandidates }: ResultsClien
                                 {formatCandidateNameWithPlace(cand.candidate_name, cand.place)}
                               </span>
                               <span className="text-zinc-400 text-[10px] shrink-0 ml-2">
-                                Grade: {cand.grade || "A"} ({cand.points_awarded || 0} Pts)
+                                Grade: {formatDisplayGrade(cand.grade)} ({cand.points_awarded || 0} Pts)
                               </span>
                             </div>
                           ))}
@@ -423,7 +424,7 @@ export function ResultsClient({ initialEvents, initialCandidates }: ResultsClien
 
                             <div className="pt-2 border-t border-zinc-900 flex justify-between items-center text-xs font-mono">
                               <span className="text-zinc-400">Awarded Grade</span>
-                              <span className="font-bold text-[#86f5f6] text-sm">Grade: {win.grade || "A"}</span>
+                              <span className="font-bold text-[#86f5f6] text-sm">Grade: {formatDisplayGrade(win.grade)}</span>
                             </div>
                           </div>
                         );
@@ -454,7 +455,7 @@ export function ResultsClient({ initialEvents, initialCandidates }: ResultsClien
                             </div>
                             <div className="flex items-center gap-2">
                               <span className="px-2 py-0.5 rounded bg-zinc-900 text-zinc-300 font-bold text-[10px]">
-                                {cand.grade || "A"}
+                                {formatDisplayGrade(cand.grade)}
                               </span>
                               <span className="font-bold text-[#f5f8a9] text-xs">
                                 +{cand.points_awarded || 0} Pts

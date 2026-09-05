@@ -3,6 +3,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { createClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
+import { revalidatePath } from "next/cache";
 
 const PORTAL_LOCK_KEY = "is_tl_portal_locked";
 
@@ -418,6 +419,163 @@ export async function toggleJudgePanelOpenStateAction(
   isOpen: boolean
 ) {
   return toggleJudgePanelOpenStateActionFromJudge(eventId, panelNumber, isOpen);
+}
+
+/**
+ * Server Action: Clear All Stages from database.
+ * Supports both a dedicated `stages` table (if present in Supabase)
+ * and the `events` table `venue` field where stages are modeled.
+ */
+export async function clearAllStagesAction(): Promise<{ success: boolean; error?: string }> {
+  try {
+    const serviceRoleKey =
+      process.env.SUPABASE_SERVICE_ROLE_KEY ||
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
+
+    const adminSupabase = createClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      serviceRoleKey,
+      {
+        auth: {
+          persistSession: false,
+          autoRefreshToken: false,
+        },
+      }
+    );
+
+    // 1. Attempt deletion from 'stages' table if it exists
+    try {
+      await adminSupabase.from("stages").delete().neq("id", 0 as any);
+    } catch (err) {
+      console.warn("stages table deletion (id != 0) note:", err);
+    }
+
+    try {
+      await adminSupabase.from("stages").delete().not("id", "is", null);
+    } catch (err) {
+      console.warn("stages table deletion (not null) note:", err);
+    }
+
+    // 2. Also clear venues from the 'events' table
+    try {
+      await adminSupabase.from("events").update({ venue: "" }).not("id", "is", null);
+    } catch (err) {
+      console.warn("events venue clear note:", err);
+    }
+
+    try {
+      revalidatePath("/admin");
+      revalidatePath("/");
+    } catch {}
+
+    return { success: true };
+  } catch (err: any) {
+    console.error("[Server Action Error] clearAllStagesAction failed:", err);
+    return { success: false, error: err?.message || "Failed to clear stages" };
+  }
+}
+
+const LAST_PUBLISHED_TELEMETRY_KEY = "last_published_team_points";
+
+/**
+ * Server Action: Save telemetry timestamp & event count when Admin publishes Team Points.
+ */
+export async function saveLastPublishedTelemetryAction(
+  eventCount: number,
+  timestamp?: string
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    const ts = timestamp || new Date().toISOString();
+    const payload = JSON.stringify({ timestamp: ts, event_count: eventCount });
+
+    const serviceRoleKey =
+      process.env.SUPABASE_SERVICE_ROLE_KEY ||
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
+
+    const adminSupabase = createClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      serviceRoleKey,
+      {
+        auth: {
+          persistSession: false,
+          autoRefreshToken: false,
+        },
+      }
+    );
+
+    const { error } = await adminSupabase
+      .from("system_settings")
+      .upsert(
+        { setting_key: LAST_PUBLISHED_TELEMETRY_KEY, setting_value: payload },
+        { onConflict: "setting_key" }
+      );
+
+    if (error) {
+      console.error("[Server Action Error] Failed to save last published telemetry:", error);
+      return { success: false, error: error.message };
+    }
+
+    try {
+      revalidatePath("/admin");
+      revalidatePath("/standings");
+      revalidatePath("/");
+    } catch {}
+
+    return { success: true };
+  } catch (err: any) {
+    console.error("[Server Action Exception] Error saving last published telemetry:", err);
+    return { success: false, error: err?.message || "Unexpected server error" };
+  }
+}
+
+/**
+ * Server Action: Fetch telemetry timestamp & event count for the last Team Points publish.
+ */
+export async function fetchLastPublishedTelemetryAction(): Promise<{
+  timestamp: string | null;
+  eventCount: number;
+}> {
+  try {
+    const serviceRoleKey =
+      process.env.SUPABASE_SERVICE_ROLE_KEY ||
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
+
+    const adminSupabase = createClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      serviceRoleKey,
+      {
+        auth: {
+          persistSession: false,
+          autoRefreshToken: false,
+        },
+      }
+    );
+
+    const { data, error } = await adminSupabase
+      .from("system_settings")
+      .select("setting_value, updated_at")
+      .eq("setting_key", LAST_PUBLISHED_TELEMETRY_KEY)
+      .maybeSingle();
+
+    if (!error && data && data.setting_value) {
+      try {
+        const parsed = JSON.parse(data.setting_value);
+        return {
+          timestamp: parsed.timestamp || data.updated_at || null,
+          eventCount:
+            typeof parsed.event_count === "number"
+              ? parsed.event_count
+              : typeof parsed.eventCount === "number"
+              ? parsed.eventCount
+              : 0,
+        };
+      } catch {}
+    }
+  } catch (err) {
+    console.error("[Server Action] Error fetching last published telemetry:", err);
+  }
+
+  return { timestamp: null, eventCount: 0 };
 }
 
 

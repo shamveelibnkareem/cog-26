@@ -417,6 +417,190 @@ async function runTests() {
     throw new Error("Test 18 Failed: Completed event destination must be strictly Read-Only and never claim slot as evaluating");
   }
 
+  // Test 19: Strict Blind Adjudication in Judge Confirmation Summary
+  function formatCandidateAnonymousLabel(cand: {
+    candidate_name?: string;
+    chest_number?: string;
+    chest_no?: string;
+    secret_code?: string;
+  }): string {
+    const rawChest = cand.chest_number || cand.chest_no;
+    const chestNo = rawChest && String(rawChest).trim().length > 0 ? String(rawChest).trim() : "[No Chest No]";
+    const rawCode = cand.secret_code || "Code A";
+    const codeLetter = rawCode.replace(/^Code\s*/i, "").trim() || "A";
+    return `${chestNo} (Code ${codeLetter})`;
+  }
+
+  const anonNormal = formatCandidateAnonymousLabel({
+    candidate_name: "John Doe",
+    chest_number: "COG4011",
+    secret_code: "Code B",
+  });
+  if (anonNormal !== "COG4011 (Code B)" || anonNormal.includes("John Doe")) {
+    throw new Error(`Test 19 Failed: Expected 'COG4011 (Code B)' without candidate name, got '${anonNormal}'`);
+  }
+
+  const anonNoChest = formatCandidateAnonymousLabel({
+    candidate_name: "Jane Smith",
+    secret_code: "Code C",
+  });
+  if (anonNoChest !== "[No Chest No] (Code C)" || anonNoChest.includes("Jane Smith")) {
+    throw new Error(`Test 19 Failed: Expected '[No Chest No] (Code C)' without candidate name, got '${anonNoChest}'`);
+  }
+
+  // Test 20: Strict Panel Score Isolation & Zero State Leakage
+  interface MockCandidate {
+    id: string;
+    mark_judge_1?: number | null;
+    mark_judge_2?: number | null;
+    mark_judge_3?: number | null;
+  }
+
+  function resolveJudgePanelDraftScores(
+    activePanel: number,
+    candidates: MockCandidate[],
+    localStorageDrafts: Record<string, Record<string, number | "">>,
+    inFlightEdits: Set<string>,
+    previousScores: Record<string, number | "">,
+    isPanelSwitch: boolean
+  ): Record<string, number | ""> {
+    const draftsForPanel = localStorageDrafts[`panel_${activePanel}`] || {};
+    const result: Record<string, number | ""> = {};
+    const panelKey = `mark_judge_${activePanel}` as keyof MockCandidate;
+
+    candidates.forEach((cand) => {
+      const key = cand.id;
+      // Active in-flight edits are ONLY retained if staying on the SAME panel
+      if (!isPanelSwitch && inFlightEdits.has(key) && previousScores[key] !== undefined) {
+        result[key] = previousScores[key];
+        return;
+      }
+      if (draftsForPanel[key] !== undefined && draftsForPanel[key] !== "") {
+        result[key] = draftsForPanel[key];
+        return;
+      }
+      const remote = cand[panelKey];
+      result[key] = typeof remote === "number" && !isNaN(remote) ? remote : "";
+    });
+
+    return result;
+  }
+
+  const mockCands: MockCandidate[] = [
+    { id: "cand_A", mark_judge_1: 85, mark_judge_2: null, mark_judge_3: null },
+    { id: "cand_B", mark_judge_1: 92, mark_judge_2: 78, mark_judge_3: null },
+  ];
+
+  // Scenario 1: Initial mount for Judge 2 (Judge 1 already submitted 85 for cand_A)
+  const j2InitialScores = resolveJudgePanelDraftScores(2, mockCands, {}, new Set(), {}, true);
+  if (j2InitialScores["cand_A"] !== "") {
+    throw new Error(`Test 20 Failed: cand_A for Judge 2 should be empty string "", got ${j2InitialScores["cand_A"]}`);
+  }
+  if (j2InitialScores["cand_B"] !== 78) {
+    throw new Error(`Test 20 Failed: cand_B for Judge 2 should be 78, got ${j2InitialScores["cand_B"]}`);
+  }
+
+  // Scenario 2: User switches from Judge 1 to Judge 2 while Judge 1 had in-flight typed edit 99
+  const inFlightJ1 = new Set(["cand_A"]);
+  const j1PreviousScores = { cand_A: 99, cand_B: 92 };
+  const j2SwitchedScores = resolveJudgePanelDraftScores(2, mockCands, {}, inFlightJ1, j1PreviousScores, true);
+  if (j2SwitchedScores["cand_A"] !== "") {
+    throw new Error(`Test 20 Failed: cand_A in-flight edit from J1 must NOT leak to J2. Expected "", got ${j2SwitchedScores["cand_A"]}`);
+  }
+
+  // Scenario 3: Realtime background update arrives while Judge 2 is actively typing on panel 2 (same panel)
+  const inFlightJ2 = new Set(["cand_A"]);
+  const j2TypingScores = { cand_A: 82, cand_B: 78 };
+  const j2AfterBgSync = resolveJudgePanelDraftScores(2, mockCands, {}, inFlightJ2, j2TypingScores, false);
+  if (j2AfterBgSync["cand_A"] !== 82) {
+    throw new Error(`Test 20 Failed: In-flight edit for J2 must be preserved during background sync. Expected 82, got ${j2AfterBgSync["cand_A"]}`);
+  }
+
+  // Scenario 4: LocalStorage key isolation by panel number
+  const storageMap: Record<string, Record<string, number | "">> = {
+    "panel_1": { cand_A: 90 },
+    "panel_2": { cand_A: 75 },
+  };
+  const j1DraftLoad = resolveJudgePanelDraftScores(1, mockCands, storageMap, new Set(), {}, true);
+  const j2DraftLoad = resolveJudgePanelDraftScores(2, mockCands, storageMap, new Set(), {}, true);
+  if (j1DraftLoad["cand_A"] !== 90 || j2DraftLoad["cand_A"] !== 75) {
+    throw new Error(`Test 20 Failed: Local drafts must be strictly isolated per panel. Got J1: ${j1DraftLoad["cand_A"]}, J2: ${j2DraftLoad["cand_A"]}`);
+  }
+
+  // Test 21: Admin Approval Submission Count & 'CLOSED' State Recognition
+  function calculateAdminApprovalState(
+    maxJudges: number,
+    judgeStatusMap: Record<string, { status: string }>,
+    candidateMarks: Record<string, number[]>
+  ) {
+    const submittedJudgesCount = Array.from({ length: maxJudges }, (_, i) => i + 1).filter((p) => {
+      const rawSt = judgeStatusMap[String(p)]?.status ?? judgeStatusMap[p]?.status;
+      const s = typeof rawSt === "string" ? rawSt.toLowerCase().trim() : "";
+      if (s === "closed" || s === "submitted" || s === "completed") return true;
+
+      // Fallback check: if candidates have marks for this judge panel
+      const marksForP = candidateMarks[`mark_judge_${p}`] || [];
+      if (marksForP.some((m) => typeof m === "number" && !isNaN(m) && m > 0)) {
+        return true;
+      }
+
+      return false;
+    }).length;
+
+    const allJudgesSubmitted = maxJudges > 0 && submittedJudgesCount >= maxJudges;
+    const canApprove = allJudgesSubmitted;
+    const statusBadge = allJudgesSubmitted ? "READY FOR APPROVAL" : "LIVE (Judging in Progress)";
+
+    return {
+      submittedJudgesCount,
+      allJudgesSubmitted,
+      canApprove,
+      statusBadge,
+    };
+  }
+
+  // Scenario 1: Both judges are marked as CLOSED (as seen in image_f0a9c9.png)
+  const caseClosed = calculateAdminApprovalState(
+    2,
+    { "1": { status: "closed" }, "2": { status: "closed" } },
+    { mark_judge_1: [78, 98, 67, 55], mark_judge_2: [54, 23, 35, 13] }
+  );
+  if (caseClosed.submittedJudgesCount !== 2) {
+    throw new Error(`Test 21 Failed: Expected 2 submitted judges when both are CLOSED, got ${caseClosed.submittedJudgesCount}`);
+  }
+  if (!caseClosed.canApprove || !caseClosed.allJudgesSubmitted) {
+    throw new Error("Test 21 Failed: canApprove and allJudgesSubmitted must be true when all panels are CLOSED");
+  }
+  if (caseClosed.statusBadge !== "READY FOR APPROVAL") {
+    throw new Error(`Test 21 Failed: Status badge must be 'READY FOR APPROVAL', got '${caseClosed.statusBadge}'`);
+  }
+
+  // Scenario 2: One CLOSED and one SUBMITTED
+  const caseMixed = calculateAdminApprovalState(
+    2,
+    { "1": { status: "closed" }, "2": { status: "submitted" } },
+    {}
+  );
+  if (caseMixed.submittedJudgesCount !== 2 || !caseMixed.canApprove || caseMixed.statusBadge !== "READY FOR APPROVAL") {
+    throw new Error("Test 21 Failed: Mixed CLOSED and SUBMITTED must enable approval and show READY FOR APPROVAL");
+  }
+
+  // Scenario 3: One CLOSED and one EVALUATING (In progress)
+  const caseEvaluating = calculateAdminApprovalState(
+    2,
+    { "1": { status: "closed" }, "2": { status: "evaluating" } },
+    {}
+  );
+  if (caseEvaluating.submittedJudgesCount !== 1) {
+    throw new Error(`Test 21 Failed: Expected 1 submitted judge, got ${caseEvaluating.submittedJudgesCount}`);
+  }
+  if (caseEvaluating.canApprove || caseEvaluating.allJudgesSubmitted) {
+    throw new Error("Test 21 Failed: canApprove must be false while evaluating");
+  }
+  if (caseEvaluating.statusBadge !== "LIVE (Judging in Progress)") {
+    throw new Error(`Test 21 Failed: Status badge must be 'LIVE (Judging in Progress)', got '${caseEvaluating.statusBadge}'`);
+  }
+
   console.log("All Synchronized Multi-Judge Evaluation tests passed successfully!");
 }
 

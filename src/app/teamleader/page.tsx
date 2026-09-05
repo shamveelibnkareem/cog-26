@@ -103,6 +103,43 @@ const isUpanyasamEvent = (e?: { id?: string; name?: string }) => {
   );
 };
 
+/**
+ * Teams belonging strictly to the Hi Zone Campus fest bucket.
+ */
+const HI_ZONE_CAMPUS_TEAMS = ["NABLAX", "MATRIX", "SCALARX"];
+
+/**
+ * Validates if a candidate belongs strictly to the Hi Zone Campus bucket.
+ * Restricts mandatory 'Upanyasam' (Essay) auto-assignment to only Hi Zone Campus candidates,
+ * completely excluding Hi Zone Inter, D Zone, and P Zone candidates.
+ */
+function isHiZoneCampusCandidate(
+  candidate?: { team_name?: string; section?: string } | null,
+  team?: { name?: string; participating_zones?: string[] } | null
+): boolean {
+  if (!candidate && !team) return false;
+  const teamName = (candidate?.team_name || team?.name || "").trim().toUpperCase();
+  const section = (candidate?.section || "").trim().toLowerCase();
+
+  // 1. Team check: Must belong to one of the Hi Zone Campus teams (NABLAX, MATRIX, SCALARX)
+  const isCampusTeam = HI_ZONE_CAMPUS_TEAMS.some((t) => teamName.includes(t) || teamName === t);
+  if (!isCampusTeam) return false;
+
+  // 2. Section check: Exclude if registered in Pzone or Dzone
+  if (
+    section.includes("pzone") ||
+    section.includes("p_zone") ||
+    section === "pzone" ||
+    section.includes("dzone") ||
+    section.includes("d_zone") ||
+    section === "dzone"
+  ) {
+    return false;
+  }
+
+  return true;
+}
+
 export default function TeamLeaderPortalPage() {
   const router = useRouter();
 
@@ -410,9 +447,11 @@ export default function TeamLeaderPortalPage() {
     return new Set(candidateExistingRegs.map((r) => r.event_id));
   }, [candidateExistingRegs]);
 
-  // Ensure selected candidate in Hizone has mandatory Upanyasam auto-assigned if missing
+  // Ensure selected candidate in Hi Zone Campus has mandatory Upanyasam auto-assigned if missing
   useEffect(() => {
     if (!selectedCandidateForAssign || !currentTeam || isPortalLocked || events.length === 0) return;
+    if (!isHiZoneCampusCandidate(selectedCandidateForAssign, currentTeam)) return;
+
     const upanyasamEvent = events.find((e) => isUpanyasamEvent(e));
     if (!upanyasamEvent) return;
 
@@ -420,7 +459,7 @@ export default function TeamLeaderPortalPage() {
       (r) => r.candidate_id === selectedCandidateForAssign.id && r.event_id === upanyasamEvent.id
     );
 
-    if (!hasUpanyasam && (selectedCandidateForAssign.section === "Hizone" || !selectedCandidateForAssign.section)) {
+    if (!hasUpanyasam) {
       enrollCandidateServerAction({
         event_id: upanyasamEvent.id,
         candidate_id: selectedCandidateForAssign.id,
@@ -497,8 +536,10 @@ export default function TeamLeaderPortalPage() {
     const targetEvent = events.find((e) => e.id === eventId);
     if (!targetEvent) return;
 
-    if (isUpanyasamEvent(targetEvent)) {
-      showToast(`"Upanyasam" is mandatory and automatically included for every candidate.`);
+    const isSelectedCandCampus = isHiZoneCampusCandidate(selectedCandidateForAssign, currentTeam);
+
+    if (isUpanyasamEvent(targetEvent) && isSelectedCandCampus) {
+      showToast(`"Upanyasam" is mandatory and automatically included for Hi Zone Campus candidates.`);
       return;
     }
 
@@ -628,10 +669,14 @@ export default function TeamLeaderPortalPage() {
 
     setCandidates((prev) => [newCandidate, ...prev]);
 
-    // Auto-assignment of 'Upanyasam' (Essay) immediately
+    // Auto-assignment of 'Upanyasam' (Essay) immediately - STRICTLY restricted to Hi Zone Campus candidates
     let autoEnrolledUpanyasam = false;
+    const isCampusCandidate = isHiZoneCampusCandidate(
+      { team_name: currentTeam.name, section: finalSection },
+      currentTeam
+    );
     const upanyasamEvent = events.find((e) => isUpanyasamEvent(e));
-    if (upanyasamEvent) {
+    if (upanyasamEvent && isCampusCandidate) {
       try {
         const autoEnrollRes = await enrollCandidateServerAction({
           event_id: upanyasamEvent.id,
@@ -817,8 +862,9 @@ export default function TeamLeaderPortalPage() {
 
   // Unassign specific event from candidate
   const handleUnassignEvent = async (registrationId: string, candName: string, evtName: string, eventId?: string) => {
-    if (isUpanyasamEvent({ id: eventId, name: evtName })) {
-      showToast(`"Upanyasam" is mandatory for all candidates and cannot be unassigned.`);
+    const isSelectedCandCampus = isHiZoneCampusCandidate(selectedCandidateForAssign, currentTeam);
+    if (isUpanyasamEvent({ id: eventId, name: evtName }) && isSelectedCandCampus) {
+      showToast(`"Upanyasam" is mandatory for Hi Zone Campus candidates and cannot be unassigned.`);
       return;
     }
     setRegistrations((prev) => prev.filter((r) => r.id !== registrationId));
@@ -1379,8 +1425,10 @@ export default function TeamLeaderPortalPage() {
                                 </div>
                               ) : (
                                 filteredIndividualEventsForCombo.map((evt) => {
+                                  const isCandCampus = isHiZoneCampusCandidate(selectedCandidateForAssign, currentTeam);
                                   const isUpanyasam = isUpanyasamEvent(evt);
-                                  const isAlreadyAssigned = candidateExistingEventIds.has(evt.id) || isUpanyasam;
+                                  const isMandatoryUpanyasam = isUpanyasam && isCandCampus;
+                                  const isAlreadyAssigned = candidateExistingEventIds.has(evt.id) || isMandatoryUpanyasam;
                                   const isSelectedInBatch = selectedEventIdsForAssign.includes(evt.id);
                                   const maxPerTeam = evt.max_per_team || (evt.category === "Off-Stage" ? 3 : 2);
                                   const currentTeamCount = myTeamRegistrations.filter((r) => r.event_id === evt.id).length;
@@ -1392,15 +1440,15 @@ export default function TeamLeaderPortalPage() {
                                       onClick={() => toggleEventSelection(evt.id)}
                                       className={cn(
                                         "px-4 py-2.5 text-xs flex items-center justify-between cursor-pointer transition-colors",
-                                        isUpanyasam && "bg-[#86f5f6]/5 text-[#86f5f6] hover:bg-[#86f5f6]/10",
-                                        isAlreadyAssigned && !isUpanyasam && "bg-zinc-900/40 text-zinc-500 cursor-not-allowed",
+                                        isMandatoryUpanyasam && "bg-[#86f5f6]/5 text-[#86f5f6] hover:bg-[#86f5f6]/10",
+                                        isAlreadyAssigned && !isMandatoryUpanyasam && "bg-zinc-900/40 text-zinc-500 cursor-not-allowed",
                                         isQuotaFull && !isAlreadyAssigned && !isSelectedInBatch && "bg-amber-500/5 text-amber-200/60",
                                         isSelectedInBatch && !isAlreadyAssigned && "bg-[#86f5f6]/10 text-[#86f5f6]",
                                         !isSelectedInBatch && !isAlreadyAssigned && !isQuotaFull && "hover:bg-black text-white"
                                       )}
                                     >
                                       <div className="flex items-center gap-2.5">
-                                        {isUpanyasam ? (
+                                        {isMandatoryUpanyasam ? (
                                           <CheckSquare className="w-4 h-4 text-[#86f5f6] shrink-0" />
                                         ) : isAlreadyAssigned ? (
                                           <CheckSquare className="w-4 h-4 text-zinc-600 shrink-0" />
@@ -1412,21 +1460,21 @@ export default function TeamLeaderPortalPage() {
                                         <div>
                                           <span className="font-bold block flex items-center gap-1.5">
                                             {evt.name}
-                                            {isUpanyasam && (
+                                            {isMandatoryUpanyasam && (
                                               <span className="text-[9px] bg-[#86f5f6]/20 text-[#86f5f6] px-1.5 py-0.5 rounded font-mono font-bold uppercase tracking-wider flex items-center gap-0.5 border border-[#86f5f6]/30">
                                                 <Lock className="w-2.5 h-2.5" /> Mandatory
                                               </span>
                                             )}
                                           </span>
                                           <span className="text-[10px] text-zinc-400">
-                                            {isUpanyasam
-                                              ? "Off-Stage • Individual • Auto-Enrolled for all candidates"
+                                            {isMandatoryUpanyasam
+                                              ? "Off-Stage • Individual • Auto-Enrolled for Hi Zone Campus"
                                               : `${evt.category} • Individual • Max: ${maxPerTeam}/team`}
                                           </span>
                                         </div>
                                       </div>
 
-                                      {isUpanyasam ? (
+                                      {isMandatoryUpanyasam ? (
                                         <span className="text-[10px] font-bold text-[#86f5f6] bg-[#86f5f6]/10 px-2 py-0.5 rounded border border-[#86f5f6]/30 flex items-center gap-1 font-mono">
                                           <Lock className="w-2.5 h-2.5" /> Auto-Assigned
                                         </span>
@@ -1754,19 +1802,20 @@ export default function TeamLeaderPortalPage() {
                                 <div className="flex flex-wrap gap-1.5">
                                   {cand.mappedEvents.map((evt, index) => {
                                     const isUp = isUpanyasamEvent({ id: evt.eventId, name: evt.eventName });
+                                    const isMandatoryUp = isUp && isHiZoneCampusCandidate(cand, currentTeam);
                                     return (
                                       <span
                                         key={`${evt.registrationId || evt.eventId}-${index}`}
                                         className={cn(
                                           "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] border font-mono",
-                                          isUp
+                                          isMandatoryUp
                                             ? "bg-[#86f5f6]/10 border-[#86f5f6]/30 text-[#86f5f6] font-bold"
                                             : "bg-zinc-900 border-zinc-800 text-zinc-200"
                                         )}
                                       >
-                                        {isUp && <Lock className="w-3 h-3 text-[#86f5f6]" />}
+                                        {isMandatoryUp && <Lock className="w-3 h-3 text-[#86f5f6]" />}
                                         <span>{evt.eventName}</span>
-                                        {isUp ? (
+                                        {isMandatoryUp ? (
                                           <span className="text-[9px] bg-[#86f5f6]/20 text-[#86f5f6] px-1.5 py-0.5 rounded uppercase font-bold tracking-wider">Auto</span>
                                         ) : (
                                           <button
@@ -1804,19 +1853,20 @@ export default function TeamLeaderPortalPage() {
                               <div className="flex flex-wrap gap-1.5 items-center">
                                 {cand.mappedEvents.map((evt, index) => {
                                   const isUp = isUpanyasamEvent({ id: evt.eventId, name: evt.eventName });
+                                  const isMandatoryUp = isUp && isHiZoneCampusCandidate(cand, currentTeam);
                                   return (
                                     <span
                                       key={`${evt.registrationId || evt.eventId}-${index}`}
                                       className={cn(
                                         "inline-flex items-center gap-1 text-xs font-medium px-2.5 py-0.5 rounded-lg border",
-                                        isUp
+                                        isMandatoryUp
                                           ? "bg-[#86f5f6]/10 text-[#86f5f6] border-[#86f5f6]/30 font-bold"
                                           : "text-zinc-300 bg-zinc-900/60 border-zinc-800"
                                       )}
                                     >
-                                      {isUp && <Lock className="w-2.5 h-2.5 text-[#86f5f6]" />}
+                                      {isMandatoryUp && <Lock className="w-2.5 h-2.5 text-[#86f5f6]" />}
                                       <span>{evt.eventName}</span>
-                                      {isUp && <span className="text-[9px] text-[#86f5f6]/70 uppercase font-mono tracking-wider ml-0.5">(Auto)</span>}
+                                      {isMandatoryUp && <span className="text-[9px] text-[#86f5f6]/70 uppercase font-mono tracking-wider ml-0.5">(Auto)</span>}
                                     </span>
                                   );
                                 })}

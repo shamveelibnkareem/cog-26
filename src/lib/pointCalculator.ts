@@ -23,6 +23,17 @@ export function calculateGrade(marks: number): Grade {
 }
 
 /**
+ * Formats letter grade for display across the application.
+ * Returns 'NO GRADE' for missing/empty grade, 'N/G', or 'NO_GRADE'.
+ */
+export function formatDisplayGrade(grade?: string | null): string {
+  if (!grade || grade === 'N/G' || grade === 'NO_GRADE') {
+    return 'NO GRADE';
+  }
+  return grade;
+}
+
+/**
  * Calculate Grade Points based on letter grade and participant count (Individual vs Group).
  * Individual (Count = 1): A+=7, A=5, B=3, C=1
  * Group (Count > 1): A+=10, A=7, B=5, C=3
@@ -229,12 +240,25 @@ export function calculateTeamTotalsFromCandidates<
   events: E[] = []
 ): Map<string, TeamScoreBreakdown> {
   const eventGroupMap = new Map<string, boolean>();
+  const eventZoneMap = new Map<string, string>();
   events.forEach((evt) => {
     const isGroup =
       evt.event_type === "Group" ||
       evt.is_group_event === true ||
       (typeof evt.group_size === "number" && evt.group_size > 1);
     eventGroupMap.set(evt.id, isGroup);
+
+    const sec = ((evt as any).section || "").toLowerCase();
+    const bucket = ((evt as any).bucket || "").toLowerCase();
+    const cat = ((evt as any).category || "").toLowerCase();
+
+    if (sec.includes("d") || sec.includes("dzone") || bucket.includes("d_zone") || cat.includes("d")) {
+      eventZoneMap.set(evt.id, "dzone");
+    } else if (sec.includes("p") || sec.includes("pzone") || bucket.includes("p_zone") || cat.includes("p")) {
+      eventZoneMap.set(evt.id, "pzone");
+    } else {
+      eventZoneMap.set(evt.id, "hizone");
+    }
   });
 
   const processedGroupTeamEvents = new Set<string>();
@@ -264,12 +288,162 @@ export function calculateTeamTotalsFromCandidates<
     const current = teamTotalsMap.get(rawTeamName) || { total: 0, hizone: 0, pzone: 0, dzone: 0 };
     current.total += pts;
 
-    if (cand.section === "Hizone") current.hizone += pts;
-    else if (cand.section === "Pzone") current.pzone += pts;
-    else if (cand.section === "Dzone") current.dzone += pts;
+    const candSec = (cand.section || "").toLowerCase();
+    let zone = "hizone";
+    if (candSec.includes("d") || candSec.includes("dzone")) zone = "dzone";
+    else if (candSec.includes("p") || candSec.includes("pzone")) zone = "pzone";
+    else if (candSec.includes("hi") || candSec.includes("hizone")) zone = "hizone";
+    else {
+      zone = eventZoneMap.get(eventId) || "hizone";
+    }
+
+    if (zone === "hizone") current.hizone += pts;
+    else if (zone === "pzone") current.pzone += pts;
+    else if (zone === "dzone") current.dzone += pts;
 
     teamTotalsMap.set(rawTeamName, current);
   });
 
   return teamTotalsMap;
+}
+
+export interface LivePreviewPointsResult {
+  pointMap: Record<string, number>;
+  publishedEventsCount: number;
+}
+
+/**
+ * Dynamically aggregates team points for live preview in the Admin Publisher UI.
+ * - Dynamically computes points from raw candidate results in published events (status === 'PUBLISHED' || publication_status === 'published')
+ * - Deduplicates Group event scores per team so a team only earns points once per winning group event
+ * - Filters by active zone (overall, Hi zone, D zone, P zone)
+ * - Returns the point map keyed by lowercased team name (and team ID) along with matching published event count
+ */
+export function calculateLivePreviewPointsMap<
+  T extends {
+    event_id: string;
+    team_name?: string;
+    points_awarded?: number;
+    grade_points?: number;
+    position_points?: number;
+    section?: string;
+    isGroupEntry?: boolean;
+    group_size?: number;
+  },
+  E extends {
+    id: string;
+    name?: string;
+    status?: string;
+    publication_status?: string;
+    bucket?: string;
+    category?: string;
+    section?: string;
+    event_type?: string;
+    is_group_event?: boolean;
+    group_size?: number;
+  },
+  M extends {
+    id: string;
+    name: string;
+  }
+>(
+  events: E[],
+  registrations: T[],
+  teams: M[],
+  zoneFilter: string = "overall"
+): LivePreviewPointsResult {
+  const targetZone = (zoneFilter || "overall").toLowerCase().trim();
+
+  // Helper to determine event zone
+  const getEventZone = (evt: E): string => {
+    const sec = ((evt as any).section || "").toLowerCase();
+    const bucket = ((evt as any).bucket || "").toLowerCase();
+    const cat = ((evt as any).category || "").toLowerCase();
+
+    if (sec.includes("d") || sec.includes("dzone") || bucket.includes("d_zone") || cat.includes("d")) {
+      return "d zone";
+    }
+    if (sec.includes("p") || sec.includes("pzone") || bucket.includes("p_zone") || cat.includes("p")) {
+      return "p zone";
+    }
+    return "hi zone";
+  };
+
+  // Filter published events
+  const publishedEvents = events.filter((evt) => {
+    const status = (evt.status || "").toLowerCase();
+    const pubStatus = (evt.publication_status || "").toLowerCase();
+    const isPublished = status === "published" || pubStatus === "published";
+    if (!isPublished) return false;
+
+    if (targetZone === "overall") return true;
+
+    const evtZone = getEventZone(evt);
+    if (targetZone.includes("hi")) return evtZone === "hi zone";
+    if (targetZone.includes("d")) return evtZone === "d zone";
+    if (targetZone.includes("p")) return evtZone === "p zone";
+    return true;
+  });
+
+  const matchingEventIds = new Set(publishedEvents.map((e) => e.id));
+
+  // Map for group events
+  const eventGroupMap = new Map<string, boolean>();
+  events.forEach((evt) => {
+    const isGroup =
+      evt.event_type === "Group" ||
+      evt.is_group_event === true ||
+      (typeof evt.group_size === "number" && evt.group_size > 1);
+    eventGroupMap.set(evt.id, isGroup);
+  });
+
+  const pointMap: Record<string, number> = {};
+  teams.forEach((t) => {
+    pointMap[t.name.toLowerCase()] = 0;
+    if (t.id) pointMap[t.id.toLowerCase()] = 0;
+  });
+
+  const processedGroupTeamEvents = new Set<string>();
+
+  registrations.forEach((r) => {
+    if (!r.event_id || !matchingEventIds.has(r.event_id)) return;
+
+    const rawTeamName = r.team_name?.trim();
+    if (!rawTeamName) return;
+
+    const pts =
+      Number(r.points_awarded) ||
+      (Number(r.grade_points || 0) + Number(r.position_points || 0)) ||
+      0;
+    if (pts <= 0) return;
+
+    let isGroup = eventGroupMap.get(r.event_id);
+    if (isGroup === undefined) {
+      isGroup = Boolean(r.isGroupEntry || (r.group_size && r.group_size > 1));
+    }
+
+    if (isGroup) {
+      const groupKey = `${r.event_id}::${rawTeamName.toLowerCase()}`;
+      if (processedGroupTeamEvents.has(groupKey)) {
+        return;
+      }
+      processedGroupTeamEvents.add(groupKey);
+    }
+
+    const key = rawTeamName.toLowerCase();
+    pointMap[key] = (pointMap[key] || 0) + pts;
+  });
+
+  // Mirror by ID as well
+  teams.forEach((t) => {
+    const nKey = t.name.toLowerCase();
+    if (t.id) {
+      pointMap[t.id.toLowerCase()] = pointMap[nKey] || 0;
+    }
+  });
+
+  return {
+    pointMap,
+    publishedEventsCount: publishedEvents.length,
+  };
 }

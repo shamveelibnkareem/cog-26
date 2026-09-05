@@ -232,9 +232,10 @@ export async function submitJudgeRawScoresAction(
         .maybeSingle();
 
       const maxJudges = Math.max(1, Math.min(3, Number(evtRow?.max_judges) || 1));
-      const allJudgesSubmitted = Array.from({ length: maxJudges }, (_, i) => i + 1).every(
-        (p) => (currentJudgeStatus[String(p)]?.status || "").toLowerCase() === "submitted"
-      );
+      const allJudgesSubmitted = Array.from({ length: maxJudges }, (_, i) => i + 1).every((p) => {
+        const s = (currentJudgeStatus[String(p)]?.status || "").toLowerCase().trim();
+        return s === "submitted" || s === "closed" || s === "completed";
+      });
 
       if (allJudgesSubmitted) {
         const { error: evtErr } = await supabase

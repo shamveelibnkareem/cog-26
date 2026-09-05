@@ -17,6 +17,7 @@ import { cn, formatCandidateNameWithPlace } from "@/lib/utils";
 import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
 import { fetchPublishedEvents, fetchPublishedRegistrations, fetchTeams } from "@/lib/supabaseData";
 import { CompetitionEvent, EventCandidate, Team } from "@/lib/types";
+import { formatDisplayGrade } from "@/lib/pointCalculator";
 
 interface CheckResultsModalProps {
   isOpen: boolean;
@@ -353,7 +354,7 @@ export function CheckResultsModal({ isOpen, onClose }: CheckResultsModalProps) {
 
                                     <div className="pt-2 border-t border-zinc-900 flex items-center justify-between text-xs font-mono">
                                       <span className="text-zinc-400">
-                                        Grade: <strong className="text-white">{w.grade || "A"}</strong>
+                                        Grade: <strong className="text-white">{formatDisplayGrade(w.grade)}</strong>
                                       </span>
                                       <span className="text-zinc-300 font-bold">Awarded</span>
                                     </div>
@@ -382,7 +383,7 @@ export function CheckResultsModal({ isOpen, onClose }: CheckResultsModalProps) {
                                     </div>
                                     <div className="flex items-center gap-2">
                                       <span className="px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-zinc-300">
-                                        Grade: {cand.grade || "A"}
+                                        Grade: {formatDisplayGrade(cand.grade)}
                                       </span>
                                       <span className="text-[#f5f8a9] font-bold">
                                         +{cand.points_awarded || 0} Pts

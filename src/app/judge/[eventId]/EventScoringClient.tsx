@@ -398,6 +398,7 @@ export function EventScoringClient({
       await releaseJudgeSlot(eventId, activeJudgePanel);
     }
 
+    setIsSubmitted(false);
     setActiveJudgePanel(panel);
     setLockedJudges((prev) => Array.from(new Set([...prev, panel])));
 
@@ -418,21 +419,29 @@ export function EventScoringClient({
   // Set of candidate keys that have unsubmitted in-flight edits on this tablet
   const locallyEditedKeysRef = useRef<Set<string>>(new Set());
 
+  // Track the active judge panel for which local in-flight edits are valid
+  const activePanelRef = useRef<number>(activeJudgePanel);
+
   // Local draft scores strictly for this tablet's active judge panel: candidateKey -> score (0-100 or "")
   const [panelDraftScores, setPanelDraftScores] = useState<Record<string, number | "">>(() => {
+    let localDrafts: Record<string, number | ""> = {};
     if (typeof window !== "undefined") {
       try {
-        const cached = localStorage.getItem(`cognizium_draft_${eventId}_panel_1`);
+        const cached = localStorage.getItem(`cognizium_draft_${eventId}_panel_${activeJudgePanel}`);
         if (cached) {
           const parsed = JSON.parse(cached);
-          if (parsed && typeof parsed === "object") return parsed;
+          if (parsed && typeof parsed === "object") localDrafts = parsed;
         }
       } catch {}
     }
     const initialMap: Record<string, number | ""> = {};
+    const panelKey = `mark_judge_${activeJudgePanel}` as keyof EventCandidate;
     initialEventCandidates.forEach((cand) => {
       const key = cand.id || cand.candidate_id;
-      const panelKey = `mark_judge_1` as keyof EventCandidate;
+      if (localDrafts[key] !== undefined && localDrafts[key] !== "") {
+        initialMap[key] = localDrafts[key];
+        return;
+      }
       const existingScore = cand[panelKey];
       initialMap[key] = typeof existingScore === "number" && !isNaN(existingScore) ? existingScore : "";
     });
@@ -487,8 +496,15 @@ export function EventScoringClient({
     return Array.from(teamMap.values());
   }, [eventCandidates, isGroupEvent]);
 
-  // Load draft score map when activeJudgePanel changes WITHOUT wiping active edits
+  // Load draft score map when activeJudgePanel changes WITHOUT wiping active edits of the same panel
   useEffect(() => {
+    const isPanelSwitch = activePanelRef.current !== activeJudgePanel;
+    if (isPanelSwitch) {
+      // Panel switched (e.g. J1 -> J2): completely clear in-flight edits from prior judge
+      locallyEditedKeysRef.current.clear();
+      activePanelRef.current = activeJudgePanel;
+    }
+
     let localDrafts: Record<string, number | ""> = {};
     if (typeof window !== "undefined") {
       try {
@@ -503,47 +519,42 @@ export function EventScoringClient({
 
       initialEventCandidates.forEach((cand) => {
         const key = cand.id || cand.candidate_id;
-        // Priority 1: User's active in-memory edit
-        if (locallyEditedKeysRef.current.has(key) && current[key] !== undefined) {
+        // Priority 1: User's active in-memory edit (strictly on the SAME panel, never carried over across panels)
+        if (!isPanelSwitch && locallyEditedKeysRef.current.has(key) && current[key] !== undefined) {
           merged[key] = current[key];
           return;
         }
-        // Priority 2: Cached local draft in localStorage
+        // Priority 2: Cached local draft in localStorage for this panel
         if (localDrafts[key] !== undefined && localDrafts[key] !== "") {
           merged[key] = localDrafts[key];
           return;
         }
-        // Priority 3: Remote persisted score for this active judge panel
+        // Priority 3: Remote persisted score strictly for this active judge panel (never fallback to other panels' current scores)
         const remoteScore = cand[panelKey];
-        merged[key] = typeof remoteScore === "number" && !isNaN(remoteScore) ? remoteScore : (current[key] ?? "");
+        merged[key] = typeof remoteScore === "number" && !isNaN(remoteScore) ? remoteScore : "";
       });
 
       return merged;
     });
-  }, [activeJudgePanel, eventId]);
 
-  // Synchronize candidate list updates from background without wiping draft scores
+    if (isPanelSwitch) {
+      setSortSnapshotScores((prev) => {
+        const next: Record<string, number | ""> = {};
+        const panelKey = `mark_judge_${activeJudgePanel}` as keyof EventCandidate;
+        initialEventCandidates.forEach((cand) => {
+          const key = cand.id || cand.candidate_id;
+          const remoteScore = cand[panelKey];
+          next[key] = typeof remoteScore === "number" && !isNaN(remoteScore) ? remoteScore : (localDrafts[key] ?? "");
+        });
+        return next;
+      });
+    }
+  }, [activeJudgePanel, eventId, initialEventCandidates]);
+
+  // Synchronize candidate list state from background updates
   useEffect(() => {
     setEventCandidates(initialEventCandidates);
-
-    setPanelDraftScores((prev) => {
-      let changed = false;
-      const next = { ...prev };
-      const panelKey = `mark_judge_${activeJudgePanel}` as keyof EventCandidate;
-
-      initialEventCandidates.forEach((cand) => {
-        const key = cand.id || cand.candidate_id;
-        // ONLY populate if key doesn't exist yet! NEVER overwrite existing typed marks!
-        if (next[key] === undefined) {
-          changed = true;
-          const remoteScore = cand[panelKey];
-          next[key] = typeof remoteScore === "number" && !isNaN(remoteScore) ? remoteScore : "";
-        }
-      });
-
-      return changed ? next : prev;
-    });
-  }, [initialEventCandidates, activeJudgePanel]);
+  }, [initialEventCandidates]);
 
   // Helper: Update score input for candidate on this tablet (strictly for activeJudgePanel)
   const handleScoreChange = useCallback(
@@ -893,7 +904,10 @@ export function EventScoringClient({
                 {displayCandidates.map((cand) => {
                   const key = cand.id || cand.candidate_id;
                   const score = panelDraftScores[key];
-                  const codeLabel = cand.secret_code || "Code A";
+                  const rawChest = cand.chest_number || (cand as any).chest_no;
+                  const chestNo = rawChest && String(rawChest).trim().length > 0 ? String(rawChest).trim() : "[No Chest No]";
+                  const rawCode = cand.secret_code || "Code A";
+                  const codeLetter = rawCode.replace(/^Code\s*/i, "").trim() || "A";
 
                   return (
                     <div
@@ -901,8 +915,9 @@ export function EventScoringClient({
                       className="p-3 rounded-xl bg-black border border-zinc-900 flex items-center justify-between text-xs"
                     >
                       <div className="flex items-center gap-2">
-                        <span className="font-bold text-white">{cand.candidate_name}</span>
-                        <span className="text-zinc-500">({codeLabel})</span>
+                        <span className="font-bold text-white font-mono">
+                          {chestNo} (Code {codeLetter})
+                        </span>
                       </div>
                       <span className="font-bold px-3 py-1 rounded bg-zinc-900 border border-zinc-800 text-[#f5f8a9]">
                         {typeof score === "number" ? `${score} pts` : "Pending"}

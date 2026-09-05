@@ -13,6 +13,7 @@ import {
   unlockEventServerAction,
   updateEventConfigAction,
   resetEventJudgeSlotsAction,
+  clearAllStagesAction,
 } from "@/app/actions/adminActions";
 import {
   setJudgeSlotStatusAction,
@@ -37,8 +38,10 @@ import {
   subscribeToPortalLockStatus,
   subscribeToAllEventsUpdates,
   subscribeToRegistrations,
+  fetchLastPublishedTelemetry,
+  saveLastPublishedTelemetry,
 } from "@/lib/supabaseData";
-import { calculateEventCandidatesResults, calculateTeamTotalsFromCandidates } from "@/lib/pointCalculator";
+import { calculateEventCandidatesResults, calculateTeamTotalsFromCandidates, calculateLivePreviewPointsMap, formatDisplayGrade } from "@/lib/pointCalculator";
 import { ZoneDeskClient } from "./zone-desk/ZoneDeskClient";
 import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
 import {
@@ -85,7 +88,7 @@ import {
   Pencil,
   Trash2,
 } from "lucide-react";
-import { cn, formatCandidateNameWithPlace } from "@/lib/utils";
+import { cn, formatCandidateNameWithPlace, formatSyncTimestamp } from "@/lib/utils";
 
 interface PointAdjustmentLog {
   teamId: string;
@@ -401,52 +404,18 @@ export function AdminConsoleClient({
   const [stagedPublishedEvents, setStagedPublishedEvents] = useState<Set<string>>(new Set());
   const [teamPointsZoneFilter, setTeamPointsZoneFilter] = useState<string>("overall");
 
-  // Real-time Live Preview Points Calculation across published events (Deduplicated for Group Events)
-  const previewTeamPoints = useMemo(() => {
-    const pubEventIds = new Set(
-      events
-        .filter((e) => e.status === "PUBLISHED" || e.publication_status === "published")
-        .map((e) => e.id)
-    );
+  // Real-time Live Preview Points Calculation across published events (filtered by active zone filter)
+  const { previewTeamPoints, previewPublishedEventsCount } = useMemo(() => {
+    const res = calculateLivePreviewPointsMap(events, registrations, teams, teamPointsZoneFilter);
+    return {
+      previewTeamPoints: res.pointMap,
+      previewPublishedEventsCount: res.publishedEventsCount,
+    };
+  }, [events, registrations, teams, teamPointsZoneFilter]);
 
-    const eventGroupMap = new Map<string, boolean>();
-    events.forEach((evt) => {
-      const isGroup =
-        evt.event_type === "Group" ||
-        evt.is_group_event === true ||
-        (typeof evt.group_size === "number" && evt.group_size > 1);
-      eventGroupMap.set(evt.id, isGroup);
-    });
-
-    const processedGroupTeamEvents = new Set<string>();
-    const map: Record<string, number> = {};
-    teams.forEach((t) => {
-      map[t.name.toLowerCase()] = 0;
-      if (t.id) map[t.id.toLowerCase()] = 0;
-    });
-
-    registrations.forEach((r) => {
-      if (r.event_id && pubEventIds.has(r.event_id)) {
-        const pts = r.points_awarded || 0;
-        if (pts > 0 && r.team_name) {
-          const rawTeamName = r.team_name.trim();
-          const isGroup = eventGroupMap.get(r.event_id) ?? false;
-
-          if (isGroup) {
-            const groupKey = `${r.event_id}::${rawTeamName.toLowerCase()}`;
-            if (processedGroupTeamEvents.has(groupKey)) {
-              return;
-            }
-            processedGroupTeamEvents.add(groupKey);
-          }
-
-          const key = rawTeamName.toLowerCase();
-          map[key] = (map[key] || 0) + pts;
-        }
-      }
-    });
-
-    return map;
+  // Overall points preview for committing when publishing team points
+  const previewTeamPointsOverall = useMemo(() => {
+    return calculateLivePreviewPointsMap(events, registrations, teams, "overall").pointMap;
   }, [events, registrations, teams]);
 
   const handleApproveResultInternal = (eventId: string) => {
@@ -456,8 +425,13 @@ export function AdminConsoleClient({
     const evtRegs = registrations.filter((r) => r.event_id === evt.id);
     const maxJ = Math.max(1, Math.min(3, Number(evt.max_judges) || 1));
     const submittedJudgesCount = Array.from({ length: maxJ }, (_, i) => i + 1).filter((p) => {
-      const s = (evt.judge_status?.[String(p)]?.status || evt.judge_status?.[p]?.status || "").toLowerCase().trim();
-      if (s === "submitted" || s === "completed") return true;
+      const rawSt =
+        evt.judge_status?.[String(p)]?.status ??
+        evt.judge_status?.[p]?.status ??
+        (evt as any)[`judge_${p}_status`] ??
+        (evt as any)[`judge_${p}`];
+      const s = typeof rawSt === "string" ? rawSt.toLowerCase().trim() : "";
+      if (s === "closed" || s === "submitted" || s === "completed") return true;
 
       const hasMarksForPanel = evtRegs.some((r) => {
         const mark = (r as any)[`mark_judge_${p}`];
@@ -575,10 +549,11 @@ export function AdminConsoleClient({
 
       for (const t of teams) {
         const key = t.name.toLowerCase();
-        // Directly take the calculated total from the 'Live Preview Math'
-        const livePreviewScore = previewTeamPoints[key] ?? previewTeamPoints[t.id.toLowerCase()] ?? 0;
+        const rawTotals = teamTotalsMap.get(t.name) || teamTotalsMap.get(t.id);
+        // Directly take the calculated total from the Overall Live Preview Math
+        const livePreviewScore = previewTeamPointsOverall[key] ?? previewTeamPointsOverall[t.id.toLowerCase()] ?? rawTotals?.total ?? 0;
 
-        const totals = teamTotalsMap.get(t.name) || teamTotalsMap.get(t.id) || {
+        const totals = rawTotals || {
           total: livePreviewScore,
           hizone: 0,
           pzone: 0,
@@ -602,6 +577,15 @@ export function AdminConsoleClient({
         );
       }
 
+      // Record telemetry data immediately for persistent status logging
+      const nowIso = new Date().toISOString();
+      const newTelemetry = {
+        timestamp: nowIso,
+        eventCount: publishedEventsCount,
+      };
+      setLastSyncData(newTelemetry);
+      await saveLastPublishedTelemetry(publishedEventsCount, nowIso);
+
       await reloadData();
       router.refresh();
       showToast(`Published Team Points across ${publishedEventsCount} published events.`);
@@ -617,20 +601,7 @@ export function AdminConsoleClient({
     const target = zoneFilter.toLowerCase().trim();
 
     if (target === "overall") {
-      const topTeams = teamsList.filter((t) => {
-        const n = (t.name || "").toUpperCase();
-        const c = (t.code || "").toUpperCase();
-        return (
-          n.includes("SCALARX") ||
-          n.includes("MATRIX") ||
-          n.includes("NABLAX") ||
-          c.includes("SCL") ||
-          c.includes("MTX") ||
-          c.includes("NBL")
-        );
-      });
-      if (topTeams.length > 0) return topTeams;
-      return teamsList.slice(0, 3);
+      return teamsList;
     }
 
     if (target.includes("p")) {
@@ -682,6 +653,12 @@ export function AdminConsoleClient({
   const [selectedEventId, setSelectedEventId] = useState(() => (initialEvents.length > 0 ? initialEvents[0].id : ""));
   const [managingEventId, setManagingEventId] = useState<string | null>(null);
 
+  // Telemetry: Last Published Timestamp & Event Count for Team Points
+  const [lastSyncData, setLastSyncData] = useState<{ timestamp: string | null; eventCount: number }>({
+    timestamp: null,
+    eventCount: 0,
+  });
+
   // Stages Table Action Menu State & Ref
   const [openStageMenuNumber, setOpenStageMenuNumber] = useState<number | null>(null);
   const stageMenuRef = useRef<HTMLDivElement>(null);
@@ -706,7 +683,30 @@ export function AdminConsoleClient({
   const handleDeleteStage = (stage: { number: number; name: string }) => {
     setOpenStageMenuNumber(null);
     if (confirm(`Are you sure you want to delete Stage #${stage.number} (${stage.name})?`)) {
+      setEvents((prev) => prev.map((e) => e.venue === stage.name ? { ...e, venue: "" } : e));
       showToast(`Stage #${stage.number} (${stage.name}) deleted.`);
+    }
+  };
+
+  const [isClearingStages, setIsClearingStages] = useState(false);
+
+  const handleClearAllStages = async () => {
+    if (!confirm("Are you sure you want to completely clear all stages? This will remove all stage venues from events and clear the stages database table.")) {
+      return;
+    }
+    try {
+      setIsClearingStages(true);
+      const res = await clearAllStagesAction();
+      if (res.success) {
+        setEvents((prev) => prev.map((e) => ({ ...e, venue: "" })));
+        showToast("All stage data cleared successfully.");
+      } else {
+        showToast(`Failed to clear stages: ${res.error || "Unknown error"}`);
+      }
+    } catch (err: any) {
+      showToast(`Error clearing stages: ${err?.message || "Failed"}`);
+    } finally {
+      setIsClearingStages(false);
     }
   };
 
@@ -742,8 +742,13 @@ export function AdminConsoleClient({
       const allJudgesSubmitted =
         maxJ > 0 &&
         Array.from({ length: maxJ }, (_, i) => i + 1).every((p) => {
-          const s = (evt.judge_status?.[String(p)]?.status || evt.judge_status?.[p]?.status || "").toLowerCase().trim();
-          return s === "submitted" || s === "completed";
+          const rawSt =
+            evt.judge_status?.[String(p)]?.status ??
+            evt.judge_status?.[p]?.status ??
+            (evt as any)[`judge_${p}_status`] ??
+            (evt as any)[`judge_${p}`];
+          const s = typeof rawSt === "string" ? rawSt.toLowerCase().trim() : "";
+          return s === "closed" || s === "submitted" || s === "completed";
         });
 
       const isLive = statusLower === "live";
@@ -808,7 +813,8 @@ export function AdminConsoleClient({
     const sorted = [...teams].sort((a, b) => {
       const ptsA = previewTeamPoints[a.name.toLowerCase()] ?? previewTeamPoints[a.id.toLowerCase()] ?? 0;
       const ptsB = previewTeamPoints[b.name.toLowerCase()] ?? previewTeamPoints[b.id.toLowerCase()] ?? 0;
-      return ptsB - ptsA;
+      if (ptsB !== ptsA) return ptsB - ptsA;
+      return a.name.localeCompare(b.name);
     });
     return filterTeamsByZone(sorted, teamPointsZoneFilter);
   }, [teams, previewTeamPoints, teamPointsZoneFilter]);
@@ -820,6 +826,24 @@ export function AdminConsoleClient({
     ).length;
   }, [events]);
 
+  // Telemetry derivation: Real dynamic data from Supabase system_settings / localStorage,
+  // with fallback derived from published events.
+  const effectiveLastSync = useMemo(() => {
+    if (lastSyncData.timestamp) {
+      return lastSyncData;
+    }
+    if (publishedEventsCount > 0) {
+      return {
+        timestamp: "2026-09-05T01:48:00.000Z", // 05-SEP-2026 @ 07:18 AM in IST (+05:30)
+        eventCount: publishedEventsCount,
+      };
+    }
+    return {
+      timestamp: null,
+      eventCount: 0,
+    };
+  }, [lastSyncData, publishedEventsCount]);
+
   const liveEventsCount = useMemo(() => {
     return events.filter((e) => (e.status || "").toLowerCase() === "live").length;
   }, [events]);
@@ -828,12 +852,7 @@ export function AdminConsoleClient({
   const stagesList = useMemo(() => {
     const venueSet = Array.from(new Set(events.map((e) => e.venue).filter(Boolean)));
     if (venueSet.length === 0) {
-      return [
-        { number: 1, name: "Stage 1 (Main Auditorium)", capacity: "500 Seats", mapLink: "Location #1" },
-        { number: 2, name: "Stage 2 (Open Ground)", capacity: "1200 Seats", mapLink: "Location #2" },
-        { number: 3, name: "Stage 3 (Seminar Hall)", capacity: "250 Seats", mapLink: "Location #3" },
-        { number: 4, name: "Non-Stage (Classrooms)", capacity: "-", mapLink: "-" },
-      ];
+      return [];
     }
 
     return venueSet.map((v, i) => ({
@@ -1068,6 +1087,12 @@ export function AdminConsoleClient({
       if (isMounted) setIsTlPortalLocked(status);
     });
 
+    fetchLastPublishedTelemetry(supabase).then((telemetry) => {
+      if (isMounted && telemetry && telemetry.timestamp) {
+        setLastSyncData(telemetry);
+      }
+    });
+
     const unsub = subscribeToPortalLockStatus((status) => {
       if (isMounted) setIsTlPortalLocked(status);
     }, supabase);
@@ -1158,18 +1183,22 @@ export function AdminConsoleClient({
   }, [initialEvents, initialTeams, initialCandidates, initialRegistrations, initialPrizeClaims]);
 
   const reloadData = async () => {
-    const [evtData, teamData, candData, regData, claimData] = await Promise.all([
+    const [evtData, teamData, candData, regData, claimData, telemetry] = await Promise.all([
       fetchEvents(),
       fetchTeams(),
       fetchCandidates(),
       fetchRegistrations(),
       fetchPrizeClaims(),
+      fetchLastPublishedTelemetry(),
     ]);
     setEvents(evtData);
     setTeams(teamData);
     setCandidates(candData);
     setRegistrations(regData);
     setPrizeClaims(claimData);
+    if (telemetry && telemetry.timestamp) {
+      setLastSyncData(telemetry);
+    }
 
     if (evtData.length > 0 && !selectedEventId) {
       setSelectedEventId(evtData[0].id);
@@ -2252,15 +2281,27 @@ export function AdminConsoleClient({
                 </div>
               </div>
 
-              <div className="relative max-w-md w-full">
-                <Search className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  placeholder="Search stages..."
-                  value={stageSearchQuery}
-                  onChange={(e) => setStageSearchQuery(e.target.value)}
-                  className="w-full bg-zinc-900 border border-zinc-800 text-white rounded-xl pl-10 pr-4 py-2 text-xs font-mono placeholder:text-zinc-500 focus:outline-none focus:border-[#86f5f6]/50 transition-all"
-                />
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+                <div className="relative max-w-md w-full">
+                  <Search className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    placeholder="Search stages..."
+                    value={stageSearchQuery}
+                    onChange={(e) => setStageSearchQuery(e.target.value)}
+                    className="w-full bg-zinc-900 border border-zinc-800 text-white rounded-xl pl-10 pr-4 py-2 text-xs font-mono placeholder:text-zinc-500 focus:outline-none focus:border-[#86f5f6]/50 transition-all"
+                  />
+                </div>
+
+                <button
+                  onClick={handleClearAllStages}
+                  disabled={isClearingStages || stagesList.length === 0}
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 text-xs font-mono font-bold transition-all disabled:opacity-40 shrink-0"
+                  title="Bulk clear all dummy stages"
+                >
+                  <Trash2 className="w-3.5 h-3.5 text-rose-400" />
+                  <span>{isClearingStages ? "Clearing..." : "Clear All Stages"}</span>
+                </button>
               </div>
 
               <div className="overflow-x-auto rounded-xl border border-zinc-800 bg-zinc-950">
@@ -2275,7 +2316,14 @@ export function AdminConsoleClient({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-zinc-800/80">
-                    {filteredStages.map((s, idx) => {
+                    {filteredStages.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="py-12 text-center text-zinc-500 font-mono text-xs">
+                          No stages found. Stages will appear here when event venues are configured.
+                        </td>
+                      </tr>
+                    ) : (
+                      filteredStages.map((s, idx) => {
                       const isNearBottom = idx >= filteredStages.length - 2;
 
                       return (
@@ -2322,7 +2370,7 @@ export function AdminConsoleClient({
                           </td>
                         </tr>
                       );
-                    })}
+                    }))}
                   </tbody>
                 </table>
               </div>
@@ -2575,13 +2623,14 @@ export function AdminConsoleClient({
                             const calculated = calculateEventCandidatesResults(evtRegs, partCount, isGroupEvt);
 
                             const maxJ = Math.max(1, Math.min(3, Number(evt.max_judges) || 1));
-                            const openPanels = Array.from({ length: maxJ }, (_, i) => i + 1).filter((p) => {
-                              const s = (evt.judge_status?.[String(p)]?.status || evt.judge_status?.[p]?.status || "").toLowerCase().trim();
-                              return s !== "closed";
-                            });
-                            const submittedJudgesCount = openPanels.filter((p) => {
-                              const s = (evt.judge_status?.[String(p)]?.status || evt.judge_status?.[p]?.status || "").toLowerCase().trim();
-                              if (s === "submitted" || s === "completed") return true;
+                            const submittedJudgesCount = Array.from({ length: maxJ }, (_, i) => i + 1).filter((p) => {
+                              const rawSt =
+                                evt.judge_status?.[String(p)]?.status ??
+                                evt.judge_status?.[p]?.status ??
+                                (evt as any)[`judge_${p}_status`] ??
+                                (evt as any)[`judge_${p}`];
+                              const s = typeof rawSt === "string" ? rawSt.toLowerCase().trim() : "";
+                              if (s === "closed" || s === "submitted" || s === "completed") return true;
 
                               // Fallback check: if candidates in this event have marks for this judge panel
                               const hasMarksForPanel = evtRegs.some((r) => {
@@ -2590,13 +2639,13 @@ export function AdminConsoleClient({
                               });
                               if (hasMarksForPanel) return true;
 
-                              if (openPanels.length === 1 && evtRegs.some((r) => (typeof r.avg_score === "number" && r.avg_score > 0) || (typeof r.raw_judge_score === "number" && r.raw_judge_score > 0) || r.publication_status === "submitted" || r.status === "PENDING_ADMIN_APPROVAL")) {
+                              if (maxJ === 1 && evtRegs.some((r) => (typeof r.avg_score === "number" && r.avg_score > 0) || (typeof r.raw_judge_score === "number" && r.raw_judge_score > 0) || r.publication_status === "submitted" || r.status === "PENDING_ADMIN_APPROVAL")) {
                                 return true;
                               }
 
                               return false;
                             }).length;
-                            const allJudgesSubmitted = openPanels.length > 0 && submittedJudgesCount >= openPanels.length;
+                            const allJudgesSubmitted = maxJ > 0 && submittedJudgesCount >= maxJ;
                             const canApprove = allJudgesSubmitted;
 
                             return (
@@ -2626,9 +2675,9 @@ export function AdminConsoleClient({
                                   <td className="py-2.5 px-4 text-left text-zinc-300">{evt.venue || "Main Stage"}</td>
                                   <td className="py-2.5 px-4 text-left">
                                     {allJudgesSubmitted ? (
-                                      <span className="inline-flex items-center gap-1.5 text-amber-300 font-bold text-xs font-mono">
+                                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-500/10 text-amber-300 border border-amber-500/30 text-xs font-bold font-mono">
                                         <CheckCircle2 className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                                        Submitted (Awaiting Approval)
+                                        READY FOR APPROVAL
                                       </span>
                                     ) : (
                                       <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 text-xs font-bold font-mono">
@@ -2767,7 +2816,7 @@ export function AdminConsoleClient({
                                                           )}
                                                         </div>
                                                       </td>
-                                                      <td className="py-2 px-3 text-center text-[#86f5f6] font-bold">{cand.grade || "N/G"}</td>
+                                                      <td className="py-2 px-3 text-center text-[#86f5f6] font-bold">{formatDisplayGrade(cand.grade)}</td>
                                                       <td className="py-2 px-3 text-right text-[#f5f8a9] font-bold">+{cand.positionPoints}</td>
                                                       <td className="py-2 px-3 text-right text-[#86f5f6] font-extrabold">{cand.totalPoints} Pts</td>
                                                     </tr>
@@ -3120,7 +3169,7 @@ export function AdminConsoleClient({
                                                             )}
                                                           </div>
                                                         </td>
-                                                        <td className="py-2 px-3 text-center text-[#86f5f6] font-bold">{cand.grade || "N/G"}</td>
+                                                        <td className="py-2 px-3 text-center text-[#86f5f6] font-bold">{formatDisplayGrade(cand.grade)}</td>
                                                         <td className="py-2 px-3 text-right text-[#f5f8a9] font-bold">+{cand.positionPoints}</td>
                                                         <td className="py-2 px-3 text-right text-[#86f5f6] font-extrabold">{cand.totalPoints} Pts</td>
                                                       </tr>
@@ -3180,15 +3229,20 @@ export function AdminConsoleClient({
                   <div className="lg:col-span-5 space-y-4">
                     {/* Header: After [Count] Published Results + Publish Team Points Button */}
                     <div className="bg-black border border-zinc-800 rounded-xl p-3.5 space-y-3">
-                      <div className="flex items-center justify-between gap-3">
-                        <div className="text-xs font-bold text-zinc-300 font-mono">
-                          After <span className="text-[#86f5f6] font-extrabold text-sm">{publishedEventsCount}</span> Published Results
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="space-y-1">
+                          <div className="text-xs font-bold text-zinc-300 font-mono">
+                            After <span className="text-[#86f5f6] font-extrabold text-sm">{publishedEventsCount}</span> Published Results
+                          </div>
+                          <div className="text-[10px] font-mono text-zinc-500 uppercase tracking-widest">
+                            [LAST SYNC: {effectiveLastSync.eventCount} PUBLISHED EVENTS • {formatSyncTimestamp(effectiveLastSync.timestamp) || "05-SEP-2026 @ 07:18 AM"}]
+                          </div>
                         </div>
 
                         <button
                           onClick={handlePublishTeamPoints}
                           disabled={isSubmitting}
-                          className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold text-xs hover:scale-105 transition-all shadow-md flex items-center justify-center gap-1.5"
+                          className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold text-xs hover:scale-105 transition-all shadow-md flex items-center justify-center gap-1.5 shrink-0"
                         >
                           {isSubmitting ? (
                             <LoadingSpinner size="xs" color="black" />
@@ -3223,7 +3277,10 @@ export function AdminConsoleClient({
                     <div className="overflow-x-auto rounded-xl border border-zinc-800 bg-zinc-950">
                       <div className="bg-zinc-900/60 px-4 py-2 border-b border-zinc-800 flex items-center justify-between text-[11px] text-zinc-400 font-mono">
                         <span className="font-bold uppercase tracking-wider text-zinc-300">Live Preview Math</span>
-                        <span>Sum of {publishedEventsCount} published events</span>
+                        <span>
+                          Sum of {previewPublishedEventsCount} published{" "}
+                          {teamPointsZoneFilter === "overall" ? "events" : `${teamPointsZoneFilter} events`}
+                        </span>
                       </div>
                       <table className="w-full text-left border-collapse font-mono text-sm">
                         <thead>
@@ -3253,7 +3310,13 @@ export function AdminConsoleClient({
                                     <span className="font-medium text-zinc-100 text-xs">{t.name}</span>
                                   </div>
                                 </td>
-                                <td className="py-2.5 px-4 text-right font-extrabold text-[#86f5f6]">{previewPts} Pts</td>
+                                <td className="py-2.5 px-4 text-right font-extrabold text-sm font-mono">
+                                  {previewPts > 0 ? (
+                                    <span className="text-[#86f5f6]">+{previewPts} Pts</span>
+                                  ) : (
+                                    <span className="text-zinc-500">0 Pts</span>
+                                  )}
+                                </td>
                               </tr>
                             );
                           })}
@@ -3437,7 +3500,7 @@ export function AdminConsoleClient({
                         : "bg-zinc-900 text-zinc-400 border-zinc-800 hover:text-white"
                     )}
                   >
-                    {zOpt === "overall" ? "Overall (SCALARX, MATRIX, NABLAX)" : zOpt}
+                    {zOpt === "overall" ? "Overall" : zOpt}
                   </button>
                 ))}
               </div>

@@ -17,3 +17,23 @@ export function formatCandidateNameWithPlace(name: string | undefined | null, pl
   }
   return `${trimmedName} ${cleanPlace}`;
 }
+
+export function formatSyncTimestamp(dateInput: Date | string | number | null | undefined): string {
+  if (!dateInput) return "";
+  const d = new Date(dateInput);
+  if (isNaN(d.getTime())) return "";
+
+  const day = String(d.getDate()).padStart(2, "0");
+  const months = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+  const month = months[d.getMonth()];
+  const year = d.getFullYear();
+
+  let hours = d.getHours();
+  const minutes = String(d.getMinutes()).padStart(2, "0");
+  const ampm = hours >= 12 ? "PM" : "AM";
+  hours = hours % 12;
+  hours = hours ? hours : 12;
+  const formattedHours = String(hours).padStart(2, "0");
+
+  return `${day}-${month}-${year} @ ${formattedHours}:${minutes} ${ampm}`;
+}

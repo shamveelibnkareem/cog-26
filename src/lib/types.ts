@@ -300,11 +300,10 @@ const DEFAULT_TEAM_INDEX_MAP: Record<string, number> = {
   scalarx: 3,
   deciphy: 4,
   axiophy: 5,
-  ethophy: 6,
-  radiphy: 7,
-  nomophy: 8,
-  logiphy: 9,
-  metriphy: 10,
+  radiphy: 6,
+  nomophy: 7,
+  logiphy: 8,
+  metriphy: 9,
 };
 
 export function getTeamIndex(team: Team | string | undefined, allTeams: Team[] = []): number {
