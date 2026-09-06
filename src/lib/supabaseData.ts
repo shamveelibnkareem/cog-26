@@ -84,7 +84,7 @@ const INITIAL_SEED_EVENTS: CompetitionEvent[] = [
   // Stage Events
   { id: "evt-01", name: "ഖിറാഅത്ത്", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Main Auditorium", scheduled_time: "2026-08-12T09:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", is_group_event: false, max_per_team: 3, group_size: 1, participant_count: 1 },
   { id: "evt-02", name: "സ്വർഫ് ടെസ്റ്റ്", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Hall A", scheduled_time: "2026-08-12T09:30:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", is_group_event: false, max_per_team: 3, group_size: 1, participant_count: 1 },
-  { id: "evt-03", name: "ഫിക്വസ്റ്റ്", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Hall B", scheduled_time: "2026-08-12T10:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", is_group_event: false, max_per_team: 2, group_size: 1, participant_count: 1 },
+  { id: "evt-03", name: "ഫിക്വസ്റ്റ്", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Hall B", scheduled_time: "2026-08-12T10:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", is_group_event: false, max_per_team: 3, max_participants: 3, group_size: 1, participant_count: 1 },
   { id: "evt-04", name: "ഹിഫ്ളുൽ മുതൂൻ", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Main Auditorium", scheduled_time: "2026-08-12T10:30:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", is_group_event: false, max_per_team: 2, group_size: 1, participant_count: 1 },
   { id: "evt-05", name: "പ്രസംഗം മലയാളം", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Stage 1", scheduled_time: "2026-08-12T11:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", is_group_event: false, max_per_team: 2, group_size: 1, participant_count: 1 },
   { id: "evt-06", name: "പ്രസംഗം ഇംഗ്ലീഷ്", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Stage 2", scheduled_time: "2026-08-12T11:30:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", is_group_event: false, max_per_team: 2, group_size: 1, participant_count: 1 },
@@ -94,7 +94,7 @@ const INITIAL_SEED_EVENTS: CompetitionEvent[] = [
   { id: "evt-10", name: "മദ്ഹ് ഗാനം", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Main Stage", scheduled_time: "2026-08-12T15:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Individual", is_group_event: false, max_per_team: 2, group_size: 1, participant_count: 1 },
   { id: "evt-11", name: "സംഘഗാനം", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Main Stage", scheduled_time: "2026-08-12T15:30:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Group", is_group_event: true, max_per_team: 1, group_size: 4, participant_count: 4 },
   { id: "evt-12", name: "ഖവാലി", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Open Amphitheatre", scheduled_time: "2026-08-12T16:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Group", is_group_event: true, max_per_team: 1, group_size: 4, participant_count: 4 },
-  { id: "evt-13", name: "ക്വിസ്സ്", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Seminar Hall", scheduled_time: "2026-08-12T16:30:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Group", is_group_event: true, max_per_team: 1, group_size: 2, participant_count: 2 },
+  { id: "evt-13", name: "ക്വിസ്സ്", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Seminar Hall", scheduled_time: "2026-08-12T16:30:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Group", is_group_event: true, max_per_team: 2, group_size: 2, participant_count: 2 },
   { id: "evt-14", name: "മൗലിദ് വിസ്റ്റ", category: "Stage", bucket: "HI_ZONE_CAMPUS", venue: "Main Stage", scheduled_time: "2026-08-12T17:00:00Z", max_judges: 1, status: "pending", enrolled_count: 0, event_type: "Group", is_group_event: true, max_per_team: 1, group_size: 3, participant_count: 3 },
 
   // Off-Stage Events
@@ -614,7 +614,7 @@ export async function fetchEvents(): Promise<CompetitionEvent[]> {
         group_size: Number(e.group_size) || (e.event_type === "Group" ? 4 : 1),
         max_per_team: Number(e.max_per_team) || (e.event_type === "Group" ? 1 : (e.category === "Off-Stage" ? 3 : 2)),
         max_participants: e.event_type === "Group"
-          ? (Number(e.group_size) || 2)
+          ? (Number(e.group_size) || 2) * (Number(e.max_per_team) || 1)
           : (Number(e.max_per_team) || (e.category === "Off-Stage" ? 3 : 2)),
         publish_sequence: typeof e.publish_sequence === "number" ? e.publish_sequence : typeof e.publish_sequence === "string" ? parseInt(e.publish_sequence, 10) : undefined,
         publication_status: e.publication_status,

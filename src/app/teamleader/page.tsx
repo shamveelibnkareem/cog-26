@@ -391,10 +391,10 @@ export default function TeamLeaderPortalPage() {
     );
   }, [groupEventsForAssignSection, selectedEventForGroupAssignId]);
 
-  const isSelectedGroupEventAlreadyRegistered = useMemo(() => {
-    if (!selectedGroupEventObj) return false;
-    return myTeamRegistrations.some((r) => r.event_id === selectedGroupEventObj.id);
-  }, [selectedGroupEventObj, myTeamRegistrations]);
+  const maxGroupsAllowed = useMemo(() => {
+    if (!selectedGroupEventObj) return 1;
+    return Number(selectedGroupEventObj.max_per_team) || 1;
+  }, [selectedGroupEventObj]);
 
   const groupSizeLimit = useMemo(() => {
     if (!selectedGroupEventObj) return 1;
@@ -402,6 +402,18 @@ export default function TeamLeaderPortalPage() {
       ? Number(selectedGroupEventObj.group_size)
       : (selectedGroupEventObj.event_type === "Group" ? 2 : 1);
   }, [selectedGroupEventObj]);
+
+  const currentGroupsRegisteredCount = useMemo(() => {
+    if (!selectedGroupEventObj) return 0;
+    const registeredCandidateCount = myTeamRegistrations.filter(
+      (r) => r.event_id === selectedGroupEventObj.id
+    ).length;
+    return Math.floor(registeredCandidateCount / (groupSizeLimit || 1));
+  }, [selectedGroupEventObj, myTeamRegistrations, groupSizeLimit]);
+
+  const isSelectedGroupEventAlreadyRegistered = useMemo(() => {
+    return currentGroupsRegisteredCount >= maxGroupsAllowed;
+  }, [currentGroupsRegisteredCount, maxGroupsAllowed]);
 
   // Auto-default selected group event when section or list changes
   useEffect(() => {
@@ -826,11 +838,12 @@ export default function TeamLeaderPortalPage() {
         showToast(`No group event selected!`);
         return;
       }
-      const existingTeamGroupCount = myTeamRegistrations.filter(
+      const registeredCandidateCount = myTeamRegistrations.filter(
         (r) => r.event_id === selectedGroupEventObj.id
       ).length;
-      if (existingTeamGroupCount > 0) {
-        showToast(`Your team has already registered a group for "${selectedGroupEventObj.name}"! Only 1 group per team allowed.`);
+      const currentGroupsCount = Math.floor(registeredCandidateCount / (groupSizeLimit || 1));
+      if (currentGroupsCount >= maxGroupsAllowed) {
+        showToast(`Your team has already registered the maximum allowed groups (${maxGroupsAllowed}) for "${selectedGroupEventObj.name}"!`);
         return;
       }
       if (selectedGroupCandidateIds.length !== groupSizeLimit) {
@@ -1775,11 +1788,11 @@ export default function TeamLeaderPortalPage() {
                           </label>
                           {isSelectedGroupEventAlreadyRegistered ? (
                             <span className="text-[10px] font-mono font-bold text-amber-400 bg-amber-400/10 px-2 py-0.5 rounded border border-amber-400/30">
-                              Already Registered (1 Group Allowed)
+                              Already Registered ({maxGroupsAllowed} {maxGroupsAllowed > 1 ? "Groups" : "Group"} Allowed)
                             </span>
                           ) : selectedGroupEventObj && (
                             <span className="text-[10px] font-mono font-bold text-[#f5f8a9] bg-[#f5f8a9]/10 px-2 py-0.5 rounded border border-[#f5f8a9]/30">
-                              Required: {groupSizeLimit} Members
+                              {currentGroupsRegisteredCount > 0 ? `Registered: ${currentGroupsRegisteredCount}/${maxGroupsAllowed} Groups • ` : ""}Required: {groupSizeLimit} Members
                             </span>
                           )}
                         </div>
@@ -1798,10 +1811,14 @@ export default function TeamLeaderPortalPage() {
                             className="w-full bg-black border border-zinc-800 text-white rounded-xl px-4 py-3 text-sm font-semibold focus:border-[#f5f8a9]/50 focus:outline-none font-mono"
                           >
                             {groupEventsForAssignSection.map((evt) => {
-                              const alreadyRegistered = myTeamRegistrations.some((r) => r.event_id === evt.id);
+                              const evtMaxGroups = Number(evt.max_per_team) || 1;
+                              const evtGroupSize = evt.group_size != null ? Number(evt.group_size) : 2;
+                              const registeredCandidates = myTeamRegistrations.filter((r) => r.event_id === evt.id).length;
+                              const groupsRegistered = Math.floor(registeredCandidates / (evtGroupSize || 1));
+                              const isQuotaFull = groupsRegistered >= evtMaxGroups;
                               return (
                                 <option key={evt.id} value={evt.id}>
-                                  {evt.category} - {evt.name} {alreadyRegistered ? "(Already Registered - 1 Group Max)" : ""}
+                                  {evt.category} - {evt.name} {isQuotaFull ? `(Already Registered - ${evtMaxGroups} ${evtMaxGroups > 1 ? "Groups" : "Group"} Max)` : groupsRegistered > 0 ? `(${groupsRegistered}/${evtMaxGroups} Groups Registered)` : ""}
                                 </option>
                               );
                             })}
@@ -1970,9 +1987,9 @@ export default function TeamLeaderPortalPage() {
                         )}
                         <span>
                           {isSelectedGroupEventAlreadyRegistered
-                            ? `Already Registered ("${selectedGroupEventObj?.name}") - 1 Group Max`
+                            ? `Already Registered ("${selectedGroupEventObj?.name}") - ${maxGroupsAllowed} ${maxGroupsAllowed > 1 ? "Groups" : "Group"} Max`
                             : selectedGroupCandidateIds.length === groupSizeLimit
-                            ? `Submit Group Registration (${selectedGroupCandidateIds.length}/${groupSizeLimit} Members)`
+                            ? `Submit Group Registration (${selectedGroupCandidateIds.length}/${groupSizeLimit} Members)${maxGroupsAllowed > 1 ? ` - Group ${currentGroupsRegisteredCount + 1} of ${maxGroupsAllowed}` : ""}`
                             : `Select Exactly ${groupSizeLimit} Members (${selectedGroupCandidateIds.length}/${groupSizeLimit} Selected)`}
                         </span>
                       </button>
