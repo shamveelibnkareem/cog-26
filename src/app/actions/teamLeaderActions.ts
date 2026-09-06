@@ -88,10 +88,12 @@ export async function enrollCandidateServerAction(
     // Check for duplicate registration in event_candidates
     let checkQuery = supabase
       .from("event_candidates")
-      .select("id, candidate_name, event_id, secret_code")
+      .select("id, candidate_name, event_id, secret_code, chest_number, candidate_id")
       .eq("event_id", payload.event_id);
 
-    if (payload.chest_number && payload.chest_number !== "COG4011") {
+    if (payload.candidate_id && payload.chest_number && payload.chest_number !== "COG4011") {
+      checkQuery = checkQuery.or(`candidate_id.eq.${payload.candidate_id},chest_number.eq.${payload.chest_number}`);
+    } else if (payload.chest_number && payload.chest_number !== "COG4011") {
       checkQuery = checkQuery.eq("chest_number", payload.chest_number);
     } else if (payload.candidate_id) {
       checkQuery = checkQuery.eq("candidate_id", payload.candidate_id);
@@ -114,7 +116,7 @@ export async function enrollCandidateServerAction(
           event_id: payload.event_id,
           candidate_id: payload.candidate_id,
           candidate_name: payload.candidate_name,
-          chest_number: payload.chest_number || "COG4011",
+          chest_number: payload.chest_number || existingRows[0].chest_number || "COG4011",
           team_name: payload.team_name,
           team_color: payload.team_color || "#3B82F6",
           checkin_status: "pending",
@@ -214,7 +216,9 @@ export async function enrollCandidateServerAction(
  */
 export async function unassignCandidateServerAction(
   registrationId: string,
-  chestNumber?: string
+  chestNumber?: string,
+  candidateId?: string,
+  eventId?: string
 ): Promise<{ success: boolean; error?: string }> {
   try {
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -252,7 +256,16 @@ export async function unassignCandidateServerAction(
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(registrationId));
 
     let deleteQuery = supabase.from("event_candidates").delete();
-    if (isIntegerId) {
+    if (eventId && (candidateId || chestNumber)) {
+      deleteQuery = deleteQuery.eq("event_id", eventId);
+      if (candidateId && chestNumber) {
+        deleteQuery = deleteQuery.or(`candidate_id.eq.${candidateId},chest_number.eq.${chestNumber}`);
+      } else if (candidateId) {
+        deleteQuery = deleteQuery.eq("candidate_id", candidateId);
+      } else if (chestNumber) {
+        deleteQuery = deleteQuery.eq("chest_number", chestNumber);
+      }
+    } else if (isIntegerId) {
       deleteQuery = deleteQuery.eq("id", Number(registrationId));
     } else if (isUuid) {
       deleteQuery = deleteQuery.eq("id", String(registrationId));

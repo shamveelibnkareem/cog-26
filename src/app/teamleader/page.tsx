@@ -229,14 +229,37 @@ export default function TeamLeaderPortalPage() {
         setTeams(tms);
         setEvents(evts);
         setCandidates(cands);
-        setRegistrations(regs);
+
+        // Deduplicate fetched registrations strictly per (candidate, event)
+        const uniqueRegs: EventCandidate[] = [];
+        const seenRegKeys = new Set<string>();
+        for (const r of (regs || [])) {
+          const candKey = r.candidate_id || r.chest_number || r.candidate_name;
+          const pairKey = `${candKey}_${r.event_id}`;
+          if (!seenRegKeys.has(pairKey)) {
+            seenRegKeys.add(pairKey);
+            uniqueRegs.push(r);
+          }
+        }
+        setRegistrations(uniqueRegs);
         if (tms.length > 0) setSelectedTeamIdForLogin(tms[0].id);
         setIsLoading(false);
 
-        // Subscribe to Realtime Postgres changes
+        // Subscribe to Realtime Postgres changes with duplicate prevention
         unsubscribe = subscribeToRegistrations(
           (newReg) => {
-            setRegistrations((prev) => [newReg, ...prev.filter((r) => r.id !== newReg.id)]);
+            setRegistrations((prev) => {
+              const newCandKey = newReg.candidate_id || newReg.chest_number || newReg.candidate_name;
+              const filtered = prev.filter((r) => {
+                if (r.id === newReg.id) return false;
+                const rCandKey = r.candidate_id || r.chest_number || r.candidate_name;
+                if (r.event_id === newReg.event_id && rCandKey && newCandKey && rCandKey === newCandKey) {
+                  return false;
+                }
+                return true;
+              });
+              return [newReg, ...filtered];
+            });
           },
           (deletedId) => {
             setRegistrations((prev) => prev.filter((r) => r.id !== deletedId));
@@ -311,20 +334,24 @@ export default function TeamLeaderPortalPage() {
     );
   }, [candidates, currentTeam]);
 
-  // Event assignments belonging to logged-in team (Deduplicated)
+  // Event assignments belonging to logged-in team (Strictly Deduplicated per candidate & event)
   const myTeamRegistrations = useMemo(() => {
     if (!currentTeam) return [];
     const teamRegs = registrations.filter(
       (r) => r.team_name && r.team_name.toLowerCase() === currentTeam.name.toLowerCase()
     );
 
-    const seen = new Set<string>();
-    return teamRegs.filter((r) => {
-      const key = r.id ? String(r.id) : `${r.candidate_id}-${r.event_id}`;
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    });
+    const seenKeys = new Set<string>();
+    const uniqueList: EventCandidate[] = [];
+    for (const r of teamRegs) {
+      const candKey = r.candidate_id || r.chest_number || r.candidate_name;
+      const key = `${candKey}_${r.event_id}`;
+      if (!seenKeys.has(key)) {
+        seenKeys.add(key);
+        uniqueList.push(r);
+      }
+    }
+    return uniqueList;
   }, [registrations, currentTeam]);
 
   // Available events for selected assign section
@@ -364,6 +391,11 @@ export default function TeamLeaderPortalPage() {
     );
   }, [groupEventsForAssignSection, selectedEventForGroupAssignId]);
 
+  const isSelectedGroupEventAlreadyRegistered = useMemo(() => {
+    if (!selectedGroupEventObj) return false;
+    return myTeamRegistrations.some((r) => r.event_id === selectedGroupEventObj.id);
+  }, [selectedGroupEventObj, myTeamRegistrations]);
+
   const groupSizeLimit = useMemo(() => {
     if (!selectedGroupEventObj) return 1;
     return selectedGroupEventObj.group_size != null
@@ -401,11 +433,35 @@ export default function TeamLeaderPortalPage() {
     return myTeamCandidates.find((c) => c.id === selectedCandidateIdForAssign) || myTeamCandidates[0];
   }, [myTeamCandidates, selectedCandidateIdForAssign]);
 
-  // Existing assignments for selected candidate (all events)
+  // Strictly reset newly selected events when candidate selection changes
+  useEffect(() => {
+    setSelectedEventIdsForAssign([]);
+    setIsComboOpen(false);
+  }, [selectedCandidateIdForAssign]);
+
+  // Existing assignments for selected candidate (Strictly Deduplicated per event_id from scratch)
   const candidateExistingRegs = useMemo(() => {
     if (!selectedCandidateForAssign) return [];
-    return registrations.filter((r) => r.candidate_id === selectedCandidateForAssign.id);
-  }, [registrations, selectedCandidateForAssign]);
+    const eventMap = new Map<string, EventCandidate>();
+
+    // Start from clean map to guarantee zero state accumulation across renders
+    for (const r of registrations) {
+      const matchesCandidate =
+        (r.candidate_id && r.candidate_id === selectedCandidateForAssign.id) ||
+        (r.chest_number && r.chest_number === selectedCandidateForAssign.chest_number) ||
+        (r.candidate_name && selectedCandidateForAssign.name &&
+          r.candidate_name.trim().toLowerCase() === selectedCandidateForAssign.name.trim().toLowerCase() &&
+          r.team_name && currentTeam?.name &&
+          r.team_name.trim().toLowerCase() === currentTeam.name.trim().toLowerCase());
+
+      if (matchesCandidate && r.event_id) {
+        if (!eventMap.has(r.event_id)) {
+          eventMap.set(r.event_id, r);
+        }
+      }
+    }
+    return Array.from(eventMap.values());
+  }, [registrations, selectedCandidateForAssign, currentTeam]);
 
   // Existing Individual assignments for selected candidate (Group events exempt from 4-limit)
   const candidateExistingIndividualRegs = useMemo(() => {
@@ -451,43 +507,72 @@ export default function TeamLeaderPortalPage() {
   useEffect(() => {
     if (!selectedCandidateForAssign || !currentTeam || isPortalLocked || events.length === 0) return;
     if (!isHiZoneCampusCandidate(selectedCandidateForAssign, currentTeam)) return;
+    if (isCandidateAssignedUpanyasam) return;
 
     const upanyasamEvent = events.find((e) => isUpanyasamEvent(e));
     if (!upanyasamEvent) return;
 
-    const hasUpanyasam = registrations.some(
-      (r) => r.candidate_id === selectedCandidateForAssign.id && r.event_id === upanyasamEvent.id
-    );
+    enrollCandidateServerAction({
+      event_id: upanyasamEvent.id,
+      candidate_id: selectedCandidateForAssign.id,
+      candidate_name: selectedCandidateForAssign.name,
+      chest_number: selectedCandidateForAssign.chest_number,
+      team_name: currentTeam.name,
+      team_color: currentTeam.color_hex || "#86f5f6",
+      section: selectedCandidateForAssign.section || "Hizone",
+    }).then((res) => {
+      if (res.success && res.data) {
+        setRegistrations((prev) => {
+          const filtered = prev.filter(
+            (r) =>
+              r.id !== res.data!.id &&
+              !(
+                r.event_id === res.data!.event_id &&
+                (r.candidate_id === selectedCandidateForAssign.id ||
+                  r.chest_number === selectedCandidateForAssign.chest_number)
+              )
+          );
+          return [res.data!, ...filtered];
+        });
+      }
+    }).catch((err) => console.warn("Auto-sync Upanyasam error:", err));
+  }, [selectedCandidateForAssign, currentTeam, events, isPortalLocked, isCandidateAssignedUpanyasam]);
 
-    if (!hasUpanyasam) {
-      enrollCandidateServerAction({
-        event_id: upanyasamEvent.id,
-        candidate_id: selectedCandidateForAssign.id,
-        candidate_name: selectedCandidateForAssign.name,
-        chest_number: selectedCandidateForAssign.chest_number,
-        team_name: currentTeam.name,
-        team_color: currentTeam.color_hex || "#86f5f6",
-        section: selectedCandidateForAssign.section || "Hizone",
-      }).then((res) => {
-        if (res.success && res.data) {
-          setRegistrations((prev) => {
-            if (prev.some((r) => r.id === res.data!.id || (r.candidate_id === res.data!.candidate_id && r.event_id === res.data!.event_id))) {
-              return prev;
-            }
-            return [res.data!, ...prev];
-          });
-        }
-      }).catch((err) => console.warn("Auto-sync Upanyasam error:", err));
-    }
-  }, [selectedCandidateForAssign, currentTeam, events, isPortalLocked, registrations]);
-
+  // Sync selected candidate's section & strictly reset interaction state when candidate changes
   useEffect(() => {
     if (selectedCandidateForAssign?.section) {
       setAssignSection(selectedCandidateForAssign.section);
     }
-    // Clear current multi-selections when candidate changes
     setSelectedEventIdsForAssign([]);
+    setIsComboOpen(false);
+    setComboSearchQuery("");
   }, [selectedCandidateForAssign]);
+
+  // Reset interaction states when toggling between Workflow Tabs ('register' vs 'assign')
+  useEffect(() => {
+    setSelectedEventIdsForAssign([]);
+    setSelectedGroupCandidateIds([]);
+    setIsComboOpen(false);
+    setIsGroupCandidateComboOpen(false);
+    setComboSearchQuery("");
+    setGroupCandidateSearchQuery("");
+  }, [activeWorkflowTab]);
+
+  // Auto-default and validate selected group event when section or list changes
+  useEffect(() => {
+    if (groupEventsForAssignSection.length > 0) {
+      const existsInCurrentSection = groupEventsForAssignSection.some(
+        (e) => e.id === selectedEventForGroupAssignId
+      );
+      if (!existsInCurrentSection) {
+        setSelectedEventForGroupAssignId(groupEventsForAssignSection[0].id);
+        setSelectedGroupCandidateIds([]);
+      }
+    } else {
+      setSelectedEventForGroupAssignId("");
+      setSelectedGroupCandidateIds([]);
+    }
+  }, [groupEventsForAssignSection, selectedEventForGroupAssignId]);
 
   // Clear invalid multi-selections when section changes
   useEffect(() => {
@@ -511,11 +596,14 @@ export default function TeamLeaderPortalPage() {
   const toggleGroupCandidateSelection = (candidateId: string) => {
     if (!selectedGroupEventObj) return;
 
+    const cand = myTeamCandidates.find((c) => c.id === candidateId);
     const isAlreadyAssigned = myTeamRegistrations.some(
-      (r) => r.event_id === selectedGroupEventObj.id && r.candidate_id === candidateId
+      (r) =>
+        r.event_id === selectedGroupEventObj.id &&
+        ((r.candidate_id && r.candidate_id === candidateId) ||
+          (r.chest_number && cand?.chest_number && r.chest_number === cand.chest_number))
     );
     if (isAlreadyAssigned) {
-      const cand = myTeamCandidates.find((c) => c.id === candidateId);
       showToast(`${cand?.name || 'Candidate'} is already registered for "${selectedGroupEventObj.name}"!`);
       return;
     }
@@ -560,8 +648,12 @@ export default function TeamLeaderPortalPage() {
         return;
       }
 
-      // Check Stage limit (Max 4)
+      // Check Stage limit (Strictly Max 4)
       if (targetEvent.category === "Stage") {
+        if (candidateExistingStageRegs.length >= 4) {
+          showToast(`Maximum limit reached! Candidate already has 4 Stage events assigned in the system.`);
+          return;
+        }
         const currentSelectedStage = selectedEventIdsForAssign.filter((id) => {
           const e = events.find((evt) => evt.id === id);
           return e?.category === "Stage";
@@ -573,8 +665,12 @@ export default function TeamLeaderPortalPage() {
         }
       }
 
-      // Check Off-Stage limit (Max 4 excluding Upanyasam)
-      if (targetEvent.category === "Off-Stage") {
+      // Check Off-Stage limit (Strictly Max 4 excluding Upanyasam)
+      if (targetEvent.category === "Off-Stage" && !isUpanyasamEvent(targetEvent)) {
+        if (candidateExistingOffStageOtherRegs.length >= 4) {
+          showToast(`Maximum limit reached! Candidate already has 4 Off-Stage events assigned in the system.`);
+          return;
+        }
         const currentSelectedOffStage = selectedEventIdsForAssign.filter((id) => {
           const e = events.find((evt) => evt.id === id);
           return e?.category === "Off-Stage" && !isUpanyasamEvent(e);
@@ -621,6 +717,17 @@ export default function TeamLeaderPortalPage() {
     setActiveTeamId(null);
     setPasscodeInput("");
     setLoginError("");
+    setSelectedCandidateIdForAssign("");
+    setSelectedEventIdsForAssign([]);
+    setSelectedGroupCandidateIds([]);
+    setSelectedEventForGroupAssignId("");
+    setEditingCandidateId(null);
+    setMenuAnchor(null);
+    setSelectedQrCandidate(null);
+    setComboSearchQuery("");
+    setGroupCandidateSearchQuery("");
+    setIsComboOpen(false);
+    setIsGroupCandidateComboOpen(false);
   };
 
   // Step 1 Submit: Candidate Onboarding (Create Profile)
@@ -764,7 +871,18 @@ export default function TeamLeaderPortalPage() {
       }
 
       if (!hasError && newRegistrationsBatch.length > 0) {
-        setRegistrations((prev) => [...newRegistrationsBatch, ...prev]);
+        setRegistrations((prev) => {
+          const batchKeys = new Set(
+            newRegistrationsBatch.map((nr) => `${nr.candidate_id || nr.chest_number}_${nr.event_id}`)
+          );
+          const batchIds = new Set(newRegistrationsBatch.map((nr) => nr.id));
+          const filtered = prev.filter(
+            (r) =>
+              !batchIds.has(r.id) &&
+              !batchKeys.has(`${r.candidate_id || r.chest_number}_${r.event_id}`)
+          );
+          return [...newRegistrationsBatch, ...filtered];
+        });
         const count = newRegistrationsBatch.length;
         setSelectedGroupCandidateIds([]);
         setIsGroupCandidateComboOpen(false);
@@ -784,13 +902,24 @@ export default function TeamLeaderPortalPage() {
         return;
       }
 
+      // Filter out any events already assigned to candidate
+      const eventsToEnroll = selectedEventIdsForAssign.filter(
+        (eventId) => !candidateExistingEventIds.has(eventId)
+      );
+
+      if (eventsToEnroll.length === 0) {
+        showToast(`All selected events are already assigned to this candidate!`);
+        setSelectedEventIdsForAssign([]);
+        return;
+      }
+
       // Validate Category Limits Before Batch Enrollment
-      const newSelectedStageCount = selectedEventIdsForAssign.filter((id) => {
+      const newSelectedStageCount = eventsToEnroll.filter((id) => {
         const e = events.find((evt) => evt.id === id);
         return e?.category === "Stage";
       }).length;
 
-      const newSelectedOffStageCount = selectedEventIdsForAssign.filter((id) => {
+      const newSelectedOffStageCount = eventsToEnroll.filter((id) => {
         const e = events.find((evt) => evt.id === id);
         return e?.category === "Off-Stage" && !isUpanyasamEvent(e);
       }).length;
@@ -805,7 +934,7 @@ export default function TeamLeaderPortalPage() {
         return;
       }
 
-      if (candidateExistingIndividualRegs.length + selectedEventIdsForAssign.length > 9) {
+      if (candidateExistingIndividualRegs.length + eventsToEnroll.length > 9) {
         showToast(`Maximum limit exceeded! Candidate can have at most 9 Individual events assigned (4 Stage + 4 Off-Stage + Upanyasam).`);
         return;
       }
@@ -814,9 +943,7 @@ export default function TeamLeaderPortalPage() {
       const newRegistrationsBatch: EventCandidate[] = [];
       let hasError = false;
 
-      for (const eventId of selectedEventIdsForAssign) {
-        if (candidateExistingEventIds.has(eventId)) continue;
-
+      for (const eventId of eventsToEnroll) {
         const targetEvent = events.find((e) => e.id === eventId);
         const maxPerTeam = targetEvent?.max_participants || targetEvent?.max_per_team || (targetEvent?.category === "Off-Stage" ? 3 : 2);
         const currentTeamCountForEvent = myTeamRegistrations.filter((r) => r.event_id === eventId).length;
@@ -846,7 +973,18 @@ export default function TeamLeaderPortalPage() {
       }
 
       if (!hasError && newRegistrationsBatch.length > 0) {
-        setRegistrations((prev) => [...newRegistrationsBatch, ...prev]);
+        setRegistrations((prev) => {
+          const batchKeys = new Set(
+            newRegistrationsBatch.map((nr) => `${nr.candidate_id || nr.chest_number}_${nr.event_id}`)
+          );
+          const batchIds = new Set(newRegistrationsBatch.map((nr) => nr.id));
+          const filtered = prev.filter(
+            (r) =>
+              !batchIds.has(r.id) &&
+              !batchKeys.has(`${r.candidate_id || r.chest_number}_${r.event_id}`)
+          );
+          return [...newRegistrationsBatch, ...filtered];
+        });
         const count = newRegistrationsBatch.length;
         setSelectedEventIdsForAssign([]);
         setIsComboOpen(false);
@@ -867,16 +1005,36 @@ export default function TeamLeaderPortalPage() {
       showToast(`"Upanyasam" is mandatory for Hi Zone Campus candidates and cannot be unassigned.`);
       return;
     }
-    setRegistrations((prev) => prev.filter((r) => r.id !== registrationId));
-    await unassignCandidateServerAction(registrationId);
+    const cand = myTeamCandidates.find((c) => c.name.toLowerCase() === candName.toLowerCase());
+    setRegistrations((prev) =>
+      prev.filter(
+        (r) =>
+          r.id !== registrationId &&
+          !(eventId && r.event_id === eventId && (r.candidate_id === cand?.id || r.chest_number === cand?.chest_number))
+      )
+    );
+    await unassignCandidateServerAction(registrationId, cand?.chest_number, cand?.id, eventId);
     showToast(`Unassigned ${candName} from ${evtName}`);
     router.refresh();
   };
 
   // Delete candidate profile completely
   const handleDeleteCandidateProfile = async (candId: string, candName: string) => {
+    const targetCand = candidates.find((c) => c.id === candId);
     setCandidates((prev) => prev.filter((c) => c.id !== candId));
-    setRegistrations((prev) => prev.filter((r) => r.candidate_id !== candId));
+    setRegistrations((prev) =>
+      prev.filter(
+        (r) =>
+          r.candidate_id !== candId &&
+          !(targetCand?.chest_number && r.chest_number === targetCand.chest_number)
+      )
+    );
+    if (selectedCandidateIdForAssign === candId) {
+      const remainingCands = myTeamCandidates.filter((c) => c.id !== candId);
+      setSelectedCandidateIdForAssign(remainingCands[0]?.id || "");
+      setSelectedEventIdsForAssign([]);
+    }
+    setSelectedGroupCandidateIds((prev) => prev.filter((id) => id !== candId));
     await deleteCandidate(candId);
     showToast(`Deleted candidate profile ${candName}`);
   };
@@ -908,12 +1066,11 @@ export default function TeamLeaderPortalPage() {
     return filteredCands.map((cand) => {
       const candRegs = myTeamRegistrations.filter((r) => r.candidate_id === cand.id);
       
-      // Deduplicate candidate registrations by registration ID & event ID
-      const seenRegKeys = new Set<string>();
+      // Deduplicate candidate registrations strictly by event ID
+      const seenEventIds = new Set<string>();
       const uniqueCandRegs = candRegs.filter((r) => {
-        const key = r.id ? String(r.id) : `${r.event_id}-${r.candidate_id}`;
-        if (seenRegKeys.has(key)) return false;
-        seenRegKeys.add(key);
+        if (!r.event_id || seenEventIds.has(r.event_id)) return false;
+        seenEventIds.add(r.event_id);
         return true;
       });
 
@@ -1335,7 +1492,11 @@ export default function TeamLeaderPortalPage() {
                         </div>
                         <select
                           value={selectedCandidateIdForAssign}
-                          onChange={(e) => setSelectedCandidateIdForAssign(e.target.value)}
+                          onChange={(e) => {
+                            setSelectedCandidateIdForAssign(e.target.value);
+                            setSelectedEventIdsForAssign([]);
+                            setIsComboOpen(false);
+                          }}
                           className="w-full bg-black border border-zinc-800 text-white rounded-xl px-4 py-3 text-sm font-semibold focus:border-[#86f5f6]/50 focus:outline-none font-mono"
                         >
                           {myTeamCandidates.map((c) => {
@@ -1434,17 +1595,80 @@ export default function TeamLeaderPortalPage() {
                                   const currentTeamCount = myTeamRegistrations.filter((r) => r.event_id === evt.id).length;
                                   const isQuotaFull = currentTeamCount >= maxPerTeam;
 
+                                  const selectedStageCount = selectedEventIdsForAssign.filter((id) => {
+                                    const e = events.find((item) => item.id === id);
+                                    return e?.category === "Stage";
+                                  }).length;
+
+                                  const selectedOffStageCount = selectedEventIdsForAssign.filter((id) => {
+                                    const e = events.find((item) => item.id === id);
+                                    return e?.category === "Off-Stage" && !isUpanyasamEvent(e);
+                                  }).length;
+
+                                  // Strict Stage limit: Max 4
+                                  const isStageLimitReached =
+                                    evt.category === "Stage" &&
+                                    !isSelectedInBatch &&
+                                    (candidateExistingStageRegs.length >= 4 ||
+                                     candidateExistingStageRegs.length + selectedStageCount >= 4);
+
+                                  // Strict Off-Stage limit: Max 4
+                                  const isOffStageLimitReached =
+                                    evt.category === "Off-Stage" &&
+                                    !isUpanyasam &&
+                                    !isSelectedInBatch &&
+                                    (candidateExistingOffStageOtherRegs.length >= 4 ||
+                                     candidateExistingOffStageOtherRegs.length + selectedOffStageCount >= 4);
+
+                                  // Total Individual Limit: Max 9
+                                  const isTotalLimitReached =
+                                    !isSelectedInBatch &&
+                                    candidateExistingIndividualRegs.length + selectedEventIdsForAssign.length >= 9;
+
+                                  const isDisabled =
+                                    isAlreadyAssigned ||
+                                    isMandatoryUpanyasam ||
+                                    isQuotaFull ||
+                                    isStageLimitReached ||
+                                    isOffStageLimitReached ||
+                                    isTotalLimitReached;
+
                                   return (
                                     <div
                                       key={evt.id}
-                                      onClick={() => toggleEventSelection(evt.id)}
+                                      onClick={() => {
+                                        if (isMandatoryUpanyasam) {
+                                          showToast(`"Upanyasam" is mandatory and automatically included for Hi Zone Campus candidates.`);
+                                          return;
+                                        }
+                                        if (isAlreadyAssigned) {
+                                          showToast(`Candidate is already assigned to "${evt.name}"!`);
+                                          return;
+                                        }
+                                        if (!isSelectedInBatch && isStageLimitReached) {
+                                          showToast(`Maximum Stage events limit reached (4/4)! You cannot select more Stage events for this candidate.`);
+                                          return;
+                                        }
+                                        if (!isSelectedInBatch && isOffStageLimitReached) {
+                                          showToast(`Maximum Off-Stage events limit reached (4/4)! You cannot select more Off-Stage events for this candidate.`);
+                                          return;
+                                        }
+                                        if (!isSelectedInBatch && isTotalLimitReached) {
+                                          showToast(`Total individual events limit reached (9/9)! Cannot select more events.`);
+                                          return;
+                                        }
+                                        if (!isSelectedInBatch && isQuotaFull) {
+                                          showToast(`Team quota full for "${evt.name}" (Max: ${maxPerTeam} candidates per team).`);
+                                          return;
+                                        }
+                                        toggleEventSelection(evt.id);
+                                      }}
                                       className={cn(
-                                        "px-4 py-2.5 text-xs flex items-center justify-between cursor-pointer transition-colors",
-                                        isMandatoryUpanyasam && "bg-[#86f5f6]/5 text-[#86f5f6] hover:bg-[#86f5f6]/10",
-                                        isAlreadyAssigned && !isMandatoryUpanyasam && "bg-zinc-900/40 text-zinc-500 cursor-not-allowed",
-                                        isQuotaFull && !isAlreadyAssigned && !isSelectedInBatch && "bg-amber-500/5 text-amber-200/60",
-                                        isSelectedInBatch && !isAlreadyAssigned && "bg-[#86f5f6]/10 text-[#86f5f6]",
-                                        !isSelectedInBatch && !isAlreadyAssigned && !isQuotaFull && "hover:bg-black text-white"
+                                        "px-4 py-2.5 text-xs flex items-center justify-between transition-colors select-none",
+                                        (isAlreadyAssigned || isMandatoryUpanyasam) && "bg-zinc-900/40 text-zinc-500 cursor-not-allowed",
+                                        isDisabled && !isAlreadyAssigned && !isMandatoryUpanyasam && "bg-zinc-900/20 text-zinc-500 cursor-not-allowed opacity-60",
+                                        isSelectedInBatch && "bg-[#86f5f6]/10 text-[#86f5f6] cursor-pointer",
+                                        !isDisabled && !isSelectedInBatch && "hover:bg-zinc-900 text-white cursor-pointer"
                                       )}
                                     >
                                       <div className="flex items-center gap-2.5">
@@ -1479,15 +1703,27 @@ export default function TeamLeaderPortalPage() {
                                           <Lock className="w-2.5 h-2.5" /> Auto-Assigned
                                         </span>
                                       ) : isAlreadyAssigned ? (
-                                        <span className="text-[10px] font-bold text-zinc-500 bg-zinc-900 px-2 py-0.5 rounded border border-zinc-800">
+                                        <span className="text-[10px] font-bold text-zinc-500 bg-zinc-900 px-2 py-0.5 rounded border border-zinc-800 font-mono">
                                           Already Assigned
                                         </span>
                                       ) : isSelectedInBatch ? (
-                                        <span className="text-[10px] font-bold text-[#86f5f6] bg-[#86f5f6]/10 px-2 py-0.5 rounded border border-[#86f5f6]/30">
+                                        <span className="text-[10px] font-bold text-[#86f5f6] bg-[#86f5f6]/10 px-2 py-0.5 rounded border border-[#86f5f6]/30 font-mono">
                                           Selected
                                         </span>
+                                      ) : isStageLimitReached ? (
+                                        <span className="text-[10px] font-bold text-amber-400 bg-amber-400/10 px-2 py-0.5 rounded border border-amber-400/20 font-mono">
+                                          Stage Max (4/4)
+                                        </span>
+                                      ) : isOffStageLimitReached ? (
+                                        <span className="text-[10px] font-bold text-amber-400 bg-amber-400/10 px-2 py-0.5 rounded border border-amber-400/20 font-mono">
+                                          Off-Stage Max (4/4)
+                                        </span>
+                                      ) : isTotalLimitReached ? (
+                                        <span className="text-[10px] font-bold text-amber-400 bg-amber-400/10 px-2 py-0.5 rounded border border-amber-400/20 font-mono">
+                                          Total Max (9/9)
+                                        </span>
                                       ) : isQuotaFull ? (
-                                        <span className="text-[10px] font-bold text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/30">
+                                        <span className="text-[10px] font-bold text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/30 font-mono">
                                           Quota Full ({currentTeamCount}/{maxPerTeam})
                                         </span>
                                       ) : (
@@ -1537,7 +1773,11 @@ export default function TeamLeaderPortalPage() {
                           <label className="text-xs font-bold text-zinc-300 block font-mono">
                             1. Select Group Event ({getSectionLabel(assignSection)}) <span className="text-rose-400">*</span>
                           </label>
-                          {selectedGroupEventObj && (
+                          {isSelectedGroupEventAlreadyRegistered ? (
+                            <span className="text-[10px] font-mono font-bold text-amber-400 bg-amber-400/10 px-2 py-0.5 rounded border border-amber-400/30">
+                              Already Registered (1 Group Allowed)
+                            </span>
+                          ) : selectedGroupEventObj && (
                             <span className="text-[10px] font-mono font-bold text-[#f5f8a9] bg-[#f5f8a9]/10 px-2 py-0.5 rounded border border-[#f5f8a9]/30">
                               Required: {groupSizeLimit} Members
                             </span>
@@ -1557,11 +1797,14 @@ export default function TeamLeaderPortalPage() {
                             }}
                             className="w-full bg-black border border-zinc-800 text-white rounded-xl px-4 py-3 text-sm font-semibold focus:border-[#f5f8a9]/50 focus:outline-none font-mono"
                           >
-                            {groupEventsForAssignSection.map((evt) => (
-                              <option key={evt.id} value={evt.id}>
-                                {evt.category} - {evt.name}
-                              </option>
-                            ))}
+                            {groupEventsForAssignSection.map((evt) => {
+                              const alreadyRegistered = myTeamRegistrations.some((r) => r.event_id === evt.id);
+                              return (
+                                <option key={evt.id} value={evt.id}>
+                                  {evt.category} - {evt.name} {alreadyRegistered ? "(Already Registered - 1 Group Max)" : ""}
+                                </option>
+                              );
+                            })}
                           </select>
                         )}
                       </div>
@@ -1702,10 +1945,20 @@ export default function TeamLeaderPortalPage() {
 
                       <button
                         type="submit"
-                        disabled={!selectedGroupEventObj || selectedGroupCandidateIds.length !== groupSizeLimit || isSubmitting || isPortalLocked}
+                        disabled={
+                          !selectedGroupEventObj ||
+                          selectedGroupCandidateIds.length !== groupSizeLimit ||
+                          isSubmitting ||
+                          isPortalLocked ||
+                          isSelectedGroupEventAlreadyRegistered
+                        }
                         className={cn(
                           "w-full py-4 rounded-xl font-extrabold text-sm transition-all shadow-lg flex items-center justify-center gap-2",
-                          !selectedGroupEventObj || selectedGroupCandidateIds.length !== groupSizeLimit || isSubmitting || isPortalLocked
+                          !selectedGroupEventObj ||
+                            selectedGroupCandidateIds.length !== groupSizeLimit ||
+                            isSubmitting ||
+                            isPortalLocked ||
+                            isSelectedGroupEventAlreadyRegistered
                             ? "bg-zinc-900 text-zinc-600 cursor-not-allowed border border-zinc-800"
                             : "bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black hover:scale-[1.01]"
                         )}
@@ -1716,7 +1969,9 @@ export default function TeamLeaderPortalPage() {
                           <CalendarPlus className="w-4 h-4 text-black" />
                         )}
                         <span>
-                          {selectedGroupCandidateIds.length === groupSizeLimit
+                          {isSelectedGroupEventAlreadyRegistered
+                            ? `Already Registered ("${selectedGroupEventObj?.name}") - 1 Group Max`
+                            : selectedGroupCandidateIds.length === groupSizeLimit
                             ? `Submit Group Registration (${selectedGroupCandidateIds.length}/${groupSizeLimit} Members)`
                             : `Select Exactly ${groupSizeLimit} Members (${selectedGroupCandidateIds.length}/${groupSizeLimit} Selected)`}
                         </span>
