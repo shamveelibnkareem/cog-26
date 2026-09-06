@@ -49,6 +49,7 @@ import {
   MoreVertical,
   Edit,
   MapPin,
+  Eye,
 } from "lucide-react";
 import { cn, formatCandidateNameWithPlace } from "@/lib/utils";
 import { QRCodeSVG } from "qrcode.react";
@@ -195,6 +196,7 @@ export default function TeamLeaderPortalPage() {
 
   // Portal Lock State from System Admin
   const [isPortalLocked, setIsPortalLocked] = useState<boolean>(false);
+  const [isDismissedViewOnly, setIsDismissedViewOnly] = useState<boolean>(false);
 
   // Load session, candidates & registrations on mount + subscribe to Realtime
   useEffect(() => {
@@ -202,7 +204,12 @@ export default function TeamLeaderPortalPage() {
     let isMounted = true;
 
     const unsubLock = subscribeToPortalLockStatus((locked) => {
-      if (isMounted) setIsPortalLocked(locked);
+      if (isMounted) {
+        setIsPortalLocked(locked);
+        if (!locked) {
+          setIsDismissedViewOnly(false);
+        }
+      }
     });
 
     async function loadData() {
@@ -215,7 +222,12 @@ export default function TeamLeaderPortalPage() {
         setIsAuthLoaded(true);
 
         const lockStatus = await fetchPortalLockStatus();
-        if (isMounted) setIsPortalLocked(lockStatus);
+        if (isMounted) {
+          setIsPortalLocked(lockStatus);
+          if (!lockStatus) {
+            setIsDismissedViewOnly(false);
+          }
+        }
 
         const [tms, evts, cands, regs] = await Promise.all([
           fetchTeams(),
@@ -745,7 +757,11 @@ export default function TeamLeaderPortalPage() {
   // Step 1 Submit: Candidate Onboarding (Create Profile)
   const handleRegisterCandidateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!currentTeam || !registerName.trim() || isSubmitting || isPortalLocked) return;
+    if (isPortalLocked) {
+      showToast("Time Up: Registrations are now closed.");
+      return;
+    }
+    if (!currentTeam || !registerName.trim() || isSubmitting) return;
 
     if (!registerPlace.trim()) {
       showToast(`Please enter the candidate's place / location!`);
@@ -830,7 +846,11 @@ export default function TeamLeaderPortalPage() {
   // Step 2 Submit: Batch Event Assignment (Mode 1 vs Mode 2)
   const handleAssignEventSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!currentTeam || isSubmitting || isPortalLocked) return;
+    if (isPortalLocked) {
+      showToast("Time Up: Registrations are now closed.");
+      return;
+    }
+    if (!currentTeam || isSubmitting) return;
 
     if (assignMode === "group") {
       // Mode 2: Group Assignment Workflow
@@ -876,7 +896,12 @@ export default function TeamLeaderPortalPage() {
 
         if (!result.success || !result.data) {
           hasError = true;
-          showToast(`Enrollment Failed for "${candObj.name}": ${result.error || "Database error"}`);
+          if (result.error === "Registrations are closed.") {
+            setIsPortalLocked(true);
+            showToast("Time Up: Registrations are now closed.");
+          } else {
+            showToast(`Enrollment Failed for "${candObj.name}": ${result.error || "Database error"}`);
+          }
           break;
         }
 
@@ -978,7 +1003,12 @@ export default function TeamLeaderPortalPage() {
 
         if (!result.success || !result.data) {
           hasError = true;
-          showToast(`Enrollment Failed for "${targetEvent?.name || eventId}": ${result.error || "Database error"}`);
+          if (result.error === "Registrations are closed.") {
+            setIsPortalLocked(true);
+            showToast("Time Up: Registrations are now closed.");
+          } else {
+            showToast(`Enrollment Failed for "${targetEvent?.name || eventId}": ${result.error || "Database error"}`);
+          }
           break;
         }
 
@@ -1013,6 +1043,10 @@ export default function TeamLeaderPortalPage() {
 
   // Unassign specific event from candidate
   const handleUnassignEvent = async (registrationId: string, candName: string, evtName: string, eventId?: string) => {
+    if (isPortalLocked) {
+      showToast("Time Up: Registrations are now closed.");
+      return;
+    }
     const isSelectedCandCampus = isHiZoneCampusCandidate(selectedCandidateForAssign, currentTeam);
     if (isUpanyasamEvent({ id: eventId, name: evtName }) && isSelectedCandCampus) {
       showToast(`"Upanyasam" is mandatory for Hi Zone Campus candidates and cannot be unassigned.`);
@@ -1026,13 +1060,26 @@ export default function TeamLeaderPortalPage() {
           !(eventId && r.event_id === eventId && (r.candidate_id === cand?.id || r.chest_number === cand?.chest_number))
       )
     );
-    await unassignCandidateServerAction(registrationId, cand?.chest_number, cand?.id, eventId);
+    const res = await unassignCandidateServerAction(registrationId, cand?.chest_number, cand?.id, eventId);
+    if (!res.success) {
+      if (res.error === "Registrations are closed.") {
+        setIsPortalLocked(true);
+        showToast("Time Up: Registrations are now closed.");
+      } else {
+        showToast(res.error || `Failed to unassign ${candName}`);
+      }
+      return;
+    }
     showToast(`Unassigned ${candName} from ${evtName}`);
     router.refresh();
   };
 
   // Delete candidate profile completely
   const handleDeleteCandidateProfile = async (candId: string, candName: string) => {
+    if (isPortalLocked) {
+      showToast("Time Up: Registrations are now closed.");
+      return;
+    }
     const targetCand = candidates.find((c) => c.id === candId);
     setCandidates((prev) => prev.filter((c) => c.id !== candId));
     setRegistrations((prev) =>
@@ -1266,6 +1313,55 @@ export default function TeamLeaderPortalPage() {
         </div>
       )}
 
+      {/* Full-Screen Realtime Lock Overlay Modal */}
+      {isPortalLocked && !isDismissedViewOnly && (
+        <div className="fixed inset-0 z-[100] bg-black/85 backdrop-blur-md flex items-center justify-center p-4 animate-fadeIn">
+          <div className="bg-zinc-950 border border-rose-500/50 rounded-3xl p-6 sm:p-8 max-w-lg w-full text-center space-y-6 shadow-2xl animate-in zoom-in-95 duration-200">
+            <div className="w-16 h-16 sm:w-20 sm:h-20 bg-rose-500/10 border border-rose-500/30 rounded-2xl flex items-center justify-center mx-auto text-rose-400">
+              <Lock className="w-8 h-8 sm:w-10 sm:h-10 animate-pulse" />
+            </div>
+            <div className="space-y-2">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-mono font-bold bg-rose-500/20 text-rose-400 border border-rose-500/30">
+                <span className="w-2 h-2 rounded-full bg-rose-400 animate-ping" />
+                DEADLINE REACHED
+              </div>
+              <h2 className="text-2xl sm:text-3xl font-black text-white tracking-tight font-display">
+                Time Up: Registrations are now closed.
+              </h2>
+              <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed font-sans">
+                The registration deadline has passed and the portal has been locked by administration. No further candidate profiles or event assignments can be submitted or modified.
+              </p>
+            </div>
+
+            <div className="p-4 bg-zinc-900/80 border border-zinc-800 rounded-xl text-left text-xs font-mono space-y-2 text-zinc-400">
+              <div className="flex justify-between items-center">
+                <span className="text-zinc-500">Portal Status:</span>
+                <span className="text-rose-400 font-bold uppercase tracking-wider flex items-center gap-1">
+                  <Lock className="w-3.5 h-3.5" /> Locked
+                </span>
+              </div>
+              <div className="flex justify-between items-center">
+                <span className="text-zinc-500">Team:</span>
+                <span className="text-white font-bold">{currentTeam?.name || "Your Team"}</span>
+              </div>
+              <div className="flex justify-between items-center">
+                <span className="text-zinc-500">Total Enrolled Candidates:</span>
+                <span className="text-[#86f5f6] font-bold">{myTeamCandidates.length}</span>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setIsDismissedViewOnly(true)}
+              className="w-full py-3 px-4 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-zinc-300 hover:text-white text-xs font-mono font-bold border border-zinc-700 transition-colors flex items-center justify-center gap-2"
+            >
+              <Eye className="w-4 h-4 text-zinc-400" />
+              View Candidate Directory (Read-Only)
+            </button>
+          </div>
+        </div>
+      )}
+
       <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 space-y-6">
         {/* System Data Entry Lock Banner */}
         {isPortalLocked && (
@@ -1273,21 +1369,40 @@ export default function TeamLeaderPortalPage() {
             <Lock className="w-6 h-6 text-rose-400 shrink-0 mt-0.5" />
             <div className="space-y-1">
               <h3 className="font-extrabold text-sm text-rose-300 flex items-center gap-2">
-                <span>Team Leader Portal Data Entry is Closed</span>
+                <span>Time Up: Registrations are now closed.</span>
                 <span className="bg-rose-500/20 border border-rose-500/40 text-rose-300 text-[10px] uppercase px-2.5 py-0.5 rounded-xl font-bold">
                   Portal Locked
                 </span>
               </h3>
               <p className="text-xs text-rose-300/80 leading-relaxed font-sans">
-                Candidate onboarding and competition event mapping are currently closed by system administration.
-                All forms, candidate profile registration, and event assignments have been locked.
+                The registration deadline has passed. Candidate onboarding and competition event mapping are currently closed by system administration.
+                All forms and event assignments have been locked.
               </p>
             </div>
           </div>
         )}
 
         {/* Two-Step Workflow Container */}
-        <div className="bg-zinc-950 rounded-2xl border border-zinc-800 p-6 md:p-8 space-y-6">
+        <div className="bg-zinc-950 rounded-2xl border border-zinc-800 p-6 md:p-8 space-y-6 relative overflow-hidden">
+          {/* Locked Form Overlay */}
+          {isPortalLocked && (
+            <div className="absolute inset-0 z-30 bg-black/80 backdrop-blur-[2px] flex flex-col items-center justify-center p-6 text-center animate-fadeIn">
+              <div className="bg-zinc-950/95 border border-rose-500/40 rounded-3xl p-6 sm:p-8 max-w-md w-full space-y-4 shadow-2xl">
+                <div className="w-14 h-14 bg-rose-500/10 border border-rose-500/30 rounded-2xl flex items-center justify-center mx-auto text-rose-400">
+                  <Lock className="w-7 h-7 animate-pulse" />
+                </div>
+                <div className="space-y-1.5">
+                  <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-rose-500/20 text-rose-400 border border-rose-500/30">
+                    REGISTRATIONS CLOSED
+                  </div>
+                  <h3 className="text-xl font-black text-white tracking-tight">Time Up: Registrations are now closed.</h3>
+                  <p className="text-xs text-zinc-400 leading-relaxed font-sans">
+                    Form submissions, candidate profile creation, and event assignments are disabled because the registration deadline has passed.
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
           {/* Subtab Navigation Buttons */}
           <div className="flex bg-black p-1.5 rounded-2xl border border-zinc-800 w-full md:w-fit gap-2">
             <button
@@ -1333,10 +1448,14 @@ export default function TeamLeaderPortalPage() {
                     <User className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                     <input
                       type="text"
-                      placeholder="Type candidate's full name..."
+                      placeholder={isPortalLocked ? "Registrations are closed" : "Type candidate's full name..."}
                       value={registerName}
+                      disabled={isPortalLocked}
                       onChange={(e) => setRegisterName(e.target.value.toUpperCase())}
-                      className="w-full bg-zinc-900 border border-zinc-800 text-white rounded-xl pl-10 pr-4 py-2.5 text-xs font-semibold focus:border-[#86f5f6]/50 focus:outline-none transition-colors font-sans uppercase"
+                      className={cn(
+                        "w-full bg-zinc-900 border border-zinc-800 text-white rounded-xl pl-10 pr-4 py-2.5 text-xs font-semibold focus:border-[#86f5f6]/50 focus:outline-none transition-colors font-sans uppercase",
+                        isPortalLocked && "opacity-50 cursor-not-allowed"
+                      )}
                       required
                     />
                   </div>
@@ -1351,10 +1470,14 @@ export default function TeamLeaderPortalPage() {
                     <MapPin className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                     <input
                       type="text"
-                      placeholder="Type candidate's place..."
+                      placeholder={isPortalLocked ? "Registrations are closed" : "Type candidate's place..."}
                       value={registerPlace}
+                      disabled={isPortalLocked}
                       onChange={(e) => setRegisterPlace(e.target.value.toUpperCase())}
-                      className="w-full bg-zinc-900 border border-zinc-800 text-white rounded-xl pl-10 pr-4 py-2.5 text-xs font-semibold focus:border-[#86f5f6]/50 focus:outline-none transition-colors font-sans uppercase"
+                      className={cn(
+                        "w-full bg-zinc-900 border border-zinc-800 text-white rounded-xl pl-10 pr-4 py-2.5 text-xs font-semibold focus:border-[#86f5f6]/50 focus:outline-none transition-colors font-sans uppercase",
+                        isPortalLocked && "opacity-50 cursor-not-allowed"
+                      )}
                       required
                     />
                   </div>
@@ -1383,8 +1506,12 @@ export default function TeamLeaderPortalPage() {
                     /* Group 2 (RADIPHY, DECIPHY, LOGIPHY): Only Hi Zone and D Zone */
                     <select
                       value={registerSection}
+                      disabled={isPortalLocked}
                       onChange={(e) => setRegisterSection(e.target.value as "Hizone" | "Dzone")}
-                      className="w-full bg-zinc-900 border border-zinc-800 text-white rounded-xl px-4 py-2.5 text-xs font-semibold focus:border-[#86f5f6]/50 focus:outline-none font-mono transition-colors"
+                      className={cn(
+                        "w-full bg-zinc-900 border border-zinc-800 text-white rounded-xl px-4 py-2.5 text-xs font-semibold focus:border-[#86f5f6]/50 focus:outline-none font-mono transition-colors",
+                        isPortalLocked && "opacity-50 cursor-not-allowed"
+                      )}
                     >
                       <option value="Hizone">Hi Zone</option>
                       <option value="Dzone">D Zone</option>
@@ -1393,8 +1520,12 @@ export default function TeamLeaderPortalPage() {
                     /* Group 1 (NABLAX, MATRIX, SCALARX): Hi Zone, P Zone, D Zone */
                     <select
                       value={registerSection}
+                      disabled={isPortalLocked}
                       onChange={(e) => setRegisterSection(e.target.value as "Hizone" | "Pzone" | "Dzone")}
-                      className="w-full bg-zinc-900 border border-zinc-800 text-white rounded-xl px-4 py-2.5 text-xs font-semibold focus:border-[#86f5f6]/50 focus:outline-none font-mono transition-colors"
+                      className={cn(
+                        "w-full bg-zinc-900 border border-zinc-800 text-white rounded-xl px-4 py-2.5 text-xs font-semibold focus:border-[#86f5f6]/50 focus:outline-none font-mono transition-colors",
+                        isPortalLocked && "opacity-50 cursor-not-allowed"
+                      )}
                     >
                       <option value="Hizone">Hi Zone</option>
                       <option value="Pzone">P Zone</option>
@@ -1427,7 +1558,11 @@ export default function TeamLeaderPortalPage() {
                   ) : (
                     <UserPlus className="w-4 h-4 text-black" />
                   )}
-                  <span>Create Candidate Profile & Issue Chest Number</span>
+                  <span>
+                    {isPortalLocked
+                      ? "Time Up: Registrations are Closed"
+                      : "Create Candidate Profile & Issue Chest Number"}
+                  </span>
                 </button>
               </form>
             </div>
@@ -1446,12 +1581,14 @@ export default function TeamLeaderPortalPage() {
               <div className="flex bg-black p-1 rounded-xl border border-zinc-800 w-full font-mono text-xs gap-1">
                 <button
                   type="button"
+                  disabled={isPortalLocked}
                   onClick={() => handleAssignModeChange("individual")}
                   className={cn(
                     "flex-1 py-2.5 rounded-lg font-bold transition-all flex items-center justify-center gap-2",
                     assignMode === "individual"
                       ? "bg-[#86f5f6] text-black shadow-md font-extrabold"
-                      : "text-zinc-400 hover:text-white hover:bg-zinc-900"
+                      : "text-zinc-400 hover:text-white hover:bg-zinc-900",
+                    isPortalLocked && "opacity-50 cursor-not-allowed"
                   )}
                 >
                   <User className="w-3.5 h-3.5" /> Individual Assignment
@@ -1459,12 +1596,14 @@ export default function TeamLeaderPortalPage() {
 
                 <button
                   type="button"
+                  disabled={isPortalLocked}
                   onClick={() => handleAssignModeChange("group")}
                   className={cn(
                     "flex-1 py-2.5 rounded-lg font-bold transition-all flex items-center justify-center gap-2",
                     assignMode === "group"
                       ? "bg-[#f5f8a9] text-black shadow-md font-extrabold"
-                      : "text-zinc-400 hover:text-white hover:bg-zinc-900"
+                      : "text-zinc-400 hover:text-white hover:bg-zinc-900",
+                    isPortalLocked && "opacity-50 cursor-not-allowed"
                   )}
                 >
                   <UserPlus className="w-3.5 h-3.5" /> Group Assignment
@@ -1505,12 +1644,16 @@ export default function TeamLeaderPortalPage() {
                         </div>
                         <select
                           value={selectedCandidateIdForAssign}
+                          disabled={isPortalLocked}
                           onChange={(e) => {
                             setSelectedCandidateIdForAssign(e.target.value);
                             setSelectedEventIdsForAssign([]);
                             setIsComboOpen(false);
                           }}
-                          className="w-full bg-black border border-zinc-800 text-white rounded-xl px-4 py-3 text-sm font-semibold focus:border-[#86f5f6]/50 focus:outline-none font-mono"
+                          className={cn(
+                            "w-full bg-black border border-zinc-800 text-white rounded-xl px-4 py-3 text-sm font-semibold focus:border-[#86f5f6]/50 focus:outline-none font-mono",
+                            isPortalLocked && "opacity-50 cursor-not-allowed"
+                          )}
                         >
                           {myTeamCandidates.map((c) => {
                             const optionLabel = c.place
@@ -1538,8 +1681,13 @@ export default function TeamLeaderPortalPage() {
 
                         {/* Custom Multi-Select ComboBox Trigger */}
                         <div
-                          onClick={() => setIsComboOpen((prev) => !prev)}
-                          className="bg-black border border-zinc-800 text-white rounded-xl px-4 py-3 text-sm font-semibold w-full flex items-center justify-between cursor-pointer hover:border-[#86f5f6]/50 transition-colors min-h-[48px]"
+                          onClick={() => {
+                            if (!isPortalLocked) setIsComboOpen((prev) => !prev);
+                          }}
+                          className={cn(
+                            "bg-black border border-zinc-800 text-white rounded-xl px-4 py-3 text-sm font-semibold w-full flex items-center justify-between cursor-pointer hover:border-[#86f5f6]/50 transition-colors min-h-[48px]",
+                            isPortalLocked && "opacity-50 cursor-not-allowed hover:border-zinc-800"
+                          )}
                         >
                           {selectedEventIdsForAssign.length === 0 ? (
                             <span className="text-zinc-500 text-xs font-mono">
@@ -1769,7 +1917,9 @@ export default function TeamLeaderPortalPage() {
                           <CalendarPlus className="w-4 h-4 text-black" />
                         )}
                         <span>
-                          {selectedEventIdsForAssign.length > 0
+                          {isPortalLocked
+                            ? "Time Up: Registrations are Closed"
+                            : selectedEventIdsForAssign.length > 0
                             ? `Batch Map Candidate to ${selectedEventIdsForAssign.length} Selected Event(s)`
                             : "Select Events to Map"}
                         </span>
@@ -1804,11 +1954,15 @@ export default function TeamLeaderPortalPage() {
                         ) : (
                           <select
                             value={selectedEventForGroupAssignId}
+                            disabled={isPortalLocked}
                             onChange={(e) => {
                               setSelectedEventForGroupAssignId(e.target.value);
                               setSelectedGroupCandidateIds([]);
                             }}
-                            className="w-full bg-black border border-zinc-800 text-white rounded-xl px-4 py-3 text-sm font-semibold focus:border-[#f5f8a9]/50 focus:outline-none font-mono"
+                            className={cn(
+                              "w-full bg-black border border-zinc-800 text-white rounded-xl px-4 py-3 text-sm font-semibold focus:border-[#f5f8a9]/50 focus:outline-none font-mono",
+                              isPortalLocked && "opacity-50 cursor-not-allowed"
+                            )}
                           >
                             {groupEventsForAssignSection.map((evt) => {
                               const evtMaxGroups = Number(evt.max_per_team) || 1;
@@ -1839,8 +1993,13 @@ export default function TeamLeaderPortalPage() {
 
                         {/* Trigger Button for Group Candidates ComboBox */}
                         <div
-                          onClick={() => setIsGroupCandidateComboOpen((prev) => !prev)}
-                          className="bg-black border border-zinc-800 text-white rounded-xl px-4 py-3 text-sm font-semibold w-full flex items-center justify-between cursor-pointer hover:border-[#f5f8a9]/50 transition-colors min-h-[48px]"
+                          onClick={() => {
+                            if (!isPortalLocked) setIsGroupCandidateComboOpen((prev) => !prev);
+                          }}
+                          className={cn(
+                            "bg-black border border-zinc-800 text-white rounded-xl px-4 py-3 text-sm font-semibold w-full flex items-center justify-between cursor-pointer hover:border-[#f5f8a9]/50 transition-colors min-h-[48px]",
+                            isPortalLocked && "opacity-50 cursor-not-allowed hover:border-zinc-800"
+                          )}
                         >
                           {selectedGroupCandidateIds.length === 0 ? (
                             <span className="text-zinc-500 text-xs font-mono">
@@ -1986,7 +2145,9 @@ export default function TeamLeaderPortalPage() {
                           <CalendarPlus className="w-4 h-4 text-black" />
                         )}
                         <span>
-                          {isSelectedGroupEventAlreadyRegistered
+                          {isPortalLocked
+                            ? "Time Up: Registrations are Closed"
+                            : isSelectedGroupEventAlreadyRegistered
                             ? `Already Registered ("${selectedGroupEventObj?.name}") - ${maxGroupsAllowed} ${maxGroupsAllowed > 1 ? "Groups" : "Group"} Max`
                             : selectedGroupCandidateIds.length === groupSizeLimit
                             ? `Submit Group Registration (${selectedGroupCandidateIds.length}/${groupSizeLimit} Members)${maxGroupsAllowed > 1 ? ` - Group ${currentGroupsRegisteredCount + 1} of ${maxGroupsAllowed}` : ""}`
@@ -2092,8 +2253,9 @@ export default function TeamLeaderPortalPage() {
                                         ) : (
                                           <button
                                             onClick={() => handleUnassignEvent(evt.registrationId, cand.name, evt.eventName, evt.eventId)}
-                                            className="text-zinc-500 hover:text-rose-400 transition-colors"
-                                            title="Unassign Event"
+                                            disabled={isPortalLocked}
+                                            className={cn("text-zinc-500 hover:text-rose-400 transition-colors", isPortalLocked && "opacity-40 cursor-not-allowed")}
+                                            title={isPortalLocked ? "Time Up: Registrations are now closed." : "Unassign Event"}
                                           >
                                             <X className="w-3 h-3" />
                                           </button>
@@ -2109,10 +2271,15 @@ export default function TeamLeaderPortalPage() {
                                 </span>
                                 <button
                                   onClick={() => {
+                                    if (isPortalLocked) {
+                                      showToast("Time Up: Registrations are now closed.");
+                                      return;
+                                    }
                                     setSelectedCandidateIdForAssign(cand.id);
                                     setActiveWorkflowTab("assign");
                                   }}
-                                  className="text-[#86f5f6] font-bold hover:underline font-mono"
+                                  disabled={isPortalLocked}
+                                  className={cn("text-[#86f5f6] font-bold hover:underline font-mono", isPortalLocked && "opacity-40 cursor-not-allowed")}
                                 >
                                   + Map More Events
                                 </button>
@@ -2222,7 +2389,7 @@ export default function TeamLeaderPortalPage() {
             <button
               onClick={() => {
                 if (isPortalLocked) {
-                  showToast("Team Leader Portal data entry is currently locked!");
+                  showToast("Time Up: Registrations are now closed.");
                   setMenuAnchor(null);
                   return;
                 }
@@ -2239,7 +2406,7 @@ export default function TeamLeaderPortalPage() {
             <button
               onClick={() => {
                 if (isPortalLocked) {
-                  showToast("Team Leader Portal data entry is currently locked!");
+                  showToast("Time Up: Registrations are now closed.");
                   setMenuAnchor(null);
                   return;
                 }

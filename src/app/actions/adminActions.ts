@@ -78,6 +78,23 @@ export async function togglePortalLockServerAction(
       return { success: false, error: error.message || "Failed to update portal lock status" };
     }
 
+    // 5. Broadcast instant WebSocket notification to all active client portals
+    try {
+      const channel = adminSupabase.channel("portal-lock-channel");
+      channel.subscribe(async (status) => {
+        if (status === "SUBSCRIBED") {
+          await channel.send({
+            type: "broadcast",
+            event: "lock_change",
+            payload: { isLocked },
+          });
+          adminSupabase.removeChannel(channel);
+        }
+      });
+    } catch (bcErr) {
+      console.warn("[togglePortalLockServerAction] Broadcast warning:", bcErr);
+    }
+
     return { success: true };
   } catch (err: any) {
     console.error("[Server Action Exception] Error updating portal lock status:", err);

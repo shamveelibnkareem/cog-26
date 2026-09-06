@@ -71,6 +71,26 @@ export async function enrollCandidateServerAction(
       });
     }
 
+    // Fail-Safe Server Security Guard: Verify global portal lock status
+    const { data: lockRow, error: lockErr } = await supabase
+      .from("system_settings")
+      .select("setting_value")
+      .eq("setting_key", "is_tl_portal_locked")
+      .maybeSingle();
+
+    if (!lockErr && lockRow) {
+      const isLocked =
+        String(lockRow.setting_value).trim().toLowerCase() === "true" ||
+        lockRow.setting_value === true;
+      if (isLocked) {
+        console.warn("[enrollCandidateServerAction]: Registration blocked because portal is locked.");
+        return {
+          success: false,
+          error: "Registrations are closed.",
+        };
+      }
+    }
+
     // Generate clean UUID id for event_candidate row if not valid
     const isUuid = payload.id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(payload.id);
     const rowId = isUuid ? payload.id : crypto.randomUUID();
@@ -250,6 +270,26 @@ export async function unassignCandidateServerAction(
           },
         },
       });
+    }
+
+    // Fail-Safe Server Security Guard: Verify global portal lock status
+    const { data: lockRow, error: lockErr } = await supabase
+      .from("system_settings")
+      .select("setting_value")
+      .eq("setting_key", "is_tl_portal_locked")
+      .maybeSingle();
+
+    if (!lockErr && lockRow) {
+      const isLocked =
+        String(lockRow.setting_value).trim().toLowerCase() === "true" ||
+        lockRow.setting_value === true;
+      if (isLocked) {
+        console.warn("[unassignCandidateServerAction]: Unassign blocked because portal is locked.");
+        return {
+          success: false,
+          error: "Registrations are closed.",
+        };
+      }
     }
 
     const isIntegerId = /^\d+$/.test(String(registrationId));

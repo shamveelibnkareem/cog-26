@@ -1111,6 +1111,22 @@ export function AdminConsoleClient({
       localStorage.setItem("is_tl_portal_locked", nextStatus ? "true" : "false");
     }
 
+    // Instant client-side broadcast to all active team leader portals
+    try {
+      const lockChannel = supabase.channel("portal-lock-channel");
+      lockChannel.subscribe((status) => {
+        if (status === "SUBSCRIBED") {
+          lockChannel.send({
+            type: "broadcast",
+            event: "lock_change",
+            payload: { isLocked: nextStatus },
+          });
+        }
+      });
+    } catch (bcErr) {
+      console.warn("Client broadcast warning:", bcErr);
+    }
+
     const res = await togglePortalLockServerAction(nextStatus);
 
     if (res.success) {

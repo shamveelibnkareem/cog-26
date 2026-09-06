@@ -3157,11 +3157,7 @@ export function subscribeToPortalLockStatus(onChange: (isLocked: boolean) => voi
   }
 
   const supabase = customClient || createClient();
-  const channelId =
-    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-      ? crypto.randomUUID()
-      : `${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
-  const channelName = `realtime-system-settings-${channelId}`;
+  const channelName = "portal-lock-channel";
 
   const channel = supabase
     .channel(channelName)
@@ -3171,7 +3167,22 @@ export function subscribeToPortalLockStatus(onChange: (isLocked: boolean) => voi
       (payload: any) => {
         const newRow = payload.new as any;
         if (newRow && newRow.setting_key === PORTAL_LOCK_KEY) {
-          const isLocked = newRow.setting_value === "true";
+          const isLocked =
+            String(newRow.setting_value).trim().toLowerCase() === "true" ||
+            newRow.setting_value === true;
+          if (typeof window !== "undefined") {
+            localStorage.setItem(PORTAL_LOCK_KEY, isLocked ? "true" : "false");
+          }
+          onChange(isLocked);
+        }
+      }
+    )
+    .on(
+      "broadcast",
+      { event: "lock_change" },
+      (payload: any) => {
+        if (payload?.payload?.isLocked !== undefined) {
+          const isLocked = Boolean(payload.payload.isLocked);
           if (typeof window !== "undefined") {
             localStorage.setItem(PORTAL_LOCK_KEY, isLocked ? "true" : "false");
           }
@@ -3181,11 +3192,20 @@ export function subscribeToPortalLockStatus(onChange: (isLocked: boolean) => voi
     )
     .subscribe();
 
+  // Active polling fallback every 3 seconds to guarantee strict sync even with network drops
+  const intervalId = setInterval(async () => {
+    try {
+      const isLocked = await fetchPortalLockStatus(supabase);
+      onChange(isLocked);
+    } catch {}
+  }, 3000);
+
   return () => {
+    clearInterval(intervalId);
     try {
       supabase.removeChannel(channel);
     } catch (err) {
-      console.error("Error removing realtime-system-settings channel:", err);
+      console.error("Error removing realtime portal-lock-channel:", err);
     }
   };
 }
