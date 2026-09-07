@@ -1383,10 +1383,10 @@ export default function TeamLeaderPortalPage() {
         )}
 
         {/* Two-Step Workflow Container */}
-        <div className="bg-zinc-950 rounded-2xl border border-zinc-800 p-6 md:p-8 space-y-6 relative overflow-hidden">
+        <div className="bg-zinc-950 rounded-2xl border border-zinc-800 p-6 md:p-8 space-y-6 relative z-20">
           {/* Locked Form Overlay */}
           {isPortalLocked && (
-            <div className="absolute inset-0 z-30 bg-black/80 backdrop-blur-[2px] flex flex-col items-center justify-center p-6 text-center animate-fadeIn">
+            <div className="absolute inset-0 z-30 bg-black/80 backdrop-blur-[2px] flex flex-col items-center justify-center p-6 text-center animate-fadeIn rounded-2xl">
               <div className="bg-zinc-950/95 border border-rose-500/40 rounded-3xl p-6 sm:p-8 max-w-md w-full space-y-4 shadow-2xl">
                 <div className="w-14 h-14 bg-rose-500/10 border border-rose-500/30 rounded-2xl flex items-center justify-center mx-auto text-rose-400">
                   <Lock className="w-7 h-7 animate-pulse" />
@@ -1669,7 +1669,7 @@ export default function TeamLeaderPortalPage() {
                       </div>
 
                       {/* Field 2: Select Individual Events (Multi-Select, Max 9 Total) */}
-                      <div className="space-y-2 relative" ref={comboRef}>
+                      <div className={cn("space-y-2 relative", isComboOpen ? "z-40" : "z-10")} ref={comboRef}>
                         <div className="flex items-center justify-between">
                           <label className="text-xs font-bold text-zinc-300 block font-mono">
                             2. Select Individual Events ({getSectionLabel(assignSection)}) <span className="text-rose-400">*</span>
@@ -1720,8 +1720,8 @@ export default function TeamLeaderPortalPage() {
 
                         {/* Multi-Select ComboBox Dropdown Popover */}
                         {isComboOpen && (
-                          <div className="absolute top-full left-0 mt-2 w-full bg-zinc-950 border border-zinc-800 rounded-xl shadow-2xl z-50 overflow-hidden font-mono">
-                            <div className="p-2 border-b border-zinc-900 flex items-center gap-2">
+                          <div className="absolute top-full left-0 mt-2 w-full bg-zinc-950/98 border border-zinc-700 rounded-xl shadow-[0_25px_60px_-15px_rgba(0,0,0,0.95)] ring-1 ring-white/10 z-50 overflow-hidden font-mono backdrop-blur-2xl animate-in fade-in zoom-in-95 duration-150">
+                            <div className="p-2.5 border-b border-zinc-800 bg-zinc-900/70 flex items-center gap-2">
                               <Search className="w-3.5 h-3.5 text-zinc-400" />
                               <input
                                 type="text"
@@ -1733,14 +1733,14 @@ export default function TeamLeaderPortalPage() {
                               />
                             </div>
 
-                            <div className="p-2 bg-black/60 border-b border-zinc-900 text-[10px] text-zinc-400 flex items-center justify-between">
+                            <div className="p-2.5 bg-black/80 border-b border-zinc-800 text-[10px] text-zinc-400 flex items-center justify-between">
                               <span>Click events to select/unselect</span>
                               <span className="font-bold text-[#86f5f6]">
                                 {candidateExistingIndividualRegs.length + selectedEventIdsForAssign.length}/9 Individual Events Total
                               </span>
                             </div>
 
-                            <div className="max-h-60 overflow-y-auto divide-y divide-zinc-900/60">
+                            <div className="max-h-72 overflow-y-auto divide-y divide-zinc-900/80">
                               {filteredIndividualEventsForCombo.length === 0 ? (
                                 <div className="p-3 text-xs text-zinc-500 text-center">
                                   No individual events match &quot;{comboSearchQuery}&quot; in {getSectionLabel(assignSection)}
@@ -1981,7 +1981,7 @@ export default function TeamLeaderPortalPage() {
                       </div>
 
                       {/* Field 2: Select Candidates for Group Event (Multi-Select, Max = groupSizeLimit) */}
-                      <div className="space-y-2 relative" ref={groupCandidateComboRef}>
+                      <div className={cn("space-y-2 relative", isGroupCandidateComboOpen ? "z-40" : "z-10")} ref={groupCandidateComboRef}>
                         <div className="flex items-center justify-between">
                           <label className="text-xs font-bold text-zinc-300 block font-mono">
                             2. Select Candidates for &quot;{selectedGroupEventObj?.name || 'Group Event'}&quot; <span className="text-rose-400">*</span>
@@ -2035,8 +2035,8 @@ export default function TeamLeaderPortalPage() {
 
                         {/* Dropdown Popover for Group Candidates */}
                         {isGroupCandidateComboOpen && (
-                          <div className="absolute top-full left-0 mt-2 w-full bg-zinc-950 border border-zinc-800 rounded-xl shadow-2xl z-50 overflow-hidden font-mono">
-                            <div className="p-2 border-b border-zinc-900 flex items-center gap-2">
+                          <div className="absolute top-full left-0 mt-2 w-full bg-zinc-950/98 border border-zinc-700 rounded-xl shadow-[0_25px_60px_-15px_rgba(0,0,0,0.95)] ring-1 ring-white/10 z-50 overflow-hidden font-mono backdrop-blur-2xl animate-in fade-in zoom-in-95 duration-150">
+                            <div className="p-2.5 border-b border-zinc-800 bg-zinc-900/70 flex items-center gap-2">
                               <Search className="w-3.5 h-3.5 text-zinc-400" />
                               <input
                                 type="text"
@@ -2048,14 +2048,14 @@ export default function TeamLeaderPortalPage() {
                               />
                             </div>
 
-                            <div className="p-2 bg-black/60 border-b border-zinc-900 text-[10px] text-zinc-400 flex items-center justify-between">
+                            <div className="p-2.5 bg-black/80 border-b border-zinc-800 text-[10px] text-zinc-400 flex items-center justify-between">
                               <span>Select exactly {groupSizeLimit} candidates</span>
                               <span className="font-bold text-[#f5f8a9]">
                                 {selectedGroupCandidateIds.length}/{groupSizeLimit} Selected
                               </span>
                             </div>
 
-                            <div className="max-h-60 overflow-y-auto divide-y divide-zinc-900/60">
+                            <div className="max-h-72 overflow-y-auto divide-y divide-zinc-900/80">
                               {myTeamCandidates
                                 .filter((c) => {
                                   if (!groupCandidateSearchQuery.trim()) return true;
