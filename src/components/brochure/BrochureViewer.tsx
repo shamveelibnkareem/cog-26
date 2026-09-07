@@ -80,89 +80,118 @@ async function loadPdfjsEngine(): Promise<any> {
   });
 }
 
-/* ── Page wrapper (forwardRef required by react-pageflip) ───────────────────── */
+/* ── Page wrapper with realistic paper shadows and spine depth ──────────────── */
 interface PageProps {
   dataUrl: string;
   pageNum: number;
+  totalPages: number;
   width: number;
   height: number;
+  isCover?: boolean;
 }
 
 const PageWrapper = React.forwardRef<HTMLDivElement, PageProps>(
-  ({ dataUrl, pageNum, width, height }, ref) => (
-    <div
-      ref={ref}
-      style={{ width, height }}
-      className="relative overflow-hidden select-none bg-zinc-900 shadow-2xl"
-    >
-      {dataUrl ? (
-        <img
-          src={dataUrl}
-          alt={`Page ${pageNum}`}
-          style={{ width: "100%", height: "100%" }}
-          className="w-full h-full object-fill pointer-events-none"
-          draggable={false}
-        />
-      ) : (
-        <div
-          className="flex flex-col items-center justify-center bg-zinc-900 gap-2"
-          style={{ width, height }}
-        >
-          <div className="w-6 h-6 border-2 border-[#86f5f6]/30 border-t-[#86f5f6] rounded-full animate-spin" />
-          <span className="text-[10px] text-zinc-500 font-mono">
-            Page {pageNum}
-          </span>
-        </div>
-      )}
-    </div>
-  )
+  ({ dataUrl, pageNum, totalPages, width, height, isCover }, ref) => {
+    // Determine if page is on left or right in double-page spread mode
+    // Page 1 is Cover (single right/center), Page 2 is Left, Page 3 is Right, etc.
+    const isLeftPage = !isCover && pageNum % 2 === 0;
+    const isRightPage = !isCover && pageNum % 2 === 1;
+
+    return (
+      <div
+        ref={ref}
+        style={{ width, height }}
+        className="relative overflow-hidden select-none bg-zinc-950 shadow-2xl"
+      >
+        {dataUrl ? (
+          <>
+            <img
+              src={dataUrl}
+              alt={`Brochure Page ${pageNum}`}
+              style={{ width: "100%", height: "100%" }}
+              className="w-full h-full object-fill pointer-events-none"
+              draggable={false}
+            />
+
+            {/* Spine Depth Crease Gradient (Center Fold) */}
+            {isLeftPage && (
+              <div className="absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-black/35 via-black/10 to-transparent pointer-events-none z-10" />
+            )}
+            {isRightPage && (
+              <div className="absolute inset-y-0 left-0 w-8 bg-gradient-to-r from-black/35 via-black/10 to-transparent pointer-events-none z-10" />
+            )}
+
+            {/* Subtle Outer Page Edge Shading */}
+            {isLeftPage && (
+              <div className="absolute inset-y-0 left-0 w-2 bg-gradient-to-r from-black/20 to-transparent pointer-events-none z-10" />
+            )}
+            {isRightPage && (
+              <div className="absolute inset-y-0 right-0 w-2 bg-gradient-to-l from-black/20 to-transparent pointer-events-none z-10" />
+            )}
+
+            {/* Cover Page Special Gloss/Sheen Highlight */}
+            {isCover && (
+              <div className="absolute inset-0 bg-gradient-to-tr from-transparent via-white/[0.03] to-transparent pointer-events-none z-10" />
+            )}
+          </>
+        ) : (
+          <div
+            className="flex flex-col items-center justify-center bg-zinc-900 gap-2.5 h-full w-full"
+            style={{ width, height }}
+          >
+            <div className="w-6 h-6 border-2 border-[#86f5f6]/30 border-t-[#86f5f6] rounded-full animate-spin" />
+            <span className="text-[11px] text-zinc-400 font-mono tracking-wider">
+              {isCover ? "Cover Page" : `Page ${pageNum}`}
+            </span>
+          </div>
+        )}
+      </div>
+    );
+  }
 );
 PageWrapper.displayName = "PageWrapper";
-
-/* ── Blank page — pushes PDF cover to the right side of the first spread ────── */
-interface BlankProps {
-  width: number;
-  height: number;
-}
-
-const BlankPage = React.forwardRef<HTMLDivElement, BlankProps>(
-  ({ width, height }, ref) => (
-    <div
-      ref={ref}
-      style={{ width, height }}
-      className="bg-zinc-950 overflow-hidden select-none shadow-lg"
-    />
-  )
-);
-BlankPage.displayName = "BlankPage";
 
 /* ── Main viewer ─────────────────────────────────────────────────────────────── */
 export default function BrochureViewer() {
   const [pages, setPages] = useState<string[]>([]);
   const [numPages, setNumPages] = useState(0);
-  const [currentPage, setCurrentPage] = useState(1);
+  const [currentPage, setCurrentPage] = useState(0); // 0-indexed page in flipbook
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [scale, setScale] = useState(1);
   const [dims, setDims] = useState({ width: 420, height: 420 });
   const [pageRatio, setPageRatio] = useState(1); // real height/width ratio from PDF
+  const [isMobile, setIsMobile] = useState(false);
 
   const bookRef = useRef<{
-    pageFlip: () => { flipPrev: () => void; flipNext: () => void };
+    pageFlip: () => {
+      flipPrev: () => void;
+      flipNext: () => void;
+      turnToPage: (page: number) => void;
+      getCurrentPageIndex: () => number;
+    };
   } | null>(null);
 
-  /* ── Responsive page dimensions ─────────────────────────────────────────── */
+  /* ── Responsive page dimensions & mobile detection ──────────────────────── */
   const recalcDims = useCallback((ratio: number) => {
     if (typeof window === "undefined") return;
-    const availH = window.innerHeight - 112; // top bar + bottom bar
-    const availW = window.innerWidth - 64; // side breathing room
-    let pw = Math.floor(availW / 2);
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const mobile = vw < 768;
+    setIsMobile(mobile);
+
+    const availH = vh - 120; // top bar + bottom bar padding
+    const availW = mobile ? vw - 32 : vw - 120;
+
+    let pw = mobile ? availW : Math.floor(availW / 2);
     let ph = Math.round(pw * ratio);
+
     if (ph > availH) {
       ph = availH;
       pw = Math.round(ph / ratio);
     }
-    pw = Math.max(160, Math.min(pw, 560));
+
+    pw = Math.max(160, Math.min(pw, mobile ? 520 : 640));
     ph = Math.round(pw * ratio);
     setDims({ width: pw, height: ph });
   }, []);
@@ -203,7 +232,7 @@ export default function BrochureViewer() {
         setIsLoading(false);
 
         // 3. Render pages progressively at high resolution
-        const renderScale = Math.max(2, Math.ceil(900 / nativeVp.width));
+        const renderScale = Math.max(2, Math.ceil(960 / nativeVp.width));
         for (let i = 1; i <= total; i++) {
           if (isCancelled) break;
           const page = await pdf.getPage(i);
@@ -214,7 +243,7 @@ export default function BrochureViewer() {
           const ctx = canvas.getContext("2d");
           if (ctx) {
             await page.render({ canvasContext: ctx, viewport: vp }).promise;
-            slots[i - 1] = canvas.toDataURL("image/jpeg", 0.9);
+            slots[i - 1] = canvas.toDataURL("image/jpeg", 0.92);
             if (!isCancelled) {
               setPages([...slots]);
             }
@@ -236,9 +265,17 @@ export default function BrochureViewer() {
     };
   }, []);
 
-  const onFlip = useCallback((e: { data: number }) => setCurrentPage(e.data + 1), []);
-  const goToPrev = useCallback(() => bookRef.current?.pageFlip().flipPrev(), []);
-  const goToNext = useCallback(() => bookRef.current?.pageFlip().flipNext(), []);
+  const onFlip = useCallback((e: { data: number }) => {
+    setCurrentPage(e.data);
+  }, []);
+
+  const goToPrev = useCallback(() => {
+    bookRef.current?.pageFlip().flipPrev();
+  }, []);
+
+  const goToNext = useCallback(() => {
+    bookRef.current?.pageFlip().flipNext();
+  }, []);
 
   /* ── Keyboard navigation: ← prev page, → next page ─────────────────────── */
   useEffect(() => {
@@ -251,34 +288,53 @@ export default function BrochureViewer() {
   }, [goToPrev, goToNext]);
 
   const zoomIn = () => setScale((s) => Math.min(+(s + 0.2).toFixed(1), 2.0));
-  const zoomOut = () => setScale((s) => Math.max(+(s - 0.2).toFixed(1), 0.4));
+  const zoomOut = () => setScale((s) => Math.max(+(s - 0.2).toFixed(1), 0.5));
+
+  // Determine current page indicator label
+  const getPageIndicatorText = () => {
+    if (numPages === 0) return "-- / --";
+    if (currentPage === 0) return `Cover (Page 1 of ${numPages})`;
+    if (isMobile) return `Page ${currentPage + 1} of ${numPages}`;
+    
+    // Spread view on desktop
+    const leftPage = currentPage;
+    const rightPage = currentPage + 1;
+    if (rightPage <= numPages) {
+      return `Pages ${leftPage}–${rightPage} of ${numPages}`;
+    }
+    return `Page ${leftPage} of ${numPages}`;
+  };
+
+  const isAtFirstPage = currentPage === 0;
+  const isAtLastPage = currentPage >= numPages - 1;
 
   /* ─────────────────────────────────────────────────────────────────────────── */
   return (
-    <div className="fixed inset-0 bg-[#111111] flex flex-col overflow-hidden">
-      {/* ── Top bar ─────────────────────────────────────────────────────────── */}
-      <div className="shrink-0 flex items-center px-4 h-[52px]">
+    <div className="fixed inset-0 bg-[#0c0c0e] flex flex-col overflow-hidden select-none">
+      {/* ── Top Bar: Back button only ───────────────────────────────────────── */}
+      <div className="shrink-0 flex items-center px-4 h-[52px] z-40">
         <Link
           href="/"
-          className="w-9 h-9 rounded-full flex items-center justify-center text-white/50 hover:text-white hover:bg-white/10 transition-all"
+          className="w-10 h-10 rounded-full flex items-center justify-center text-white/60 hover:text-white hover:bg-white/10 active:scale-95 transition-all"
           aria-label="Back to home"
+          title="Back to Home"
         >
           <ArrowLeft className="w-5 h-5" />
         </Link>
       </div>
 
-      {/* ── Main area ───────────────────────────────────────────────────────── */}
-      <div className="flex-1 flex items-center justify-center overflow-hidden relative">
+      {/* ── Main Book Reader Area ───────────────────────────────────────────── */}
+      <div className="flex-1 flex items-center justify-center overflow-hidden relative px-2 sm:px-6">
         {/* Loading Overlay */}
         {isLoading && (
-          <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-5 bg-[#111111]">
+          <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-5 bg-[#0c0c0e]">
             <LoadingSpinner size="xl" color="#86f5f6" trackColor="#27272a" />
             <div className="text-center space-y-1 animate-pulse">
               <h3 className="text-xs font-bold font-mono tracking-widest uppercase text-white">
                 COGNIZIUM 26 • ARENA SYSTEM
               </h3>
               <p className="text-[11px] text-zinc-500 font-mono">
-                Loading Official Festival Brochure...
+                Opening Interactive 3D Brochure...
               </p>
             </div>
           </div>
@@ -286,8 +342,8 @@ export default function BrochureViewer() {
 
         {/* Error State */}
         {!isLoading && loadError && (
-          <div className="flex flex-col items-center gap-4 text-center px-6 z-30">
-            <p className="text-white/50 text-sm">{loadError}</p>
+          <div className="flex flex-col items-center gap-4 text-center px-6 z-30 max-w-md">
+            <p className="text-white/60 text-sm">{loadError}</p>
             <a
               href="/brochure.pdf"
               download
@@ -298,122 +354,147 @@ export default function BrochureViewer() {
           </div>
         )}
 
-        {/* 3D FlipBook Rendering */}
+        {/* Floating Left Page-Turn Button */}
+        {!isLoading && !loadError && (
+          <button
+            onClick={goToPrev}
+            disabled={isAtFirstPage}
+            aria-label="Previous Page"
+            className="absolute left-3 sm:left-6 top-1/2 -translate-y-1/2 z-30 w-11 h-11 sm:w-13 sm:h-13 rounded-full bg-black/60 border border-white/10 hover:border-[#86f5f6]/50 backdrop-blur-md flex items-center justify-center text-white/75 hover:text-[#86f5f6] hover:scale-110 active:scale-95 transition-all shadow-2xl disabled:opacity-0 disabled:pointer-events-none group"
+          >
+            <ChevronLeft className="w-6 h-6 group-hover:-translate-x-0.5 transition-transform" />
+          </button>
+        )}
+
+        {/* Floating Right Page-Turn Button */}
+        {!isLoading && !loadError && (
+          <button
+            onClick={goToNext}
+            disabled={isAtLastPage}
+            aria-label="Next Page"
+            className="absolute right-3 sm:right-6 top-1/2 -translate-y-1/2 z-30 w-11 h-11 sm:w-13 sm:h-13 rounded-full bg-black/60 border border-white/10 hover:border-[#86f5f6]/50 backdrop-blur-md flex items-center justify-center text-white/75 hover:text-[#86f5f6] hover:scale-110 active:scale-95 transition-all shadow-2xl disabled:opacity-0 disabled:pointer-events-none group"
+          >
+            <ChevronRight className="w-6 h-6 group-hover:translate-x-0.5 transition-transform" />
+          </button>
+        )}
+
+        {/* 3D FlipBook Rendering Container */}
         {!isLoading && !loadError && pages.length > 0 && (
           <div
+            className="transition-transform duration-300 ease-out flex items-center justify-center"
             style={{
               transform: `scale(${scale})`,
               transformOrigin: "center center",
-              transition: "transform 0.25s ease",
             }}
           >
-            {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
-            <HTMLFlipBook
-              ref={bookRef as any}
-              width={dims.width}
-              height={dims.height}
-              size="fixed"
-              minWidth={160}
-              maxWidth={dims.width}
-              minHeight={160}
-              maxHeight={dims.height}
-              startPage={0}
-              drawShadow={true}
-              flippingTime={700}
-              usePortrait={false}
-              startZIndex={0}
-              autoSize={false}
-              maxShadowOpacity={0.65}
-              showCover={false}
-              mobileScrollSupport={true}
-              onFlip={onFlip}
-              className=""
-              style={{}}
-              clickEventForward={true}
-              useMouseEvents={true}
-              swipeDistance={30}
-              showPageCorners={true}
-              disableFlipByClick={false}
-            >
-              {/* Blank left page → PDF cover lands on the right */}
-              <BlankPage width={dims.width} height={dims.height} />
-
-              {pages.map((dataUrl, i) => (
-                <PageWrapper
-                  key={`page_${i + 1}`}
-                  dataUrl={dataUrl}
-                  pageNum={i + 1}
-                  width={dims.width}
-                  height={dims.height}
-                />
-              ))}
-            </HTMLFlipBook>
+            <div className="relative p-2 rounded-2xl shadow-[0_30px_90px_rgba(0,0,0,0.95)]">
+              {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+              <HTMLFlipBook
+                ref={bookRef as any}
+                width={dims.width}
+                height={dims.height}
+                size="fixed"
+                minWidth={160}
+                maxWidth={dims.width}
+                minHeight={160}
+                maxHeight={dims.height}
+                startPage={0}
+                drawShadow={true}
+                flippingTime={800}
+                usePortrait={isMobile}
+                startZIndex={0}
+                autoSize={true}
+                maxShadowOpacity={0.8}
+                showCover={true}
+                mobileScrollSupport={true}
+                onFlip={onFlip}
+                className="magazine-flipbook"
+                style={{ margin: "0 auto" }}
+                clickEventForward={true}
+                useMouseEvents={true}
+                swipeDistance={25}
+                showPageCorners={true}
+                disableFlipByClick={false}
+              >
+                {/* Real Book Pages: Child 0 is Cover Page */}
+                {pages.map((dataUrl, i) => (
+                  <PageWrapper
+                    key={`brochure_page_${i + 1}`}
+                    dataUrl={dataUrl}
+                    pageNum={i + 1}
+                    totalPages={numPages}
+                    width={dims.width}
+                    height={dims.height}
+                    isCover={i === 0}
+                  />
+                ))}
+              </HTMLFlipBook>
+            </div>
           </div>
         )}
       </div>
 
-      {/* ── Bottom toolbar ───────────────────────────────────────────────────── */}
+      {/* ── Bottom Floating Toolbar ──────────────────────────────────────────── */}
       {!isLoading && !loadError && (
-        <div className="shrink-0 flex items-center justify-center pb-5 pt-2">
-          <div className="flex items-center gap-0.5 px-3 py-2 rounded-full bg-[#1e1e1e] border border-white/[0.08] shadow-2xl">
+        <div className="shrink-0 flex items-center justify-center pb-5 pt-2 z-40">
+          <div className="flex items-center gap-1 sm:gap-1.5 px-4 py-2.5 rounded-full bg-[#18181c]/90 border border-white/[0.1] backdrop-blur-xl shadow-[0_15px_35px_rgba(0,0,0,0.8)] text-white/80">
+            {/* Previous Page */}
             <ToolBtn
               onClick={goToPrev}
-              disabled={currentPage <= 1}
-              label="Previous page"
+              disabled={isAtFirstPage}
+              label="Previous Page (←)"
             >
               <ChevronLeft className="w-4 h-4" />
             </ToolBtn>
 
-            <span className="px-3 text-white/60 text-xs font-mono min-w-[64px] text-center tabular-nums select-none">
-              {currentPage} / {numPages}
+            {/* Page Indicator */}
+            <span className="px-3.5 text-white/90 text-xs font-mono min-w-[140px] text-center font-bold select-none tracking-wide">
+              {getPageIndicatorText()}
             </span>
 
+            {/* Next Page */}
             <ToolBtn
               onClick={goToNext}
-              disabled={currentPage >= numPages}
-              label="Next page"
+              disabled={isAtLastPage}
+              label="Next Page (→)"
             >
               <ChevronRight className="w-4 h-4" />
             </ToolBtn>
 
             <Divider />
 
-            <ToolBtn label="Thumbnail view">
-              <LayoutGrid className="w-[15px] h-[15px]" />
+            {/* Zoom Out */}
+            <ToolBtn onClick={zoomOut} disabled={scale <= 0.5} label="Zoom Out (-)">
+              <ZoomOut className="w-4 h-4" />
             </ToolBtn>
 
-            <ToolBtn onClick={zoomOut} disabled={scale <= 0.4} label="Zoom out">
-              <ZoomOut className="w-[15px] h-[15px]" />
-            </ToolBtn>
-
-            <ToolBtn onClick={zoomIn} disabled={scale >= 2.0} label="Zoom in">
-              <ZoomIn className="w-[15px] h-[15px]" />
+            {/* Zoom In */}
+            <ToolBtn onClick={zoomIn} disabled={scale >= 2.0} label="Zoom In (+)">
+              <ZoomIn className="w-4 h-4" />
             </ToolBtn>
 
             <Divider />
 
+            {/* Fullscreen in New Tab */}
             <a
               href="/brochure.pdf"
               target="_blank"
               rel="noopener noreferrer"
-              title="Open in new tab"
-              className="w-8 h-8 flex items-center justify-center rounded-full text-white/50 hover:text-white hover:bg-white/10 transition-all"
+              title="Open Raw PDF in Fullscreen"
+              className="w-8 h-8 flex items-center justify-center rounded-full text-white/60 hover:text-white hover:bg-white/10 transition-all"
             >
-              <Maximize2 className="w-[15px] h-[15px]" />
+              <Maximize2 className="w-4 h-4" />
             </a>
 
+            {/* Download */}
             <a
               href="/brochure.pdf"
               download
-              title="Download PDF"
-              className="w-8 h-8 flex items-center justify-center rounded-full text-white/50 hover:text-white hover:bg-white/10 transition-all"
+              title="Download Brochure PDF"
+              className="w-8 h-8 flex items-center justify-center rounded-full text-white/60 hover:text-white hover:bg-white/10 transition-all"
             >
-              <Download className="w-[15px] h-[15px]" />
+              <Download className="w-4 h-4" />
             </a>
-
-            <ToolBtn label="More options">
-              <MoreHorizontal className="w-4 h-4" />
-            </ToolBtn>
           </div>
         </div>
       )}
@@ -439,7 +520,7 @@ function ToolBtn({
       disabled={disabled}
       aria-label={label}
       title={label}
-      className="w-8 h-8 flex items-center justify-center rounded-full text-white/50 hover:text-white hover:bg-white/10 transition-all disabled:opacity-25 disabled:cursor-not-allowed"
+      className="w-8 h-8 flex items-center justify-center rounded-full text-white/70 hover:text-white hover:bg-white/10 active:scale-95 transition-all disabled:opacity-20 disabled:pointer-events-none"
     >
       {children}
     </button>
@@ -447,5 +528,5 @@ function ToolBtn({
 }
 
 function Divider() {
-  return <div className="w-px h-4 bg-white/10 mx-1" />;
+  return <div className="w-px h-4 bg-white/10 mx-1.5" />;
 }

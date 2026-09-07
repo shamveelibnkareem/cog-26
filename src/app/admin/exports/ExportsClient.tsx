@@ -99,6 +99,7 @@ export function ExportsClient({
 
   // Filters State
   const [selectedTeamFilter, setSelectedTeamFilter] = useState<string>("ALL");
+  const [selectedZoneFilter, setSelectedZoneFilter] = useState<string>("ALL");
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<string>("ALL");
   const [searchQuery, setSearchQuery] = useState<string>("");
 
@@ -195,39 +196,138 @@ export function ExportsClient({
     return map;
   }, [teams]);
 
-  // Extract distinct categories & zones for filter dropdown
-  const categoryFilterOptions = useMemo(() => {
-    const categories = new Set<string>();
-    const zones = new Set<string>();
+  // Robust Team-to-Zone Association with case-insensitive handling and dynamic fallback
+  const isTeamInZone = (team: Team | undefined, zoneTarget: string): boolean => {
+    if (!team) return false;
+    const zLower = zoneTarget.toLowerCase().trim();
+    if (zLower === "all") return true;
 
+    const pZones = (team.participating_zones || []).map((z) => String(z).toUpperCase());
+    const tZone = String(team.zone || "").toUpperCase();
+    const name = String(team.name || "").toUpperCase();
+    const code = String(team.code || "").toUpperCase();
+
+    if (zLower.includes("p")) {
+      // P Zone: NABLAX, MATRIX, SCALARX or explicit P_ZONE/PZONE tags
+      return (
+        pZones.some((z) => z.includes("P_ZONE") || z.includes("PZONE")) ||
+        tZone.includes("P") ||
+        name === "NABLAX" ||
+        name === "MATRIX" ||
+        name === "SCALARX" ||
+        code === "NBL" ||
+        code === "MTX" ||
+        code === "SCL"
+      );
+    }
+
+    if (zLower.includes("d")) {
+      // D Zone: Group 1 & Group 2 teams or explicit D_ZONE/DZONE tags
+      return (
+        pZones.some((z) => z.includes("D_ZONE") || z.includes("DZONE")) ||
+        tZone.includes("D") ||
+        name === "NABLAX" ||
+        name === "MATRIX" ||
+        name === "SCALARX" ||
+        name === "RADIPHY" ||
+        name === "DECIPHY" ||
+        name === "LOGIPHY" ||
+        name === "NOMOPHY" ||
+        name === "METRIPHY" ||
+        ["NBL", "MTX", "SCL", "RAD", "DEC", "LOG", "NOM", "MET"].includes(code)
+      );
+    }
+
+    if (zLower.includes("hi")) {
+      // Hi Zone: All 9 teams
+      return true;
+    }
+
+    return true;
+  };
+
+  // Comprehensive Registration-to-Zone check with metadata, exclusion defense, and team fallback
+  const isRegistrationInZone = (
+    reg: EventCandidate,
+    evt: CompetitionEvent | undefined,
+    zoneTarget: string
+  ): boolean => {
+    if (zoneTarget === "ALL") return true;
+    const zLower = zoneTarget.toLowerCase().trim();
+
+    const regSec = String(reg.section || "").toLowerCase().trim();
+    const evtBucket = String(evt?.bucket || "").toLowerCase().trim();
+
+    // 1. Conflict exclusions: if a record is explicitly marked for another specific zone, exclude it
+    if (zLower.includes("p")) {
+      if (
+        (regSec.includes("dzone") || regSec.includes("d_zone") || evtBucket.includes("d_zone")) &&
+        !regSec.includes("p") &&
+        !evtBucket.includes("p")
+      ) {
+        return false;
+      }
+    } else if (zLower.includes("d")) {
+      if (
+        (regSec.includes("pzone") || regSec.includes("p_zone") || evtBucket.includes("p_zone")) &&
+        !regSec.includes("d") &&
+        !evtBucket.includes("d")
+      ) {
+        return false;
+      }
+    }
+
+    // 2. Direct metadata match on registration or event
+    if (zLower.includes("p")) {
+      if (regSec.includes("pzone") || regSec.includes("p_zone") || evtBucket.includes("p_zone")) {
+        return true;
+      }
+    } else if (zLower.includes("d")) {
+      if (regSec.includes("dzone") || regSec.includes("d_zone") || evtBucket.includes("d_zone")) {
+        return true;
+      }
+    } else if (zLower.includes("hi")) {
+      if (regSec.includes("hizone") || regSec.includes("hi_zone") || evtBucket.includes("hi_zone")) {
+        return true;
+      }
+    }
+
+    // 3. Team-to-zone association (Defensive check and dynamic fallback)
+    const team = teamMap.get((reg.team_name || "").trim().toLowerCase());
+    return isTeamInZone(team, zoneTarget);
+  };
+
+  // Dynamically filter teams available in the selected zone
+  const availableTeamsForZone = useMemo(() => {
+    if (selectedZoneFilter === "ALL") return teams;
+    return teams.filter((t) => isTeamInZone(t, selectedZoneFilter));
+  }, [teams, selectedZoneFilter]);
+
+  // If active selected team is not in available teams for this zone, reset to ALL
+  useEffect(() => {
+    if (selectedTeamFilter !== "ALL") {
+      const isStillAvailable = availableTeamsForZone.some(
+        (t) => t.name.trim().toLowerCase() === selectedTeamFilter.trim().toLowerCase()
+      );
+      if (!isStillAvailable) {
+        setSelectedTeamFilter("ALL");
+      }
+    }
+  }, [availableTeamsForZone, selectedTeamFilter]);
+
+  // Distinct zones for zone dropdown
+  const zoneOptions = ["Hi zone", "D zone", "P zone"];
+
+  // Extract distinct categories for category dropdown
+  const categoryOptions = useMemo(() => {
+    const categories = new Set<string>(["Stage", "Off-Stage"]);
     events.forEach((evt) => {
       if (evt.category && evt.category.trim()) {
         categories.add(evt.category.trim());
       }
-      if (evt.bucket) {
-        if (evt.bucket.includes("HI_ZONE") || evt.bucket === "GENERAL") zones.add("Hi zone");
-        if (evt.bucket.includes("D_ZONE")) zones.add("D zone");
-        if (evt.bucket.includes("P_ZONE")) zones.add("P zone");
-      }
     });
-
-    registrations.forEach((reg) => {
-      if (reg.section) {
-        if (reg.section.toLowerCase().includes("hi")) zones.add("Hi zone");
-        if (reg.section.toLowerCase().includes("d")) zones.add("D zone");
-        if (reg.section.toLowerCase().includes("p")) zones.add("P zone");
-      }
-    });
-
-    // Add standard fest categories if not already in set
-    if (!categories.has("Stage")) categories.add("Stage");
-    if (!categories.has("Off-Stage")) categories.add("Off-Stage");
-
-    return {
-      categories: Array.from(categories).sort(),
-      zones: Array.from(zones).sort(),
-    };
-  }, [events, registrations]);
+    return Array.from(categories).sort();
+  }, [events]);
 
   // Master Call List Data Builder with Group Leader Detection & Hierarchy Grouping
   const groupedCallListData: TeamCallListGroup[] = useMemo(() => {
@@ -288,20 +388,17 @@ export function ExportsClient({
         }
       }
 
-      // Category / Zone filter
+      // Zone filter
+      if (selectedZoneFilter !== "ALL") {
+        if (!isRegistrationInZone(reg, evt, selectedZoneFilter)) {
+          return false;
+        }
+      }
+
+      // Category filter
       if (selectedCategoryFilter !== "ALL") {
-        const filterLower = selectedCategoryFilter.toLowerCase();
-        const evtCategory = (evt?.category || "").toLowerCase();
-        const regSection = (reg.section || "").toLowerCase();
-        const evtBucket = (evt?.bucket || "").toLowerCase();
-
-        const matchesCategory = evtCategory === filterLower;
-        const matchesZone =
-          (filterLower.includes("hi") && (regSection.includes("hi") || evtBucket.includes("hi"))) ||
-          (filterLower.includes("d") && (regSection.includes("d") || evtBucket.includes("d"))) ||
-          (filterLower.includes("p") && (regSection.includes("p") || evtBucket.includes("p")));
-
-        if (!matchesCategory && !matchesZone) {
+        const evtCategory = (evt?.category || "").trim().toLowerCase();
+        if (evtCategory !== selectedCategoryFilter.trim().toLowerCase()) {
           return false;
         }
       }
@@ -490,7 +587,9 @@ export function ExportsClient({
   return (
     <div className="min-h-screen bg-[#0a0a0a] text-white flex flex-col font-sans selection:bg-[#86f5f6] selection:text-black print:bg-white print:text-black">
       {/* Embedded Print CSS for pure black-and-white A4 printing with per-team page breaks */}
-      <style jsx global>{`
+      <style
+        dangerouslySetInnerHTML={{
+          __html: `
         @media print {
           @page {
             size: A4 portrait;
@@ -606,7 +705,9 @@ export function ExportsClient({
             font-style: italic !important;
           }
         }
-      `}</style>
+      `,
+        }}
+      />
 
       {/* Official Header Bar (Hidden in Print) */}
       <div className="print:hidden">
@@ -802,7 +903,7 @@ export function ExportsClient({
                 <Filter className="w-3.5 h-3.5 text-[#86f5f6]" /> Report Filtering & Parameters
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 font-mono text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 font-mono text-xs">
                 {/* Filter 1: Select Team */}
                 <div className="space-y-1.5">
                   <label className="text-[11px] font-bold text-zinc-400 uppercase block">
@@ -814,8 +915,8 @@ export function ExportsClient({
                       onChange={(e) => setSelectedTeamFilter(e.target.value)}
                       className="w-full bg-zinc-900 border border-zinc-800 text-zinc-200 rounded-xl px-3.5 py-2.5 text-xs focus:outline-none focus:border-[#86f5f6] transition-all appearance-none cursor-pointer"
                     >
-                      <option value="ALL">All Teams ({teams.length} Teams)</option>
-                      {teams.map((t) => (
+                      <option value="ALL">All Teams ({availableTeamsForZone.length} Teams)</option>
+                      {availableTeamsForZone.map((t) => (
                         <option key={t.id} value={t.name}>
                           {t.name} {t.code ? `(${t.code})` : ""}
                         </option>
@@ -825,10 +926,32 @@ export function ExportsClient({
                   </div>
                 </div>
 
-                {/* Filter 2: Select Category / Zone */}
+                {/* Filter 2: Select Zone */}
                 <div className="space-y-1.5">
                   <label className="text-[11px] font-bold text-zinc-400 uppercase block">
-                    Select Category / Zone
+                    Select Zone
+                  </label>
+                  <div className="relative">
+                    <select
+                      value={selectedZoneFilter}
+                      onChange={(e) => setSelectedZoneFilter(e.target.value)}
+                      className="w-full bg-zinc-900 border border-zinc-800 text-zinc-200 rounded-xl px-3.5 py-2.5 text-xs focus:outline-none focus:border-[#86f5f6] transition-all appearance-none cursor-pointer"
+                    >
+                      <option value="ALL">All Zones</option>
+                      {zoneOptions.map((zone) => (
+                        <option key={zone} value={zone}>
+                          {zone}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown className="w-4 h-4 text-zinc-500 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  </div>
+                </div>
+
+                {/* Filter 3: Select Category */}
+                <div className="space-y-1.5">
+                  <label className="text-[11px] font-bold text-zinc-400 uppercase block">
+                    Select Category
                   </label>
                   <div className="relative">
                     <select
@@ -836,30 +959,19 @@ export function ExportsClient({
                       onChange={(e) => setSelectedCategoryFilter(e.target.value)}
                       className="w-full bg-zinc-900 border border-zinc-800 text-zinc-200 rounded-xl px-3.5 py-2.5 text-xs focus:outline-none focus:border-[#86f5f6] transition-all appearance-none cursor-pointer"
                     >
-                      <option value="ALL">All Categories & Zones</option>
-                      <optgroup label="Event Categories">
-                        {categoryFilterOptions.categories.map((cat) => (
-                          <option key={cat} value={cat}>
-                            {cat}
-                          </option>
-                        ))}
-                      </optgroup>
-                      {categoryFilterOptions.zones.length > 0 && (
-                        <optgroup label="Competition Zones">
-                          {categoryFilterOptions.zones.map((zone) => (
-                            <option key={zone} value={zone}>
-                              {zone}
-                            </option>
-                          ))}
-                        </optgroup>
-                      )}
+                      <option value="ALL">All Categories</option>
+                      {categoryOptions.map((cat) => (
+                        <option key={cat} value={cat}>
+                          {cat}
+                        </option>
+                      ))}
                     </select>
                     <ChevronDown className="w-4 h-4 text-zinc-500 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   </div>
                 </div>
 
-                {/* Filter 3: Quick Search Filter */}
-                <div className="space-y-1.5 sm:col-span-2 lg:col-span-1">
+                {/* Filter 4: Quick Search Filter */}
+                <div className="space-y-1.5">
                   <label className="text-[11px] font-bold text-zinc-400 uppercase block">
                     Search Within Report
                   </label>
@@ -893,6 +1005,11 @@ export function ExportsClient({
                   </span>
 
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-300">
+                    <MapPin className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>Zone: <strong className="text-white">{selectedZoneFilter === "ALL" ? "All Zones" : selectedZoneFilter}</strong></span>
+                  </span>
+
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-300">
                     <Layers className="w-3.5 h-3.5 text-[#f5f8a9]" />
                     <span>Categories: <strong className="text-white">{totalFilteredCategories}</strong></span>
                   </span>
@@ -916,11 +1033,12 @@ export function ExportsClient({
               <FileText className="w-12 h-12 text-zinc-600 mx-auto" />
               <h4 className="text-base font-bold text-zinc-300">No Candidate Registrations Found</h4>
               <p className="text-xs text-zinc-500 max-w-md mx-auto">
-                No registrations matched your active filter criteria (Team: {selectedTeamFilter}, Category: {selectedCategoryFilter}). Try adjusting the dropdown filters above.
+                No registrations matched your active filter criteria (Team: {selectedTeamFilter}, Zone: {selectedZoneFilter}, Category: {selectedCategoryFilter}). Try adjusting the dropdown filters above.
               </p>
               <button
                 onClick={() => {
                   setSelectedTeamFilter("ALL");
+                  setSelectedZoneFilter("ALL");
                   setSelectedCategoryFilter("ALL");
                   setSearchQuery("");
                 }}

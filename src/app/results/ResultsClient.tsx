@@ -15,12 +15,9 @@ interface ResultsClientProps {
 export function ResultsClient({ initialEvents, initialCandidates }: ResultsClientProps) {
   const [events, setEvents] = useState<CompetitionEvent[]>(initialEvents);
   const [candidates, setCandidates] = useState<EventCandidate[]>(initialCandidates);
-  const [selectedCategory, setSelectedCategory] = useState<string>("All");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [posterEvent, setPosterEvent] = useState<CompetitionEvent | null>(null);
   const [selectedDetailEvent, setSelectedDetailEvent] = useState<CompetitionEvent | null>(null);
-
-  const categories = ["All", "Fine Arts", "Digital Media", "Sculpture & Craft", "Sketching"];
 
   useEffect(() => {
     setEvents(initialEvents);
@@ -53,12 +50,11 @@ export function ResultsClient({ initialEvents, initialCandidates }: ResultsClien
 
   const filteredEvents = events
     .filter((evt) => {
-      const matchesCategory = selectedCategory === "All" || evt.category === selectedCategory;
       const matchesSearch =
         evt.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
         (evt.venue && evt.venue.toLowerCase().includes(searchQuery.toLowerCase())) ||
         (evt.category && evt.category.toLowerCase().includes(searchQuery.toLowerCase()));
-      return matchesCategory && matchesSearch;
+      return matchesSearch;
     })
     .sort((a, b) => {
       const isPubA = a.status === "PUBLISHED" || a.publication_status === "published";
@@ -73,12 +69,6 @@ export function ResultsClient({ initialEvents, initialCandidates }: ResultsClien
   const handlePrintPoster = () => {
     window.print();
   };
-
-  // Compute item counts for each category
-  const categoryCounts = categories.reduce<Record<string, number>>((acc, cat) => {
-    acc[cat] = cat === "All" ? events.length : events.filter((e) => e.category === cat).length;
-    return acc;
-  }, {});
 
   return (
     <div className="min-h-screen bg-black text-white flex flex-col selection:bg-[#86f5f6] selection:text-black">
@@ -510,40 +500,9 @@ export function ResultsClient({ initialEvents, initialCandidates }: ResultsClien
           </div>
         </div>
 
-        {/* Category Filters & Search Bar */}
-        <div className="flex flex-col md:flex-row justify-between items-stretch md:items-center gap-4">
-          <div className="flex gap-2 overflow-x-auto pb-2 md:pb-0 scrollbar-none" role="tablist" aria-label="Event categories">
-            {categories.map((cat) => {
-              const count = categoryCounts[cat] ?? 0;
-              const isSelected = selectedCategory === cat;
-              return (
-                <button
-                  key={cat}
-                  role="tab"
-                  aria-selected={isSelected}
-                  onClick={() => setSelectedCategory(cat)}
-                  className={cn(
-                    "min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold font-mono transition-all whitespace-nowrap flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#86f5f6]",
-                    isSelected
-                      ? "bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black shadow-md shadow-[#86f5f6]/10"
-                      : "bg-zinc-950 text-zinc-400 hover:text-white border border-zinc-800 hover:border-zinc-700"
-                  )}
-                >
-                  <span>{cat}</span>
-                  <span
-                    className={cn(
-                      "text-[10px] px-1.5 py-0.5 rounded-full",
-                      isSelected ? "bg-black/20 text-black font-extrabold" : "bg-zinc-900 text-zinc-500"
-                    )}
-                  >
-                    {count}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="relative flex-1 max-w-md">
+        {/* Search Bar */}
+        <div className="flex items-center justify-between gap-4">
+          <div className="relative w-full max-w-md">
             <Search className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
@@ -556,7 +515,7 @@ export function ResultsClient({ initialEvents, initialCandidates }: ResultsClien
               <button
                 onClick={() => setSearchQuery("")}
                 aria-label="Clear search"
-                className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-zinc-500 hover:text-white transition-colors"
+                className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-zinc-500 hover:text-white transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -570,7 +529,7 @@ export function ResultsClient({ initialEvents, initialCandidates }: ResultsClien
             <p className="text-zinc-400 text-sm">
               {searchQuery
                 ? `No competition events found matching "${searchQuery}".`
-                : `No events in "${selectedCategory}".`}
+                : "No competition events found."}
             </p>
             {searchQuery && (
               <button
