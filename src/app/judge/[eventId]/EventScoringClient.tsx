@@ -11,6 +11,7 @@ import {
   lockJudgeSlot,
   releaseJudgeSlot,
   subscribeToEventJudgeUpdates,
+  generateCodeLetters,
 } from "@/lib/supabaseData";
 import { setJudgeSlotStatusAction } from "@/app/actions/judgeActions";
 import {
@@ -459,18 +460,25 @@ export function EventScoringClient({
 
   const isGroupEvent = event?.event_type === "Group" || event?.is_group_event === true;
 
-  // Group candidates if Group Event
+  // Assign distinct Code Letters per sub-group chunk for Group Events and Individual Events
+  const candidatesWithCodeLetters = useMemo(() => {
+    return generateCodeLetters(eventCandidates, event);
+  }, [eventCandidates, event]);
+
+  // Group candidates into distinct sub-groups if Group Event
   const displayCandidates = useMemo(() => {
-    if (!isGroupEvent) return eventCandidates;
+    if (!isGroupEvent) return candidatesWithCodeLetters;
 
-    const teamMap = new Map<string, EventCandidate & { member_count: number; member_ids: string[] }>();
+    const groupMap = new Map<string, EventCandidate & { member_count: number; member_ids: string[] }>();
 
-    eventCandidates.forEach((cand) => {
-      const tName = cand.team_name || "House";
-      const existing = teamMap.get(tName);
+    candidatesWithCodeLetters.forEach((cand) => {
+      // Key by distinct sub-group Code Letter (e.g. "Code A", "Code B", "Code C") or team_name
+      const groupKey = cand.secret_code || cand.team_name || "Group";
+      const existing = groupMap.get(groupKey);
       if (!existing) {
-        teamMap.set(tName, {
+        groupMap.set(groupKey, {
           ...cand,
+          chest_number: cand.chest_number || "Group",
           member_count: 1,
           member_ids: [cand.id, cand.candidate_id].filter(Boolean),
         });
@@ -481,8 +489,8 @@ export function EventScoringClient({
       }
     });
 
-    return Array.from(teamMap.values());
-  }, [eventCandidates, isGroupEvent]);
+    return Array.from(groupMap.values());
+  }, [candidatesWithCodeLetters, isGroupEvent]);
 
   // Load draft score map when activeJudgePanel changes WITHOUT wiping active edits of the same panel
   useEffect(() => {
@@ -613,7 +621,7 @@ export function EventScoringClient({
     if (!event) return;
     setIsSubmitting(true);
 
-    const payload = eventCandidates.map((cand) => {
+    const payload = candidatesWithCodeLetters.map((cand) => {
       const key = cand.id || cand.candidate_id;
       const rawScoreVal = panelDraftScores[key];
       const scoreNum = typeof rawScoreVal === "number" ? rawScoreVal : 0;

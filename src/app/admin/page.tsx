@@ -6,16 +6,18 @@ import {
   fetchCandidates,
   fetchRegistrations,
   fetchPrizeClaims,
+  fetchPortalLockStatus,
 } from "@/lib/supabaseData";
 import { AdminConsoleClient } from "./AdminConsoleClient";
 
 export default async function AdminConsolePage() {
-  const [evtData, teamData, candData, regData, claimData] = await Promise.all([
+  const [evtData, teamData, candData, regData, claimData, isLocked] = await Promise.all([
     fetchEvents(),
     fetchTeams(),
     fetchCandidates(),
     fetchRegistrations(),
     fetchPrizeClaims(),
+    fetchPortalLockStatus(),
   ]);
 
   return (
@@ -25,6 +27,7 @@ export default async function AdminConsolePage() {
       initialCandidates={candData}
       initialRegistrations={regData}
       initialPrizeClaims={claimData}
+      initialPortalLocked={isLocked}
     />
   );
 }

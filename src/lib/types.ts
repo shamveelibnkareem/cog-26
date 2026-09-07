@@ -94,6 +94,7 @@ export interface EventCandidate {
   mark_judge_2?: number | null;
   mark_judge_3?: number | null;
   final_mark?: number | null;
+  created_at?: string;
 }
 
 export interface JudgeScore {

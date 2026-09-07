@@ -81,15 +81,25 @@ export async function togglePortalLockServerAction(
     // 5. Broadcast instant WebSocket notification to all active client portals
     try {
       const channel = adminSupabase.channel("portal-lock-channel");
-      channel.subscribe(async (status) => {
-        if (status === "SUBSCRIBED") {
-          await channel.send({
-            type: "broadcast",
-            event: "lock_change",
-            payload: { isLocked },
-          });
-          adminSupabase.removeChannel(channel);
-        }
+      await new Promise<void>((resolve) => {
+        channel.subscribe(async (status) => {
+          if (status === "SUBSCRIBED") {
+            try {
+              await channel.send({
+                type: "broadcast",
+                event: "lock_change",
+                payload: { isLocked },
+              });
+            } catch (sendErr) {
+              console.warn("[togglePortalLockServerAction] Send error:", sendErr);
+            } finally {
+              adminSupabase.removeChannel(channel);
+              resolve();
+            }
+          }
+        });
+        // Non-blocking timeout guard to prevent hanging server action
+        setTimeout(resolve, 800);
       });
     } catch (bcErr) {
       console.warn("[togglePortalLockServerAction] Broadcast warning:", bcErr);
@@ -100,6 +110,43 @@ export async function togglePortalLockServerAction(
     console.error("[Server Action Exception] Error updating portal lock status:", err);
     return { success: false, error: err?.message || "Unexpected server error" };
   }
+}
+
+/**
+ * Server Action: Fetch Team Leader Portal Lock status from Supabase `system_settings` table.
+ * Secured with Service Role Key to guarantee 100% reliable bypass of RLS or cookie quirks.
+ */
+export async function fetchPortalLockStatusServerAction(): Promise<boolean> {
+  try {
+    const serviceRoleKey =
+      process.env.SUPABASE_SERVICE_ROLE_KEY ||
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
+
+    const adminSupabase = createClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      serviceRoleKey,
+      {
+        auth: {
+          persistSession: false,
+          autoRefreshToken: false,
+        },
+      }
+    );
+
+    const { data, error } = await adminSupabase
+      .from("system_settings")
+      .select("setting_value")
+      .eq("setting_key", PORTAL_LOCK_KEY)
+      .maybeSingle();
+
+    if (!error && data && data.setting_value !== undefined && data.setting_value !== null) {
+      return String(data.setting_value).trim().toLowerCase() === "true" || data.setting_value === true;
+    }
+  } catch (err) {
+    console.error("[Server Action] Error fetching portal lock status:", err);
+  }
+
+  return false;
 }
 
 /**

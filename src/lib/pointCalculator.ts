@@ -456,13 +456,20 @@ export interface IndividualStanding {
   stage: number;
   total: number;
   candidate_id?: string;
+  chest_number?: string;
   badge?: { text: string; colorStyle: string };
+  stageFirstPrizes?: number;
+  offstageFirstPrizes?: number;
 }
 
 /**
  * Calculate individual candidate standings strictly from published Individual competitions.
  * Per the festival rulebook: Group competition points go exclusively to the Team total
  * and MUST NOT be calculated into individual candidate championship profiles.
+ *
+ * Titles:
+ * - Star of the Fest: Highest total points earned exclusively from Stage events (event.category === 'Stage')
+ * - Pen of the Fest: Highest total points earned exclusively from Off-Stage events (event.category === 'Off-Stage')
  *
  * @param registrations All candidate event registrations
  * @param events List of competition events for event_type and venue inspection
@@ -474,10 +481,13 @@ export function calculateIndividualStandings<
     event_id: string;
     candidate_id?: string;
     candidate_name?: string;
+    chest_number?: string;
     team_name?: string;
     points_awarded?: number;
     grade_points?: number;
     position_points?: number;
+    rank?: number | null;
+    place?: string;
     section?: string;
     status?: string;
     publication_status?: string;
@@ -486,6 +496,7 @@ export function calculateIndividualStandings<
     is_group_event?: boolean;
     isGroupEntry?: boolean;
     group_size?: number;
+    category?: string;
   },
   E extends {
     id: string;
@@ -497,6 +508,8 @@ export function calculateIndividualStandings<
     section?: string;
     bucket?: string;
     category?: string;
+    status?: string;
+    publication_status?: string;
   }
 >(
   registrations: T[],
@@ -507,9 +520,22 @@ export function calculateIndividualStandings<
 
   const scorerMap: Record<string, IndividualStanding> = {};
 
-  const publishedRegs = registrations.filter(
-    (r) => r.status === "PUBLISHED" || r.publication_status === "published" || (r.points_awarded || 0) > 0
-  );
+  const publishedRegs = registrations.filter((r) => {
+    const isCandPublished =
+      (r.status?.toUpperCase() === "PUBLISHED" || r.publication_status?.toLowerCase() === "published" || (!r.status && !r.publication_status)) &&
+      (Number(r.points_awarded) || 0) > 0;
+    if (!isCandPublished) return false;
+
+    const evt = eventMap.get(r.event_id);
+    if (evt && (evt.status || evt.publication_status)) {
+      const isEvtPublished =
+        evt.status?.toUpperCase() === "PUBLISHED" ||
+        evt.status?.toLowerCase() === "completed" ||
+        evt.publication_status?.toLowerCase() === "published";
+      if (!isEvtPublished) return false;
+    }
+    return true;
+  });
 
   publishedRegs.forEach((r) => {
     if (!r.candidate_name) return;
@@ -554,38 +580,146 @@ export function calculateIndividualStandings<
         stage: 0,
         total: 0,
         candidate_id: r.candidate_id || "",
+        chest_number: r.chest_number || "",
+        stageFirstPrizes: 0,
+        offstageFirstPrizes: 0,
       };
+    } else if (r.chest_number && !scorerMap[key].chest_number) {
+      scorerMap[key].chest_number = r.chest_number;
     }
 
     const points = Number(r.points_awarded) || 0;
     if (points <= 0) return;
 
-    const isStage = evt
-      ? !((evt.venue || "").toLowerCase().includes("non") ||
-          (evt.venue || "").toLowerCase().includes("off") ||
-          (evt.venue || "").toLowerCase().includes("classroom") ||
-          (evt.name || "").toLowerCase().includes("writing") ||
-          (evt.name || "").toLowerCase().includes("essay") ||
-          (evt.name || "").toLowerCase().includes("quiz") ||
-          (evt.name || "").toLowerCase().includes("drawing") ||
-          (evt.name || "").toLowerCase().includes("painting"))
-      : (((r as any).venue || "").toLowerCase().includes("stage") && !((r as any).venue || "").toLowerCase().includes("non"));
+    // Strict Fest Category classification:
+    // event.category === 'Stage' => Stage event
+    // event.category === 'Off-Stage' => Off-Stage event
+    const rawCat = ((evt?.category || (r as any).category || "")).trim().toLowerCase();
+    let isStage = false;
+    if (rawCat === "stage") {
+      isStage = true;
+    } else if (rawCat === "off-stage" || rawCat === "off stage" || rawCat === "offstage") {
+      isStage = false;
+    } else if (evt) {
+      // Fallback heuristics based on venue and event name
+      const venue = (evt.venue || "").toLowerCase();
+      const name = (evt.name || "").toLowerCase();
+      const isOffstageHeuristic =
+        venue.includes("non") ||
+        venue.includes("off") ||
+        venue.includes("classroom") ||
+        name.includes("writing") ||
+        name.includes("essay") ||
+        name.includes("quiz") ||
+        name.includes("drawing") ||
+        name.includes("painting");
+
+      isStage = !isOffstageHeuristic;
+    } else {
+      const venue = (((r as any).venue || "")).toLowerCase();
+      isStage = venue.includes("stage") && !venue.includes("non");
+    }
+
+    // Check if this performance was a 1st prize
+    const isFirstPrize =
+      r.rank === 1 ||
+      (r as any).place === "1st" ||
+      (r as any).place === "First" ||
+      (r as any).place === "1" ||
+      (typeof r.position_points === "number" && r.position_points >= 5);
 
     if (isStage) {
       scorerMap[key].stage += points;
+      if (isFirstPrize) {
+        scorerMap[key].stageFirstPrizes = (scorerMap[key].stageFirstPrizes || 0) + 1;
+      }
     } else {
       scorerMap[key].offstage += points;
+      if (isFirstPrize) {
+        scorerMap[key].offstageFirstPrizes = (scorerMap[key].offstageFirstPrizes || 0) + 1;
+      }
     }
     scorerMap[key].total += points;
   });
 
-  const calculatedList = Object.values(scorerMap).sort((a, b) => b.total - a.total);
+  // 1. Determine "Star of the Fest" strictly from Stage events (highest stage points)
+  const stageCandidates = Object.values(scorerMap)
+    .filter((c) => c.stage > 0)
+    .sort((a, b) => {
+      // Primary: Highest stage points
+      if (b.stage !== a.stage) return b.stage - a.stage;
+      // Tie-breaker: Highest number of 1st prizes in Stage events
+      const b1st = b.stageFirstPrizes || 0;
+      const a1st = a.stageFirstPrizes || 0;
+      if (b1st !== a1st) return b1st - a1st;
+      // Secondary fallback: Total overall points
+      return b.total - a.total;
+    });
 
-  if (calculatedList.length > 0) {
-    if (calculatedList[0]) calculatedList[0].badge = { text: "Vocal of the Fest", colorStyle: "bg-rose-500/20 text-rose-300 border-rose-500/40" };
-    if (calculatedList[1]) calculatedList[1].badge = { text: "Pen of the Fest", colorStyle: "bg-zinc-800 text-zinc-200 border-zinc-700" };
-    if (calculatedList[2]) calculatedList[2].badge = { text: "Star of Cognizium", colorStyle: "bg-[#86f5f6]/20 text-[#86f5f6] border-[#86f5f6]/40" };
+  const starWinnerKeys = new Set<string>();
+  if (stageCandidates.length > 0) {
+    const topStagePts = stageCandidates[0].stage;
+    const topStage1st = stageCandidates[0].stageFirstPrizes || 0;
+    // Candidates who tie on top stage points AND top stage 1st prizes share the title
+    stageCandidates
+      .filter((c) => c.stage === topStagePts && (c.stageFirstPrizes || 0) === topStage1st)
+      .forEach((c) => starWinnerKeys.add(c.candidate_id || c.name));
   }
+
+  // 2. Determine "Pen of the Fest" strictly from Off-Stage events (highest off-stage points)
+  const offStageCandidates = Object.values(scorerMap)
+    .filter((c) => c.offstage > 0)
+    .sort((a, b) => {
+      // Primary: Highest off-stage points
+      if (b.offstage !== a.offstage) return b.offstage - a.offstage;
+      // Tie-breaker: Highest number of 1st prizes in Off-Stage events
+      const b1st = b.offstageFirstPrizes || 0;
+      const a1st = a.offstageFirstPrizes || 0;
+      if (b1st !== a1st) return b1st - a1st;
+      // Secondary fallback: Total overall points
+      return b.total - a.total;
+    });
+
+  const penWinnerKeys = new Set<string>();
+  if (offStageCandidates.length > 0) {
+    const topOffPts = offStageCandidates[0].offstage;
+    const topOff1st = offStageCandidates[0].offstageFirstPrizes || 0;
+    // Candidates who tie on top offstage points AND top offstage 1st prizes share the title
+    offStageCandidates
+      .filter((c) => c.offstage === topOffPts && (c.offstageFirstPrizes || 0) === topOff1st)
+      .forEach((c) => penWinnerKeys.add(c.candidate_id || c.name));
+  }
+
+  // 3. Overall standings sorted by Total Points (descending)
+  const calculatedList = Object.values(scorerMap).sort((a, b) => {
+    if (b.total !== a.total) return b.total - a.total;
+    if (b.stage !== a.stage) return b.stage - a.stage;
+    return b.offstage - a.offstage;
+  });
+
+  // 4. Assign badges according to fest titles
+  calculatedList.forEach((cand) => {
+    const key = cand.candidate_id || cand.name;
+    const isStar = starWinnerKeys.has(key);
+    const isPen = penWinnerKeys.has(key);
+
+    if (isStar && isPen) {
+      cand.badge = {
+        text: "Star & Pen of the Fest",
+        colorStyle: "bg-gradient-to-r from-[#86f5f6]/20 to-[#f5f8a9]/20 text-[#86f5f6] border-[#86f5f6]/40",
+      };
+    } else if (isStar) {
+      cand.badge = {
+        text: starWinnerKeys.size > 1 ? "Star of the Fest (Shared)" : "Star of the Fest",
+        colorStyle: "bg-[#86f5f6]/20 text-[#86f5f6] border-[#86f5f6]/40",
+      };
+    } else if (isPen) {
+      cand.badge = {
+        text: penWinnerKeys.size > 1 ? "Pen of the Fest (Shared)" : "Pen of the Fest",
+        colorStyle: "bg-[#f5f8a9]/20 text-[#f5f8a9] border-[#f5f8a9]/40",
+      };
+    }
+  });
 
   return calculatedList;
 }

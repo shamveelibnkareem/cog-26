@@ -20,10 +20,12 @@ import {
   ShieldCheck,
   Layers,
   TrendingUp,
+  Clock,
 } from "lucide-react";
 import dynamic from "next/dynamic";
 import { cn } from "@/lib/utils";
 import { fetchTeams, fetchRegistrations, fetchEvents } from "@/lib/supabaseData";
+import { calculateTeamTotalsFromCandidates } from "@/lib/pointCalculator";
 
 const CheckResultsModal = dynamic(
   () => import("@/components/ui/CheckResultsModal").then((mod) => mod.CheckResultsModal),
@@ -41,12 +43,11 @@ const AstrolabeRadar = dynamic(
 );
 
 const DEFAULT_TICKER_MESSAGES = [
-  "NABLAX LEADS OVERALL CHAMPIONSHIP WITH 122 POINTS",
-  "SCALARX & MATRIX IN TIGHT RACE FOR TOP CHAMPIONSHIP TITLE",
-  "DECIPHY LEADS HI ZONE INTER CAMPUS LEADERBOARD WITH 84 PTS",
-  "NOMOPHY TOPS D ZONE CAMPUS STANDINGS WITH 68 PTS",
+  "COGNIZIUM 2026: INTER-CAMPUS & REGIONAL ARTS FESTIVAL",
+  "LIVE EVENT SCORING ACTIVE ACROSS ALL 3 COMPETITION ZONES",
+  "OFFICIAL COMPETITION STANDINGS WILL UPDATE AS RESULTS ARE PUBLISHED",
   "STUDENT DIGITAL ENTRY QR PASSES READY IN PARTICIPANT PORTAL",
-  "LIVE EVENT SCORING ACTIVE ACROSS ALL 3 COMPETITION ZONES"
+  "AWAITING OFFICIAL SCORECARD RELEASES FROM SCRUTINY COMMITTEE"
 ];
 
 export default function Home() {
@@ -94,8 +95,19 @@ export default function Home() {
         }
 
         if (teams && teams.length > 0) {
+          const publishedRegs = (regs || []).filter(
+            (r) =>
+              (r.status === "PUBLISHED" || r.publication_status === "published") &&
+              (Number(r.points_awarded) || 0) > 0
+          );
+          const publishedEvts = (evts || []).filter(
+            (e) => e.status === "PUBLISHED" || e.publication_status === "published"
+          );
+
+          const teamTotalsMap = calculateTeamTotalsFromCandidates(publishedRegs, publishedEvts);
+
           const processedTeams = teams.map((team) => {
-            const teamRegs = (regs || []).filter(
+            const teamRegs = publishedRegs.filter(
               (r) =>
                 (r.team_name && r.team_name.trim().toLowerCase() === team.name.trim().toLowerCase()) ||
                 (r.team_name && r.team_name.trim().toLowerCase() === team.code.trim().toLowerCase())
@@ -105,11 +117,19 @@ export default function Home() {
             const goldCount = uniqueGoldEvents.size;
             const silverCount = uniqueSilverEvents.size;
 
+            const calculatedTotal = teamTotalsMap.get(team.name)?.total;
+            const finalScore =
+              typeof calculatedTotal === "number" && calculatedTotal > 0
+                ? calculatedTotal
+                : typeof team.published_score === "number"
+                ? team.published_score
+                : (team.total_points || 0);
+
             return {
               id: team.id,
               name: team.name,
               code: team.code || team.name.substring(0, 3).toUpperCase(),
-              total_points: typeof team.published_score === "number" ? team.published_score : (team.total_points || 0),
+              total_points: finalScore,
               gold_count: Math.max(team.gold_count || 0, goldCount),
               silver_count: Math.max(team.silver_count || 0, silverCount),
               color_hex: team.color_hex || "#86f5f6",
@@ -124,29 +144,30 @@ export default function Home() {
           const third = sorted[2];
 
           const liveMsgs: string[] = [];
-          if (leader) {
+          if (leader && leader.total_points > 0) {
             liveMsgs.push(`${leader.name.toUpperCase()} LEADS OVERALL CHAMPIONSHIP WITH ${leader.total_points} POINTS`);
           }
-          if (second && third) {
+          if (second && third && second.total_points > 0 && third.total_points > 0) {
             liveMsgs.push(`${second.name.toUpperCase()} (${second.total_points} PTS) & ${third.name.toUpperCase()} (${third.total_points} PTS) IN TIGHT RACE FOR TOP CHAMPIONSHIP TITLE`);
           }
 
           const hiZoneCampusLeader = [...teams]
-            .filter((t) => t.zone_points?.HI_ZONE_CAMPUS)
+            .filter((t) => (t.zone_points?.HI_ZONE_CAMPUS || 0) > 0)
             .sort((a, b) => (b.zone_points?.HI_ZONE_CAMPUS || 0) - (a.zone_points?.HI_ZONE_CAMPUS || 0))[0];
-          if (hiZoneCampusLeader) {
+          if (hiZoneCampusLeader && (hiZoneCampusLeader.zone_points?.HI_ZONE_CAMPUS || 0) > 0) {
             liveMsgs.push(`${hiZoneCampusLeader.name.toUpperCase()} LEADS HI ZONE CAMPUS LEADERBOARD WITH ${hiZoneCampusLeader.zone_points.HI_ZONE_CAMPUS} PTS`);
           }
 
           const dZoneLeader = [...teams]
-            .filter((t) => t.zone_points?.D_ZONE)
+            .filter((t) => (t.zone_points?.D_ZONE || 0) > 0)
             .sort((a, b) => (b.zone_points?.D_ZONE || 0) - (a.zone_points?.D_ZONE || 0))[0];
-          if (dZoneLeader) {
+          if (dZoneLeader && (dZoneLeader.zone_points?.D_ZONE || 0) > 0) {
             liveMsgs.push(`${dZoneLeader.name.toUpperCase()} TOPS D ZONE CAMPUS STANDINGS WITH ${dZoneLeader.zone_points.D_ZONE} PTS`);
           }
 
           liveMsgs.push("STUDENT DIGITAL ENTRY QR PASSES READY IN PARTICIPANT PORTAL");
           liveMsgs.push("LIVE EVENT SCORING ACTIVE ACROSS ALL 3 COMPETITION ZONES");
+          liveMsgs.push("OFFICIAL COMPETITION STANDINGS WILL UPDATE AS RESULTS ARE PUBLISHED");
 
           if (liveMsgs.length > 0) {
             setTickerMessages(liveMsgs);
@@ -605,129 +626,129 @@ export default function Home() {
         </div>
 
         {/* Top 3 Teams Leaderboard Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {topTeams.length === 0 ? (
-            // Fallback Empty State if database has no scores yet
-            [1, 2, 3].map((placeNum) => (
-              <div
-                key={placeNum}
-                className="p-6 sm:p-8 rounded-2xl bg-zinc-950/80 border border-white/[0.08] space-y-6"
-              >
-                <div className="flex justify-between items-center font-mono">
-                  <span className="text-xs font-bold text-zinc-500 uppercase tracking-widest">
-                    TEAM CODE: ---
+        {(() => {
+          const hasPublishedScores = topTeams.length > 0 && topTeams.some((t) => t.total_points > 0);
+
+          if (!hasPublishedScores) {
+            return (
+              <div className="p-10 sm:p-14 rounded-2xl bg-zinc-950/80 border border-white/[0.08] text-center space-y-5">
+                <div className="w-16 h-16 rounded-2xl bg-zinc-900 border border-white/[0.08] flex items-center justify-center mx-auto text-[#86f5f6] shadow-inner">
+                  <Clock className="w-8 h-8 animate-pulse text-[#86f5f6]" />
+                </div>
+                <div className="space-y-2 max-w-lg mx-auto">
+                  <span className="text-xs font-mono font-bold uppercase tracking-widest text-[#86f5f6] block">
+                    Competition Arena Active
                   </span>
-                  <span className="text-xs font-bold text-zinc-500">
-                    {placeNum === 1 ? "1ST PLACE" : placeNum === 2 ? "2ND PLACE" : "3RD PLACE"}
-                  </span>
-                </div>
-
-                <div>
-                  <h3 className="text-3xl font-black text-zinc-600">---</h3>
-                </div>
-
-                <div className="py-4 border-y border-white/[0.06] flex justify-between items-center font-mono">
-                  <div>
-                    <span className="text-xs text-zinc-500 block uppercase font-sans">Total Points</span>
-                    <span className="text-4xl font-extrabold text-zinc-600">
-                      0 <span className="text-xs font-sans text-zinc-500">pts</span>
-                    </span>
-                  </div>
-                  <div className="flex gap-2 text-xs font-bold text-zinc-500">
-                    <span className="px-2 py-1 bg-zinc-900 rounded border border-zinc-800">0 Gold</span>
-                    <span className="px-2 py-1 bg-zinc-900 rounded border border-zinc-800">0 Silver</span>
-                  </div>
-                </div>
-
-                <p className="text-xs text-zinc-500">
-                  Official competition standings will update as live results are published.
-                </p>
-              </div>
-            ))
-          ) : (
-            topTeams.map((team, idx) => {
-              const rankNum = idx + 1;
-              const rankLabel = rankNum === 1 ? "1ST PLACE" : rankNum === 2 ? "2ND PLACE" : "3RD PLACE";
-              const isFirst = rankNum === 1;
-              const isSecond = rankNum === 2;
-
-              const accentColor = isFirst ? "#86f5f6" : isSecond ? "#f5f8a9" : "#ffffff";
-              const borderClass = isFirst
-                ? "border-[#86f5f6]/50 bg-gradient-to-b from-[#86f5f6]/5 to-zinc-950/90"
-                : isSecond
-                ? "border-[#f5f8a9]/40 bg-gradient-to-b from-[#f5f8a9]/5 to-zinc-950/90"
-                : "border-white/[0.08] bg-zinc-950/90";
-
-              return (
-                <motion.div
-                  key={team.id || team.name}
-                  initial={{ opacity: 0, y: 20 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.5, delay: 0.1 * rankNum, ease: "easeOut" }}
-                  viewport={{ once: true, margin: "0px" }}
-                  className={cn(
-                    "p-6 sm:p-8 rounded-2xl border relative overflow-hidden space-y-6 transition-all hover:scale-[1.01]",
-                    borderClass
-                  )}
-                >
-                  <div className="flex justify-between items-center font-mono">
-                    <span className="text-xs font-bold uppercase tracking-widest" style={{ color: accentColor }}>
-                      CODE: {team.code || team.name.slice(0, 3).toUpperCase()}
-                    </span>
-                    <span
-                      className={cn(
-                        "px-2.5 py-0.5 rounded-lg text-xs font-bold font-mono",
-                        isFirst
-                          ? "bg-[#86f5f6]/15 text-[#86f5f6] border border-[#86f5f6]/30"
-                          : isSecond
-                          ? "bg-[#f5f8a9]/15 text-[#f5f8a9] border border-[#f5f8a9]/30"
-                          : "bg-zinc-800/80 text-zinc-300 border border-zinc-700"
-                      )}
-                    >
-                      {rankLabel}
-                    </span>
-                  </div>
-
-                  <div>
-                    <h3 className="text-3xl font-black text-white tracking-tight">{team.name}</h3>
-                  </div>
-
-                  <div className="py-4 border-y border-white/[0.06] flex justify-between items-center font-mono">
-                    <div>
-                      <span className="text-xs text-zinc-400 block uppercase font-sans font-medium">Total Points</span>
-                      <span className="text-4xl font-extrabold" style={{ color: accentColor }}>
-                        {team.total_points} <span className="text-xs font-sans text-zinc-400">pts</span>
-                      </span>
-                    </div>
-                    <div className="flex gap-2 text-xs font-bold font-mono">
-                      <span
-                        className="px-2.5 py-1 rounded-lg border"
-                        style={{
-                          backgroundColor: `${accentColor}12`,
-                          color: accentColor,
-                          borderColor: `${accentColor}35`,
-                        }}
-                      >
-                        {team.gold_count} Gold
-                      </span>
-                      <span className="px-2.5 py-1 bg-zinc-900 text-zinc-300 rounded-lg border border-zinc-800">
-                        {team.silver_count} Silver
-                      </span>
-                    </div>
-                  </div>
-
-                  <p className="text-xs text-zinc-400 font-light leading-relaxed">
-                    {rankNum === 1
-                      ? "Leading overall championship standings across all competition zones."
-                      : rankNum === 2
-                      ? "Chasing 1st place in fine arts, off-stage, and stage categories."
-                      : "Strong performance on the overall Cognizium 26 leaderboard."}
+                  <h3 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
+                    Results will be published soon
+                  </h3>
+                  <p className="text-xs sm:text-sm text-zinc-400 font-light leading-relaxed">
+                    Official championship standings and medal counts are awaiting final evaluation from event judges. Live scores will appear here in real-time as competition scorecards are approved.
                   </p>
-                </motion.div>
-              );
-            })
-          )}
-        </div>
+                </div>
+                <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
+                  <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-zinc-900 border border-white/[0.08] text-xs text-zinc-300 font-mono">
+                    <span className="w-2 h-2 rounded-full bg-[#86f5f6] animate-pulse" />
+                    <span>Live Event Scoring Underway</span>
+                  </span>
+                  <Link
+                    href="/results"
+                    className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.1] text-xs text-zinc-300 hover:text-white font-mono transition-colors min-h-[36px]"
+                  >
+                    <span>View Event Scorecard Directory</span>
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </Link>
+                </div>
+              </div>
+            );
+          }
+
+          return (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              {topTeams.map((team, idx) => {
+                const rankNum = idx + 1;
+                const rankLabel = rankNum === 1 ? "1ST PLACE" : rankNum === 2 ? "2ND PLACE" : "3RD PLACE";
+                const isFirst = rankNum === 1;
+                const isSecond = rankNum === 2;
+
+                const accentColor = isFirst ? "#86f5f6" : isSecond ? "#f5f8a9" : "#ffffff";
+                const borderClass = isFirst
+                  ? "border-[#86f5f6]/50 bg-gradient-to-b from-[#86f5f6]/5 to-zinc-950/90"
+                  : isSecond
+                  ? "border-[#f5f8a9]/40 bg-gradient-to-b from-[#f5f8a9]/5 to-zinc-950/90"
+                  : "border-white/[0.08] bg-zinc-950/90";
+
+                return (
+                  <motion.div
+                    key={team.id || team.name}
+                    initial={{ opacity: 0, y: 20 }}
+                    whileInView={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.5, delay: 0.1 * rankNum, ease: "easeOut" }}
+                    viewport={{ once: true, margin: "0px" }}
+                    className={cn(
+                      "p-6 sm:p-8 rounded-2xl border relative overflow-hidden space-y-6 transition-all hover:scale-[1.01]",
+                      borderClass
+                    )}
+                  >
+                    <div className="flex justify-between items-center font-mono">
+                      <span className="text-xs font-bold uppercase tracking-widest" style={{ color: accentColor }}>
+                        CODE: {team.code || team.name.slice(0, 3).toUpperCase()}
+                      </span>
+                      <span
+                        className={cn(
+                          "px-2.5 py-0.5 rounded-lg text-xs font-bold font-mono",
+                          isFirst
+                            ? "bg-[#86f5f6]/15 text-[#86f5f6] border border-[#86f5f6]/30"
+                            : isSecond
+                            ? "bg-[#f5f8a9]/15 text-[#f5f8a9] border border-[#f5f8a9]/30"
+                            : "bg-zinc-800/80 text-zinc-300 border border-zinc-700"
+                        )}
+                      >
+                        {rankLabel}
+                      </span>
+                    </div>
+
+                    <div>
+                      <h3 className="text-3xl font-black text-white tracking-tight">{team.name}</h3>
+                    </div>
+
+                    <div className="py-4 border-y border-white/[0.06] flex justify-between items-center font-mono">
+                      <div>
+                        <span className="text-xs text-zinc-400 block uppercase font-sans font-medium">Total Points</span>
+                        <span className="text-4xl font-extrabold" style={{ color: accentColor }}>
+                          {team.total_points} <span className="text-xs font-sans text-zinc-400">pts</span>
+                        </span>
+                      </div>
+                      <div className="flex gap-2 text-xs font-bold font-mono">
+                        <span
+                          className="px-2.5 py-1 rounded-lg border"
+                          style={{
+                            backgroundColor: `${accentColor}12`,
+                            color: accentColor,
+                            borderColor: `${accentColor}35`,
+                          }}
+                        >
+                          {team.gold_count} Gold
+                        </span>
+                        <span className="px-2.5 py-1 bg-zinc-900 text-zinc-300 rounded-lg border border-zinc-800">
+                          {team.silver_count} Silver
+                        </span>
+                      </div>
+                    </div>
+
+                    <p className="text-xs text-zinc-400 font-light leading-relaxed">
+                      {rankNum === 1
+                        ? "Leading overall championship standings across all competition zones."
+                        : rankNum === 2
+                        ? "Chasing 1st place in fine arts, off-stage, and stage categories."
+                        : "Strong performance on the overall Cognizium 26 leaderboard."}
+                    </p>
+                  </motion.div>
+                );
+              })}
+            </div>
+          );
+        })()}
 
         {/* Relocated CTA Button Wrapper */}
         <div className="pt-10 sm:pt-14 mt-4 flex justify-start w-full">

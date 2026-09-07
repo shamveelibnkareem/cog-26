@@ -403,29 +403,64 @@ export function CheckResultsModal({ isOpen, onClose }: CheckResultsModalProps) {
             )
           ) : (
             /* Overall Team Standings Tab */
-            <div className="space-y-3 font-mono">
-              {sortedTeams.map((team, idx) => (
-                <div
-                  key={team.id}
-                  className="p-4 bg-zinc-950 border border-zinc-800 rounded-xl flex items-center justify-between gap-4"
-                >
-                  <div className="flex items-center gap-3">
-                    <span className="w-8 h-8 rounded-lg bg-zinc-900 border border-zinc-800 flex items-center justify-center text-xs font-bold text-zinc-300">
-                      #{idx + 1}
-                    </span>
-                    <div>
-                      <h4 className="font-bold text-white text-base">{team.name}</h4>
-                      <span className="text-xs text-zinc-400">Team Code: {team.code}</span>
+            (() => {
+              const hasScores = sortedTeams.length > 0 && sortedTeams.some((t) => (t.total_points || 0) > 0);
+
+              if (sortedTeams.length === 0) {
+                return (
+                  <div className="py-16 text-center text-zinc-500 text-sm font-mono border border-dashed border-zinc-900 rounded-2xl p-8">
+                    No team records found.
+                  </div>
+                );
+              }
+
+              if (!hasScores) {
+                return (
+                  <div className="py-12 text-center space-y-4 font-mono border border-dashed border-zinc-900 rounded-2xl p-6">
+                    <Trophy className="w-10 h-10 text-zinc-600 mx-auto" />
+                    <div className="space-y-1">
+                      <h4 className="font-bold text-white text-sm">Results will be published soon</h4>
+                      <p className="text-xs text-zinc-500 max-w-sm mx-auto font-sans">
+                        Awaiting final scores. Team standings will update in real-time as competition results are officially published.
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
+                      {sortedTeams.map((t) => (
+                        <span key={t.id} className="px-2.5 py-1 rounded-lg bg-zinc-950 border border-zinc-800 text-xs text-zinc-400">
+                          {t.name}
+                        </span>
+                      ))}
                     </div>
                   </div>
+                );
+              }
 
-                  <div className="text-right">
-                    <span className="text-[10px] text-zinc-500 uppercase block font-bold">Total Points</span>
-                    <span className="text-xl font-black text-[#86f5f6]">{team.total_points || 0} Pts</span>
-                  </div>
+              return (
+                <div className="space-y-3 font-mono">
+                  {sortedTeams.map((team, idx) => (
+                    <div
+                      key={team.id}
+                      className="p-4 bg-zinc-950 border border-zinc-800 rounded-xl flex items-center justify-between gap-4"
+                    >
+                      <div className="flex items-center gap-3">
+                        <span className="w-8 h-8 rounded-lg bg-zinc-900 border border-zinc-800 flex items-center justify-center text-xs font-bold text-zinc-300">
+                          #{idx + 1}
+                        </span>
+                        <div>
+                          <h4 className="font-bold text-white text-base">{team.name}</h4>
+                          <span className="text-xs text-zinc-400">Team Code: {team.code}</span>
+                        </div>
+                      </div>
+
+                      <div className="text-right">
+                        <span className="text-[10px] text-zinc-500 uppercase block font-bold">Total Points</span>
+                        <span className="text-xl font-black text-[#86f5f6]">{team.total_points || 0} Pts</span>
+                      </div>
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
+              );
+            })()
           )}
         </div>
 

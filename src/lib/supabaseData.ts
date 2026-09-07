@@ -2,6 +2,7 @@ import { createClient as createBrowserSupabaseClient } from "@/lib/supabase/clie
 import { createClient as createClientNative } from "@supabase/supabase-js";
 import {
   togglePortalLockServerAction,
+  fetchPortalLockStatusServerAction,
   saveLastPublishedTelemetryAction,
   fetchLastPublishedTelemetryAction,
 } from "@/app/actions/adminActions";
@@ -69,15 +70,15 @@ export function toUUID(id?: string): string {
 
 // Initial fallback seeds used solely for initial Supabase Postgres table seeding
 const INITIAL_SEED_TEAMS: Team[] = [
-  { id: "team-nablax", name: "NABLAX", code: "NBL", houseCode: "NBL", passcode: "nablax@245", team_index: 1, color_hex: "#3B82F6", logo_symbol: "NBL", zone: "HI_ZONE", participating_zones: ["HI_ZONE_CAMPUS", "D_ZONE", "P_ZONE"], zone_points: { HI_ZONE_CAMPUS: 45, HI_ZONE_INTER: 0, D_ZONE: 42, P_ZONE: 35 }, total_points: 122, gold_count: 5, silver_count: 4, bronze_count: 3 },
-  { id: "team-matrix", name: "MATRIX", code: "MTX", houseCode: "MTX", passcode: "matrix@134", team_index: 2, color_hex: "#10B981", logo_symbol: "MTX", zone: "HI_ZONE", participating_zones: ["HI_ZONE_CAMPUS", "D_ZONE", "P_ZONE"], zone_points: { HI_ZONE_CAMPUS: 40, HI_ZONE_INTER: 0, D_ZONE: 38, P_ZONE: 38 }, total_points: 116, gold_count: 4, silver_count: 4, bronze_count: 3 },
-  { id: "team-scalarx", name: "SCALARX", code: "SCL", houseCode: "SCL", passcode: "scalarx@173", team_index: 3, color_hex: "#EF4444", logo_symbol: "SCL", zone: "HI_ZONE", participating_zones: ["HI_ZONE_CAMPUS", "D_ZONE", "P_ZONE"], zone_points: { HI_ZONE_CAMPUS: 42, HI_ZONE_INTER: 0, D_ZONE: 35, P_ZONE: 40 }, total_points: 117, gold_count: 4, silver_count: 5, bronze_count: 2 },
-  { id: "team-deciphy", name: "DECIPHY", code: "DEC", houseCode: "DEC", passcode: "deciphy@156", team_index: 4, color_hex: "#EC4899", logo_symbol: "DEC", zone: "HI_ZONE", participating_zones: ["HI_ZONE_INTER"], zone_points: { HI_ZONE_CAMPUS: 0, HI_ZONE_INTER: 48, D_ZONE: 0, P_ZONE: 0 }, total_points: 48, gold_count: 2, silver_count: 2, bronze_count: 1 },
-  { id: "team-axiophy", name: "AXIOPHY", code: "AXI", houseCode: "AXI", passcode: "axiophy@194", team_index: 5, color_hex: "#F59E0B", logo_symbol: "AXI", zone: "HI_ZONE", participating_zones: ["HI_ZONE_INTER"], zone_points: { HI_ZONE_CAMPUS: 0, HI_ZONE_INTER: 44, D_ZONE: 0, P_ZONE: 0 }, total_points: 44, gold_count: 2, silver_count: 1, bronze_count: 2 },
-  { id: "team-radiphy", name: "RADIPHY", code: "RAD", houseCode: "RAD", passcode: "radiphy@209", team_index: 6, color_hex: "#06B6D4", logo_symbol: "RAD", zone: "HI_ZONE", participating_zones: ["HI_ZONE_INTER"], zone_points: { HI_ZONE_CAMPUS: 0, HI_ZONE_INTER: 36, D_ZONE: 0, P_ZONE: 0 }, total_points: 36, gold_count: 1, silver_count: 2, bronze_count: 1 },
-  { id: "team-nomophy", name: "NOMOPHY", code: "NOM", houseCode: "NOM", passcode: "nomophy@859", team_index: 1, color_hex: "#34D399", logo_symbol: "NOM", zone: "D_ZONE", participating_zones: ["D_ZONE"], zone_points: { HI_ZONE_CAMPUS: 0, HI_ZONE_INTER: 0, D_ZONE: 36, P_ZONE: 0 }, total_points: 36, gold_count: 1, silver_count: 2, bronze_count: 1 },
-  { id: "team-logiphy", name: "LOGIPHY", code: "LOG", houseCode: "LOG", passcode: "logiphy@430", team_index: 2, color_hex: "#FBBF24", logo_symbol: "LOG", zone: "D_ZONE", participating_zones: ["D_ZONE"], zone_points: { HI_ZONE_CAMPUS: 0, HI_ZONE_INTER: 0, D_ZONE: 30, P_ZONE: 0 }, total_points: 30, gold_count: 1, silver_count: 1, bronze_count: 1 },
-  { id: "team-metriphy", name: "METRIPHY", code: "MET", houseCode: "MET", passcode: "metriphy@296", team_index: 3, color_hex: "#A78BFA", logo_symbol: "MET", zone: "D_ZONE", participating_zones: ["D_ZONE"], zone_points: { HI_ZONE_CAMPUS: 0, HI_ZONE_INTER: 0, D_ZONE: 26, P_ZONE: 0 }, total_points: 26, gold_count: 0, silver_count: 1, bronze_count: 2 }
+  { id: "team-nablax", name: "NABLAX", code: "NBL", houseCode: "NBL", passcode: "nablax@245", team_index: 1, color_hex: "#3B82F6", logo_symbol: "NBL", zone: "HI_ZONE", participating_zones: ["HI_ZONE_CAMPUS", "D_ZONE", "P_ZONE"], zone_points: { HI_ZONE_CAMPUS: 0, HI_ZONE_INTER: 0, D_ZONE: 0, P_ZONE: 0 }, total_points: 0, gold_count: 0, silver_count: 0, bronze_count: 0 },
+  { id: "team-matrix", name: "MATRIX", code: "MTX", houseCode: "MTX", passcode: "matrix@134", team_index: 2, color_hex: "#10B981", logo_symbol: "MTX", zone: "HI_ZONE", participating_zones: ["HI_ZONE_CAMPUS", "D_ZONE", "P_ZONE"], zone_points: { HI_ZONE_CAMPUS: 0, HI_ZONE_INTER: 0, D_ZONE: 0, P_ZONE: 0 }, total_points: 0, gold_count: 0, silver_count: 0, bronze_count: 0 },
+  { id: "team-scalarx", name: "SCALARX", code: "SCL", houseCode: "SCL", passcode: "scalarx@173", team_index: 3, color_hex: "#EF4444", logo_symbol: "SCL", zone: "HI_ZONE", participating_zones: ["HI_ZONE_CAMPUS", "D_ZONE", "P_ZONE"], zone_points: { HI_ZONE_CAMPUS: 0, HI_ZONE_INTER: 0, D_ZONE: 0, P_ZONE: 0 }, total_points: 0, gold_count: 0, silver_count: 0, bronze_count: 0 },
+  { id: "team-deciphy", name: "DECIPHY", code: "DEC", houseCode: "DEC", passcode: "deciphy@156", team_index: 4, color_hex: "#EC4899", logo_symbol: "DEC", zone: "HI_ZONE", participating_zones: ["HI_ZONE_INTER"], zone_points: { HI_ZONE_CAMPUS: 0, HI_ZONE_INTER: 0, D_ZONE: 0, P_ZONE: 0 }, total_points: 0, gold_count: 0, silver_count: 0, bronze_count: 0 },
+  { id: "team-axiophy", name: "AXIOPHY", code: "AXI", houseCode: "AXI", passcode: "axiophy@194", team_index: 5, color_hex: "#F59E0B", logo_symbol: "AXI", zone: "HI_ZONE", participating_zones: ["HI_ZONE_INTER"], zone_points: { HI_ZONE_CAMPUS: 0, HI_ZONE_INTER: 0, D_ZONE: 0, P_ZONE: 0 }, total_points: 0, gold_count: 0, silver_count: 0, bronze_count: 0 },
+  { id: "team-radiphy", name: "RADIPHY", code: "RAD", houseCode: "RAD", passcode: "radiphy@209", team_index: 6, color_hex: "#06B6D4", logo_symbol: "RAD", zone: "HI_ZONE", participating_zones: ["HI_ZONE_INTER"], zone_points: { HI_ZONE_CAMPUS: 0, HI_ZONE_INTER: 0, D_ZONE: 0, P_ZONE: 0 }, total_points: 0, gold_count: 0, silver_count: 0, bronze_count: 0 },
+  { id: "team-nomophy", name: "NOMOPHY", code: "NOM", houseCode: "NOM", passcode: "nomophy@859", team_index: 1, color_hex: "#34D399", logo_symbol: "NOM", zone: "D_ZONE", participating_zones: ["D_ZONE"], zone_points: { HI_ZONE_CAMPUS: 0, HI_ZONE_INTER: 0, D_ZONE: 0, P_ZONE: 0 }, total_points: 0, gold_count: 0, silver_count: 0, bronze_count: 0 },
+  { id: "team-logiphy", name: "LOGIPHY", code: "LOG", houseCode: "LOG", passcode: "logiphy@430", team_index: 2, color_hex: "#FBBF24", logo_symbol: "LOG", zone: "D_ZONE", participating_zones: ["D_ZONE"], zone_points: { HI_ZONE_CAMPUS: 0, HI_ZONE_INTER: 0, D_ZONE: 0, P_ZONE: 0 }, total_points: 0, gold_count: 0, silver_count: 0, bronze_count: 0 },
+  { id: "team-metriphy", name: "METRIPHY", code: "MET", houseCode: "MET", passcode: "metriphy@296", team_index: 3, color_hex: "#A78BFA", logo_symbol: "MET", zone: "D_ZONE", participating_zones: ["D_ZONE"], zone_points: { HI_ZONE_CAMPUS: 0, HI_ZONE_INTER: 0, D_ZONE: 0, P_ZONE: 0 }, total_points: 0, gold_count: 0, silver_count: 0, bronze_count: 0 }
 ];
 
 const INITIAL_SEED_EVENTS: CompetitionEvent[] = [
@@ -156,10 +157,123 @@ export function getSecretCodeLetter(index: number): string {
 }
 
 /**
+ * Generates and assigns sequential blind judging Code Letters (Code A, Code B, ...)
+ * to candidates. For group events that allow multiple groups per team (e.g. Quiz with 2 groups),
+ * candidates of the same team are sorted chronologically by `created_at` timestamp and chunked by `group_size`.
+ * Each sub-group across all teams is assigned a distinct sequential Code Letter in chronological order.
+ * Falls back gracefully for standard events (where a team only has 1 group) or individual events.
+ */
+export function generateCodeLetters<T extends Partial<EventCandidate>>(
+  candidates: T[],
+  event?: { event_type?: string; is_group_event?: boolean; group_size?: number | string | null } | null
+): T[] {
+  if (!candidates || candidates.length === 0) return [];
+
+  const isGroup = event ? (event.event_type === "Group" || event.is_group_event === true) : false;
+  const groupSize = event?.group_size != null ? Math.max(1, Number(event.group_size)) : (isGroup ? 2 : 1);
+
+  // If Individual Event (groupSize === 1 or not a group event)
+  if (!isGroup || groupSize <= 1) {
+    const sorted = [...candidates].sort((a, b) => {
+      const tA = (a as any).created_at ? new Date((a as any).created_at).getTime() : 0;
+      const tB = (b as any).created_at ? new Date((b as any).created_at).getTime() : 0;
+      if (tA !== tB) return tA - tB;
+      return (a.chest_number || a.id || "").localeCompare(b.chest_number || b.id || "");
+    });
+
+    return sorted.map((cand, idx) => ({
+      ...cand,
+      secret_code: getSecretCodeLetter(idx),
+    }));
+  }
+
+  // Group Event: Sub-grouping by team and timestamp chunking
+  // 1. Group candidates by team_name
+  const teamMap = new Map<string, T[]>();
+  candidates.forEach((cand) => {
+    const teamKey = (cand.team_name || "Independent").trim().toLowerCase();
+    if (!teamMap.has(teamKey)) {
+      teamMap.set(teamKey, []);
+    }
+    teamMap.get(teamKey)!.push(cand);
+  });
+
+  // 2. Within each team, sort candidates chronologically by created_at and chunk by group_size
+  interface SubGroup {
+    teamName: string;
+    teamColor?: string;
+    candidates: T[];
+    earliestTimestamp: number;
+    fallbackKey: string;
+  }
+
+  const allSubGroups: SubGroup[] = [];
+
+  teamMap.forEach((teamCands, teamKey) => {
+    // Sort chronologically (to maintain the order in which the Team Leader submitted them)
+    teamCands.sort((a, b) => {
+      const tA = (a as any).created_at ? new Date((a as any).created_at).getTime() : 0;
+      const tB = (b as any).created_at ? new Date((b as any).created_at).getTime() : 0;
+      if (tA !== tB) return tA - tB;
+      return (a.chest_number || a.id || "").localeCompare(b.chest_number || b.id || "");
+    });
+
+    // Chunk into sub-groups of size `groupSize`
+    for (let i = 0; i < teamCands.length; i += groupSize) {
+      const chunk = teamCands.slice(i, i + groupSize);
+      let earliest = Infinity;
+      chunk.forEach((c) => {
+        const time = (c as any).created_at ? new Date((c as any).created_at).getTime() : 0;
+        if (time > 0 && time < earliest) {
+          earliest = time;
+        }
+      });
+      if (earliest === Infinity) earliest = 0;
+
+      allSubGroups.push({
+        teamName: chunk[0]?.team_name || teamKey,
+        teamColor: chunk[0]?.team_color,
+        candidates: chunk,
+        earliestTimestamp: earliest,
+        fallbackKey: `${teamKey}_chunk_${i}`,
+      });
+    }
+  });
+
+  // 3. Sort all sub-groups globally across all teams by earliestTimestamp
+  allSubGroups.sort((a, b) => {
+    if (a.earliestTimestamp !== b.earliestTimestamp && a.earliestTimestamp > 0 && b.earliestTimestamp > 0) {
+      return a.earliestTimestamp - b.earliestTimestamp;
+    }
+    if (a.earliestTimestamp > 0 && b.earliestTimestamp === 0) return -1;
+    if (a.earliestTimestamp === 0 && b.earliestTimestamp > 0) return 1;
+    return a.fallbackKey.localeCompare(b.fallbackKey);
+  });
+
+  // 4. Assign unique sequential Code Letter (Code A, Code B, ...) to each sub-group
+  const resultMap = new Map<string, T>();
+
+  allSubGroups.forEach((subGroup, subGroupIdx) => {
+    const assignedCode = getSecretCodeLetter(subGroupIdx);
+    subGroup.candidates.forEach((cand) => {
+      const key = cand.id || cand.candidate_id || (cand.chest_number ? `${cand.chest_number}_${cand.event_id}` : Math.random().toString());
+      resultMap.set(key, {
+        ...cand,
+        secret_code: assignedCode,
+      });
+    });
+  });
+
+  // Return candidates in original order with assigned secret_code
+  return candidates.map((c) => {
+    const key = c.id || c.candidate_id || (c.chest_number ? `${c.chest_number}_${c.event_id}` : "");
+    return resultMap.get(key) || c;
+  });
+}
+
+/**
  * Helper to get or assign secret_code during registration or check-in.
- * For Group events: verifies if any other candidate from the SAME team has already been checked into or assigned a code for this specific event.
- * If yes, reuses their existing secret_code. If no, generates the next available code letter.
- * For Individual events: each candidate gets a unique code letter.
+ * Supports sub-group chunking for group events allowing multiple groups per team.
  */
 export async function getOrAssignSecretCode(
   supabase: any,
@@ -174,27 +288,36 @@ export async function getOrAssignSecretCode(
   try {
     const { data: evt } = await supabase
       .from("events")
-      .select("event_type, is_group_event")
+      .select("event_type, is_group_event, group_size")
       .eq("id", eventId)
       .maybeSingle();
 
     const isGroupEvent = evt?.event_type === "Group" || evt?.is_group_event === true;
+    const groupSize = evt?.group_size != null ? Math.max(1, Number(evt.group_size)) : (isGroupEvent ? 2 : 1);
 
     if (isGroupEvent && teamName) {
-      // Check if any teammate from the same team in this event already has a secret_code
+      // Find existing teammates from the same team in this event, sorted chronologically
       const { data: teamTeammates } = await supabase
         .from("event_candidates")
-        .select("secret_code")
+        .select("secret_code, created_at")
         .eq("event_id", eventId)
         .ilike("team_name", teamName.trim())
-        .not("secret_code", "is", null)
-        .limit(1);
+        .order("created_at", { ascending: true });
 
-      if (teamTeammates && teamTeammates.length > 0 && teamTeammates[0].secret_code) {
-        return teamTeammates[0].secret_code;
+      const count = teamTeammates ? teamTeammates.length : 0;
+      const subGroupIndex = Math.floor(count / groupSize);
+      const firstMemberInSubGroupIndex = subGroupIndex * groupSize;
+
+      // If a teammate from the SAME sub-group chunk already has a secret_code, reuse it
+      if (teamTeammates && count > firstMemberInSubGroupIndex) {
+        const leaderOfSubGroup = teamTeammates[firstMemberInSubGroupIndex];
+        if (leaderOfSubGroup?.secret_code) {
+          return leaderOfSubGroup.secret_code;
+        }
       }
 
-      // If no teammate has a code yet, count distinct group secret_codes in this event
+      // Otherwise, this is the first candidate of a new sub-group
+      // Count distinct secret_codes already assigned in this event
       const { data: allRegs } = await supabase
         .from("event_candidates")
         .select("secret_code")
@@ -381,41 +504,35 @@ export async function fetchRegistrations(): Promise<EventCandidate[]> {
     });
 
     const finalRegs = Array.from(seenMap.values());
-    const eventCountMap = new Map<string, number>();
-    const teamGroupCodeMap = new Map<string, string>(); // `${eventId}::${teamName}` -> secretCode
 
-    // Collect existing team secret codes saved in DB per team for Group events
+    // Fetch event configurations to accurately identify group events and group_size
+    let eventMap = new Map<string, any>();
+    try {
+      const { data: eventsList } = await supabase
+        .from("events")
+        .select("id, event_type, is_group_event, group_size");
+      if (eventsList && eventsList.length > 0) {
+        eventMap = new Map(eventsList.map((e: any) => [e.id, e]));
+      }
+    } catch {}
+
+    // Group candidates per event and assign distinct sub-group code letters
+    const regsByEvent = new Map<string, EventCandidate[]>();
     finalRegs.forEach((reg) => {
-      if (reg.team_name && reg.secret_code) {
-        const teamKey = `${reg.event_id}::${reg.team_name.trim().toLowerCase()}`;
-        if (!teamGroupCodeMap.has(teamKey)) {
-          teamGroupCodeMap.set(teamKey, reg.secret_code);
-        }
+      if (!regsByEvent.has(reg.event_id)) {
+        regsByEvent.set(reg.event_id, []);
       }
+      regsByEvent.get(reg.event_id)!.push(reg);
     });
 
-    return finalRegs.map((reg) => {
-      const evtId = reg.event_id;
-      const teamKey = reg.team_name ? `${evtId}::${reg.team_name.trim().toLowerCase()}` : "";
-
-      let secretCode = reg.secret_code;
-
-      if (!secretCode && teamKey && teamGroupCodeMap.has(teamKey)) {
-        secretCode = teamGroupCodeMap.get(teamKey);
-      }
-
-      if (!secretCode) {
-        const idx = eventCountMap.get(evtId) || 0;
-        eventCountMap.set(evtId, idx + 1);
-        secretCode = getSecretCodeLetter(idx);
-        if (teamKey) teamGroupCodeMap.set(teamKey, secretCode);
-      }
-
-      return {
-        ...reg,
-        secret_code: secretCode,
-      };
+    const processedRegs: EventCandidate[] = [];
+    regsByEvent.forEach((eventCands, evtId) => {
+      const evt = eventMap.get(evtId);
+      const withCodes = generateCodeLetters(eventCands, evt);
+      processedRegs.push(...withCodes);
     });
+
+    return processedRegs;
   } catch (err: any) {
     console.error(
       "Unexpected error fetching registrations:",
@@ -920,63 +1037,70 @@ export async function fetchCertificates(): Promise<Certificate[]> {
 }
 
 /**
- * Fetch prize claims from Supabase `prize_claims` table or derive from top candidates.
+ * Fetch prize claims strictly from Supabase `prize_claims` table.
+ * Force Clean: Returns an absolute empty array `[]` if the database table is empty.
+ * Absolutely no mock fallbacks, synthetic candidates, or derived arrays.
  */
 export async function fetchPrizeClaims(): Promise<PrizeClaim[]> {
   if (!isSupabaseConfigured()) {
-    const registrations = await fetchRegistrations();
-    const topRegs = registrations.filter((r) => r.points_awarded > 0);
-
-    return topRegs.map((r, idx) => ({
-      id: `prize-${idx + 1}`,
-      candidate_id: r.candidate_id,
-      candidate_name: r.candidate_name,
-      chest_number: r.chest_number || "COG4011",
-      team_name: r.team_name,
-      team_color: r.team_color,
-      total_points: r.points_awarded * 3 + 10,
-      prize_tier: r.rank === 1 ? "Gold Champion Cup (25+ Pts)" : "Silver Star (20+ Pts)",
-      status: r.rank === 1 ? "Achieved" : "Claimed",
-      updated_at: new Date().toISOString(),
-    }));
+    return [];
   }
 
   try {
     const supabase = createClient();
-    const { data, error } = await supabase.from("prize_claims").select("*");
-    if (error || !data || data.length === 0) {
-      const registrations = await fetchRegistrations();
-      const topRegs = registrations.filter((r) => r.points_awarded > 0);
+    const { data, error } = await supabase
+      .from("prize_claims")
+      .select("*")
+      .order("updated_at", { ascending: false });
 
-      return topRegs.map((r, idx) => ({
-        id: `prize-${idx + 1}`,
-        candidate_id: r.candidate_id,
-        candidate_name: r.candidate_name,
-        chest_number: r.chest_number || "COG4011",
-        team_name: r.team_name,
-        team_color: r.team_color,
-        total_points: r.points_awarded * 3 + 10,
-        prize_tier: r.rank === 1 ? "Gold Champion Cup (25+ Pts)" : "Silver Star (20+ Pts)",
-        status: r.rank === 1 ? "Achieved" : "Claimed",
-        updated_at: new Date().toISOString(),
-      }));
+    if (error || !data || data.length === 0) {
+      return [];
     }
 
     return data.map((item: any) => ({
-      id: item.id,
-      candidate_id: item.candidate_id,
-      candidate_name: item.candidate_name,
-      chest_number: item.chest_number || "COG4011",
-      team_name: item.team_name,
-      team_color: item.team_color,
-      total_points: item.total_points || 0,
-      prize_tier: item.prize_tier || "Achievement Award",
-      status: item.status as "Achieved" | "Claimed",
+      id: String(item.id),
+      candidate_id: item.candidate_id || item.id,
+      candidate_name: item.candidate_name || "Candidate",
+      chest_number: item.chest_number || "",
+      team_name: item.team_name || "Team",
+      team_color: item.team_color || "#3B82F6",
+      total_points: Number(item.total_points) || 0,
+      prize_tier: item.prize_tier || "Bronze Medalist (15+ Pts)",
+      status: (item.status as "Pending" | "Achieved" | "Claimed") || "Pending",
       updated_at: item.updated_at || new Date().toISOString(),
     }));
   } catch (err) {
     console.error("Error fetching prize claims from Supabase:", err);
     return [];
+  }
+}
+
+/**
+ * Force Clean: Completely purge/delete all prize claims from Supabase `prize_claims` table.
+ * Ensures a 100% clean slate for production.
+ */
+export async function truncatePrizeClaims(): Promise<boolean> {
+  if (!isSupabaseConfigured()) return true;
+
+  try {
+    const supabase = createClient();
+    const { error } = await supabase
+      .from("prize_claims")
+      .delete()
+      .neq("id", "00000000-0000-0000-0000-000000000000");
+
+    if (error) {
+      console.warn("Direct delete on prize_claims failed, attempting reset_prize_claims RPC:", error);
+      const { error: rpcErr } = await supabase.rpc("reset_prize_claims");
+      if (rpcErr) {
+        console.error("Failed to reset prize_claims via RPC:", rpcErr);
+        return false;
+      }
+    }
+    return true;
+  } catch (err) {
+    console.error("Error truncating prize claims:", err);
+    return false;
   }
 }
 
@@ -992,14 +1116,14 @@ export async function insertPrizeClaim(claim: Partial<PrizeClaim>): Promise<bool
 
     const payload: Record<string, any> = {
       id: validId,
-      candidate_id: claim.candidate_id || "cand-1",
+      candidate_id: claim.candidate_id || "",
       candidate_name: claim.candidate_name || "Candidate",
-      chest_number: claim.chest_number || "COG4011",
-      team_name: claim.team_name || "House",
+      chest_number: claim.chest_number || "",
+      team_name: claim.team_name || "Team",
       team_color: claim.team_color || "#3B82F6",
-      total_points: claim.total_points || 0,
-      prize_tier: claim.prize_tier || "Gold Champion Cup (25+ Pts)",
-      status: claim.status || "Achieved",
+      total_points: Number(claim.total_points) || 0,
+      prize_tier: claim.prize_tier || "Bronze Medalist (15+ Pts)",
+      status: claim.status || "Pending",
       updated_at: claim.updated_at || new Date().toISOString(),
     };
 
@@ -1294,19 +1418,30 @@ export async function updateEventStatus(eventId: string, status: 'pending' | 'li
 /**
  * Update checkin status for candidate in Supabase.
  */
-export async function updateCheckinStatus(candidateId: string, eventId: string, status: 'checked_in' | 'pending' = 'checked_in'): Promise<boolean> {
+export async function updateCheckinStatus(
+  candidateId: string,
+  eventId: string,
+  status: 'checked_in' | 'pending' = 'checked_in',
+  registrationId?: string
+): Promise<boolean> {
   if (!isSupabaseConfigured()) return true;
 
   try {
     const supabase = createClient();
 
     // Query candidate details to check existing team_name and secret_code
-    const { data: currentReg } = await supabase
+    let query = supabase
       .from("event_candidates")
       .select("*")
-      .eq("candidate_id", candidateId)
-      .eq("event_id", eventId)
-      .maybeSingle();
+      .eq("event_id", eventId);
+
+    if (registrationId) {
+      query = query.eq("id", registrationId);
+    } else {
+      query = query.eq("candidate_id", candidateId);
+    }
+
+    const { data: currentReg } = await query.maybeSingle();
 
     let secretCode = currentReg?.secret_code;
     if (status === "checked_in" && currentReg) {
@@ -1322,26 +1457,55 @@ export async function updateCheckinStatus(candidateId: string, eventId: string, 
       updatePayload.secret_code = secretCode;
     }
 
-    const { error } = await supabase
+    let updateQuery = supabase
       .from("event_candidates")
       .update(updatePayload)
-      .eq("candidate_id", candidateId)
       .eq("event_id", eventId);
+
+    if (registrationId) {
+      updateQuery = updateQuery.eq("id", registrationId);
+    } else {
+      updateQuery = updateQuery.eq("candidate_id", candidateId);
+    }
+
+    const { error } = await updateQuery;
 
     if (error) {
       console.error("Failed to update checkin status:", error);
       return false;
     }
 
-    // If Group Event, ensure all teammates in this event share the same secret_code
+    // If Group Event, ensure teammates in the same sub-group chunk share the same secret_code
     if (status === "checked_in" && currentReg?.team_name && secretCode) {
-      const { data: evt } = await supabase.from("events").select("event_type, is_group_event").eq("id", eventId).maybeSingle();
+      const { data: evt } = await supabase
+        .from("events")
+        .select("event_type, is_group_event, group_size")
+        .eq("id", eventId)
+        .maybeSingle();
+
       if (evt?.event_type === "Group" || evt?.is_group_event === true) {
-        await supabase
+        const groupSize = evt.group_size != null ? Math.max(1, Number(evt.group_size)) : 2;
+        const { data: teamRegs } = await supabase
           .from("event_candidates")
-          .update({ secret_code: secretCode })
+          .select("id, created_at")
           .eq("event_id", eventId)
-          .ilike("team_name", currentReg.team_name.trim());
+          .ilike("team_name", currentReg.team_name.trim())
+          .order("created_at", { ascending: true });
+
+        if (teamRegs && teamRegs.length > 0) {
+          const currentIdx = teamRegs.findIndex((r: any) => r.id === currentReg.id);
+          if (currentIdx !== -1) {
+            const subGroupIdx = Math.floor(currentIdx / groupSize);
+            const subGroupMemberIds = teamRegs
+              .slice(subGroupIdx * groupSize, (subGroupIdx + 1) * groupSize)
+              .map((r: any) => r.id);
+
+            await supabase
+              .from("event_candidates")
+              .update({ secret_code: secretCode })
+              .in("id", subGroupMemberIds);
+          }
+        }
       }
     }
 
@@ -1504,15 +1668,37 @@ export async function verifyAndCheckinCandidate(
         };
       }
 
-      // Sync secret_code to all teammates for Group events
+      // Sync secret_code to teammates in the same sub-group chunk for Group events
       if (secretCode && matchingReg.team_name) {
-        const { data: evt } = await supabase.from("events").select("event_type, is_group_event").eq("id", matchingReg.event_id).maybeSingle();
+        const { data: evt } = await supabase
+          .from("events")
+          .select("event_type, is_group_event, group_size")
+          .eq("id", matchingReg.event_id)
+          .maybeSingle();
+
         if (evt?.event_type === "Group" || evt?.is_group_event === true) {
-          await supabase
+          const groupSize = evt.group_size != null ? Math.max(1, Number(evt.group_size)) : 2;
+          const { data: teamRegs } = await supabase
             .from("event_candidates")
-            .update({ secret_code: secretCode })
+            .select("id, created_at")
             .eq("event_id", matchingReg.event_id)
-            .ilike("team_name", matchingReg.team_name.trim());
+            .ilike("team_name", matchingReg.team_name.trim())
+            .order("created_at", { ascending: true });
+
+          if (teamRegs && teamRegs.length > 0) {
+            const currentIdx = teamRegs.findIndex((r: any) => r.id === matchingReg.id);
+            if (currentIdx !== -1) {
+              const subGroupIdx = Math.floor(currentIdx / groupSize);
+              const subGroupMemberIds = teamRegs
+                .slice(subGroupIdx * groupSize, (subGroupIdx + 1) * groupSize)
+                .map((r: any) => r.id);
+
+              await supabase
+                .from("event_candidates")
+                .update({ secret_code: secretCode })
+                .in("id", subGroupMemberIds);
+            }
+          }
         }
       }
 
@@ -2643,7 +2829,7 @@ export async function publishEventResults(
           await insertPrizeClaim({
             candidate_id: winner.candidate_id,
             candidate_name: reg.candidate_name,
-            chest_number: reg.chest_number || "COG4011",
+            chest_number: reg.chest_number || "",
             team_name: reg.team_name,
             team_color: reg.team_color,
             total_points: winner.points_awarded,
@@ -2654,6 +2840,37 @@ export async function publishEventResults(
         }
       }
     }
+
+    // 4. Auto-recalculate & sync public leaderboard points across all PUBLISHED events
+    try {
+      const { data: allPubCandidates } = await supabase
+        .from("event_candidates")
+        .select("event_id, candidate_id, team_name, points_awarded, section, status, publication_status")
+        .or("publication_status.eq.published,status.eq.PUBLISHED");
+
+      const { data: allPubEvents } = await supabase
+        .from("events")
+        .select("id, event_type, is_group_event, group_size, section, bucket, category")
+        .or("publication_status.eq.published,status.eq.PUBLISHED");
+
+      const teamTotalsMap = calculateTeamTotalsFromCandidates(allPubCandidates || [], allPubEvents || []);
+
+      const { data: allTeams } = await supabase.from("teams").select("id, name, zone_points");
+      if (allTeams) {
+        for (const teamRow of allTeams) {
+          const totals = teamTotalsMap.get(teamRow.name) || { total: 0, hizone: 0, pzone: 0, dzone: 0 };
+          const updatedZp = {
+            HI_ZONE_CAMPUS: totals.hizone,
+            P_ZONE: totals.pzone,
+            D_ZONE: totals.dzone,
+          };
+          await updateTeamPoints(teamRow.id, totals.total, undefined, undefined, undefined, updatedZp, totals.total);
+        }
+      }
+    } catch (recalcErr) {
+      console.warn("Non-blocking warning: Failed to sync team points on event publish:", recalcErr);
+    }
+
     return true;
   } catch (err: any) {
     console.error("Error publishing event results:", err?.message || err);
@@ -3113,6 +3330,17 @@ export async function fetchPortalLockStatus(customClient?: any): Promise<boolean
     } catch (err) {
       console.error("Error fetching portal lock status from Supabase:", err);
     }
+
+    // High-reliability Server Action fallback (bypasses browser RLS / network quirks)
+    try {
+      const serverLocked = await fetchPortalLockStatusServerAction();
+      if (typeof window !== "undefined") {
+        localStorage.setItem(PORTAL_LOCK_KEY, serverLocked ? "true" : "false");
+      }
+      return serverLocked;
+    } catch (sErr) {
+      console.error("Error fetching portal lock status via Server Action:", sErr);
+    }
   }
 
   if (typeof window !== "undefined") {
@@ -3296,4 +3524,9 @@ export async function saveLastPublishedTelemetry(
     return false;
   }
 }
+
+// Re-export individual standings calculation utility
+export { calculateIndividualStandings } from "./pointCalculator";
+export type { IndividualStanding } from "./pointCalculator";
+
 

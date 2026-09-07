@@ -105,6 +105,7 @@ interface AdminConsoleClientProps {
   initialCandidates: Candidate[];
   initialRegistrations: EventCandidate[];
   initialPrizeClaims: PrizeClaim[];
+  initialPortalLocked?: boolean;
 }
 
 const FEST_ZONES = ["Hi zone", "D zone", "P zone"] as const;
@@ -340,6 +341,7 @@ export function AdminConsoleClient({
   initialCandidates,
   initialRegistrations,
   initialPrizeClaims,
+  initialPortalLocked = false,
 }: AdminConsoleClientProps) {
   const router = useRouter();
   const supabase = createClient();
@@ -351,8 +353,8 @@ export function AdminConsoleClient({
   const [prizeClaims, setPrizeClaims] = useState<PrizeClaim[]>(initialPrizeClaims);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
-  // Sidebar Active Tab State: 7 unified ERP views (Participants merged into Zone Desk)
-  type TabType = "dashboard" | "stages" | "teams" | "competitions" | "publish" | "topscorers" | "zonedesk";
+  // Sidebar Active Tab State: 8 unified ERP views (Participants merged into Zone Desk, Exports & Reports)
+  type TabType = "dashboard" | "stages" | "teams" | "competitions" | "publish" | "topscorers" | "zonedesk" | "exports";
   const [activeTab, setActiveTab] = useState<TabType>("dashboard");
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState<boolean>(false);
 
@@ -1029,16 +1031,32 @@ export function AdminConsoleClient({
   const [customDeltaMap, setCustomDeltaMap] = useState<Record<string, string>>({});
   const [toastMessage, setToastMessage] = useState("");
 
-  const [isTlPortalLocked, setIsTlPortalLocked] = useState<boolean>(false);
+  const [isTlPortalLocked, setIsTlPortalLocked] = useState<boolean>(() => {
+    if (typeof initialPortalLocked === "boolean") return initialPortalLocked;
+    if (typeof window !== "undefined") {
+      const local = localStorage.getItem("is_tl_portal_locked");
+      if (local !== null) return local === "true";
+    }
+    return false;
+  });
   const [isTogglingLock, setIsTogglingLock] = useState<boolean>(false);
   const [updatingMaxJudgesMap, setUpdatingMaxJudgesMap] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     let isMounted = true;
 
-    fetchPortalLockStatus(supabase).then((status) => {
-      if (isMounted) setIsTlPortalLocked(status);
-    });
+    // Explicitly fetch database lock status on mount to ensure local state mirrors Supabase
+    const loadInitialLockStatus = async () => {
+      try {
+        const status = await fetchPortalLockStatus(supabase);
+        if (isMounted) {
+          setIsTlPortalLocked(status);
+        }
+      } catch (err) {
+        console.error("Error fetching initial portal lock status on mount:", err);
+      }
+    };
+    loadInitialLockStatus();
 
     fetchLastPublishedTelemetry(supabase).then((telemetry) => {
       if (isMounted && telemetry && telemetry.timestamp) {
@@ -1046,6 +1064,7 @@ export function AdminConsoleClient({
       }
     });
 
+    // Subscribe to portal-lock-channel for cross-device real-time sync
     const unsub = subscribeToPortalLockStatus((status) => {
       if (isMounted) setIsTlPortalLocked(status);
     }, supabase);
@@ -1114,14 +1133,10 @@ export function AdminConsoleClient({
     // Instant client-side broadcast to all active team leader portals
     try {
       const lockChannel = supabase.channel("portal-lock-channel");
-      lockChannel.subscribe((status) => {
-        if (status === "SUBSCRIBED") {
-          lockChannel.send({
-            type: "broadcast",
-            event: "lock_change",
-            payload: { isLocked: nextStatus },
-          });
-        }
+      lockChannel.send({
+        type: "broadcast",
+        event: "lock_change",
+        payload: { isLocked: nextStatus },
       });
     } catch (bcErr) {
       console.warn("Client broadcast warning:", bcErr);
@@ -1153,19 +1168,23 @@ export function AdminConsoleClient({
     setCandidates(initialCandidates);
     setRegistrations(initialRegistrations);
     setPrizeClaims(initialPrizeClaims);
+    if (typeof initialPortalLocked === "boolean") {
+      setIsTlPortalLocked(initialPortalLocked);
+    }
     if (initialEvents.length > 0 && !selectedEventId) {
       setSelectedEventId(initialEvents[0].id);
     }
-  }, [initialEvents, initialTeams, initialCandidates, initialRegistrations, initialPrizeClaims]);
+  }, [initialEvents, initialTeams, initialCandidates, initialRegistrations, initialPrizeClaims, initialPortalLocked]);
 
   const reloadData = async () => {
-    const [evtData, teamData, candData, regData, claimData, telemetry] = await Promise.all([
+    const [evtData, teamData, candData, regData, claimData, telemetry, lockStatus] = await Promise.all([
       fetchEvents(),
       fetchTeams(),
       fetchCandidates(),
       fetchRegistrations(),
       fetchPrizeClaims(),
       fetchLastPublishedTelemetry(),
+      fetchPortalLockStatus(supabase),
     ]);
     setEvents(evtData);
     setTeams(teamData);
@@ -1174,6 +1193,9 @@ export function AdminConsoleClient({
     setPrizeClaims(claimData);
     if (telemetry && telemetry.timestamp) {
       setLastSyncData(telemetry);
+    }
+    if (typeof lockStatus === "boolean") {
+      setIsTlPortalLocked(lockStatus);
     }
 
     if (evtData.length > 0 && !selectedEventId) {
@@ -1766,6 +1788,13 @@ export function AdminConsoleClient({
       icon: Award,
       badge: null,
     },
+    {
+      id: "exports" as const,
+      label: "Exports & Reports",
+      icon: FileText,
+      badge: null,
+      href: "/admin/exports",
+    },
   ];
 
   const maxZoneCount = Math.max(...Object.values(participantsByZone), 1);
@@ -1826,7 +1855,11 @@ export function AdminConsoleClient({
                   <button
                     key={item.id}
                     onClick={() => {
-                      setActiveTab(item.id);
+                      if ("href" in item && item.href) {
+                        router.push(item.href);
+                      } else {
+                        setActiveTab(item.id as TabType);
+                      }
                       setIsMobileSidebarOpen(false);
                     }}
                     className={cn(

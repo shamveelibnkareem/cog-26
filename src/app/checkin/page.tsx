@@ -11,6 +11,7 @@ import {
   fetchRegistrations,
   fetchCandidates,
   updateEventStatus,
+  updateCheckinStatus,
   verifyAndCheckinCandidate,
   subscribeToRegistrations,
   CheckinVerificationResult,
@@ -33,6 +34,7 @@ import {
   UserX,
   AlertTriangle,
   RefreshCw,
+  RotateCcw,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -361,6 +363,29 @@ export default function QrCheckinPage() {
   // Direct manual check-in override from roster table
   const handleDirectCheckin = async (candidateId: string, chestNumber: string) => {
     await executeVerification(chestNumber || candidateId);
+  };
+
+  // Direct manual undo check-in from roster table
+  const handleUndoCheckin = async (candidateId: string, registrationId?: string) => {
+    const cand = allCandidates.find((c) => c.id === candidateId);
+    setCandidateList((prev) =>
+      prev.map((item) =>
+        (item.candidate_id === candidateId || (registrationId && item.id === registrationId)) &&
+        item.event_id === selectedEventId
+          ? {
+              ...item,
+              checkin_status: "pending",
+              checked_in_at: undefined,
+            }
+          : item
+      )
+    );
+    await updateCheckinStatus(candidateId, selectedEventId, "pending", registrationId);
+    showToast({
+      type: "warning",
+      title: "Check-in Undone",
+      message: `Reset attendance status for ${cand?.name || "candidate"}.`,
+    });
   };
 
   // Toggle Event status (pending -> live -> completed)
@@ -754,11 +779,21 @@ export default function QrCheckinPage() {
                         </div>
                       </div>
 
-                      <div className="shrink-0">
+                      <div className="shrink-0 flex items-center gap-2 flex-wrap justify-end">
                         {isCheckedIn ? (
-                          <span className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> Verified
-                          </span>
+                          <>
+                            <span className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> Verified
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleUndoCheckin(ec.candidate_id, ec.id)}
+                              className="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1.5 rounded-lg bg-slate-900 text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 border border-rose-500/30 hover:border-rose-500/60 transition-all cursor-pointer shadow-sm active:scale-95"
+                              title="Undo verification"
+                            >
+                              <RotateCcw className="w-3.5 h-3.5" /> Undo
+                            </button>
+                          </>
                         ) : (
                           <button
                             onClick={() => handleDirectCheckin(ec.candidate_id, ec.chest_number)}

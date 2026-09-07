@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import { IsolatedOfficialHeader } from "@/components/layout/IsolatedOfficialHeader";
 import { DarkToast } from "@/components/ui/DarkToast";
 import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
@@ -11,10 +11,22 @@ import {
   fetchCandidates,
   updateEventStatus,
   updateCheckinStatus,
+  generateCodeLetters,
 } from "@/lib/supabaseData";
-import { QrCode, Camera, CheckCircle2, UserCheck, Radio, Search, ChevronDown, Check } from "lucide-react";
+import { QrCode, Camera, CheckCircle2, UserCheck, Radio, Search, ChevronDown, Check, X, RotateCcw } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Html5Qrcode } from "html5-qrcode";
+
+interface ScannedSuccessData {
+  candidateId: string;
+  name: string;
+  chestNumber: string;
+  teamName: string;
+  teamColor?: string;
+  eventName?: string;
+  venue?: string;
+  timestamp?: string;
+}
 
 export default function InvigilatorPortalPage() {
   const [events, setEvents] = useState<CompetitionEvent[]>([]);
@@ -27,6 +39,61 @@ export default function InvigilatorPortalPage() {
   const [scannerActive, setScannerActive] = useState(false);
   const [scannedHash, setScannedHash] = useState("");
   const [toastMessage, setToastMessage] = useState("");
+
+  // Prominent scan success modal state & scanner pause controls
+  const [scannedSuccessData, setScannedSuccessData] = useState<ScannedSuccessData | null>(null);
+  const isScanningPausedRef = useRef(false);
+  const autoDismissTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const cooldownTimerRef = useRef<NodeJS.Timeout | null>(null);
+
+  const dismissSuccessModal = () => {
+    if (autoDismissTimerRef.current) {
+      clearTimeout(autoDismissTimerRef.current);
+      autoDismissTimerRef.current = null;
+    }
+    setScannedSuccessData(null);
+
+    // Keep scanning paused for a 500ms cooldown so the scanner doesn't immediately re-scan the same physical badge/QR
+    if (cooldownTimerRef.current) {
+      clearTimeout(cooldownTimerRef.current);
+    }
+    cooldownTimerRef.current = setTimeout(() => {
+      isScanningPausedRef.current = false;
+    }, 500);
+  };
+
+  // Auto-dismiss after 2.5s and listen for keyboard shortcuts (Space, Enter, Escape)
+  useEffect(() => {
+    if (!scannedSuccessData) return;
+
+    autoDismissTimerRef.current = setTimeout(() => {
+      dismissSuccessModal();
+    }, 2500);
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" || e.key === "Enter" || e.code === "Space") {
+        e.preventDefault();
+        dismissSuccessModal();
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      if (autoDismissTimerRef.current) {
+        clearTimeout(autoDismissTimerRef.current);
+      }
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [scannedSuccessData]);
+
+  // Clean up cooldown timer on unmount
+  useEffect(() => {
+    return () => {
+      if (cooldownTimerRef.current) clearTimeout(cooldownTimerRef.current);
+      if (autoDismissTimerRef.current) clearTimeout(autoDismissTimerRef.current);
+    };
+  }, []);
 
   // Searchable ComboBox state
   const [isComboOpen, setIsComboOpen] = useState(false);
@@ -78,7 +145,7 @@ export default function InvigilatorPortalPage() {
               { facingMode: "environment" },
               { fps: 10, qrbox: { width: 220, height: 220 } },
               (decodedText) => {
-                if (!isStopped) {
+                if (!isStopped && !isScanningPausedRef.current) {
                   handleSimulateScan(decodedText);
                 }
               },
@@ -107,7 +174,10 @@ export default function InvigilatorPortalPage() {
   }, [scannerActive, activeTab, selectedEventId]);
 
   const currentEvent = events.find((e) => e.id === selectedEventId) || events[0];
-  const enrolledForEvent = candidateList.filter((ec) => ec.event_id === selectedEventId);
+  const enrolledForEvent = useMemo(() => {
+    const rawList = candidateList.filter((ec) => ec.event_id === selectedEventId);
+    return generateCodeLetters(rawList, currentEvent);
+  }, [candidateList, selectedEventId, currentEvent]);
 
   const filteredEventsForCombo = events.filter(
     (e) =>
@@ -133,6 +203,7 @@ export default function InvigilatorPortalPage() {
   };
 
   const handleSimulateScan = async (hash: string) => {
+    if (isScanningPausedRef.current) return;
     const trimmed = hash.trim();
     if (!trimmed) return;
     const lower = trimmed.toLowerCase();
@@ -145,6 +216,9 @@ export default function InvigilatorPortalPage() {
     );
 
     if (matched) {
+      // Pause scanner immediately to prevent duplicate frame scans
+      isScanningPausedRef.current = true;
+
       setCandidateList((prev) =>
         prev.map((item) =>
           item.candidate_id === matched.id && item.event_id === selectedEventId
@@ -156,9 +230,21 @@ export default function InvigilatorPortalPage() {
             : item
         )
       );
-      await updateCheckinStatus(matched.id, selectedEventId);
+      await updateCheckinStatus(matched.id, selectedEventId, "checked_in");
       setScannedHash("");
       showToast(`Verified & Checked In ${matched.name} [Chest No: ${matched.chest_number}]!`);
+
+      // Trigger prominent success popup modal
+      setScannedSuccessData({
+        candidateId: matched.id,
+        name: matched.name,
+        chestNumber: matched.chest_number || "N/A",
+        teamName: matched.team_name || "N/A",
+        teamColor: matched.team_color,
+        eventName: currentEvent?.name,
+        venue: currentEvent?.venue,
+        timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
+      });
     } else {
       showToast(`Invalid QR Pass or no candidate found matching "${trimmed}"!`);
     }
@@ -177,8 +263,39 @@ export default function InvigilatorPortalPage() {
           : item
       )
     );
-    await updateCheckinStatus(candidateId, selectedEventId);
-    if (cand) showToast(`Checked in ${cand.name}!`);
+    await updateCheckinStatus(candidateId, selectedEventId, "checked_in");
+    if (cand) {
+      showToast(`Checked in ${cand.name}!`);
+      isScanningPausedRef.current = true;
+      setScannedSuccessData({
+        candidateId: cand.id,
+        name: cand.name,
+        chestNumber: cand.chest_number || "N/A",
+        teamName: cand.team_name || "N/A",
+        teamColor: cand.team_color,
+        eventName: currentEvent?.name,
+        venue: currentEvent?.venue,
+        timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
+      });
+    }
+  };
+
+  const handleUndoCheckIn = async (candidateId: string, registrationId?: string) => {
+    const cand = allCandidates.find((c) => c.id === candidateId);
+    setCandidateList((prev) =>
+      prev.map((item) =>
+        (item.candidate_id === candidateId || (registrationId && item.id === registrationId)) &&
+        item.event_id === selectedEventId
+          ? {
+              ...item,
+              checkin_status: "pending",
+              checked_in_at: undefined,
+            }
+          : item
+      )
+    );
+    await updateCheckinStatus(candidateId, selectedEventId, "pending", registrationId);
+    showToast(`Undo: Reset check-in for ${cand?.name || "candidate"}`);
   };
 
   const showToast = (msg: string) => {
@@ -215,6 +332,86 @@ export default function InvigilatorPortalPage() {
 
       {/* Toast Notification */}
       <DarkToast message={toastMessage} />
+
+      {/* Full-Screen Verified Attendance Success Modal */}
+      {scannedSuccessData && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-in fade-in duration-200"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="attendance-verified-title"
+        >
+          <div className="relative w-full max-w-md bg-zinc-900 border border-emerald-500/40 rounded-3xl p-6 sm:p-8 text-center shadow-2xl animate-in zoom-in-95 duration-200">
+            {/* Close Button */}
+            <button
+              onClick={dismissSuccessModal}
+              className="absolute top-4 right-4 p-2 text-zinc-400 hover:text-white rounded-xl bg-zinc-800/60 hover:bg-zinc-800 border border-zinc-700/60 transition-colors cursor-pointer"
+              title="Close (Esc)"
+              aria-label="Close modal"
+            >
+              <X className="w-4 h-4" />
+            </button>
+
+            {/* Animated Large Green Checkmark */}
+            <div className="mx-auto w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-emerald-500/10 border-2 border-emerald-500/50 flex items-center justify-center mb-5 animate-pulse">
+              <CheckCircle2 className="w-12 h-12 sm:w-14 sm:h-14 text-emerald-400" />
+            </div>
+
+            {/* Status Badge & Header */}
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-mono font-bold uppercase tracking-wider mb-2">
+              <Check className="w-3.5 h-3.5" /> Gate Pass Confirmed
+            </div>
+
+            <h2 id="attendance-verified-title" className="text-2xl sm:text-3xl font-black text-white tracking-tight">
+              Attendance Verified!
+            </h2>
+
+            {/* Candidate Details Card */}
+            <div className="mt-5 p-5 bg-zinc-950/80 rounded-2xl border border-zinc-800/80 space-y-3">
+              <div>
+                <p className="text-xs text-zinc-400 uppercase font-mono tracking-wider font-semibold">Candidate Name</p>
+                <h3 className="text-2xl sm:text-3xl font-black text-white mt-1 break-words">
+                  {scannedSuccessData.name}
+                </h3>
+              </div>
+
+              <div className="flex items-center justify-center gap-2.5 flex-wrap pt-1">
+                <div className="px-4 py-2 rounded-2xl bg-emerald-950/60 border border-emerald-500/40 font-mono text-lg sm:text-xl font-black text-emerald-300">
+                  <span className="text-xs font-mono text-emerald-400/70 mr-1.5">CHEST:</span>
+                  {scannedSuccessData.chestNumber}
+                </div>
+
+                <div className="px-3.5 py-2 rounded-xl bg-zinc-900 border border-zinc-700 font-mono text-xs sm:text-sm font-bold text-zinc-200">
+                  {scannedSuccessData.teamName}
+                </div>
+              </div>
+
+              {scannedSuccessData.eventName && (
+                <div className="pt-2.5 border-t border-zinc-800/60 text-xs text-zinc-400 flex items-center justify-between font-mono">
+                  <span className="truncate max-w-[200px] text-zinc-300">{scannedSuccessData.eventName}</span>
+                  {scannedSuccessData.timestamp && (
+                    <span className="text-zinc-500 shrink-0">{scannedSuccessData.timestamp}</span>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Action Buttons */}
+            <div className="mt-6 space-y-2">
+              <button
+                onClick={dismissSuccessModal}
+                className="w-full py-3.5 bg-emerald-500 hover:bg-emerald-400 active:scale-[0.98] text-black font-black text-sm uppercase tracking-wider rounded-xl transition-all cursor-pointer shadow-lg flex items-center justify-center gap-2"
+                autoFocus
+              >
+                <Camera className="w-4 h-4" /> Scan Next Candidate
+              </button>
+              <p className="text-[11px] text-zinc-500 font-mono">
+                Press <kbd className="px-1.5 py-0.5 bg-zinc-800 border border-zinc-700 rounded text-zinc-300">Space</kbd>, <kbd className="px-1.5 py-0.5 bg-zinc-800 border border-zinc-700 rounded text-zinc-300">Enter</kbd>, or <kbd className="px-1.5 py-0.5 bg-zinc-800 border border-zinc-700 rounded text-zinc-300">Esc</kbd> to continue
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8 flex-1 w-full space-y-8 font-sans">
         {/* Header */}
@@ -463,13 +660,23 @@ export default function InvigilatorPortalPage() {
                     </div>
 
                     {isCheckedIn ? (
-                      <span className="inline-flex items-center gap-1 text-xs font-mono font-bold px-3 py-1.5 rounded-lg bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/30 shrink-0">
-                        <CheckCircle2 className="w-4 h-4" /> Attendance Verified
-                      </span>
+                      <div className="flex items-center gap-2 shrink-0 flex-wrap justify-end">
+                        <span className="inline-flex items-center gap-1 text-xs font-mono font-bold px-3 py-1.5 rounded-lg bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/30">
+                          <CheckCircle2 className="w-4 h-4 text-[#86f5f6]" /> Attendance Verified
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleUndoCheckIn(ec.candidate_id, ec.id)}
+                          className="inline-flex items-center gap-1.5 text-xs font-mono font-bold px-2.5 py-1.5 rounded-lg bg-black text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 border border-rose-500/40 hover:border-rose-500 transition-all cursor-pointer shadow-sm active:scale-95"
+                          title="Undo attendance verification"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" /> Undo
+                        </button>
+                      </div>
                     ) : (
                       <button
                         onClick={() => handleCheckInCandidate(ec.candidate_id)}
-                        className="text-xs font-extrabold px-4 py-2 rounded-xl bg-black text-[#86f5f6] border border-[#86f5f6]/60 hover:bg-[#86f5f6]/10 hover:border-[#86f5f6] hover:text-white transition-all cursor-pointer shrink-0 shadow-sm"
+                        className="text-xs font-extrabold px-4 py-2 rounded-xl bg-black text-[#86f5f6] border border-[#86f5f6]/60 hover:bg-[#86f5f6]/10 hover:border-[#86f5f6] hover:text-white transition-all cursor-pointer shrink-0 shadow-sm active:scale-95"
                       >
                         Confirm Check-In
                       </button>

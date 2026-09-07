@@ -13,7 +13,7 @@ export function Footer() {
   }
 
   return (
-    <footer className="w-full bg-black border-t border-white/[0.08] pt-14 pb-10">
+    <footer className="w-full bg-black border-t border-white/[0.08] pt-14 pb-10 print:hidden">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 md:grid-cols-4 gap-10 md:gap-8 items-start pb-10 border-b border-white/[0.06]">
           {/* Column 1: Brand & Festival Identity */}
