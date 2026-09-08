@@ -11,9 +11,26 @@ import {
   fetchCandidates,
   updateEventStatus,
   updateCheckinStatus,
+  finalizeEventAttendance,
+  fetchEventAttendanceLock,
   generateCodeLetters,
 } from "@/lib/supabaseData";
-import { QrCode, Camera, CheckCircle2, UserCheck, Radio, Search, ChevronDown, Check, X, RotateCcw } from "lucide-react";
+import {
+  QrCode,
+  Camera,
+  CheckCircle2,
+  UserCheck,
+  Radio,
+  Search,
+  ChevronDown,
+  Check,
+  X,
+  AlertTriangle,
+  Lock,
+  UserX,
+  Clock,
+  ShieldCheck,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Html5Qrcode } from "html5-qrcode";
 
@@ -39,6 +56,15 @@ export default function InvigilatorPortalPage() {
   const [scannerActive, setScannerActive] = useState(false);
   const [scannedHash, setScannedHash] = useState("");
   const [toastMessage, setToastMessage] = useState("");
+
+  // Attendance Finalization State
+  const [isAttendanceFinalized, setIsAttendanceFinalized] = useState(false);
+  const [attendanceFinalizedAt, setAttendanceFinalizedAt] = useState<string | null>(null);
+  const [isFinalizeModalOpen, setIsFinalizeModalOpen] = useState(false);
+  const [isFinalizing, setIsFinalizing] = useState(false);
+
+  // Roster search filter
+  const [rosterSearchQuery, setRosterSearchQuery] = useState("");
 
   // Prominent scan success modal state & scanner pause controls
   const [scannedSuccessData, setScannedSuccessData] = useState<ScannedSuccessData | null>(null);
@@ -202,12 +228,28 @@ export default function InvigilatorPortalPage() {
     showToast(`Competition status updated to ${nextStatus.toUpperCase()}`);
   };
 
+  // Sync attendance lock status whenever selected competition changes
+  useEffect(() => {
+    if (!selectedEventId) return;
+    async function loadLockStatus() {
+      const lock = await fetchEventAttendanceLock(selectedEventId);
+      setIsAttendanceFinalized(lock.finalized);
+      setAttendanceFinalizedAt(lock.finalized_at || null);
+    }
+    loadLockStatus();
+  }, [selectedEventId]);
+
   const handleSimulateScan = async (hash: string) => {
     if (isScanningPausedRef.current) return;
     const trimmed = hash.trim();
     if (!trimmed) return;
-    const lower = trimmed.toLowerCase();
 
+    if (isAttendanceFinalized) {
+      showToast("Attendance for this competition is finalized & locked.");
+      return;
+    }
+
+    const lower = trimmed.toLowerCase();
     const matched = allCandidates.find(
       (c) =>
         (c.chest_number && c.chest_number.toLowerCase() === lower) ||
@@ -216,8 +258,28 @@ export default function InvigilatorPortalPage() {
     );
 
     if (matched) {
+      const reg = candidateList.find(
+        (item) => item.candidate_id === matched.id && item.event_id === selectedEventId
+      );
+
+      if (!reg) {
+        showToast(`Candidate ${matched.name} [${matched.chest_number}] is NOT enrolled in this competition!`);
+        return;
+      }
+
+      if (reg.checkin_status === "checked_in") {
+        showToast(`${matched.name} [${matched.chest_number}] is ALREADY verified!`);
+        return;
+      }
+
+      if (reg.checkin_status === "absent" || reg.status === "ABSENT") {
+        showToast(`${matched.name} was marked ABSENT for this competition.`);
+        return;
+      }
+
       // Pause scanner immediately to prevent duplicate frame scans
       isScanningPausedRef.current = true;
+      const checkinTime = new Date().toISOString();
 
       setCandidateList((prev) =>
         prev.map((item) =>
@@ -225,12 +287,14 @@ export default function InvigilatorPortalPage() {
             ? {
                 ...item,
                 checkin_status: "checked_in",
-                checked_in_at: new Date().toISOString(),
+                checked_in_at: checkinTime,
               }
             : item
         )
       );
-      await updateCheckinStatus(matched.id, selectedEventId, "checked_in");
+
+      // Write immediately to Supabase database (real-time safe storage)
+      await updateCheckinStatus(matched.id, selectedEventId, "checked_in", reg.id);
       setScannedHash("");
       showToast(`Verified & Checked In ${matched.name} [Chest No: ${matched.chest_number}]!`);
 
@@ -250,52 +314,35 @@ export default function InvigilatorPortalPage() {
     }
   };
 
-  const handleCheckInCandidate = async (candidateId: string) => {
-    const cand = allCandidates.find(c => c.id === candidateId);
-    setCandidateList((prev) =>
-      prev.map((item) =>
-        item.candidate_id === candidateId && item.event_id === selectedEventId
-          ? {
-              ...item,
-              checkin_status: "checked_in",
-              checked_in_at: new Date().toISOString(),
-            }
-          : item
-      )
-    );
-    await updateCheckinStatus(candidateId, selectedEventId, "checked_in");
-    if (cand) {
-      showToast(`Checked in ${cand.name}!`);
-      isScanningPausedRef.current = true;
-      setScannedSuccessData({
-        candidateId: cand.id,
-        name: cand.name,
-        chestNumber: cand.chest_number || "N/A",
-        teamName: cand.team_name || "N/A",
-        teamColor: cand.team_color,
-        eventName: currentEvent?.name,
-        venue: currentEvent?.venue,
-        timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
-      });
-    }
-  };
+  const handleConfirmFinalizeAttendance = async () => {
+    if (!selectedEventId || isFinalizing) return;
+    setIsFinalizing(true);
 
-  const handleUndoCheckIn = async (candidateId: string, registrationId?: string) => {
-    const cand = allCandidates.find((c) => c.id === candidateId);
+    const absentIds = pendingCandidates.map((c) => c.candidate_id);
+
+    // Update local state immediately
     setCandidateList((prev) =>
       prev.map((item) =>
-        (item.candidate_id === candidateId || (registrationId && item.id === registrationId)) &&
-        item.event_id === selectedEventId
+        item.event_id === selectedEventId && absentIds.includes(item.candidate_id)
           ? {
               ...item,
-              checkin_status: "pending",
-              checked_in_at: undefined,
+              checkin_status: "absent",
+              status: "ABSENT",
             }
           : item
       )
     );
-    await updateCheckinStatus(candidateId, selectedEventId, "pending", registrationId);
-    showToast(`Undo: Reset check-in for ${cand?.name || "candidate"}`);
+
+    const success = await finalizeEventAttendance(selectedEventId, absentIds);
+    if (success) {
+      setIsAttendanceFinalized(true);
+      setAttendanceFinalizedAt(new Date().toISOString());
+      setIsFinalizeModalOpen(false);
+      showToast(`Attendance finalized! ${absentIds.length} candidate(s) marked ABSENT.`);
+    } else {
+      showToast("Failed to finalize attendance. Please try again.");
+    }
+    setIsFinalizing(false);
   };
 
   const showToast = (msg: string) => {
@@ -303,7 +350,26 @@ export default function InvigilatorPortalPage() {
     setTimeout(() => setToastMessage(""), 3000);
   };
 
-  const checkedInCount = enrolledForEvent.filter((c) => c.checkin_status === "checked_in").length;
+  const verifiedCount = enrolledForEvent.filter((c) => c.checkin_status === "checked_in").length;
+  const absentCount = enrolledForEvent.filter(
+    (c) => c.checkin_status === "absent" || c.status === "ABSENT"
+  ).length;
+  const pendingCandidates = enrolledForEvent.filter(
+    (c) => c.checkin_status !== "checked_in" && c.checkin_status !== "absent" && c.status !== "ABSENT"
+  );
+  const pendingCount = pendingCandidates.length;
+
+  const filteredRoster = useMemo(() => {
+    if (!rosterSearchQuery.trim()) return enrolledForEvent;
+    const q = rosterSearchQuery.toLowerCase().trim();
+    return enrolledForEvent.filter((ec) => {
+      const cand = allCandidates.find((c) => c.id === ec.candidate_id);
+      const name = (cand?.name || ec.candidate_name || "").toLowerCase();
+      const chest = (cand?.chest_number || ec.chest_number || "").toLowerCase();
+      const team = (cand?.team_name || ec.team_name || "").toLowerCase();
+      return name.includes(q) || chest.includes(q) || team.includes(q);
+    });
+  }, [enrolledForEvent, allCandidates, rosterSearchQuery]);
 
   if (isLoading || !currentEvent) {
     return (
@@ -413,6 +479,100 @@ export default function InvigilatorPortalPage() {
         </div>
       )}
 
+      {/* Caution Modal: Absentee Finalization */}
+      {isFinalizeModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-4 animate-in fade-in duration-200"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="caution-modal-title"
+        >
+          <div className="relative w-full max-w-lg bg-zinc-950 border border-zinc-800 rounded-3xl p-6 sm:p-8 space-y-6 shadow-2xl animate-in zoom-in-95 duration-200 font-sans">
+            {/* Top Caution Header */}
+            <div className="text-center space-y-3">
+              <div className="mx-auto w-16 h-16 rounded-full bg-amber-500/10 border border-amber-500/30 flex items-center justify-center">
+                <AlertTriangle className="w-8 h-8 text-amber-400" />
+              </div>
+              <h2 id="caution-modal-title" className="text-xl sm:text-2xl font-black text-white tracking-tight">
+                Finalize Competition Attendance
+              </h2>
+              <p className="text-xs text-zinc-400 font-mono">
+                {currentEvent?.name} • {currentEvent?.venue}
+              </p>
+            </div>
+
+            {/* Warning Message Box */}
+            <div className="p-4 rounded-2xl bg-amber-500/5 border border-amber-500/20 text-xs text-amber-200 font-mono space-y-2">
+              <p className="font-bold text-amber-300">
+                Warning: The following {pendingCount} candidate{pendingCount === 1 ? "" : "s"} have not checked in and will be marked ABSENT.
+              </p>
+              <p className="text-zinc-400 text-[11px] leading-relaxed">
+                Do you want to finalize? Once confirmed, this event&apos;s attendance will be securely locked. Absentees cannot be graded and will receive 0 points.
+              </p>
+            </div>
+
+            {/* List of Absent Candidates */}
+            {pendingCount > 0 ? (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-xs font-mono text-zinc-400 px-1">
+                  <span>Candidates to be Marked Absent ({pendingCount})</span>
+                </div>
+                <div className="max-h-48 overflow-y-auto space-y-1.5 p-2 bg-zinc-900/60 rounded-xl border border-zinc-800/80">
+                  {pendingCandidates.map((c) => {
+                    const cand = allCandidates.find((ac) => ac.id === c.candidate_id);
+                    return (
+                      <div
+                        key={c.id}
+                        className="flex items-center justify-between px-3 py-2 rounded-lg bg-black/60 border border-zinc-800 text-xs font-mono"
+                      >
+                        <div className="truncate mr-2">
+                          <span className="font-bold text-white mr-1.5">{cand?.name || c.candidate_name}</span>
+                          <span className="text-zinc-500 text-[11px]">({cand?.team_name || c.team_name})</span>
+                        </div>
+                        <span className="font-bold text-rose-400 shrink-0 font-mono">
+                          {cand?.chest_number || c.chest_number}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : (
+              <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-center text-xs font-mono text-emerald-300">
+                All {enrolledForEvent.length} enrolled candidates are verified! No candidates will be marked absent.
+              </div>
+            )}
+
+            {/* Modal Actions */}
+            <div className="grid grid-cols-2 gap-3 pt-2">
+              <button
+                type="button"
+                disabled={isFinalizing}
+                onClick={() => setIsFinalizeModalOpen(false)}
+                className="w-full py-3 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 font-bold text-xs uppercase tracking-wider transition-all cursor-pointer font-mono"
+              >
+                Keep Reviewing
+              </button>
+              <button
+                type="button"
+                disabled={isFinalizing}
+                onClick={handleConfirmFinalizeAttendance}
+                className="w-full py-3 rounded-xl bg-rose-600 hover:bg-rose-500 active:scale-98 text-white font-bold text-xs uppercase tracking-wider transition-all cursor-pointer font-mono flex items-center justify-center gap-2 shadow-lg disabled:opacity-50"
+              >
+                {isFinalizing ? (
+                  <span>Finalizing...</span>
+                ) : (
+                  <>
+                    <Lock className="w-3.5 h-3.5" />
+                    Confirm & Lock
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8 flex-1 w-full space-y-8 font-sans">
         {/* Header */}
         <div className="bg-zinc-900/50 p-6 md:p-8 rounded-2xl border border-zinc-800 flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
@@ -428,11 +588,37 @@ export default function InvigilatorPortalPage() {
             </p>
           </div>
 
-          <div className="flex items-center gap-4 bg-zinc-900 p-4 rounded-xl border border-zinc-800 shrink-0">
-            <div className="text-center">
-              <span className="text-xs text-zinc-400 uppercase font-bold block font-mono">Attendance Roster</span>
-              <span className="text-2xl font-black font-mono text-[#86f5f6]">
-                {checkedInCount} / {enrolledForEvent.length}
+          {/* Real-time Summary Counters */}
+          <div className="flex items-center gap-3 bg-zinc-900 p-3 sm:p-4 rounded-xl border border-zinc-800 shrink-0">
+            <div className="text-center px-2">
+              <span className="text-[10px] text-zinc-400 uppercase font-bold block font-mono">Enrolled</span>
+              <span className="text-xl sm:text-2xl font-black font-mono text-white">
+                {enrolledForEvent.length}
+              </span>
+            </div>
+            <div className="w-[1px] h-8 bg-zinc-800" />
+            <div className="text-center px-2">
+              <span className="text-[10px] text-emerald-400 uppercase font-bold block font-mono">Verified</span>
+              <span className="text-xl sm:text-2xl font-black font-mono text-emerald-400">
+                {verifiedCount}
+              </span>
+            </div>
+            {absentCount > 0 && (
+              <>
+                <div className="w-[1px] h-8 bg-zinc-800" />
+                <div className="text-center px-2">
+                  <span className="text-[10px] text-rose-400 uppercase font-bold block font-mono">Absent</span>
+                  <span className="text-xl sm:text-2xl font-black font-mono text-rose-400">
+                    {absentCount}
+                  </span>
+                </div>
+              </>
+            )}
+            <div className="w-[1px] h-8 bg-zinc-800" />
+            <div className="text-center px-2">
+              <span className="text-[10px] text-amber-400 uppercase font-bold block font-mono">Pending</span>
+              <span className="text-xl sm:text-2xl font-black font-mono text-amber-400">
+                {pendingCount}
               </span>
             </div>
           </div>
@@ -521,13 +707,34 @@ export default function InvigilatorPortalPage() {
           </div>
         </div>
 
+        {/* Locked Banner if Attendance Finalized */}
+        {isAttendanceFinalized && (
+          <div className="p-4 rounded-2xl bg-zinc-900/90 border border-emerald-500/30 flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shrink-0">
+                <Lock className="w-4 h-4" />
+              </div>
+              <div>
+                <h4 className="text-sm font-bold text-white font-mono">Attendance Finalized & Locked</h4>
+                <p className="text-xs text-zinc-400 font-mono">
+                  All check-ins are locked for this competition. {absentCount} candidate{absentCount === 1 ? "" : "s"} marked absent.
+                  {attendanceFinalizedAt && ` Finalized at ${new Date(attendanceFinalizedAt).toLocaleTimeString()}.`}
+                </p>
+              </div>
+            </div>
+            <span className="text-[11px] font-mono font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 shrink-0">
+              Read-Only
+            </span>
+          </div>
+        )}
+
         {/* Camera / Manual Check-In Console */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
           {/* Scanner Console (Left Column) */}
           <div className="lg:col-span-5 bg-zinc-900/50 p-6 rounded-2xl border border-zinc-800 space-y-6">
             <div className="flex items-center justify-between border-b border-zinc-800 pb-4">
               <h3 className="font-bold text-white text-base flex items-center gap-2">
-                <Camera className="w-5 h-5 text-[#86f5f6]" /> Digital Pass Verification
+                <Camera className="w-5 h-5 text-[#86f5f6]" /> Gate Pass Verification
               </h3>
 
               <div className="flex gap-1 bg-zinc-900 p-1 rounded-xl border border-zinc-800">
@@ -568,123 +775,211 @@ export default function InvigilatorPortalPage() {
                     <div className="space-y-3 p-6 text-center">
                       <Camera className="w-16 h-16 text-zinc-600 mx-auto" />
                       <p className="text-xs text-zinc-400 max-w-xs">
-                        Click below to activate device webcam and scan candidate QR pass codes.
+                        {isAttendanceFinalized
+                          ? "Attendance finalized. Scanner is locked."
+                          : "Click below to activate device webcam and scan candidate QR pass codes."}
                       </p>
                     </div>
                   )}
                 </div>
 
                 <button
+                  disabled={isAttendanceFinalized}
                   onClick={() => setScannerActive((prev) => !prev)}
                   className={cn(
-                    "w-full py-3 rounded-xl font-extrabold text-xs transition-all cursor-pointer shadow-sm",
+                    "w-full py-3 rounded-xl font-extrabold text-xs transition-all cursor-pointer shadow-sm disabled:opacity-40 disabled:cursor-not-allowed",
                     scannerActive
                       ? "bg-black text-rose-400 border border-rose-500/60 hover:bg-rose-500/10 hover:border-rose-500"
                       : "bg-black text-[#86f5f6] border border-[#86f5f6]/60 hover:bg-[#86f5f6]/10 hover:border-[#86f5f6] hover:text-white"
                   )}
                 >
-                  {scannerActive ? "Stop Camera Scanner" : "Start Camera Webcam Scanner"}
+                  {isAttendanceFinalized
+                    ? "Scanner Locked (Finalized)"
+                    : scannerActive
+                    ? "Stop Camera Scanner"
+                    : "Start Camera Webcam Scanner"}
                 </button>
               </div>
             )}
 
-            {/* Manual QR Hash Input */}
-            {activeTab === "manual" && (
-              <div className="space-y-4">
-                <div className="space-y-2">
-                  <label className="text-xs font-bold text-zinc-300 uppercase tracking-wider font-mono">
-                    Enter Candidate Chest No or QR Hash
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="e.g. COG4011"
-                    value={scannedHash}
-                    onChange={(e) => setScannedHash(e.target.value)}
-                    className="w-full bg-zinc-900 border border-zinc-800 text-white text-xs rounded-xl px-4 py-2.5 focus:outline-none focus:border-[#86f5f6]/50 font-mono transition-colors"
-                  />
-                </div>
-                <button
-                  onClick={() => handleSimulateScan(scannedHash)}
-                  className="w-full py-3 bg-black text-[#86f5f6] border border-[#86f5f6]/60 hover:bg-[#86f5f6]/10 hover:border-[#86f5f6] hover:text-white font-extrabold text-xs rounded-xl transition-all cursor-pointer shadow-sm"
-                >
-                  Verify Candidate Gate Pass
-                </button>
+            {/* Secure Manual Chest No Entry Form (Always positioned securely near scanner) */}
+            <div className="pt-4 border-t border-zinc-800 space-y-3">
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-zinc-300 uppercase tracking-wider font-mono block">
+                  Manual Gate Check-In
+                </label>
+                <p className="text-[11px] text-zinc-500 font-mono">
+                  Enter candidate chest number or digital QR pass hash to verify attendance.
+                </p>
               </div>
-            )}
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  handleSimulateScan(scannedHash);
+                }}
+                className="space-y-3"
+              >
+                <input
+                  type="text"
+                  disabled={isAttendanceFinalized}
+                  placeholder="e.g. COG4011"
+                  value={scannedHash}
+                  onChange={(e) => setScannedHash(e.target.value)}
+                  className="w-full bg-zinc-950 border border-zinc-800 text-white text-xs rounded-xl px-4 py-2.5 focus:outline-none focus:border-[#86f5f6]/50 font-mono transition-colors disabled:opacity-40"
+                />
+                <button
+                  type="submit"
+                  disabled={isAttendanceFinalized || !scannedHash.trim()}
+                  className="w-full py-3 bg-black text-[#86f5f6] border border-[#86f5f6]/60 hover:bg-[#86f5f6]/10 hover:border-[#86f5f6] hover:text-white font-extrabold text-xs rounded-xl transition-all cursor-pointer shadow-sm disabled:opacity-40 disabled:cursor-not-allowed font-mono"
+                >
+                  {isAttendanceFinalized ? "Check-in Locked" : "Verify Gate Pass"}
+                </button>
+              </form>
+            </div>
           </div>
 
-          {/* Enrolled Candidate Attendance List (Right Column) */}
+          {/* Enrolled Candidate Attendance List (Right Column - Read-Only Live Tracker) */}
           <div className="lg:col-span-7 bg-zinc-900/50 p-6 rounded-2xl border border-zinc-800 space-y-4">
-            <div className="flex items-center justify-between border-b border-zinc-800 pb-4">
-              <h3 className="font-bold text-white text-base flex items-center gap-2">
-                <UserCheck className="w-5 h-5 text-[#86f5f6]" /> Candidate Roster
-              </h3>
-              <span className="text-xs text-zinc-400 font-mono">
-                {enrolledForEvent.length} Candidates Enrolled
-              </span>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-zinc-800 pb-4">
+              <div>
+                <h3 className="font-bold text-white text-base flex items-center gap-2">
+                  <UserCheck className="w-5 h-5 text-[#86f5f6]" /> Candidate Roster
+                </h3>
+                <p className="text-xs text-zinc-400 font-mono mt-0.5">
+                  Live verification tracking ({verifiedCount} of {enrolledForEvent.length} verified)
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2">
+                {isAttendanceFinalized ? (
+                  <div className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-zinc-900 text-emerald-400 border border-emerald-500/30 text-xs font-mono font-bold">
+                    <Lock className="w-3.5 h-3.5" /> Attendance Finalized
+                  </div>
+                ) : (
+                  <button
+                    onClick={() => setIsFinalizeModalOpen(true)}
+                    className="px-3.5 py-2 rounded-xl text-xs font-black font-mono transition-all cursor-pointer bg-gradient-to-r from-amber-500 to-rose-500 hover:from-amber-400 hover:to-rose-400 text-black shadow-md flex items-center gap-1.5 active:scale-95"
+                  >
+                    <ShieldCheck className="w-4 h-4 text-black" />
+                    Finalize Attendance
+                  </button>
+                )}
+              </div>
             </div>
 
-            <div className="space-y-3 max-h-[480px] overflow-y-auto pr-1">
-              {enrolledForEvent.map((ec) => {
-                const cand = allCandidates.find((c) => c.id === ec.candidate_id);
-                const isCheckedIn = ec.checkin_status === "checked_in";
+            {/* In-Roster Search Input */}
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                placeholder="Filter roster by candidate name, chest no, or team..."
+                value={rosterSearchQuery}
+                onChange={(e) => setRosterSearchQuery(e.target.value)}
+                className="w-full bg-zinc-950 border border-zinc-800 text-white text-xs rounded-xl pl-9 pr-8 py-2 focus:outline-none focus:border-[#86f5f6]/50 font-mono placeholder:text-zinc-600 transition-colors"
+              />
+              {rosterSearchQuery && (
+                <button
+                  onClick={() => setRosterSearchQuery("")}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-white p-1"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
 
-                return (
-                  <div
-                    key={ec.id}
-                    className={cn(
-                      "p-4 rounded-xl border transition-all flex items-center justify-between gap-4 bg-zinc-950/70",
-                      isCheckedIn
-                        ? "border-[#86f5f6]/40"
-                        : "border-zinc-800/80 hover:border-zinc-700"
-                    )}
-                  >
-                    <div>
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <h4 className="font-bold text-white text-sm">{cand?.name || ec.candidate_name}</h4>
-                        <span className="px-2.5 py-0.5 rounded-lg text-xs font-mono font-extrabold bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/30">
-                          {ec.secret_code || "Code A"}
-                        </span>
-                        <span className="px-2.5 py-0.5 rounded-lg text-[10px] font-mono font-bold bg-black text-zinc-300 border border-slate-700/60">
-                          {cand?.team_name || ec.team_name}
-                        </span>
+            <div className="space-y-2.5 max-h-[520px] overflow-y-auto pr-1">
+              {filteredRoster.length === 0 ? (
+                <div className="p-8 text-center text-xs text-zinc-500 font-mono bg-zinc-950/40 rounded-xl border border-dashed border-zinc-800">
+                  {rosterSearchQuery
+                    ? `No candidates match "${rosterSearchQuery}"`
+                    : "No candidates enrolled in this competition."}
+                </div>
+              ) : (
+                filteredRoster.map((ec) => {
+                  const cand = allCandidates.find((c) => c.id === ec.candidate_id);
+                  const isCheckedIn = ec.checkin_status === "checked_in";
+                  const isAbsent = ec.checkin_status === "absent" || ec.status === "ABSENT";
+
+                  return (
+                    <div
+                      key={ec.id}
+                      className={cn(
+                        "p-3.5 sm:p-4 rounded-xl border transition-all flex items-center justify-between gap-4",
+                        isCheckedIn
+                          ? "bg-emerald-950/15 border-emerald-500/30"
+                          : isAbsent
+                          ? "bg-rose-950/20 border-rose-500/30"
+                          : "bg-zinc-950/80 border-zinc-800/80 hover:border-zinc-700"
+                      )}
+                    >
+                      <div className="space-y-1 min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-bold text-white text-sm truncate">
+                            {cand?.name || ec.candidate_name}
+                          </span>
+                          {ec.secret_code && (
+                            <span 
+                              className="px-2 py-0.5 rounded text-[10px] font-mono font-extrabold bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/30"
+                              title="Code Letter"
+                            >
+                              Code {ec.secret_code.replace(/^Code\s*/i, "").trim()}
+                            </span>
+                          )}
+                          <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-zinc-900 text-zinc-300 border border-zinc-800">
+                            {cand?.team_name || ec.team_name}
+                          </span>
+                        </div>
+                        <div className="text-xs text-zinc-400 font-mono flex items-center gap-3 flex-wrap">
+                          <span>
+                            Chest No: <strong className="text-white font-mono">{cand?.chest_number || ec.chest_number}</strong>
+                          </span>
+                          {isCheckedIn && ec.checked_in_at && (
+                            <span className="text-emerald-400/80 text-[11px]">
+                              Verified at {new Date(ec.checked_in_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                            </span>
+                          )}
+                        </div>
                       </div>
-                      <div className="text-xs text-zinc-400 mt-1 font-mono">
-                        Chest No: <strong className="text-white font-mono">{cand?.chest_number || ec.chest_number}</strong>
-                        {isCheckedIn && (
-                          <span className="ml-3 text-[#86f5f6] font-mono font-semibold">
-                            Checked in at {new Date(ec.checked_in_at || Date.now()).toLocaleTimeString()}
+
+                      {/* Strict Read-Only Status Indicator */}
+                      <div className="shrink-0">
+                        {isCheckedIn ? (
+                          <span className="inline-flex items-center gap-1.5 text-xs font-mono font-bold px-3 py-1.5 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
+                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> Verified
+                          </span>
+                        ) : isAbsent ? (
+                          <span className="inline-flex items-center gap-1.5 text-xs font-mono font-bold px-3 py-1.5 rounded-lg bg-rose-500/10 text-rose-400 border border-rose-500/30">
+                            <UserX className="w-3.5 h-3.5 text-rose-400" /> Absent
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1.5 text-xs font-mono font-medium px-3 py-1.5 rounded-lg bg-zinc-900 text-zinc-400 border border-zinc-800">
+                            <Clock className="w-3.5 h-3.5 text-zinc-500" /> Pending
                           </span>
                         )}
                       </div>
                     </div>
-
-                    {isCheckedIn ? (
-                      <div className="flex items-center gap-2 shrink-0 flex-wrap justify-end">
-                        <span className="inline-flex items-center gap-1 text-xs font-mono font-bold px-3 py-1.5 rounded-lg bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/30">
-                          <CheckCircle2 className="w-4 h-4 text-[#86f5f6]" /> Attendance Verified
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => handleUndoCheckIn(ec.candidate_id, ec.id)}
-                          className="inline-flex items-center gap-1.5 text-xs font-mono font-bold px-2.5 py-1.5 rounded-lg bg-black text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 border border-rose-500/40 hover:border-rose-500 transition-all cursor-pointer shadow-sm active:scale-95"
-                          title="Undo attendance verification"
-                        >
-                          <RotateCcw className="w-3.5 h-3.5" /> Undo
-                        </button>
-                      </div>
-                    ) : (
-                      <button
-                        onClick={() => handleCheckInCandidate(ec.candidate_id)}
-                        className="text-xs font-extrabold px-4 py-2 rounded-xl bg-black text-[#86f5f6] border border-[#86f5f6]/60 hover:bg-[#86f5f6]/10 hover:border-[#86f5f6] hover:text-white transition-all cursor-pointer shrink-0 shadow-sm active:scale-95"
-                      >
-                        Confirm Check-In
-                      </button>
-                    )}
-                  </div>
-                );
-              })}
+                  );
+                })
+              )}
             </div>
+
+            {/* Bottom Finalize Attendance Summary / Action */}
+            {!isAttendanceFinalized && enrolledForEvent.length > 0 && (
+              <div className="pt-3 border-t border-zinc-800/80 flex flex-col sm:flex-row items-center justify-between gap-3">
+                <span className="text-xs text-zinc-400 font-mono">
+                  {pendingCount === 0
+                    ? "All enrolled candidates are verified!"
+                    : `${pendingCount} candidate${pendingCount === 1 ? "" : "s"} awaiting verification.`}
+                </span>
+                <button
+                  onClick={() => setIsFinalizeModalOpen(true)}
+                  className="w-full sm:w-auto px-4 py-2 rounded-xl text-xs font-extrabold font-mono transition-all cursor-pointer bg-gradient-to-r from-amber-500 to-rose-500 hover:from-amber-400 hover:to-rose-400 text-black shadow-md flex items-center justify-center gap-2 active:scale-95"
+                >
+                  <ShieldCheck className="w-4 h-4 text-black" />
+                  Finalize Attendance ({pendingCount} Absent)
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </main>

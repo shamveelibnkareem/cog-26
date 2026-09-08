@@ -36,6 +36,7 @@ export default async function EventScoringPage({
           .in("setting_key", [
             `judge_status_${eventId}`,
             `locked_judges_${eventId}`,
+            `attendance_finalized_${eventId}`,
           ]);
         return data || [];
       } catch {
@@ -46,6 +47,9 @@ export default async function EventScoringPage({
 
   const foundEvt = evts.find((e) => e.id === eventId) || null;
 
+  let initialAttendanceFinalized = false;
+  let initialAbsentCandidateIds: string[] = [];
+
   if (foundEvt && settingsRows.length > 0) {
     let freshStatus = { ...(foundEvt.judge_status || {}) };
     let freshLocks = [...(foundEvt.locked_judges || [])];
@@ -55,6 +59,12 @@ export default async function EventScoringPage({
           freshStatus = { ...freshStatus, ...JSON.parse(row.setting_value) };
         } else if (row.setting_key === `locked_judges_${eventId}`) {
           freshLocks = Array.from(new Set([...freshLocks, ...JSON.parse(row.setting_value)]));
+        } else if (row.setting_key === `attendance_finalized_${eventId}`) {
+          const parsed = JSON.parse(row.setting_value);
+          initialAttendanceFinalized = Boolean(parsed.finalized);
+          initialAbsentCandidateIds = Array.isArray(parsed.absent_candidate_ids)
+            ? parsed.absent_candidate_ids
+            : [];
         }
       } catch {}
     }
@@ -83,6 +93,8 @@ export default async function EventScoringPage({
       initialEvent={foundEvt}
       initialEventCandidates={foundCands}
       initialJudgePanel={queryPanel}
+      initialAttendanceFinalized={initialAttendanceFinalized}
+      initialAbsentCandidateIds={initialAbsentCandidateIds}
     />
   );
 }

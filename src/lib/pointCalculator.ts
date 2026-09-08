@@ -128,9 +128,9 @@ export function getCandidateMarks(cand: any): number {
  * Group candidates by team for Group events.
  * Returns array of representative Group objects per team.
  */
-export function groupCandidatesByTeam<T extends { id: string; team_name?: string; team_color?: string; secret_code?: string; candidate_name?: string }>(
+export function groupCandidatesByTeam<T extends { id: string; team_name?: string; team_color?: string; secret_code?: string; candidate_name?: string; status?: string; checkin_status?: string }>(
   candidates: T[]
-): Array<T & { isGroupEntry: true; group_size: number; member_ids: string[]; member_names: string[] }> {
+): Array<T & { isGroupEntry: true; group_size: number; member_ids: string[]; member_names: string[]; status?: string; checkin_status?: string }> {
   const teamMap = new Map<string, {
     rep: T;
     members: T[];
@@ -150,6 +150,12 @@ export function groupCandidatesByTeam<T extends { id: string; team_name?: string
     const memberIds = members.map((m) => m.id);
     const memberNames = members.map((m) => m.candidate_name || "Student").filter(Boolean);
     const firstCandName = members[0]?.candidate_name || rep.candidate_name || rep.team_name || "Participant";
+    const isAllAbsent = members.every(
+      (m: any) =>
+        m.status === "ABSENT" ||
+        m.status === "absent" ||
+        m.checkin_status === "absent"
+    );
 
     return {
       ...rep,
@@ -158,6 +164,7 @@ export function groupCandidatesByTeam<T extends { id: string; team_name?: string
       group_size: size,
       member_ids: memberIds,
       member_names: memberNames,
+      ...(isAllAbsent ? { status: "ABSENT", checkin_status: "absent" } : {}),
     };
   });
 }
@@ -165,8 +172,19 @@ export function groupCandidatesByTeam<T extends { id: string; team_name?: string
 /**
  * Calculate complete result breakdown for a set of candidate evaluation marks.
  * Ranks candidates by marks descending, computes Grade Points + Position Points.
+ * Strictly excludes absent candidates from rank assignment and position/grade points.
  */
-export function calculateEventCandidatesResults<T extends { id: string; team_name?: string; marks_out_of_100?: number; raw_judge_score?: number; admin_override_score?: number; avg_score?: number }>(
+export function calculateEventCandidatesResults<T extends {
+  id: string;
+  candidate_id?: string;
+  team_name?: string;
+  marks_out_of_100?: number;
+  raw_judge_score?: number;
+  admin_override_score?: number;
+  avg_score?: number;
+  status?: string;
+  checkin_status?: string;
+}>(
   candidates: T[],
   participantCount: number = 1,
   isGroupEvent: boolean = false
@@ -177,10 +195,19 @@ export function calculateEventCandidatesResults<T extends { id: string; team_nam
     targetList = groupCandidatesByTeam(candidates);
   }
 
-  // Sort candidates by marks descending using full score fallback chain
-  const sorted = [...targetList].sort((a, b) => getCandidateMarks(b) - getCandidateMarks(a));
+  // Filter out absent candidates from ranking & point eligibility
+  const isAbsentCandidate = (cand: any) =>
+    cand.status === "ABSENT" ||
+    cand.status === "absent" ||
+    cand.checkin_status === "absent";
 
-  return sorted.map((cand, index) => {
+  const activeCandidates = targetList.filter((c) => !isAbsentCandidate(c));
+  const absentCandidates = targetList.filter((c) => isAbsentCandidate(c));
+
+  // Sort active candidates by marks descending using full score fallback chain
+  const sortedActive = [...activeCandidates].sort((a, b) => getCandidateMarks(b) - getCandidateMarks(a));
+
+  const rankedActive = sortedActive.map((cand, index) => {
     const marks = getCandidateMarks(cand);
     const grade = calculateGrade(marks);
     const effectivePartCount = isGroupEvent ? (cand.group_size || participantCount || 2) : participantCount;
@@ -204,6 +231,21 @@ export function calculateEventCandidatesResults<T extends { id: string; team_nam
       totalPoints,
     };
   });
+
+  // Absent candidates are strictly awarded 0 marks, null rank, and 0 points
+  const rankedAbsent = absentCandidates.map((cand) => {
+    return {
+      ...cand,
+      marks: 0,
+      grade: null as Grade,
+      gradePoints: 0,
+      rank: null as 1 | 2 | 3 | null,
+      positionPoints: 0,
+      totalPoints: 0,
+    };
+  });
+
+  return [...rankedActive, ...rankedAbsent];
 }
 
 export interface TeamScoreBreakdown {

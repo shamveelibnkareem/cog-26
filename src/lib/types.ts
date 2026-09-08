@@ -63,6 +63,8 @@ export interface CompetitionEvent {
   group_size?: number;
   locked_judges?: number[];
   judge_status?: Record<string, { status: 'evaluating' | 'submitted' | 'closed'; device_id?: string; updated_at?: string }>;
+  attendance_finalized?: boolean;
+  attendance_finalized_at?: string;
 }
 
 export interface EventCandidate {
@@ -73,7 +75,7 @@ export interface EventCandidate {
   chest_number: string;
   team_name: string;
   team_color: string;
-  checkin_status: 'pending' | 'checked_in';
+  checkin_status: 'pending' | 'checked_in' | 'absent';
   checked_in_at?: string;
   rank?: number | null;
   grade?: GradeKey | null;
@@ -85,7 +87,7 @@ export interface EventCandidate {
   raw_judge_score?: number;
   admin_override_score?: number;
   publication_status?: 'draft' | 'pending' | 'submitted' | 'under_review' | 'published';
-  status?: 'pending' | 'PENDING_ADMIN_APPROVAL' | 'PUBLISHED' | 'published';
+  status?: 'pending' | 'PENDING_ADMIN_APPROVAL' | 'PUBLISHED' | 'published' | 'ABSENT' | 'absent';
   avg_score?: number;
   section?: 'Hizone' | 'Pzone' | 'Dzone';
   secret_code?: string;

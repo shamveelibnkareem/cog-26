@@ -7,12 +7,13 @@ import { DarkToast } from "@/components/ui/DarkToast";
 import { CompetitionEvent, EventCandidate } from "@/lib/types";
 import {
   submitJudgeRawScores,
-  updateEventMaxJudges,
   lockJudgeSlot,
   releaseJudgeSlot,
   subscribeToEventJudgeUpdates,
+  subscribeToRegistrations,
   generateCodeLetters,
 } from "@/lib/supabaseData";
+import { createClient } from "@/lib/supabase/client";
 import { setJudgeSlotStatusAction } from "@/app/actions/judgeActions";
 import {
   ArrowLeft,
@@ -26,8 +27,6 @@ import {
   UserCheck,
   ArrowUpDown,
   ChevronRight,
-  Plus,
-  Minus,
   Unlock,
   Eye,
 } from "lucide-react";
@@ -40,6 +39,7 @@ interface CandidateScoringRowProps {
   isSubmitted: boolean;
   onScoreChange: (cand: EventCandidate, val: string) => void;
   isGroupEvent: boolean;
+  isAbsent: boolean;
 }
 
 const CandidateScoringRow = memo(function CandidateScoringRow({
@@ -48,44 +48,75 @@ const CandidateScoringRow = memo(function CandidateScoringRow({
   isSubmitted,
   onScoreChange,
   isGroupEvent,
+  isAbsent,
 }: CandidateScoringRowProps) {
   const chestNo = cand.chest_number || (isGroupEvent ? "Group" : "COG4011");
-  const rawCode = cand.secret_code || "Code A";
-  const codeLetter = rawCode.replace(/^Code\s*/i, "");
+  const rawCode = cand.secret_code || "A";
+  const codeLetter = rawCode.replace(/^Code\s*/i, "").trim() || "A";
 
   return (
-    <tr className="hover:bg-zinc-900/40 transition-colors">
+    <tr
+      className={cn(
+        "transition-colors",
+        isAbsent
+          ? "opacity-50 grayscale bg-zinc-950/40 hover:bg-zinc-950/60"
+          : "hover:bg-zinc-900/40"
+      )}
+    >
       {/* Chest # */}
       <td className="py-4 px-4 sm:px-6 font-bold text-white font-mono">
-        {chestNo}
+        <div className="flex items-center gap-2">
+          <span>{chestNo}</span>
+          {isAbsent && (
+            <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30 uppercase tracking-wider">
+              Absent
+            </span>
+          )}
+        </div>
       </td>
 
       {/* Code Letter Pill */}
       <td className="py-4 px-4 text-center">
-        <span className="inline-block px-4 py-1.5 rounded-xl border border-zinc-700 bg-zinc-900 text-white font-black text-sm shadow-inner min-w-[56px] font-mono">
+        <span
+          className={cn(
+            "inline-block px-4 py-1.5 rounded-xl border font-black text-sm shadow-inner min-w-[56px] font-mono",
+            isAbsent
+              ? "border-zinc-800 bg-zinc-900/50 text-zinc-500"
+              : "border-zinc-700 bg-zinc-900 text-white"
+          )}
+        >
           {codeLetter}
         </span>
       </td>
 
       {/* Targeted Input Column strictly for active judge panel */}
       <td className="py-3 px-4 text-center bg-indigo-500/5 border-x border-zinc-800/80">
-        <input
-          type="number"
-          min="0"
-          max="100"
-          step="any"
-          placeholder="0-100"
-          value={scoreVal}
-          onChange={(e) => onScoreChange(cand, e.target.value)}
-          disabled={isSubmitted}
-          readOnly={isSubmitted}
-          className={cn(
-            "w-24 sm:w-32 px-3 py-2.5 rounded-xl border text-center font-mono font-bold text-base transition-all shadow-inner mx-auto block",
-            isSubmitted
-              ? "bg-zinc-900/90 border-zinc-800 text-zinc-400 opacity-60 cursor-not-allowed select-none"
-              : "bg-black border-zinc-800 text-white focus:outline-none focus:border-[#86f5f6] focus:ring-1 focus:ring-[#86f5f6]"
-          )}
-        />
+        {isAbsent ? (
+          <div className="flex items-center justify-center">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-mono font-bold bg-rose-500/10 text-rose-400 border border-rose-500/30 select-none shadow-sm">
+              <AlertTriangle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+              ABSENT - Not Checked In
+            </span>
+          </div>
+        ) : (
+          <input
+            type="number"
+            min="0"
+            max="100"
+            step="any"
+            placeholder="0-100"
+            value={scoreVal}
+            onChange={(e) => onScoreChange(cand, e.target.value)}
+            disabled={isSubmitted || isAbsent}
+            readOnly={isSubmitted || isAbsent}
+            className={cn(
+              "w-24 sm:w-32 px-3 py-2.5 rounded-xl border text-center font-mono font-bold text-base transition-all shadow-inner mx-auto block",
+              isSubmitted || isAbsent
+                ? "bg-zinc-900/90 border-zinc-800 text-zinc-400 opacity-60 cursor-not-allowed select-none"
+                : "bg-black border-zinc-800 text-white focus:outline-none focus:border-[#86f5f6] focus:ring-1 focus:ring-[#86f5f6]"
+            )}
+          />
+        )}
       </td>
     </tr>
   );
@@ -96,6 +127,8 @@ interface EventScoringClientProps {
   initialEvent: CompetitionEvent | null;
   initialEventCandidates: EventCandidate[];
   initialJudgePanel?: number;
+  initialAttendanceFinalized?: boolean;
+  initialAbsentCandidateIds?: string[];
 }
 
 export function EventScoringClient({
@@ -103,10 +136,18 @@ export function EventScoringClient({
   initialEvent,
   initialEventCandidates,
   initialJudgePanel,
+  initialAttendanceFinalized,
+  initialAbsentCandidateIds,
 }: EventScoringClientProps) {
   const [event, setEvent] = useState<CompetitionEvent | null>(initialEvent);
   const [eventCandidates, setEventCandidates] = useState<EventCandidate[]>(initialEventCandidates);
   const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [isAttendanceFinalized, setIsAttendanceFinalized] = useState<boolean>(
+    initialAttendanceFinalized ?? false
+  );
+  const [absentCandidateIds, setAbsentCandidateIds] = useState<string[]>(
+    initialAbsentCandidateIds ?? []
+  );
 
   // Strictly derived from real-time event.max_judges (clamped 1 to 3)
   const maxJudges = Math.max(1, Math.min(3, Number(event?.max_judges) || 1));
@@ -307,6 +348,53 @@ export function EventScoringClient({
     };
   }, [eventId, activeJudgePanel]);
 
+  // Real-time synchronization of candidates (checkin status, attendance) and attendance finalization
+  useEffect(() => {
+    if (!eventId) return;
+
+    // 1. Live subscription to event_candidates table updates (checkin_status, status changes)
+    const unsubscribeCandidates = subscribeToRegistrations(
+      (newCand) => {
+        if (newCand.event_id !== eventId) return;
+        setEventCandidates((prev) => {
+          const exists = prev.some((c) => c.id === newCand.id || c.candidate_id === newCand.candidate_id);
+          if (exists) {
+            return prev.map((c) => (c.id === newCand.id || c.candidate_id === newCand.candidate_id ? { ...c, ...newCand } : c));
+          }
+          return [...prev, newCand];
+        });
+      },
+      (deletedId) => {
+        setEventCandidates((prev) => prev.filter((c) => c.id !== deletedId && c.candidate_id !== deletedId));
+      },
+      (updatedCand) => {
+        if (updatedCand.event_id !== eventId) return;
+        setEventCandidates((prev) =>
+          prev.map((c) => (c.id === updatedCand.id || c.candidate_id === updatedCand.candidate_id ? { ...c, ...updatedCand } : c))
+        );
+      }
+    );
+
+    // 2. Live subscription to broadcast channel for attendance_finalized
+    const supabase = createClient();
+    const broadcastChannel = supabase
+      .channel(`judge-attendance-sync-${eventId}`)
+      .on("broadcast", { event: "attendance_finalized" }, (payload: any) => {
+        if (payload?.payload?.eventId === eventId) {
+          setIsAttendanceFinalized(true);
+          if (Array.isArray(payload.payload.absent_candidate_ids)) {
+            setAbsentCandidateIds(payload.payload.absent_candidate_ids);
+          }
+        }
+      })
+      .subscribe();
+
+    return () => {
+      unsubscribeCandidates();
+      supabase.removeChannel(broadcastChannel);
+    };
+  }, [eventId]);
+
   // Clean up lock when unmounting or leaving if not yet submitted
   useEffect(() => {
     return () => {
@@ -316,29 +404,7 @@ export function EventScoringClient({
     };
   }, [eventId, activeJudgePanel, isSubmitted]);
 
-  // Dynamic Add Judge Slot (Max 3)
-  const handleAddJudgeSlot = async () => {
-    if (maxJudges >= 3) return;
-    const nextCount = Math.min(3, maxJudges + 1);
-    setEvent((prev) => (prev ? { ...prev, max_judges: nextCount } : null));
-    await updateEventMaxJudges(eventId, nextCount);
-  };
 
-  // Dynamic Remove Judge Slot (Min 1, with safety check)
-  const handleRemoveJudgeSlot = async () => {
-    if (maxJudges <= 1) return;
-    const slotToRemove = maxJudges;
-    const statusEntry = event?.judge_status?.[String(slotToRemove)];
-    const isLocked = lockedJudges.includes(slotToRemove);
-    if (statusEntry?.status === "evaluating" || statusEntry?.status === "submitted" || isLocked) {
-      alert(`Cannot remove Judge ${slotToRemove} because it is currently in use or submitted.`);
-      return;
-    }
-
-    const nextCount = Math.max(1, maxJudges - 1);
-    setEvent((prev) => (prev ? { ...prev, max_judges: nextCount } : null));
-    await updateEventMaxJudges(eventId, nextCount);
-  };
 
   // Selecting a profile slot from the Gateway Modal
   const handleSelectProfile = async (panel: number) => {
@@ -460,6 +526,47 @@ export function EventScoringClient({
 
   const isGroupEvent = event?.event_type === "Group" || event?.is_group_event === true;
 
+  // Strict absentee check helper
+  const checkIsAbsent = useCallback(
+    (cand: EventCandidate) => {
+      // 1. Explicit status flag on candidate
+      if (cand.status === "ABSENT" || cand.status === "absent") return true;
+      if (cand.checkin_status === "absent") return true;
+
+      // 2. Candidate ID matches finalized absent list
+      const candId = cand.candidate_id || cand.id;
+      if (absentCandidateIds.includes(cand.id) || (candId && absentCandidateIds.includes(candId))) {
+        return true;
+      }
+
+      // 3. For group events, check if all members are absent
+      if (isGroupEvent && (cand as any).member_ids?.length > 0) {
+        const memberIds: string[] = (cand as any).member_ids;
+        const allMembersAbsent = memberIds.every((mId) => {
+          const mCand = eventCandidates.find((c) => c.id === mId || c.candidate_id === mId);
+          if (!mCand) return false;
+          return (
+            mCand.status === "ABSENT" ||
+            mCand.status === "absent" ||
+            mCand.checkin_status === "absent" ||
+            absentCandidateIds.includes(mCand.id) ||
+            absentCandidateIds.includes(mCand.candidate_id) ||
+            (isAttendanceFinalized && mCand.checkin_status !== "checked_in")
+          );
+        });
+        if (allMembersAbsent) return true;
+      }
+
+      // 4. If attendance is finalized at invigilator desk, unverified candidates are absent
+      if (isAttendanceFinalized && cand.checkin_status !== "checked_in") {
+        return true;
+      }
+
+      return false;
+    },
+    [absentCandidateIds, isAttendanceFinalized, isGroupEvent, eventCandidates]
+  );
+
   // Assign distinct Code Letters per sub-group chunk for Group Events and Individual Events
   const candidatesWithCodeLetters = useMemo(() => {
     return generateCodeLetters(eventCandidates, event);
@@ -556,6 +663,7 @@ export function EventScoringClient({
   const handleScoreChange = useCallback(
     (cand: EventCandidate, valueStr: string) => {
       if (isCurrentJudgeSubmitted) return;
+      if (checkIsAbsent(cand)) return;
 
       let numVal: number | "" = "";
       if (valueStr.trim() !== "") {
@@ -592,7 +700,7 @@ export function EventScoringClient({
         return next;
       });
     },
-    [isCurrentJudgeSubmitted, isGroupEvent, eventId, activeJudgePanel]
+    [isCurrentJudgeSubmitted, checkIsAbsent, isGroupEvent, eventId, activeJudgePanel]
   );
 
   // Sort display candidates by Code Letter or Entered Marks (using stable snapshot)
@@ -622,9 +730,10 @@ export function EventScoringClient({
     setIsSubmitting(true);
 
     const payload = candidatesWithCodeLetters.map((cand) => {
+      const isAbsent = checkIsAbsent(cand);
       const key = cand.id || cand.candidate_id;
       const rawScoreVal = panelDraftScores[key];
-      const scoreNum = typeof rawScoreVal === "number" ? rawScoreVal : 0;
+      const scoreNum = isAbsent ? 0 : (typeof rawScoreVal === "number" ? rawScoreVal : 0);
       const panelNum = Math.max(1, Math.min(3, Number(activeJudgePanel) || 1));
       return {
         id: cand.id,
@@ -632,6 +741,7 @@ export function EventScoringClient({
         chest_number: cand.chest_number,
         rawScore: scoreNum,
         judgePanel: panelNum,
+        isAbsent,
       };
     });
 
@@ -682,8 +792,9 @@ export function EventScoringClient({
     );
   }
 
-  // Count evaluated entries on this tablet
-  const evaluatedCount = displayCandidates.filter((cand) => {
+  // Count evaluated entries on this tablet (strictly for active, non-absent candidates)
+  const nonAbsentDisplayCandidates = displayCandidates.filter((cand) => !checkIsAbsent(cand));
+  const evaluatedCount = nonAbsentDisplayCandidates.filter((cand) => {
     const key = cand.id || cand.candidate_id;
     return typeof panelDraftScores[key] === "number";
   }).length;
@@ -720,48 +831,12 @@ export function EventScoringClient({
                 </div>
               </div>
 
-              {/* Dynamic Add & Remove Judge Slot Controls */}
-              <div className="flex items-center gap-2">
-                {(() => {
-                  const slotToRemove = maxJudges;
-                  const slotToRemoveStatus = event.judge_status?.[String(slotToRemove)];
-                  const isSlotToRemoveLocked = lockedJudges.includes(slotToRemove);
-                  const isSlotToRemoveBusy =
-                    slotToRemoveStatus?.status === "evaluating" ||
-                    slotToRemoveStatus?.status === "submitted" ||
-                    isSlotToRemoveLocked;
-                  const canRemoveJudgeSlot = maxJudges > 1 && !isSlotToRemoveBusy;
-
-                  return (
-                    <>
-                      <button
-                        onClick={handleRemoveJudgeSlot}
-                        disabled={!canRemoveJudgeSlot}
-                        className="px-3 py-1.5 rounded-xl text-xs font-bold font-mono transition-all flex items-center gap-1.5 border bg-zinc-900 text-rose-400 border-rose-500/30 hover:bg-rose-500/10 hover:border-rose-500 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
-                        title={
-                          maxJudges <= 1
-                            ? "Minimum 1 judge required"
-                            : isSlotToRemoveBusy
-                            ? `Cannot remove Judge ${slotToRemove} because it is active or submitted`
-                            : `Remove Judge ${slotToRemove} slot`
-                        }
-                      >
-                        <Minus className="w-3.5 h-3.5" />
-                        <span>Remove Judge</span>
-                      </button>
-
-                      <button
-                        onClick={handleAddJudgeSlot}
-                        disabled={maxJudges >= 3}
-                        className="px-3 py-1.5 rounded-xl text-xs font-bold font-mono transition-all flex items-center gap-1.5 border bg-zinc-900 text-[#86f5f6] border-[#86f5f6]/30 hover:bg-[#86f5f6]/10 hover:border-[#86f5f6] disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
-                        title={maxJudges >= 3 ? "Maximum 3 judges reached" : "Add judge slot"}
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                        <span>Add Judge ({maxJudges}/3)</span>
-                      </button>
-                    </>
-                  );
-                })()}
+              {/* Fixed Assigned Panels Indicator */}
+              <div className="flex items-center gap-2 bg-black/60 border border-zinc-800/80 px-3 py-1.5 rounded-xl font-mono text-xs">
+                <span className="text-zinc-400">Assigned Panels:</span>
+                <span className="font-extrabold text-[#86f5f6] bg-zinc-900 px-2 py-0.5 rounded-lg border border-zinc-800">
+                  {maxJudges} Active
+                </span>
               </div>
             </div>
 
@@ -898,26 +973,41 @@ export function EventScoringClient({
 
               <div className="max-h-60 overflow-y-auto space-y-2 pr-1 font-mono">
                 {displayCandidates.map((cand) => {
+                  const isAbsent = checkIsAbsent(cand);
                   const key = cand.id || cand.candidate_id;
                   const score = panelDraftScores[key];
                   const rawChest = cand.chest_number || (cand as any).chest_no;
                   const chestNo = rawChest && String(rawChest).trim().length > 0 ? String(rawChest).trim() : "[No Chest No]";
-                  const rawCode = cand.secret_code || "Code A";
+                  const rawCode = cand.secret_code || "A";
                   const codeLetter = rawCode.replace(/^Code\s*/i, "").trim() || "A";
 
                   return (
                     <div
                       key={key}
-                      className="p-3 rounded-xl bg-black border border-zinc-900 flex items-center justify-between text-xs"
+                      className={cn(
+                        "p-3 rounded-xl bg-black border flex items-center justify-between text-xs",
+                        isAbsent ? "border-rose-900/30 opacity-60" : "border-zinc-900"
+                      )}
                     >
                       <div className="flex items-center gap-2">
                         <span className="font-bold text-white font-mono">
                           {chestNo} (Code {codeLetter})
                         </span>
+                        {isAbsent && (
+                          <span className="px-1.5 py-0.5 text-[9px] font-bold rounded bg-rose-500/20 text-rose-400 border border-rose-500/30">
+                            ABSENT
+                          </span>
+                        )}
                       </div>
-                      <span className="font-bold px-3 py-1 rounded bg-zinc-900 border border-zinc-800 text-[#f5f8a9]">
-                        {typeof score === "number" ? `${score} pts` : "Pending"}
-                      </span>
+                      {isAbsent ? (
+                        <span className="font-bold px-2.5 py-1 rounded bg-rose-500/10 border border-rose-500/30 text-rose-400 text-[11px] font-mono">
+                          ABSENT - Excluded
+                        </span>
+                      ) : (
+                        <span className="font-bold px-3 py-1 rounded bg-zinc-900 border border-zinc-800 text-[#f5f8a9]">
+                          {typeof score === "number" ? `${score} pts` : "Pending"}
+                        </span>
+                      )}
                     </div>
                   );
                 })}
@@ -968,7 +1058,7 @@ export function EventScoringClient({
 
           <div className="flex items-center gap-3 flex-wrap">
             <span className="px-3 py-1.5 rounded-lg text-xs font-mono font-bold bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-[#86f5f6] flex items-center gap-1.5">
-              <Lock className="w-3.5 h-3.5 text-[#86f5f6]" /> Blind Judging Active • {isGroupEvent ? "Group Entries" : "Participant Codes"}
+              <Lock className="w-3.5 h-3.5 text-[#86f5f6]" /> Blind Judging Active • {isGroupEvent ? "Group Entries" : "Code Letters"}
             </span>
 
             {/* Active Profile Slot Badge */}
@@ -1018,7 +1108,10 @@ export function EventScoringClient({
 
           <div className="flex flex-wrap items-center gap-3">
             <span className="text-xs text-zinc-300 font-mono font-semibold bg-black px-3.5 py-2 rounded-xl border border-zinc-800">
-              Evaluated on Your Tablet: <strong className="text-[#86f5f6]">{evaluatedCount}</strong> / {displayCandidates.length}
+              Evaluated on Your Tablet: <strong className="text-[#86f5f6]">{evaluatedCount}</strong> / {nonAbsentDisplayCandidates.length}
+              {displayCandidates.length - nonAbsentDisplayCandidates.length > 0 && (
+                <span className="text-zinc-500 font-normal"> ({displayCandidates.length - nonAbsentDisplayCandidates.length} Absent)</span>
+              )}
             </span>
 
             {!isCurrentJudgeSubmitted ? (
@@ -1106,6 +1199,7 @@ export function EventScoringClient({
                       isSubmitted={isCurrentJudgeSubmitted}
                       onScoreChange={handleScoreChange}
                       isGroupEvent={isGroupEvent}
+                      isAbsent={checkIsAbsent(cand)}
                     />
                   );
                 })}

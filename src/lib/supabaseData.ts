@@ -144,7 +144,7 @@ export async function seedInitialSupabaseData(): Promise<void> {
 }
 
 /**
- * Helper to generate sequential secret code letters for blind judging (0 -> Code A, 1 -> Code B, ..., 25 -> Code Z, 26 -> Code AA)
+ * Helper to generate sequential code letters for blind judging (0 -> A, 1 -> B, ..., 25 -> Z, 26 -> AA)
  */
 export function getSecretCodeLetter(index: number): string {
   let code = "";
@@ -153,24 +153,73 @@ export function getSecretCodeLetter(index: number): string {
     code = String.fromCharCode(65 + (i % 26)) + code;
     i = Math.floor(i / 26) - 1;
   }
-  return `Code ${code}`;
+  return code;
 }
 
 /**
- * Generates and assigns sequential blind judging Code Letters (Code A, Code B, ...)
- * to candidates. For group events that allow multiple groups per team (e.g. Quiz with 2 groups),
- * candidates of the same team are sorted chronologically by `created_at` timestamp and chunked by `group_size`.
- * Each sub-group across all teams is assigned a distinct sequential Code Letter in chronological order.
- * Falls back gracefully for standard events (where a team only has 1 group) or individual events.
+ * 32-bit FNV-1a hash function for strings to derive an integer seed from an event ID.
+ */
+export function hashStringToSeed(str: string): number {
+  let hash = 2166136261 >>> 0;
+  for (let i = 0; i < str.length; i++) {
+    hash ^= str.charCodeAt(i);
+    hash = Math.imul(hash, 16777619) >>> 0;
+  }
+  return hash >>> 0;
+}
+
+/**
+ * Mulberry32 PRNG generator.
+ * Fast, 32-bit state, produces high-quality uniform pseudo-random floats in [0, 1).
+ */
+export function createMulberry32PRNG(seed: number): () => number {
+  let state = seed >>> 0;
+  return function () {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let z = state;
+    z = Math.imul(z ^ (z >>> 15), (z | 1) >>> 0);
+    z ^= z + Math.imul(z ^ (z >>> 7), (z | 61) >>> 0);
+    return ((z ^ (z >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * Fisher-Yates shuffle using a seeded PRNG for deterministic randomness.
+ * Guarantees that reload/re-render produces identical random code permutations for the same event,
+ * while completely differentiating code assignments across different events to preserve blind anonymity.
+ */
+export function shuffleArrayWithSeed<T>(array: T[], seedStr: string): T[] {
+  if (!array || array.length <= 1) return [...(array || [])];
+  const seed = hashStringToSeed(seedStr || "cognizium_event_seed");
+  const random = createMulberry32PRNG(seed);
+  const result = [...array];
+  for (let i = result.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    const temp = result[i];
+    result[i] = result[j];
+    result[j] = temp;
+  }
+  return result;
+}
+
+/**
+ * Generates and assigns shuffled blind judging Code Letters (A, B, ...) to candidates.
+ * 1. Determines the total count of required sub-groups / candidates.
+ * 2. Generates an exact sequential pool of Code Letters (e.g. ['A', 'B', 'C', ...]).
+ * 3. Deterministically shuffles the pool using a Seeded PRNG keyed by `event_id` (so codes are completely
+ *    randomized per event, but stay 100% stable across judge/invigilator page reloads).
+ * 4. For group events (e.g. Quiz with multiple groups per team), all candidates of the same sub-group
+ *    share the exact same shuffled Code Letter.
  */
 export function generateCodeLetters<T extends Partial<EventCandidate>>(
   candidates: T[],
-  event?: { event_type?: string; is_group_event?: boolean; group_size?: number | string | null } | null
+  event?: { id?: string; event_type?: string; is_group_event?: boolean; group_size?: number | string | null } | null
 ): T[] {
   if (!candidates || candidates.length === 0) return [];
 
   const isGroup = event ? (event.event_type === "Group" || event.is_group_event === true) : false;
   const groupSize = event?.group_size != null ? Math.max(1, Number(event.group_size)) : (isGroup ? 2 : 1);
+  const eventSeed = event?.id || (candidates[0] as any)?.event_id || "cognizium_event_seed";
 
   // If Individual Event (groupSize === 1 or not a group event)
   if (!isGroup || groupSize <= 1) {
@@ -181,10 +230,26 @@ export function generateCodeLetters<T extends Partial<EventCandidate>>(
       return (a.chest_number || a.id || "").localeCompare(b.chest_number || b.id || "");
     });
 
-    return sorted.map((cand, idx) => ({
-      ...cand,
-      secret_code: getSecretCodeLetter(idx),
-    }));
+    // 1. Generate exact pool of sequential Code Letters for candidate count
+    const pool = Array.from({ length: sorted.length }, (_, i) => getSecretCodeLetter(i));
+
+    // 2. Stable seeded random shuffle using eventId
+    const shuffledPool = shuffleArrayWithSeed(pool, eventSeed);
+
+    // 3. Map sorted candidates to shuffled code letters
+    const resultMap = new Map<string, T>();
+    sorted.forEach((cand, idx) => {
+      const key = cand.id || cand.candidate_id || (cand.chest_number ? `${cand.chest_number}_${cand.event_id}` : Math.random().toString());
+      resultMap.set(key, {
+        ...cand,
+        secret_code: shuffledPool[idx],
+      });
+    });
+
+    return candidates.map((c) => {
+      const key = c.id || c.candidate_id || (c.chest_number ? `${c.chest_number}_${c.event_id}` : "");
+      return resultMap.get(key) || c;
+    });
   }
 
   // Group Event: Sub-grouping by team and timestamp chunking
@@ -250,11 +315,17 @@ export function generateCodeLetters<T extends Partial<EventCandidate>>(
     return a.fallbackKey.localeCompare(b.fallbackKey);
   });
 
-  // 4. Assign unique sequential Code Letter (Code A, Code B, ...) to each sub-group
+  // 4. Generate exact pool of sequential Code Letters for the total sub-group count
+  const pool = Array.from({ length: allSubGroups.length }, (_, i) => getSecretCodeLetter(i));
+
+  // 5. Stable random shuffle using seeded PRNG with eventId
+  const shuffledPool = shuffleArrayWithSeed(pool, eventSeed);
+
+  // 6. Assign shuffled Code Letter to each sub-group (all members of the sub-group share the same code)
   const resultMap = new Map<string, T>();
 
   allSubGroups.forEach((subGroup, subGroupIdx) => {
-    const assignedCode = getSecretCodeLetter(subGroupIdx);
+    const assignedCode = shuffledPool[subGroupIdx];
     subGroup.candidates.forEach((cand) => {
       const key = cand.id || cand.candidate_id || (cand.chest_number ? `${cand.chest_number}_${cand.event_id}` : Math.random().toString());
       resultMap.set(key, {
@@ -272,8 +343,9 @@ export function generateCodeLetters<T extends Partial<EventCandidate>>(
 }
 
 /**
- * Helper to get or assign secret_code during registration or check-in.
+ * Helper to get or assign secret_code (Code Letter) during registration or check-in.
  * Supports sub-group chunking for group events allowing multiple groups per team.
+ * Stored as a raw letter string (e.g. 'A', 'B', 'AA').
  */
 export async function getOrAssignSecretCode(
   supabase: any,
@@ -282,7 +354,7 @@ export async function getOrAssignSecretCode(
   existingSecretCode?: string
 ): Promise<string> {
   if (existingSecretCode && existingSecretCode.trim()) {
-    return existingSecretCode;
+    return existingSecretCode.replace(/^Code\s*/i, "").trim();
   }
 
   try {
@@ -312,31 +384,47 @@ export async function getOrAssignSecretCode(
       if (teamTeammates && count > firstMemberInSubGroupIndex) {
         const leaderOfSubGroup = teamTeammates[firstMemberInSubGroupIndex];
         if (leaderOfSubGroup?.secret_code) {
-          return leaderOfSubGroup.secret_code;
+          return leaderOfSubGroup.secret_code.replace(/^Code\s*/i, "").trim();
         }
       }
 
-      // Otherwise, this is the first candidate of a new sub-group
-      // Count distinct secret_codes already assigned in this event
+      // Otherwise, this is the first candidate of a new sub-group.
+      // Fetch all current candidates for this event to derive the deterministic shuffled code
       const { data: allRegs } = await supabase
         .from("event_candidates")
-        .select("secret_code")
+        .select("id, candidate_id, event_id, candidate_name, team_name, chest_number, created_at, secret_code")
         .eq("event_id", eventId)
-        .not("secret_code", "is", null);
+        .order("created_at", { ascending: true });
 
-      const uniqueCodes = new Set((allRegs || []).map((r: any) => r.secret_code).filter(Boolean));
-      return getSecretCodeLetter(uniqueCodes.size);
+      const tempCandidate = {
+        id: "temp_new_candidate",
+        event_id: eventId,
+        team_name: teamName,
+        created_at: new Date().toISOString(),
+      };
+      const candsList = [...(allRegs || []), tempCandidate];
+      const generated = generateCodeLetters(candsList, evt || { id: eventId });
+      const assigned = generated.find((c) => c.id === "temp_new_candidate")?.secret_code;
+      return assigned ? assigned.replace(/^Code\s*/i, "").trim() : getSecretCodeLetter(0);
     }
 
-    // Individual Event
+    // Individual Event: Derive from shuffled pool using generateCodeLetters
     const { data: allRegs } = await supabase
       .from("event_candidates")
-      .select("secret_code")
+      .select("id, candidate_id, event_id, candidate_name, team_name, chest_number, created_at, secret_code")
       .eq("event_id", eventId)
-      .not("secret_code", "is", null);
+      .order("created_at", { ascending: true });
 
-    const count = allRegs ? allRegs.length : 0;
-    return getSecretCodeLetter(count);
+    const tempCandidate = {
+      id: "temp_new_candidate",
+      event_id: eventId,
+      team_name: teamName,
+      created_at: new Date().toISOString(),
+    };
+    const candsList = [...(allRegs || []), tempCandidate];
+    const generated = generateCodeLetters(candsList, evt || { id: eventId });
+    const assigned = generated.find((c) => c.id === "temp_new_candidate")?.secret_code;
+    return assigned ? assigned.replace(/^Code\s*/i, "").trim() : getSecretCodeLetter(0);
   } catch (err) {
     console.error("Error in getOrAssignSecretCode:", err);
     return getSecretCodeLetter(0);
@@ -444,7 +532,7 @@ export async function fetchRegistrations(): Promise<EventCandidate[]> {
         candidate_name: item.candidate_name,
         team_name: item.team_name,
         team_color: item.team_color,
-        checkin_status: item.checkin_status as "pending" | "checked_in",
+        checkin_status: (item.status === "ABSENT" || item.checkin_status === "absent") ? "absent" : (item.checkin_status as "pending" | "checked_in" | "absent" || "pending"),
         checked_in_at: item.checked_in_at || undefined,
         rank: item.rank || undefined,
         grade: item.grade || undefined,
@@ -460,7 +548,7 @@ export async function fetchRegistrations(): Promise<EventCandidate[]> {
         avg_score: avgScore,
         chest_number: item.chest_number || "COG4011",
         section: item.section as "Hizone" | "Pzone" | "Dzone",
-        secret_code: item.secret_code || undefined,
+        secret_code: item.secret_code ? String(item.secret_code).replace(/^Code\s*/i, "").trim() : undefined,
         mark_judge_1: j1,
         mark_judge_2: j2,
         mark_judge_3: j3,
@@ -526,11 +614,40 @@ export async function fetchRegistrations(): Promise<EventCandidate[]> {
     });
 
     const processedRegs: EventCandidate[] = [];
+    const updatesToPersist: { id: string; secret_code: string }[] = [];
+
     regsByEvent.forEach((eventCands, evtId) => {
-      const evt = eventMap.get(evtId);
+      const evt = eventMap.get(evtId) || { id: evtId };
       const withCodes = generateCodeLetters(eventCands, evt);
       processedRegs.push(...withCodes);
+
+      // Collect candidates whose persistent DB secret_code is unassigned or differs from shuffled code
+      withCodes.forEach((wc) => {
+        const original = eventCands.find((c) => c.id === wc.id);
+        if (wc.id && wc.secret_code && (!original?.secret_code || original.secret_code !== wc.secret_code)) {
+          updatesToPersist.push({ id: wc.id, secret_code: wc.secret_code });
+        }
+      });
     });
+
+    // Background asynchronous persistence to event_candidates table (Option B)
+    if (updatesToPersist.length > 0 && isSupabaseConfigured()) {
+      (async () => {
+        try {
+          // Batch in small groups of 25 to avoid rate limits
+          for (let i = 0; i < updatesToPersist.length; i += 25) {
+            const batch = updatesToPersist.slice(i, i + 25);
+            await Promise.all(
+              batch.map((item) =>
+                supabase.from("event_candidates").update({ secret_code: item.secret_code }).eq("id", item.id)
+              )
+            );
+          }
+        } catch (syncErr) {
+          console.warn("[fetchRegistrations] Persistent code letter sync warning:", syncErr);
+        }
+      })();
+    }
 
     return processedRegs;
   } catch (err: any) {
@@ -1241,9 +1358,12 @@ export async function insertRegistration(reg: EventCandidate): Promise<{ success
     }
 
     // Generate or reuse team secret_code if not provided
-    let secretCode = reg.secret_code;
+    let secretCode = reg.secret_code ? String(reg.secret_code).replace(/^Code\s*/i, "").trim() : undefined;
     if (!secretCode) {
       secretCode = await getOrAssignSecretCode(supabase, reg.event_id, reg.team_name, reg.secret_code);
+    }
+    if (secretCode) {
+      secretCode = secretCode.replace(/^Code\s*/i, "").trim();
     }
 
     const payload: Record<string, any> = {
@@ -1259,7 +1379,7 @@ export async function insertRegistration(reg: EventCandidate): Promise<{ success
       avg_score: reg.avg_score || null,
       chest_number: reg.chest_number || "COG4011",
       section: reg.section || "Hizone",
-      secret_code: secretCode,
+      secret_code: secretCode || null,
     };
 
     if (generatedId) {
@@ -1443,9 +1563,12 @@ export async function updateCheckinStatus(
 
     const { data: currentReg } = await query.maybeSingle();
 
-    let secretCode = currentReg?.secret_code;
+    let secretCode = currentReg?.secret_code ? String(currentReg.secret_code).replace(/^Code\s*/i, "").trim() : undefined;
     if (status === "checked_in" && currentReg) {
       secretCode = await getOrAssignSecretCode(supabase, eventId, currentReg.team_name, currentReg.secret_code);
+    }
+    if (secretCode) {
+      secretCode = secretCode.replace(/^Code\s*/i, "").trim();
     }
 
     const checkinTime = new Date().toISOString();
@@ -1513,6 +1636,129 @@ export async function updateCheckinStatus(
   } catch (err) {
     console.error("Error updating checkin status:", err);
     return false;
+  }
+}
+
+/**
+ * Finalizes attendance for an event.
+ * Marks absent candidates with status 'ABSENT' and stores the attendance lock in system_settings.
+ */
+export async function finalizeEventAttendance(
+  eventId: string,
+  absentCandidateIds: string[]
+): Promise<boolean> {
+  if (!isSupabaseConfigured()) return true;
+
+  try {
+    const supabase = createClient();
+    const now = new Date().toISOString();
+
+    // 1. Mark absent candidates in event_candidates
+    if (absentCandidateIds.length > 0) {
+      // First try updating both checkin_status: 'absent' and status: 'ABSENT'
+      const { error: errCheckin } = await supabase
+        .from("event_candidates")
+        .update({
+          checkin_status: "absent",
+          status: "ABSENT",
+        })
+        .eq("event_id", eventId)
+        .in("candidate_id", absentCandidateIds);
+
+      if (errCheckin) {
+        // Fallback: If enum 'absent' is not yet added in database enum type, update status column directly
+        await supabase
+          .from("event_candidates")
+          .update({
+            status: "ABSENT",
+          })
+          .eq("event_id", eventId)
+          .in("candidate_id", absentCandidateIds);
+      }
+    }
+
+    // 2. Persist attendance finalization flag in system_settings
+    const settingKey = `attendance_finalized_${eventId}`;
+    const settingVal = JSON.stringify({
+      finalized: true,
+      finalized_at: now,
+      absent_candidate_ids: absentCandidateIds,
+      total_absent: absentCandidateIds.length,
+    });
+
+    const { error: errSettings } = await supabase
+      .from("system_settings")
+      .upsert(
+        {
+          setting_key: settingKey,
+          setting_value: settingVal,
+          updated_at: now,
+        },
+        { onConflict: "setting_key" }
+      );
+
+    if (errSettings) {
+      console.warn("Could not upsert attendance_finalized in system_settings:", errSettings);
+    }
+
+    // Broadcast attendance finalized event for real-time synchronization with Judge panels
+    try {
+      const syncChannel = supabase.channel("cognizium-realtime-sync");
+      await syncChannel.subscribe();
+      await syncChannel.send({
+        type: "broadcast",
+        event: "attendance_finalized",
+        payload: {
+          eventId,
+          finalized: true,
+          absent_candidate_ids: absentCandidateIds,
+        },
+      });
+      await supabase.removeChannel(syncChannel);
+    } catch (e) {
+      console.warn("Realtime broadcast error in finalizeEventAttendance:", e);
+    }
+
+    return true;
+  } catch (err) {
+    console.error("Failed to finalize event attendance:", err);
+    return false;
+  }
+}
+
+/**
+ * Fetches attendance lock status for a given event.
+ */
+export async function fetchEventAttendanceLock(
+  eventId: string
+): Promise<{ finalized: boolean; finalized_at?: string; absent_candidate_ids?: string[] }> {
+  if (!isSupabaseConfigured()) return { finalized: false };
+
+  try {
+    const supabase = createClient();
+    const settingKey = `attendance_finalized_${eventId}`;
+    const { data } = await supabase
+      .from("system_settings")
+      .select("setting_value")
+      .eq("setting_key", settingKey)
+      .maybeSingle();
+
+    if (data?.setting_value) {
+      try {
+        const parsed = JSON.parse(data.setting_value);
+        return {
+          finalized: Boolean(parsed.finalized),
+          finalized_at: parsed.finalized_at,
+          absent_candidate_ids: parsed.absent_candidate_ids || [],
+        };
+      } catch {
+        return { finalized: false };
+      }
+    }
+    return { finalized: false };
+  } catch (err) {
+    console.error("Error fetching event attendance lock:", err);
+    return { finalized: false };
   }
 }
 
@@ -1640,9 +1886,12 @@ export async function verifyAndCheckinCandidate(
       }
 
       const checkinTime = new Date().toISOString();
-      let secretCode = matchingReg.secret_code;
+      let secretCode = matchingReg.secret_code ? String(matchingReg.secret_code).replace(/^Code\s*/i, "").trim() : undefined;
       if (!secretCode) {
         secretCode = await getOrAssignSecretCode(supabase, matchingReg.event_id, matchingReg.team_name, matchingReg.secret_code);
+      }
+      if (secretCode) {
+        secretCode = secretCode.replace(/^Code\s*/i, "").trim();
       }
 
       const updatePayload: Record<string, any> = {
@@ -1958,7 +2207,7 @@ export function subscribeToRegistrations(
           candidate_name: item.candidate_name,
           team_name: item.team_name,
           team_color: item.team_color,
-          checkin_status: item.checkin_status as "pending" | "checked_in",
+          checkin_status: (item.status === "ABSENT" || item.checkin_status === "absent") ? "absent" : (item.checkin_status as "pending" | "checked_in" | "absent" || "pending"),
           checked_in_at: item.checked_in_at || undefined,
           rank: item.rank || undefined,
           grade: item.grade || undefined,
@@ -1974,7 +2223,7 @@ export function subscribeToRegistrations(
           avg_score: typeof item.avg_score === "number" ? item.avg_score : (calcAvg ?? undefined),
           chest_number: item.chest_number || "COG4011",
           section: item.section as "Hizone" | "Pzone" | "Dzone",
-          secret_code: item.secret_code || undefined,
+          secret_code: item.secret_code ? String(item.secret_code).replace(/^Code\s*/i, "").trim() : undefined,
           mark_judge_1: j1,
           mark_judge_2: j2,
           mark_judge_3: j3,
@@ -2013,7 +2262,7 @@ export function subscribeToRegistrations(
           candidate_name: item.candidate_name,
           team_name: item.team_name,
           team_color: item.team_color,
-          checkin_status: item.checkin_status as "pending" | "checked_in",
+          checkin_status: (item.status === "ABSENT" || item.checkin_status === "absent") ? "absent" : (item.checkin_status as "pending" | "checked_in" | "absent" || "pending"),
           checked_in_at: item.checked_in_at || undefined,
           rank: item.rank || undefined,
           grade: item.grade || undefined,
@@ -2029,7 +2278,7 @@ export function subscribeToRegistrations(
           avg_score: typeof item.avg_score === "number" ? item.avg_score : (calcAvg ?? undefined),
           chest_number: item.chest_number || "COG4011",
           section: item.section as "Hizone" | "Pzone" | "Dzone",
-          secret_code: item.secret_code || undefined,
+          secret_code: item.secret_code ? String(item.secret_code).replace(/^Code\s*/i, "").trim() : undefined,
           mark_judge_1: j1,
           mark_judge_2: j2,
           mark_judge_3: j3,
@@ -2514,7 +2763,7 @@ export async function submitJudgeMarks(
  */
 export async function submitJudgeRawScores(
   eventId: string,
-  scores: Array<{ id?: string; candidate_id: string; chest_number?: string; rawScore: number; judgePanel?: number }>
+  scores: Array<{ id?: string; candidate_id: string; chest_number?: string; rawScore: number; judgePanel?: number; isAbsent?: boolean }>
 ): Promise<boolean> {
   if (typeof window !== "undefined") {
     try {
@@ -2549,7 +2798,8 @@ export async function submitJudgeRawScores(
       const candId = item.candidate_id || item.id;
       if (!candId && !item.chest_number) continue;
 
-      const numScore = Number(item.rawScore) || 0;
+      const isAbsent = item.isAbsent === true;
+      const numScore = isAbsent ? 0 : (Number(item.rawScore) || 0);
       const judgePanel = item.judgePanel || 1;
       const cKey = item.id || item.candidate_id || item.chest_number || "";
       const existingCandScores = existingScoresMap[cKey] || existingScoresMap[item.candidate_id] || existingScoresMap[item.chest_number || ""] || {};
@@ -2571,23 +2821,39 @@ export async function submitJudgeRawScores(
 
       // Calculate final mark average across all submitted valid judge marks
       const validMarks = Object.values(marksMap).filter((s) => typeof s === "number" && s !== null && !isNaN(s as number)) as number[];
-      const avgScore = validMarks.length > 0
+      const avgScore = isAbsent
+        ? 0
+        : validMarks.length > 0
         ? Number((validMarks.reduce((a, b) => a + b, 0) / validMarks.length).toFixed(2))
         : numScore;
 
       // 1. Guaranteed update of native columns that exist on event_candidates table
-      const baseUpdate: Record<string, any> = {
-        publication_status: "submitted",
-        status: "PENDING_ADMIN_APPROVAL",
-        avg_score: avgScore,
-        raw_judge_score: avgScore,
-        marks_out_of_100: avgScore,
-      };
+      const baseUpdate: Record<string, any> = isAbsent
+        ? {
+            publication_status: "submitted",
+            status: "ABSENT",
+            checkin_status: "absent",
+            avg_score: 0,
+            raw_judge_score: 0,
+            marks_out_of_100: 0,
+          }
+        : {
+            publication_status: "submitted",
+            status: "PENDING_ADMIN_APPROVAL",
+            avg_score: avgScore,
+            raw_judge_score: avgScore,
+            marks_out_of_100: avgScore,
+          };
 
       let baseQuery = supabase
         .from("event_candidates")
         .update(baseUpdate)
         .eq("event_id", eventId);
+
+      // If not absent, ensure we don't accidentally overwrite candidates already marked ABSENT
+      if (!isAbsent) {
+        baseQuery = baseQuery.neq("status", "ABSENT").neq("checkin_status", "absent");
+      }
 
       if (item.id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(item.id)) {
         baseQuery = baseQuery.eq("id", item.id);
@@ -2700,7 +2966,9 @@ export async function submitJudgeRawScores(
             status: "PENDING_ADMIN_APPROVAL",
             publication_status: "submitted",
           })
-          .eq("event_id", eventId);
+          .eq("event_id", eventId)
+          .neq("status", "ABSENT")
+          .neq("checkin_status", "absent");
       }
     }
 

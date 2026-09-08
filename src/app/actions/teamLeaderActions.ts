@@ -95,13 +95,16 @@ export async function enrollCandidateServerAction(
     const isUuid = payload.id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(payload.id);
     const rowId = isUuid ? payload.id : crypto.randomUUID();
 
-    // Generate or reuse blind judging secret_code if not passed explicitly
-    let secretCode = payload.secret_code;
+    // Generate or reuse blind judging secret_code (Code Letter) if not passed explicitly
+    let secretCode = payload.secret_code ? payload.secret_code.replace(/^Code\s*/i, "").trim() : undefined;
     if (!secretCode) {
       try {
         secretCode = await getOrAssignSecretCode(supabase, payload.event_id, payload.team_name, payload.secret_code);
+        if (secretCode) {
+          secretCode = secretCode.replace(/^Code\s*/i, "").trim();
+        }
       } catch (scErr) {
-        console.warn("[enrollCandidateServerAction Secret Code Warning]:", scErr);
+        console.warn("[enrollCandidateServerAction Code Letter Warning]:", scErr);
       }
     }
 
@@ -129,6 +132,7 @@ export async function enrollCandidateServerAction(
     }
 
     if (existingRows && existingRows.length > 0) {
+      const existingCode = existingRows[0].secret_code ? String(existingRows[0].secret_code).replace(/^Code\s*/i, "").trim() : secretCode;
       return {
         success: true,
         data: {
@@ -142,7 +146,7 @@ export async function enrollCandidateServerAction(
           checkin_status: "pending",
           points_awarded: 0,
           section: (payload.section || "Hizone") as any,
-          secret_code: existingRows[0].secret_code || secretCode,
+          secret_code: existingCode,
         },
       };
     }
@@ -161,7 +165,7 @@ export async function enrollCandidateServerAction(
       avg_score: null,
       chest_number: payload.chest_number || "COG4011",
       section: payload.section || "Hizone",
-      secret_code: secretCode || null,
+      secret_code: secretCode ? secretCode.replace(/^Code\s*/i, "").trim() : null,
     };
 
     let { data, error } = await supabase

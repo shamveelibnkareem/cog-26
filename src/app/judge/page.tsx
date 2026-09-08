@@ -7,7 +7,6 @@ import { IsolatedOfficialHeader } from "@/components/layout/IsolatedOfficialHead
 import { CompetitionEvent } from "@/lib/types";
 import {
   fetchEvents,
-  updateEventMaxJudges,
   lockJudgeSlot,
   subscribeToEventJudgeUpdates,
   subscribeToAllEventsUpdates,
@@ -22,8 +21,6 @@ import {
   CheckCircle2,
   Search,
   X,
-  Plus,
-  Minus,
   UserCheck,
   ChevronRight,
   ShieldCheck,
@@ -116,33 +113,7 @@ export default function JudgePortalPage() {
     router.push(`/judge/${eventId}?panel=${panel}`);
   };
 
-  const handleAddJudgeSlot = async () => {
-    if (!selectedEventModal || modalMaxJudges >= 3 || isUpdatingSlot) return;
-    setIsUpdatingSlot(true);
-    const next = Math.min(3, modalMaxJudges + 1);
-    setSelectedEventModal((prev) => (prev ? { ...prev, max_judges: next } : null));
-    await updateEventMaxJudges(selectedEventModal.id, next);
-    await loadData();
-    setIsUpdatingSlot(false);
-  };
 
-  const handleRemoveJudgeSlot = async () => {
-    if (!selectedEventModal || modalMaxJudges <= 1 || isUpdatingSlot) return;
-    const slotToRemove = modalMaxJudges;
-    const statusEntry = selectedEventModal.judge_status?.[String(slotToRemove)];
-    const isLocked = selectedEventModal.locked_judges?.includes(slotToRemove);
-    if (statusEntry?.status === "evaluating" || statusEntry?.status === "submitted" || isLocked) {
-      alert(`Cannot remove Judge ${slotToRemove} slot because it is currently in use or submitted.`);
-      return;
-    }
-
-    setIsUpdatingSlot(true);
-    const next = Math.max(1, modalMaxJudges - 1);
-    setSelectedEventModal((prev) => (prev ? { ...prev, max_judges: next } : null));
-    await updateEventMaxJudges(selectedEventModal.id, next);
-    await loadData();
-    setIsUpdatingSlot(false);
-  };
 
   const handleSelectJudgePanel = async (panel: number) => {
     if (!selectedEventModal) return;
@@ -233,15 +204,6 @@ export default function JudgePortalPage() {
       return a.name.localeCompare(b.name);
     });
 
-  // Safety check for Remove Judge Slot
-  const slotToRemove = modalMaxJudges;
-  const slotToRemoveStatus = selectedEventModal?.judge_status?.[String(slotToRemove)];
-  const isSlotToRemoveLocked = selectedEventModal?.locked_judges?.includes(slotToRemove);
-  const isSlotToRemoveBusy =
-    slotToRemoveStatus?.status === "evaluating" ||
-    slotToRemoveStatus?.status === "submitted" ||
-    isSlotToRemoveLocked;
-  const canRemoveJudgeSlot = modalMaxJudges > 1 && !isSlotToRemoveBusy;
 
   if (isLoading) {
     return (
@@ -354,39 +316,15 @@ export default function JudgePortalPage() {
               <div className="flex items-center justify-between bg-black/60 border border-zinc-800/80 p-3 rounded-2xl font-mono text-xs flex-wrap gap-2">
                 <div className="flex items-center gap-2">
                   <span className="text-zinc-400">Assigned Panels:</span>
-                  <span className="font-extrabold text-white bg-zinc-900 px-2.5 py-1 rounded-lg border border-zinc-800">
-                    {modalMaxJudges} / 3 Active
+                  <span className="font-extrabold text-[#86f5f6] bg-zinc-900 px-2.5 py-1 rounded-lg border border-zinc-800">
+                    {modalMaxJudges} Active
                   </span>
                 </div>
 
                 <div className="flex items-center gap-2">
-                  {/* Remove Judge Button */}
-                  <button
-                    onClick={handleRemoveJudgeSlot}
-                    disabled={!canRemoveJudgeSlot || isUpdatingSlot}
-                    className="px-3 py-1.5 rounded-xl text-xs font-bold font-mono transition-all flex items-center gap-1.5 border bg-zinc-900 text-rose-400 border-rose-500/30 hover:bg-rose-500/10 hover:border-rose-500 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
-                    title={
-                      modalMaxJudges <= 1
-                        ? "Minimum 1 judge required"
-                        : isSlotToRemoveBusy
-                        ? `Cannot remove Judge ${slotToRemove} because it is currently in use or submitted`
-                        : `Remove Judge ${slotToRemove} slot`
-                    }
-                  >
-                    <Minus className="w-3.5 h-3.5" />
-                    <span>Remove Judge</span>
-                  </button>
-
-                  {/* Add Judge Button */}
-                  <button
-                    onClick={handleAddJudgeSlot}
-                    disabled={modalMaxJudges >= 3 || isUpdatingSlot}
-                    className="px-3 py-1.5 rounded-xl text-xs font-bold font-mono transition-all flex items-center gap-1.5 border bg-zinc-900 text-[#86f5f6] border-[#86f5f6]/30 hover:bg-[#86f5f6]/10 hover:border-[#86f5f6] disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
-                    title={modalMaxJudges >= 3 ? "Maximum 3 judges reached" : "Add judge slot"}
-                  >
-                    {isUpdatingSlot ? <LoadingSpinner size="xs" /> : <Plus className="w-3.5 h-3.5" />}
-                    <span>Add Judge</span>
-                  </button>
+                  <span className="px-2.5 py-1 rounded-lg text-xs font-mono text-zinc-400 bg-zinc-900 border border-zinc-800">
+                    {modalMaxJudges} {modalMaxJudges === 1 ? "Panel" : "Panels"} Configured
+                  </span>
                 </div>
               </div>
             )}

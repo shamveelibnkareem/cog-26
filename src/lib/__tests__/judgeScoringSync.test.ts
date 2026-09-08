@@ -422,7 +422,7 @@ async function runTests() {
   }): string {
     const rawChest = cand.chest_number || cand.chest_no;
     const chestNo = rawChest && String(rawChest).trim().length > 0 ? String(rawChest).trim() : "[No Chest No]";
-    const rawCode = cand.secret_code || "Code A";
+    const rawCode = cand.secret_code || "A";
     const codeLetter = rawCode.replace(/^Code\s*/i, "").trim() || "A";
     return `${chestNo} (Code ${codeLetter})`;
   }
@@ -430,15 +430,24 @@ async function runTests() {
   const anonNormal = formatCandidateAnonymousLabel({
     candidate_name: "John Doe",
     chest_number: "COG4011",
-    secret_code: "Code B",
+    secret_code: "B",
   });
   if (anonNormal !== "COG4011 (Code B)" || anonNormal.includes("John Doe")) {
     throw new Error(`Test 19 Failed: Expected 'COG4011 (Code B)' without candidate name, got '${anonNormal}'`);
   }
 
+  const anonLegacy = formatCandidateAnonymousLabel({
+    candidate_name: "John Doe",
+    chest_number: "COG4011",
+    secret_code: "Code B",
+  });
+  if (anonLegacy !== "COG4011 (Code B)") {
+    throw new Error(`Test 19 Failed: Expected 'COG4011 (Code B)' for legacy code, got '${anonLegacy}'`);
+  }
+
   const anonNoChest = formatCandidateAnonymousLabel({
     candidate_name: "Jane Smith",
-    secret_code: "Code C",
+    secret_code: "C",
   });
   if (anonNoChest !== "[No Chest No] (Code C)" || anonNoChest.includes("Jane Smith")) {
     throw new Error(`Test 19 Failed: Expected '[No Chest No] (Code C)' without candidate name, got '${anonNoChest}'`);
@@ -665,6 +674,219 @@ async function runTests() {
   // NOMOPHY should have 14 (MED01 Elocution) + 2 (MED02 Elocution) + 8 (Podcast Group) = 24 pts
   if (nomophyTotal !== 24) {
     throw new Error(`Test 22 Failed: Team NOMOPHY total points must include group event (24 pts), got ${nomophyTotal}`);
+  }
+
+  // Test 23: Absentee Attendance Validation
+  function isCandidateAbsent(
+    cand: { id: string; candidate_id?: string; status?: string; checkin_status?: string },
+    isAttendanceFinalized: boolean,
+    absentCandidateIds: string[]
+  ): boolean {
+    if (cand.status === "ABSENT" || cand.status === "absent") return true;
+    if (cand.checkin_status === "absent") return true;
+    const cId = cand.candidate_id || cand.id;
+    if (absentCandidateIds.includes(cand.id) || (cId && absentCandidateIds.includes(cId))) {
+      return true;
+    }
+    if (isAttendanceFinalized && cand.checkin_status !== "checked_in") {
+      return true;
+    }
+    return false;
+  }
+
+  // Case A: Explicit status ABSENT
+  if (!isCandidateAbsent({ id: "c1", status: "ABSENT", checkin_status: "pending" }, false, [])) {
+    throw new Error("Test 23 Failed: status 'ABSENT' must evaluate to true");
+  }
+  // Case B: checkin_status 'absent'
+  if (!isCandidateAbsent({ id: "c2", status: "pending", checkin_status: "absent" }, false, [])) {
+    throw new Error("Test 23 Failed: checkin_status 'absent' must evaluate to true");
+  }
+  // Case C: ID in absentCandidateIds
+  if (!isCandidateAbsent({ id: "c3", status: "pending", checkin_status: "pending" }, false, ["c3"])) {
+    throw new Error("Test 23 Failed: ID in absentCandidateIds must evaluate to true");
+  }
+  // Case D: Attendance finalized, candidate not checked in
+  if (!isCandidateAbsent({ id: "c4", status: "pending", checkin_status: "pending" }, true, [])) {
+    throw new Error("Test 23 Failed: Attendance finalized without checked_in must evaluate to true");
+  }
+  // Case E: Checked in candidate when finalized
+  if (isCandidateAbsent({ id: "c5", status: "pending", checkin_status: "checked_in" }, true, [])) {
+    throw new Error("Test 23 Failed: Checked in candidate must NOT be absent");
+  }
+
+  // Test 24: Strict Absentee Exclusion from Ranking & Points in calculateEventCandidatesResults
+  const { calculateEventCandidatesResults } = await import("../pointCalculator");
+
+  const candidatesWithAbsentee = [
+    { id: "cand_1", candidate_id: "c1", candidate_name: "Alice", marks_out_of_100: 95, status: "pending", checkin_status: "checked_in" },
+    { id: "cand_2", candidate_id: "c2", candidate_name: "Bob", marks_out_of_100: 90, status: "ABSENT", checkin_status: "absent" },
+    { id: "cand_3", candidate_id: "c3", candidate_name: "Charlie", marks_out_of_100: 85, status: "pending", checkin_status: "checked_in" },
+    { id: "cand_4", candidate_id: "c4", candidate_name: "Diana", marks_out_of_100: 80, status: "pending", checkin_status: "checked_in" },
+    { id: "cand_5", candidate_id: "c5", candidate_name: "Evan", marks_out_of_100: 75, status: "pending", checkin_status: "checked_in" },
+  ];
+
+  const results = calculateEventCandidatesResults(candidatesWithAbsentee, 1, false);
+
+  const bobResult = results.find((r) => r.id === "cand_2");
+  if (!bobResult) throw new Error("Test 24 Failed: Bob must be in results list");
+  if (bobResult.rank !== null) {
+    throw new Error(`Test 24 Failed: Absent candidate Bob must have rank null, got ${bobResult.rank}`);
+  }
+  if (bobResult.totalPoints !== 0 || bobResult.gradePoints !== 0 || bobResult.positionPoints !== 0) {
+    throw new Error(`Test 24 Failed: Absent candidate Bob must have 0 points, got ${bobResult.totalPoints}`);
+  }
+  if (bobResult.marks !== 0) {
+    throw new Error(`Test 24 Failed: Absent candidate Bob must have 0 marks, got ${bobResult.marks}`);
+  }
+
+  // Active ranks: Alice = 1st (95), Charlie = 2nd (85), Diana = 3rd (80), Evan = null (75)
+  const aliceResult = results.find((r) => r.id === "cand_1");
+  const charlieResult = results.find((r) => r.id === "cand_3");
+  const dianaResult = results.find((r) => r.id === "cand_4");
+  const evanResult = results.find((r) => r.id === "cand_5");
+
+  if (aliceResult?.rank !== 1) {
+    throw new Error(`Test 24 Failed: Alice should be rank 1, got ${aliceResult?.rank}`);
+  }
+  if (charlieResult?.rank !== 2) {
+    throw new Error(`Test 24 Failed: Charlie should be rank 2 (since Bob is absent), got ${charlieResult?.rank}`);
+  }
+  if (dianaResult?.rank !== 3) {
+    throw new Error(`Test 24 Failed: Diana should be rank 3 (since Bob is absent), got ${dianaResult?.rank}`);
+  }
+  if (evanResult?.rank !== null) {
+    throw new Error(`Test 24 Failed: Evan should not have a podium rank, got ${evanResult?.rank}`);
+  }
+
+  // Test 25: Code Letter Generation Format (Strict Alphabetic Character without 'Code ' prefix)
+  const { getSecretCodeLetter, generateCodeLetters } = await import("../supabaseData");
+
+  if (getSecretCodeLetter(0) !== "A") {
+    throw new Error(`Test 25 Failed: getSecretCodeLetter(0) must return 'A', got '${getSecretCodeLetter(0)}'`);
+  }
+  if (getSecretCodeLetter(1) !== "B") {
+    throw new Error(`Test 25 Failed: getSecretCodeLetter(1) must return 'B', got '${getSecretCodeLetter(1)}'`);
+  }
+  if (getSecretCodeLetter(25) !== "Z") {
+    throw new Error(`Test 25 Failed: getSecretCodeLetter(25) must return 'Z', got '${getSecretCodeLetter(25)}'`);
+  }
+  if (getSecretCodeLetter(26) !== "AA") {
+    throw new Error(`Test 25 Failed: getSecretCodeLetter(26) must return 'AA', got '${getSecretCodeLetter(26)}'`);
+  }
+  if (getSecretCodeLetter(27) !== "AB") {
+    throw new Error(`Test 25 Failed: getSecretCodeLetter(27) must return 'AB', got '${getSecretCodeLetter(27)}'`);
+  }
+
+  const sampleCandidates: Array<{ id: string; chest_number: string; team_name: string; secret_code?: string }> = [
+    { id: "cand_1", chest_number: "COG1001", team_name: "Alpha" },
+    { id: "cand_2", chest_number: "COG1002", team_name: "Beta" },
+  ];
+  const assigned = generateCodeLetters(sampleCandidates, { event_type: "Individual" });
+  if (assigned[0].secret_code !== "A" || assigned[1].secret_code !== "B") {
+    throw new Error(`Test 25 Failed: generateCodeLetters must assign raw letters, got '${assigned[0].secret_code}' and '${assigned[1].secret_code}'`);
+  }
+
+  // Test 26: Shuffled Code Assignment & Stable Seeded PRNG Randomization
+  const { shuffleArrayWithSeed } = await import("../supabaseData");
+
+  // 1. Exact pool generation and permutation (no missing letters, no duplicates)
+  const sixLetterPool = ["A", "B", "C", "D", "E", "F"];
+  const shuffledEvt1 = shuffleArrayWithSeed(sixLetterPool, "evt-01");
+  const shuffledEvt2 = shuffleArrayWithSeed(sixLetterPool, "evt-02");
+
+  if (shuffledEvt1.length !== 6 || new Set(shuffledEvt1).size !== 6) {
+    throw new Error("Test 26 Failed: Shuffled pool must be an exact permutation of 6 unique letters");
+  }
+  for (const letter of sixLetterPool) {
+    if (!shuffledEvt1.includes(letter)) {
+      throw new Error(`Test 26 Failed: Shuffled pool missing letter '${letter}'`);
+    }
+  }
+
+  // 2. Deterministic stability across reloads for same event ID
+  const shuffledEvt1Reload = shuffleArrayWithSeed(sixLetterPool, "evt-01");
+  if (JSON.stringify(shuffledEvt1) !== JSON.stringify(shuffledEvt1Reload)) {
+    throw new Error("Test 26 Failed: Seeded PRNG shuffle must be 100% deterministic and identical across reloads");
+  }
+
+  // 3. Different events produce different permutations (breaking chronological 'Code A' predictability)
+  if (JSON.stringify(shuffledEvt1) === JSON.stringify(shuffledEvt2)) {
+    throw new Error("Test 26 Failed: Different events should produce distinct shuffled permutations");
+  }
+
+  // 4. Individual Event Candidate Shuffling
+  const sixCandidates: Array<{ id: string; event_id: string; chest_number: string; team_name: string; secret_code?: string; created_at: string }> = [
+    { id: "c1", event_id: "evt-01", chest_number: "COG101", team_name: "NABLAX", created_at: "2026-09-01T10:00:00Z" },
+    { id: "c2", event_id: "evt-01", chest_number: "COG102", team_name: "MATRIX", created_at: "2026-09-01T10:01:00Z" },
+    { id: "c3", event_id: "evt-01", chest_number: "COG103", team_name: "SCALARX", created_at: "2026-09-01T10:02:00Z" },
+    { id: "c4", event_id: "evt-01", chest_number: "COG104", team_name: "DECIPHY", created_at: "2026-09-01T10:03:00Z" },
+    { id: "c5", event_id: "evt-01", chest_number: "COG105", team_name: "NOMOPHY", created_at: "2026-09-01T10:04:00Z" },
+    { id: "c6", event_id: "evt-01", chest_number: "COG106", team_name: "SYNTHESIS", created_at: "2026-09-01T10:05:00Z" },
+  ];
+
+  const assignedIndivEvt1 = generateCodeLetters(sixCandidates, { id: "evt-01", event_type: "Individual" });
+  const assignedIndivEvt2 = generateCodeLetters(
+    sixCandidates.map((c) => ({ ...c, event_id: "evt-02" })),
+    { id: "evt-02", event_type: "Individual" }
+  );
+
+  const codesEvt1 = assignedIndivEvt1.map((c) => c.secret_code);
+  const codesEvt2 = assignedIndivEvt2.map((c) => c.secret_code);
+
+  // Both should be valid sets of 6 distinct letters
+  if (new Set(codesEvt1).size !== 6 || new Set(codesEvt2).size !== 6) {
+    throw new Error("Test 26 Failed: Assigned candidate codes must all be distinct letters");
+  }
+
+  // The first candidate (NABLAX) should NOT have identical codes across evt-01 and evt-02
+  const nablaxEvt1 = assignedIndivEvt1.find((c) => c.team_name === "NABLAX")?.secret_code;
+  const nablaxEvt2 = assignedIndivEvt2.find((c) => c.team_name === "NABLAX")?.secret_code;
+  if (nablaxEvt1 === "A" && nablaxEvt2 === "A") {
+    throw new Error("Test 26 Failed: NABLAX should not be hardcoded to 'A' across multiple events");
+  }
+
+  // 5. Group Event: Teammates in same sub-group share same shuffled letter
+  const quizCandidates: Array<{ id: string; event_id: string; chest_number: string; team_name: string; secret_code?: string; created_at: string }> = [
+    // Team A: 2 sub-groups of 2 candidates
+    { id: "q1", event_id: "evt-quiz", chest_number: "COG201", team_name: "Team A", created_at: "2026-09-01T10:00:00Z" },
+    { id: "q2", event_id: "evt-quiz", chest_number: "COG202", team_name: "Team A", created_at: "2026-09-01T10:01:00Z" },
+    { id: "q3", event_id: "evt-quiz", chest_number: "COG203", team_name: "Team A", created_at: "2026-09-01T10:02:00Z" },
+    { id: "q4", event_id: "evt-quiz", chest_number: "COG204", team_name: "Team A", created_at: "2026-09-01T10:03:00Z" },
+    // Team B: 1 sub-group of 2 candidates
+    { id: "q5", event_id: "evt-quiz", chest_number: "COG205", team_name: "Team B", created_at: "2026-09-01T10:04:00Z" },
+    { id: "q6", event_id: "evt-quiz", chest_number: "COG206", team_name: "Team B", created_at: "2026-09-01T10:05:00Z" },
+  ];
+
+  const assignedQuiz = generateCodeLetters(quizCandidates, {
+    id: "evt-quiz",
+    event_type: "Group",
+    is_group_event: true,
+    group_size: 2,
+  });
+
+  const q1Code = assignedQuiz.find((c) => c.id === "q1")?.secret_code;
+  const q2Code = assignedQuiz.find((c) => c.id === "q2")?.secret_code;
+  const q3Code = assignedQuiz.find((c) => c.id === "q3")?.secret_code;
+  const q4Code = assignedQuiz.find((c) => c.id === "q4")?.secret_code;
+  const q5Code = assignedQuiz.find((c) => c.id === "q5")?.secret_code;
+  const q6Code = assignedQuiz.find((c) => c.id === "q6")?.secret_code;
+
+  // Sub-group 1 (q1, q2) must share the same code
+  if (q1Code !== q2Code) {
+    throw new Error(`Test 26 Failed: Members of Sub-Group 1 must share the same code letter. Got '${q1Code}' and '${q2Code}'`);
+  }
+  // Sub-group 2 (q3, q4) must share the same code
+  if (q3Code !== q4Code) {
+    throw new Error(`Test 26 Failed: Members of Sub-Group 2 must share the same code letter. Got '${q3Code}' and '${q4Code}'`);
+  }
+  // Sub-group 3 (q5, q6) must share the same code
+  if (q5Code !== q6Code) {
+    throw new Error(`Test 26 Failed: Members of Sub-Group 3 must share the same code letter. Got '${q5Code}' and '${q6Code}'`);
+  }
+  // Distinct sub-groups must have distinct codes
+  if (q1Code === q3Code || q1Code === q5Code || q3Code === q5Code) {
+    throw new Error("Test 26 Failed: Distinct sub-groups must receive distinct shuffled code letters");
   }
 
   console.log("All Synchronized Multi-Judge Evaluation tests passed successfully!");

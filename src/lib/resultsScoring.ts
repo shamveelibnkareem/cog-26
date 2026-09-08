@@ -92,8 +92,18 @@ export function calculateCandidateResult(
   effectiveScore: number,
   rank: number,
   isGroupEvent: boolean = false,
-  groupSize: number = 1
+  groupSize: number = 1,
+  isAbsent: boolean = false
 ): CandidateResultBreakdown {
+  if (isAbsent) {
+    return {
+      grade: 'NO_GRADE',
+      gradePoints: 0,
+      positionPoints: 0,
+      totalPoints: 0,
+    };
+  }
+
   const grade = calculateGrade(effectiveScore);
   const gradePoints = getGradePoints(grade, isGroupEvent);
   const positionPoints = getPositionPoints(rank, groupSize);

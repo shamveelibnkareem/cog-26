@@ -28,6 +28,7 @@ export async function submitJudgeRawScoresAction(
     chest_number?: string;
     rawScore: number;
     judgePanel?: number;
+    isAbsent?: boolean;
   }>
 ): Promise<{ success: boolean; error?: string }> {
   try {
@@ -51,7 +52,8 @@ export async function submitJudgeRawScoresAction(
       const candId = item.candidate_id || item.id;
       if (!candId && !item.chest_number) continue;
 
-      const numScore = Number(item.rawScore) || 0;
+      const isAbsent = item.isAbsent === true;
+      const numScore = isAbsent ? 0 : (Number(item.rawScore) || 0);
       const judgePanel = item.judgePanel || 1;
       const cKey = item.id || item.candidate_id || item.chest_number || "";
       const existingCandScores =
@@ -79,24 +81,39 @@ export async function submitJudgeRawScoresAction(
       const validMarks = Object.values(marksMap).filter(
         (s) => typeof s === "number" && s !== null && !isNaN(s as number)
       ) as number[];
-      const avgScore =
-        validMarks.length > 0
-          ? Number((validMarks.reduce((a, b) => a + b, 0) / validMarks.length).toFixed(2))
-          : numScore;
+      const avgScore = isAbsent
+        ? 0
+        : validMarks.length > 0
+        ? Number((validMarks.reduce((a, b) => a + b, 0) / validMarks.length).toFixed(2))
+        : numScore;
 
       // 1. Guaranteed update of native columns that exist on event_candidates table
-      const baseUpdate: Record<string, any> = {
-        publication_status: "submitted",
-        status: "PENDING_ADMIN_APPROVAL",
-        avg_score: avgScore,
-        raw_judge_score: avgScore,
-        marks_out_of_100: avgScore,
-      };
+      const baseUpdate: Record<string, any> = isAbsent
+        ? {
+            publication_status: "submitted",
+            status: "ABSENT",
+            checkin_status: "absent",
+            avg_score: 0,
+            raw_judge_score: 0,
+            marks_out_of_100: 0,
+          }
+        : {
+            publication_status: "submitted",
+            status: "PENDING_ADMIN_APPROVAL",
+            avg_score: avgScore,
+            raw_judge_score: avgScore,
+            marks_out_of_100: avgScore,
+          };
 
       let baseQuery = supabase
         .from("event_candidates")
         .update(baseUpdate)
         .eq("event_id", eventId);
+
+      // If not absent, ensure we don't accidentally revert someone who is already marked ABSENT
+      if (!isAbsent) {
+        baseQuery = baseQuery.neq("status", "ABSENT").neq("checkin_status", "absent");
+      }
 
       if (item.id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(item.id)) {
         baseQuery = baseQuery.eq("id", item.id);
@@ -262,7 +279,9 @@ export async function submitJudgeRawScoresAction(
             status: "PENDING_ADMIN_APPROVAL",
             publication_status: "submitted",
           })
-          .eq("event_id", eventId);
+          .eq("event_id", eventId)
+          .neq("status", "ABSENT")
+          .neq("checkin_status", "absent");
       }
     }
 
