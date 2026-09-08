@@ -448,3 +448,158 @@ async function setJudgeSlotStatusInternal(
     console.warn("Realtime broadcast error in setJudgeSlotStatusInternal:", e);
   }
 }
+
+/**
+ * Server Action: Authoritatively fetch submission status for a judge panel on an event with Service Role Key.
+ * Checks event status, judge_status, specific judge flags (j1_status), and candidate scores.
+ */
+export async function getEventJudgeSubmissionStatusAction(
+  eventId: string,
+  panelNumber: number | string
+): Promise<{
+  success: boolean;
+  isSubmitted: boolean;
+  eventStatus?: string;
+  publicationStatus?: string;
+  judgeStatus?: Record<string, any>;
+  lockedJudges?: number[];
+  event?: any;
+  candidates?: any[];
+  error?: string;
+}> {
+  try {
+    const pNum = Number(panelNumber) || 1;
+    const supabase = getAdminSupabaseClient();
+
+    const [evtRes, settingsRes, candsRes] = await Promise.all([
+      supabase.from("events").select("*").eq("id", eventId).maybeSingle(),
+      supabase
+        .from("system_settings")
+        .select("setting_key, setting_value")
+        .in("setting_key", [
+          `judge_status_${eventId}`,
+          `locked_judges_${eventId}`,
+          `judge_scores_${eventId}`,
+        ]),
+      supabase
+        .from("event_candidates")
+        .select("*")
+        .eq("event_id", eventId),
+    ]);
+
+    const evt = evtRes.data;
+    let judgeStatus: Record<string, any> = {};
+    let lockedJudges: number[] = [];
+    let judgeScoresMap: Record<string, any> = {};
+
+    if (evt?.judge_status && typeof evt.judge_status === "object") {
+      judgeStatus = { ...evt.judge_status };
+    }
+    if (Array.isArray(evt?.locked_judges)) {
+      lockedJudges = [...evt.locked_judges];
+    }
+
+    if (settingsRes.data) {
+      for (const row of settingsRes.data) {
+        try {
+          if (row.setting_key === `judge_status_${eventId}`) {
+            judgeStatus = { ...judgeStatus, ...JSON.parse(row.setting_value) };
+          } else if (row.setting_key === `locked_judges_${eventId}`) {
+            const parsed = JSON.parse(row.setting_value);
+            if (Array.isArray(parsed)) lockedJudges = Array.from(new Set([...lockedJudges, ...parsed]));
+          } else if (row.setting_key === `judge_scores_${eventId}`) {
+            judgeScoresMap = JSON.parse(row.setting_value);
+          }
+        } catch {}
+      }
+    }
+
+    const evtStatus = (evt?.status || "").toLowerCase().trim();
+    const pubStatus = (evt?.publication_status || "").toLowerCase().trim();
+    const panelStatus = (judgeStatus[String(pNum)]?.status || "").toLowerCase().trim();
+    const specificFlag = (
+      evt?.[`j${pNum}_status`] ||
+      evt?.[`judge_${pNum}_status`]
+    )?.toString().toLowerCase().trim();
+
+    // Check if candidates have marks recorded for this judge panel
+    let hasCandidateMarksInDb = false;
+    const candidates = (candsRes.data || []).map((cand: any) => {
+      const cKey = cand.id || cand.candidate_id || cand.chest_number || "";
+      const scoreObj =
+        judgeScoresMap[cand.id] ||
+        judgeScoresMap[cand.candidate_id] ||
+        judgeScoresMap[cand.chest_number] ||
+        judgeScoresMap[cKey] ||
+        {};
+
+      const m1 =
+        typeof cand.mark_judge_1 === "number" && !isNaN(cand.mark_judge_1)
+          ? cand.mark_judge_1
+          : typeof scoreObj.mark_judge_1 === "number"
+          ? scoreObj.mark_judge_1
+          : null;
+      const m2 =
+        typeof cand.mark_judge_2 === "number" && !isNaN(cand.mark_judge_2)
+          ? cand.mark_judge_2
+          : typeof scoreObj.mark_judge_2 === "number"
+          ? scoreObj.mark_judge_2
+          : null;
+      const m3 =
+        typeof cand.mark_judge_3 === "number" && !isNaN(cand.mark_judge_3)
+          ? cand.mark_judge_3
+          : typeof scoreObj.mark_judge_3 === "number"
+          ? scoreObj.mark_judge_3
+          : null;
+
+      const activeMark = pNum === 1 ? m1 : pNum === 2 ? m2 : m3;
+      if (typeof activeMark === "number" && !isNaN(activeMark)) {
+        hasCandidateMarksInDb = true;
+      }
+
+      return {
+        ...cand,
+        mark_judge_1: m1,
+        mark_judge_2: m2,
+        mark_judge_3: m3,
+      };
+    });
+
+    const isEventTerminal =
+      evtStatus === "completed" ||
+      evtStatus === "published" ||
+      evtStatus === "submitted" ||
+      evtStatus === "pending_admin_approval" ||
+      pubStatus === "submitted" ||
+      pubStatus === "published" ||
+      pubStatus === "under_review";
+
+    let isSubmitted =
+      isEventTerminal ||
+      panelStatus === "submitted" ||
+      panelStatus === "closed" ||
+      panelStatus === "completed" ||
+      specificFlag === "submitted" ||
+      specificFlag === "completed" ||
+      (hasCandidateMarksInDb && panelStatus !== "evaluating");
+
+    // Authoritative Admin Override: if panel status was unlocked/reverted to evaluating, unlock scoring
+    if (panelStatus === "evaluating" && !isEventTerminal) {
+      isSubmitted = false;
+    }
+
+    return {
+      success: true,
+      isSubmitted,
+      eventStatus: evt?.status,
+      publicationStatus: evt?.publication_status,
+      judgeStatus,
+      lockedJudges,
+      event: evt ? { ...evt, judge_status: judgeStatus, locked_judges: lockedJudges } : null,
+      candidates,
+    };
+  } catch (err: any) {
+    console.error("[Server Action Error] getEventJudgeSubmissionStatusAction failed:", err);
+    return { success: false, isSubmitted: false, error: err?.message };
+  }
+}

@@ -14,7 +14,9 @@ import {
   finalizeEventAttendance,
   fetchEventAttendanceLock,
   generateCodeLetters,
+  isSupabaseConfigured,
 } from "@/lib/supabaseData";
+import { createClient } from "@/lib/supabase/client";
 import {
   QrCode,
   Camera,
@@ -137,7 +139,14 @@ export default function InvigilatorPortalPage() {
       setEvents(evts);
       setCandidateList(regs);
       setAllCandidates(cands);
-      if (evts.length > 0) setSelectedEventId(evts[0].id);
+      if (evts.length > 0) {
+        const initEvt = evts[0];
+        setSelectedEventId(initEvt.id);
+        const st = (initEvt.status || "").toLowerCase();
+        if (st === "live" || st === "ongoing" || st === "completed" || Boolean((initEvt as any)?.attendance_finalized)) {
+          setIsAttendanceFinalized(true);
+        }
+      }
       setIsLoading(false);
     }
     loadData();
@@ -205,6 +214,18 @@ export default function InvigilatorPortalPage() {
     return generateCodeLetters(rawList, currentEvent);
   }, [candidateList, selectedEventId, currentEvent]);
 
+  // Immediate synchronous lock status derived from event status (ONGOING, LIVE, COMPLETED)
+  const currentEventStatus = (currentEvent?.status || "").toLowerCase();
+  const isEventStatusFinalized =
+    currentEventStatus === "live" ||
+    currentEventStatus === "ongoing" ||
+    currentEventStatus === "completed" ||
+    Boolean((currentEvent as any)?.attendance_finalized);
+
+  const isRosterEffectivelyFinalized = Boolean(
+    isAttendanceFinalized || isEventStatusFinalized
+  );
+
   const filteredEventsForCombo = events.filter(
     (e) =>
       e.name.toLowerCase().includes(comboSearchQuery.toLowerCase()) ||
@@ -224,30 +245,67 @@ export default function InvigilatorPortalPage() {
         return e;
       })
     );
+
+    if (nextStatus === "pending") {
+      setIsAttendanceFinalized(false);
+    } else {
+      setIsAttendanceFinalized(true);
+    }
+
     await updateEventStatus(selectedEventId, nextStatus);
     showToast(`Competition status updated to ${nextStatus.toUpperCase()}`);
   };
 
-  // Sync attendance lock status whenever selected competition changes
+  // Sync attendance lock status whenever selected competition or events change
   useEffect(() => {
     if (!selectedEventId) return;
+
+    const evt = events.find((e) => e.id === selectedEventId);
+    const st = (evt?.status || "").toLowerCase();
+    const isStatusLocked = st === "live" || st === "ongoing" || st === "completed" || Boolean((evt as any)?.attendance_finalized);
+
+    const eventRegs = candidateList.filter((c) => c.event_id === selectedEventId);
+    const hasAbsentInRegs = eventRegs.some((c) => c.checkin_status === "absent" || c.status === "ABSENT");
+
+    if (isStatusLocked || hasAbsentInRegs) {
+      setIsAttendanceFinalized(true);
+    }
+
     async function loadLockStatus() {
       const lock = await fetchEventAttendanceLock(selectedEventId);
-      setIsAttendanceFinalized(lock.finalized);
-      setAttendanceFinalizedAt(lock.finalized_at || null);
+      const isFinal = lock.finalized || isStatusLocked || hasAbsentInRegs;
+      setIsAttendanceFinalized(isFinal);
+      setAttendanceFinalizedAt(lock.finalized_at || (isStatusLocked ? (evt as any)?.attendance_finalized_at || null : null));
     }
     loadLockStatus();
+  }, [selectedEventId, events, candidateList]);
+
+  // Real-time synchronization for attendance finalization broadcast
+  useEffect(() => {
+    if (!isSupabaseConfigured() || !selectedEventId) return;
+    const supabase = createClient();
+    const channel = supabase
+      .channel(`invigilator-sync-${selectedEventId}`)
+      .on("broadcast", { event: "attendance_finalized" }, (payload: any) => {
+        if (payload.payload?.eventId === selectedEventId && payload.payload?.finalized) {
+          setIsAttendanceFinalized(true);
+        }
+      })
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
   }, [selectedEventId]);
 
   const handleSimulateScan = async (hash: string) => {
-    if (isScanningPausedRef.current) return;
-    const trimmed = hash.trim();
-    if (!trimmed) return;
-
-    if (isAttendanceFinalized) {
+    if (isRosterEffectivelyFinalized) {
       showToast("Attendance for this competition is finalized & locked.");
       return;
     }
+    if (isScanningPausedRef.current) return;
+    const trimmed = hash.trim();
+    if (!trimmed) return;
 
     const lower = trimmed.toLowerCase();
     const matched = allCandidates.find(
@@ -708,22 +766,27 @@ export default function InvigilatorPortalPage() {
         </div>
 
         {/* Locked Banner if Attendance Finalized */}
-        {isAttendanceFinalized && (
-          <div className="p-4 rounded-2xl bg-zinc-900/90 border border-emerald-500/30 flex items-center justify-between gap-4">
+        {isRosterEffectivelyFinalized && (
+          <div className="p-4 rounded-2xl bg-rose-950/20 border border-rose-500/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shrink-0">
-                <Lock className="w-4 h-4" />
+              <div className="w-9 h-9 rounded-xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center text-rose-400 shrink-0">
+                <Lock className="w-4 h-4 text-rose-400" />
               </div>
               <div>
-                <h4 className="text-sm font-bold text-white font-mono">Attendance Finalized & Locked</h4>
-                <p className="text-xs text-zinc-400 font-mono">
+                <h4 className="text-sm font-bold text-rose-300 font-mono flex items-center gap-2">
+                  <span>Attendance Finalized & Locked</span>
+                  <span className="px-2 py-0.5 rounded text-[10px] font-extrabold bg-rose-500/20 text-rose-400 border border-rose-500/30 uppercase tracking-wider">
+                    Read-Only Mode
+                  </span>
+                </h4>
+                <p className="text-xs text-zinc-400 font-mono mt-0.5">
                   All check-ins are locked for this competition. {absentCount} candidate{absentCount === 1 ? "" : "s"} marked absent.
-                  {attendanceFinalizedAt && ` Finalized at ${new Date(attendanceFinalizedAt).toLocaleTimeString()}.`}
+                  {attendanceFinalizedAt && ` Finalized at ${new Date(attendanceFinalizedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.`}
                 </p>
               </div>
             </div>
-            <span className="text-[11px] font-mono font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 shrink-0">
-              Read-Only
+            <span className="text-[11px] font-mono font-extrabold uppercase tracking-wider px-3 py-1 rounded-lg bg-rose-500/15 text-rose-400 border border-rose-500/30 shrink-0">
+              Locked
             </span>
           </div>
         )}
@@ -775,8 +838,8 @@ export default function InvigilatorPortalPage() {
                     <div className="space-y-3 p-6 text-center">
                       <Camera className="w-16 h-16 text-zinc-600 mx-auto" />
                       <p className="text-xs text-zinc-400 max-w-xs">
-                        {isAttendanceFinalized
-                          ? "Attendance finalized. Scanner is locked."
+                        {isRosterEffectivelyFinalized
+                          ? "Attendance is finalized & locked. Camera scanning is disabled."
                           : "Click below to activate device webcam and scan candidate QR pass codes."}
                       </p>
                     </div>
@@ -784,17 +847,22 @@ export default function InvigilatorPortalPage() {
                 </div>
 
                 <button
-                  disabled={isAttendanceFinalized}
-                  onClick={() => setScannerActive((prev) => !prev)}
+                  disabled={isRosterEffectivelyFinalized}
+                  onClick={() => {
+                    if (isRosterEffectivelyFinalized) return;
+                    setScannerActive((prev) => !prev);
+                  }}
                   className={cn(
-                    "w-full py-3 rounded-xl font-extrabold text-xs transition-all cursor-pointer shadow-sm disabled:opacity-40 disabled:cursor-not-allowed",
-                    scannerActive
-                      ? "bg-black text-rose-400 border border-rose-500/60 hover:bg-rose-500/10 hover:border-rose-500"
-                      : "bg-black text-[#86f5f6] border border-[#86f5f6]/60 hover:bg-[#86f5f6]/10 hover:border-[#86f5f6] hover:text-white"
+                    "w-full py-3 rounded-xl font-extrabold text-xs transition-all shadow-sm font-mono",
+                    isRosterEffectivelyFinalized
+                      ? "bg-zinc-900 text-zinc-500 border border-zinc-800 cursor-not-allowed opacity-50"
+                      : scannerActive
+                      ? "bg-black text-rose-400 border border-rose-500/60 hover:bg-rose-500/10 hover:border-rose-500 cursor-pointer"
+                      : "bg-black text-[#86f5f6] border border-[#86f5f6]/60 hover:bg-[#86f5f6]/10 hover:border-[#86f5f6] hover:text-white cursor-pointer"
                   )}
                 >
-                  {isAttendanceFinalized
-                    ? "Scanner Locked (Finalized)"
+                  {isRosterEffectivelyFinalized
+                    ? "Scanner Locked (Attendance Finalized)"
                     : scannerActive
                     ? "Stop Camera Scanner"
                     : "Start Camera Webcam Scanner"}
@@ -821,18 +889,18 @@ export default function InvigilatorPortalPage() {
               >
                 <input
                   type="text"
-                  disabled={isAttendanceFinalized}
-                  placeholder="e.g. COG4011"
+                  disabled={isRosterEffectivelyFinalized}
+                  placeholder={isRosterEffectivelyFinalized ? "Attendance locked (read-only)" : "e.g. COG4011"}
                   value={scannedHash}
                   onChange={(e) => setScannedHash(e.target.value)}
                   className="w-full bg-zinc-950 border border-zinc-800 text-white text-xs rounded-xl px-4 py-2.5 focus:outline-none focus:border-[#86f5f6]/50 font-mono transition-colors disabled:opacity-40"
                 />
                 <button
                   type="submit"
-                  disabled={isAttendanceFinalized || !scannedHash.trim()}
+                  disabled={isRosterEffectivelyFinalized || !scannedHash.trim()}
                   className="w-full py-3 bg-black text-[#86f5f6] border border-[#86f5f6]/60 hover:bg-[#86f5f6]/10 hover:border-[#86f5f6] hover:text-white font-extrabold text-xs rounded-xl transition-all cursor-pointer shadow-sm disabled:opacity-40 disabled:cursor-not-allowed font-mono"
                 >
-                  {isAttendanceFinalized ? "Check-in Locked" : "Verify Gate Pass"}
+                  {isRosterEffectivelyFinalized ? "Check-in Locked (Finalized)" : "Verify Gate Pass"}
                 </button>
               </form>
             </div>
@@ -851,9 +919,9 @@ export default function InvigilatorPortalPage() {
               </div>
 
               <div className="flex items-center gap-2">
-                {isAttendanceFinalized ? (
-                  <div className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-zinc-900 text-emerald-400 border border-emerald-500/30 text-xs font-mono font-bold">
-                    <Lock className="w-3.5 h-3.5" /> Attendance Finalized
+                {isRosterEffectivelyFinalized ? (
+                  <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-rose-500/15 text-rose-400 border border-rose-500/30 text-xs font-mono font-extrabold uppercase tracking-wider">
+                    <Lock className="w-3.5 h-3.5 text-rose-400" /> Attendance Finalized & Locked
                   </div>
                 ) : (
                   <button
@@ -964,7 +1032,17 @@ export default function InvigilatorPortalPage() {
             </div>
 
             {/* Bottom Finalize Attendance Summary / Action */}
-            {!isAttendanceFinalized && enrolledForEvent.length > 0 && (
+            {isRosterEffectivelyFinalized ? (
+              <div className="pt-3 border-t border-zinc-800/80 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-zinc-400 font-mono">
+                <div className="flex items-center gap-2 text-rose-400 font-bold">
+                  <Lock className="w-3.5 h-3.5 text-rose-400" />
+                  <span>Attendance Finalized & Locked (Read-Only Mode)</span>
+                </div>
+                <span className="text-zinc-400 font-mono">
+                  {verifiedCount} Verified • {absentCount} Absent
+                </span>
+              </div>
+            ) : enrolledForEvent.length > 0 ? (
               <div className="pt-3 border-t border-zinc-800/80 flex flex-col sm:flex-row items-center justify-between gap-3">
                 <span className="text-xs text-zinc-400 font-mono">
                   {pendingCount === 0
@@ -979,7 +1057,7 @@ export default function InvigilatorPortalPage() {
                   Finalize Attendance ({pendingCount} Absent)
                 </button>
               </div>
-            )}
+            ) : null}
           </div>
         </div>
       </main>

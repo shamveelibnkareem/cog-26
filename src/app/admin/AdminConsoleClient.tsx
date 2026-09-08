@@ -14,6 +14,8 @@ import {
   updateEventConfigAction,
   resetEventJudgeSlotsAction,
   clearAllStagesAction,
+  revertEventApprovalServerAction,
+  approveEventServerAction,
 } from "@/app/actions/adminActions";
 import {
   setJudgeSlotStatusAction,
@@ -40,6 +42,8 @@ import {
   subscribeToRegistrations,
   fetchLastPublishedTelemetry,
   saveLastPublishedTelemetry,
+  revertEventApproval,
+  approveEvent,
 } from "@/lib/supabaseData";
 import { calculateEventCandidatesResults, calculateTeamTotalsFromCandidates, calculateLivePreviewPointsMap, calculateIndividualStandings, formatDisplayGrade } from "@/lib/pointCalculator";
 import { ZoneDeskClient } from "./zone-desk/ZoneDeskClient";
@@ -458,11 +462,70 @@ export function AdminConsoleClient({
     setEvents((prev) =>
       prev.map((e) =>
         e.id === eventId
-          ? { ...e, status: "PENDING_ADMIN_APPROVAL", publication_status: "approved" as any }
+          ? {
+              ...e,
+              status: "PENDING_ADMIN_APPROVAL",
+              publication_status: "approved" as any,
+              approved_by: "Admin",
+              approved_at: new Date().toISOString(),
+            }
           : e
       )
     );
-    showToast(`Result approved internally.`);
+    showToast(`Result approved internally and moved to Publish Center.`);
+
+    // Persist approval to Supabase in background
+    approveEvent(eventId).catch((e) =>
+      console.warn("[handleApproveResultInternal] approveEvent persistence warning:", e)
+    );
+  };
+
+  const handleRevertApproval = async (eventId: string) => {
+    const evt = events.find((e) => e.id === eventId);
+    if (!evt || isSubmitting) return;
+
+    // Optimistic UI update: Immediately remove from approvedEventIds Set and reset local state
+    setApprovedEventIds((prev) => {
+      const next = new Set(prev);
+      next.delete(eventId);
+      return next;
+    });
+
+    setEvents((prev) =>
+      prev.map((e) =>
+        e.id === eventId
+          ? {
+              ...e,
+              status: "completed",
+              publication_status: "submitted" as any,
+              approved_by: null,
+              approved_at: null,
+            }
+          : e
+      )
+    );
+
+    setRegistrations((prev) =>
+      prev.map((r) =>
+        r.event_id === eventId
+          ? {
+              ...r,
+              publication_status: "submitted",
+              status: "PENDING_ADMIN_APPROVAL",
+            }
+          : r
+      )
+    );
+
+    showToast(`Approval undone for "${evt.name}". Moved back to Pending Approvals.`);
+
+    // Persist to Supabase in background
+    try {
+      await revertEventApproval(eventId);
+    } catch (err: any) {
+      console.error("[handleRevertApproval] Error reverting approval in Supabase:", err);
+      showToast(`Warning: Server update failed (${err?.message || "Check connection"}).`);
+    }
   };
 
   const handlePublishSingleEvent = async (eventId: string) => {
@@ -1042,6 +1105,53 @@ export function AdminConsoleClient({
   const [isTogglingLock, setIsTogglingLock] = useState<boolean>(false);
   const [updatingMaxJudgesMap, setUpdatingMaxJudgesMap] = useState<Record<string, boolean>>({});
 
+  const isReloadingRef = useRef(false);
+  const reloadDebounceTimerRef = useRef<NodeJS.Timeout | null>(null);
+
+  const reloadData = async () => {
+    if (isReloadingRef.current) return;
+    isReloadingRef.current = true;
+    try {
+      const [evtData, teamData, candData, regData, claimData, telemetry, lockStatus] = await Promise.all([
+        fetchEvents(),
+        fetchTeams(),
+        fetchCandidates(),
+        fetchRegistrations(),
+        fetchPrizeClaims(),
+        fetchLastPublishedTelemetry(),
+        fetchPortalLockStatus(supabase),
+      ]);
+      if (evtData && evtData.length > 0) setEvents(evtData);
+      if (teamData && teamData.length > 0) setTeams(teamData);
+      if (candData && candData.length > 0) setCandidates(candData);
+      if (regData && regData.length > 0) setRegistrations(regData);
+      if (claimData) setPrizeClaims(claimData);
+      if (telemetry && telemetry.timestamp) {
+        setLastSyncData(telemetry);
+      }
+      if (typeof lockStatus === "boolean") {
+        setIsTlPortalLocked(lockStatus);
+      }
+
+      if (evtData && evtData.length > 0) {
+        setSelectedEventId((prev) => prev || evtData[0].id);
+      }
+    } catch (err) {
+      console.warn("[AdminConsoleClient] reloadData failed to sync:", err);
+    } finally {
+      isReloadingRef.current = false;
+    }
+  };
+
+  const debouncedReloadData = (delay = 400) => {
+    if (reloadDebounceTimerRef.current) {
+      clearTimeout(reloadDebounceTimerRef.current);
+    }
+    reloadDebounceTimerRef.current = setTimeout(() => {
+      reloadData();
+    }, delay);
+  };
+
   useEffect(() => {
     let isMounted = true;
 
@@ -1087,34 +1197,47 @@ export function AdminConsoleClient({
           )
         );
       }
-      reloadData();
+      debouncedReloadData(500);
     });
 
     const unsubRegs = subscribeToRegistrations(
       () => {
         if (!isMounted) return;
-        reloadData();
+        debouncedReloadData(500);
       },
       () => {
         if (!isMounted) return;
-        reloadData();
+        debouncedReloadData(500);
       },
       () => {
         if (!isMounted) return;
-        reloadData();
+        debouncedReloadData(500);
       }
     );
 
-    // Ultra-reliable fallback polling heartbeat for live evaluation events
+    // Reliable fallback polling heartbeat for live evaluation events (pauses when browser tab is hidden/backgrounded)
     const pollInterval = setInterval(() => {
-      if (isMounted) {
+      if (isMounted && typeof document !== "undefined" && !document.hidden) {
         reloadData();
       }
-    }, 4000);
+    }, 12000);
+
+    const handleVisibilityChange = () => {
+      if (isMounted && typeof document !== "undefined" && !document.hidden) {
+        debouncedReloadData(200);
+      }
+    };
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", handleVisibilityChange);
+    }
 
     return () => {
       isMounted = false;
       clearInterval(pollInterval);
+      if (typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", handleVisibilityChange);
+      }
+      if (reloadDebounceTimerRef.current) clearTimeout(reloadDebounceTimerRef.current);
       if (unsub) unsub();
       if (unsubEvents) unsubEvents();
       if (unsubRegs) unsubRegs();
@@ -1176,41 +1299,10 @@ export function AdminConsoleClient({
     }
   }, [initialEvents, initialTeams, initialCandidates, initialRegistrations, initialPrizeClaims, initialPortalLocked]);
 
-  const reloadData = async () => {
-    const [evtData, teamData, candData, regData, claimData, telemetry, lockStatus] = await Promise.all([
-      fetchEvents(),
-      fetchTeams(),
-      fetchCandidates(),
-      fetchRegistrations(),
-      fetchPrizeClaims(),
-      fetchLastPublishedTelemetry(),
-      fetchPortalLockStatus(supabase),
-    ]);
-    setEvents(evtData);
-    setTeams(teamData);
-    setCandidates(candData);
-    setRegistrations(regData);
-    setPrizeClaims(claimData);
-    if (telemetry && telemetry.timestamp) {
-      setLastSyncData(telemetry);
-    }
-    if (typeof lockStatus === "boolean") {
-      setIsTlPortalLocked(lockStatus);
-    }
-
-    if (evtData.length > 0 && !selectedEventId) {
-      setSelectedEventId(evtData[0].id);
-    }
-  };
-
   // Auto-refresh results data when admin opens or views the Results/Publish tab
   useEffect(() => {
     if (activeTab === "publish") {
       reloadData();
-      const pollInterval = setInterval(() => {
-        reloadData();
-      }, 6000);
-      return () => clearInterval(pollInterval);
     }
   }, [activeTab]);
 
@@ -1466,25 +1558,46 @@ export function AdminConsoleClient({
     setIsSubmitting(true);
 
     try {
+      const maxJ = Math.max(1, Math.min(3, Number(targetEvt?.max_judges) || 1));
+      const activePanelsList = Array.from({ length: maxJ }, (_, i) => i + 1);
+
       setEvents((prev) =>
         prev.map((e) => {
           if (e.id === activeEvtId) {
             const nextJudgeStatus: Record<string, any> = { ...(e.judge_status || {}) };
-            Object.keys(nextJudgeStatus).forEach((k) => {
-              if (nextJudgeStatus[k]?.status === "submitted") {
-                nextJudgeStatus[k] = { ...nextJudgeStatus[k], status: "evaluating" };
-              }
+            activePanelsList.forEach((p) => {
+              nextJudgeStatus[String(p)] = {
+                ...(nextJudgeStatus[String(p)] || {}),
+                status: "evaluating",
+                updated_at: new Date().toISOString(),
+              };
             });
             return {
               ...e,
               status: "live",
               publication_status: "draft",
               judge_status: nextJudgeStatus,
+              locked_judges: activePanelsList,
+              j1_status: "evaluating",
+              j2_status: "evaluating",
+              j3_status: "evaluating",
+              judge_1_status: "evaluating",
+              judge_2_status: "evaluating",
+              judge_3_status: "evaluating",
+              approved_by: null,
+              approved_at: null,
             };
           }
           return e;
         })
       );
+
+      // Remove from approvedEventIds Set if it was previously approved
+      setApprovedEventIds((prev) => {
+        const next = new Set(prev);
+        next.delete(activeEvtId);
+        return next;
+      });
 
       setRegistrations((prev) =>
         prev.map((r) =>
@@ -1507,9 +1620,7 @@ export function AdminConsoleClient({
       if (res.success) {
         await reloadData();
         router.refresh();
-        showToast(
-          `Unlocked "${targetEvt?.name || "Event"}" for judging. Status is now LIVE and judge scoring panel is open.`
-        );
+        showToast("Event unlocked. Judges can now edit their marks.");
       } else {
         showToast(`Database unlock failed: ${res.error || "Check logs"}`);
         await reloadData();
@@ -3117,18 +3228,33 @@ export function AdminConsoleClient({
                                     <td className="py-2.5 px-4 text-right">
                                       <div className="flex items-center justify-end gap-2" onClick={(e) => e.stopPropagation()}>
                                         {!isPub ? (
-                                          <button
-                                            onClick={() => handlePublishSingleEvent(evt.id)}
-                                            disabled={isSubmitting}
-                                            className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold text-xs hover:scale-105 transition-all shadow-sm flex items-center gap-1"
-                                          >
-                                            {isSubmitting ? (
-                                              <LoadingSpinner size="xs" color="black" />
-                                            ) : (
-                                              <UploadCloud className="w-3.5 h-3.5 text-black" />
-                                            )}
-                                            <span>Publish</span>
-                                          </button>
+                                          <>
+                                            <button
+                                              onClick={(e) => {
+                                                e.stopPropagation();
+                                                handleRevertApproval(evt.id);
+                                              }}
+                                              disabled={isSubmitting}
+                                              className="px-2.5 py-1.5 rounded-xl bg-zinc-900/90 hover:bg-zinc-800 border border-zinc-700/80 hover:border-rose-500/50 text-zinc-300 hover:text-rose-200 font-bold text-xs transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                                              title="Undo approval and send back to Pending Approvals"
+                                            >
+                                              <RotateCcw className="w-3.5 h-3.5 text-zinc-400 group-hover:text-rose-300" />
+                                              <span className="hidden sm:inline">Undo Approval</span>
+                                              <span className="sm:hidden">Undo</span>
+                                            </button>
+                                            <button
+                                              onClick={() => handlePublishSingleEvent(evt.id)}
+                                              disabled={isSubmitting}
+                                              className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold text-xs hover:scale-105 transition-all shadow-sm flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                                            >
+                                              {isSubmitting ? (
+                                                <LoadingSpinner size="xs" color="black" />
+                                              ) : (
+                                                <UploadCloud className="w-3.5 h-3.5 text-black" />
+                                              )}
+                                              <span>Publish</span>
+                                            </button>
+                                          </>
                                         ) : (
                                           <span className="text-emerald-400 font-extrabold text-xs px-2.5 py-1 bg-emerald-500/10 rounded-lg border border-emerald-500/30 font-mono">
                                             Live Public
@@ -3242,18 +3368,29 @@ export function AdminConsoleClient({
                                                 <span>{isSubmitting ? "Revoking Result..." : "Revoke Published Result"}</span>
                                               </button>
                                             ) : (
-                                              <button
-                                                onClick={() => handlePublishSingleEvent(evt.id)}
-                                                disabled={isSubmitting}
-                                                className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold text-xs shadow-md hover:scale-105 transition-all flex items-center gap-1.5 disabled:opacity-50"
-                                              >
-                                                {isSubmitting ? (
-                                                  <LoadingSpinner size="xs" color="black" />
-                                                ) : (
-                                                  <UploadCloud className="w-4 h-4 text-black" />
-                                                )}
-                                                <span>{isSubmitting ? "Publishing..." : "Publish Event Result Immediately"}</span>
-                                              </button>
+                                              <div className="flex items-center gap-2.5 flex-wrap justify-end">
+                                                <button
+                                                  onClick={() => handleRevertApproval(evt.id)}
+                                                  disabled={isSubmitting}
+                                                  className="px-3.5 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700/80 hover:border-rose-500/50 text-zinc-300 hover:text-rose-200 font-bold text-xs transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                                                  title="Undo approval and return event to Pending Approvals"
+                                                >
+                                                  <RotateCcw className="w-4 h-4 text-zinc-400" />
+                                                  <span>Undo Approval / Revert to Pending</span>
+                                                </button>
+                                                <button
+                                                  onClick={() => handlePublishSingleEvent(evt.id)}
+                                                  disabled={isSubmitting}
+                                                  className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold text-xs shadow-md hover:scale-105 transition-all flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                                                >
+                                                  {isSubmitting ? (
+                                                    <LoadingSpinner size="xs" color="black" />
+                                                  ) : (
+                                                    <UploadCloud className="w-4 h-4 text-black" />
+                                                  )}
+                                                  <span>{isSubmitting ? "Publishing..." : "Publish Event Result Immediately"}</span>
+                                                </button>
+                                              </div>
                                             )}
                                           </div>
                                         </div>

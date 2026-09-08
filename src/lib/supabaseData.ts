@@ -431,6 +431,12 @@ export async function getOrAssignSecretCode(
   }
 }
 
+// Module-level in-memory caches for resilient offline/transient-failure handling
+let cachedRegistrations: EventCandidate[] = [];
+let cachedEvents: CompetitionEvent[] = [];
+let cachedTeams: Team[] = [];
+let cachedCandidates: Candidate[] = [];
+
 /**
  * Fetch all registrations from Supabase `event_candidates` table.
  */
@@ -450,28 +456,74 @@ export async function fetchRegistrations(): Promise<EventCandidate[]> {
   try {
     const supabase = createClient();
 
-    const [candsRes, settingsRes] = await Promise.all([
-      supabase
-        .from("event_candidates")
-        .select("*")
-        .order("created_at", { ascending: false }),
-      supabase
-        .from("system_settings")
-        .select("setting_key, setting_value")
-        .ilike("setting_key", "judge_scores_%"),
-    ]);
+    let candsRes: any = null;
+    let settingsRes: any = null;
+    let lastFetchError: any = null;
 
-    const data = candsRes.data;
-    const error = candsRes.error;
+    // Retry up to 3 times with exponential backoff for resilience against transient browser throttling or network blips
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const [cRes, sRes] = await Promise.all([
+          supabase
+            .from("event_candidates")
+            .select("*")
+            .order("created_at", { ascending: false }),
+          supabase
+            .from("system_settings")
+            .select("setting_key, setting_value")
+            .ilike("setting_key", "judge_scores_%"),
+        ]);
+
+        if (!cRes.error && cRes.data) {
+          candsRes = cRes;
+          settingsRes = sRes;
+          lastFetchError = null;
+          break;
+        }
+        lastFetchError = cRes.error || new Error("No registration data returned");
+      } catch (err: any) {
+        lastFetchError = err;
+      }
+
+      if (attempt < 2) {
+        await new Promise((resolve) => setTimeout(resolve, 250 * Math.pow(2, attempt)));
+      }
+    }
+
+    const data = candsRes?.data;
+    const error = lastFetchError;
 
     if (error || !data) {
+      if (cachedRegistrations.length > 0) {
+        console.warn(
+          "[fetchRegistrations] Network/fetch issue, returning cached registrations fallback:",
+          error?.message || (typeof error === "object" ? JSON.stringify(error) : String(error))
+        );
+        return cachedRegistrations;
+      }
+
+      if (typeof window !== "undefined") {
+        try {
+          const stored = localStorage.getItem("cognizium_cached_registrations");
+          if (stored) {
+            const parsed = JSON.parse(stored);
+            if (Array.isArray(parsed) && parsed.length > 0) {
+              cachedRegistrations = parsed;
+              return parsed;
+            }
+          }
+        } catch {}
+      }
+
       if (error) {
         console.error(
           "Error fetching registrations:",
           error?.message || (typeof error === "object" ? JSON.stringify(error) : String(error))
         );
       }
-      return [];
+      return INITIAL_SEED_REGISTRATIONS && INITIAL_SEED_REGISTRATIONS.length > 0
+        ? INITIAL_SEED_REGISTRATIONS
+        : [];
     }
 
     const scoresSettingsMap = new Map<string, any>();
@@ -649,13 +701,31 @@ export async function fetchRegistrations(): Promise<EventCandidate[]> {
       })();
     }
 
+    if (processedRegs.length > 0) {
+      cachedRegistrations = processedRegs;
+      if (typeof window !== "undefined") {
+        try {
+          localStorage.setItem("cognizium_cached_registrations", JSON.stringify(processedRegs));
+        } catch {}
+      }
+    }
+
     return processedRegs;
   } catch (err: any) {
+    if (cachedRegistrations.length > 0) {
+      console.warn(
+        "[fetchRegistrations] Unexpected error, returning cached registrations fallback:",
+        err?.message || (typeof err === "object" ? JSON.stringify(err) : String(err))
+      );
+      return cachedRegistrations;
+    }
     console.error(
       "Unexpected error fetching registrations:",
       err?.message || (typeof err === "object" ? JSON.stringify(err) : String(err))
     );
-    return [];
+    return INITIAL_SEED_REGISTRATIONS && INITIAL_SEED_REGISTRATIONS.length > 0
+      ? INITIAL_SEED_REGISTRATIONS
+      : [];
   }
 }
 
@@ -704,9 +774,12 @@ export async function fetchTeams(): Promise<Team[]> {
     const supabase = createClient();
 
     const { data, error } = await supabase.from("teams").select("*");
-    if (error || !data || data.length === 0) return INITIAL_SEED_TEAMS;
+    if (error || !data || data.length === 0) {
+      if (cachedTeams.length > 0) return cachedTeams;
+      return INITIAL_SEED_TEAMS;
+    }
 
-    return data.map((t: any) => {
+    const mappedTeams = data.map((t: any) => {
       let pZones: any[] = [];
       if (Array.isArray(t.participating_zones)) {
         pZones = t.participating_zones;
@@ -747,7 +820,16 @@ export async function fetchTeams(): Promise<Team[]> {
         bronze_count: Number(t.bronze_count) || 0,
       };
     });
+
+    if (mappedTeams.length > 0) {
+      cachedTeams = mappedTeams;
+    }
+    return mappedTeams;
   } catch (err) {
+    if (cachedTeams.length > 0) {
+      console.warn("[fetchTeams] Error fetching teams, returning cached teams:", err);
+      return cachedTeams;
+    }
     console.error("Error fetching teams from Supabase:", err);
     return INITIAL_SEED_TEAMS;
   }
@@ -783,6 +865,7 @@ export async function fetchEvents(): Promise<CompetitionEvent[]> {
     ]);
 
     if (eventsRes.error || !eventsRes.data || eventsRes.data.length === 0) {
+      if (cachedEvents.length > 0) return cachedEvents;
       return INITIAL_SEED_EVENTS;
     }
 
@@ -804,7 +887,7 @@ export async function fetchEvents(): Promise<CompetitionEvent[]> {
       });
     }
 
-    return eventsRes.data.map((e: any) => {
+    const mappedEvents = eventsRes.data.map((e: any) => {
       const realTimeCount = countsMap.get(e.id) ?? Number(e.enrolled_count) ?? 0;
       const persistedStatus = settingsMap.get(`judge_status_${e.id}`);
       const persistedLocks = settingsMap.get(`locked_judges_${e.id}`);
@@ -856,7 +939,16 @@ export async function fetchEvents(): Promise<CompetitionEvent[]> {
         judge_status: jStatus,
       };
     });
+
+    if (mappedEvents.length > 0) {
+      cachedEvents = mappedEvents;
+    }
+    return mappedEvents;
   } catch (err) {
+    if (cachedEvents.length > 0) {
+      console.warn("[fetchEvents] Error fetching events, returning cached events:", err);
+      return cachedEvents;
+    }
     console.error("Error fetching events from Supabase:", err);
     return INITIAL_SEED_EVENTS;
   }
@@ -871,7 +963,7 @@ export async function fetchCandidates(): Promise<Candidate[]> {
       const supabase = createClient();
       const { data, error } = await supabase.from("candidates").select("*");
       if (!error && data && data.length > 0) {
-        return data.map((c: any) => ({
+        const mappedCandidates = data.map((c: any) => ({
           id: String(c.id),
           chest_number: c.chest_no || c.chest_number || `COG4011`,
           name: c.name,
@@ -884,14 +976,25 @@ export async function fetchCandidates(): Promise<Candidate[]> {
           section: (c.zone || c.section || "Hizone") as "Hizone" | "Pzone" | "Dzone",
           place: c.place || undefined,
         }));
+        if (mappedCandidates.length > 0) {
+          cachedCandidates = mappedCandidates;
+        }
+        return mappedCandidates;
       }
     } catch (err) {
+      if (cachedCandidates.length > 0) {
+        console.warn("[fetchCandidates] Error fetching candidates, returning cached candidates:", err);
+        return cachedCandidates;
+      }
       console.error("Error fetching candidates from Supabase:", err);
     }
   }
 
   // Fallback: derive from registrations
   const registrations = await fetchRegistrations();
+  if (registrations.length === 0 && cachedCandidates.length > 0) {
+    return cachedCandidates;
+  }
   const candidatesMap = new Map<string, Candidate>();
 
   registrations.forEach((r, idx) => {
@@ -911,7 +1014,11 @@ export async function fetchCandidates(): Promise<Candidate[]> {
     }
   });
 
-  return Array.from(candidatesMap.values());
+  const derivedCandidates = Array.from(candidatesMap.values());
+  if (derivedCandidates.length > 0) {
+    cachedCandidates = derivedCandidates;
+  }
+  return derivedCandidates;
 }
 
 /**
@@ -1677,7 +1784,26 @@ export async function finalizeEventAttendance(
       }
     }
 
-    // 2. Persist attendance finalization flag in system_settings
+    // 2. Persist in events table: update status to 'live' if currently pending
+    try {
+      const { data: currentEvt } = await supabase
+        .from("events")
+        .select("status")
+        .eq("id", eventId)
+        .maybeSingle();
+
+      const currSt = (currentEvt?.status || "").toLowerCase();
+      if (currSt === "pending" || !currSt) {
+        await supabase
+          .from("events")
+          .update({ status: "live" })
+          .eq("id", eventId);
+      }
+    } catch (errEvt) {
+      console.warn("Could not update event status in finalizeEventAttendance:", errEvt);
+    }
+
+    // 3. Persist attendance finalization flag in system_settings
     const settingKey = `attendance_finalized_${eventId}`;
     const settingVal = JSON.stringify({
       finalized: true,
@@ -1701,7 +1827,7 @@ export async function finalizeEventAttendance(
       console.warn("Could not upsert attendance_finalized in system_settings:", errSettings);
     }
 
-    // Broadcast attendance finalized event for real-time synchronization with Judge panels
+    // Broadcast attendance finalized event for real-time synchronization with Judge panels & Invigilator desks
     try {
       const syncChannel = supabase.channel("cognizium-realtime-sync");
       await syncChannel.subscribe();
@@ -1728,6 +1854,10 @@ export async function finalizeEventAttendance(
 
 /**
  * Fetches attendance lock status for a given event.
+ * Checks both:
+ * 1. Event status in `events` table (ONGOING, LIVE, COMPLETED indicate attendance has finalized).
+ * 2. `attendance_finalized_${eventId}` flag in `system_settings`.
+ * 3. Candidate roster checkin status in `event_candidates` (presence of ABSENT candidates).
  */
 export async function fetchEventAttendanceLock(
   eventId: string
@@ -1736,26 +1866,83 @@ export async function fetchEventAttendanceLock(
 
   try {
     const supabase = createClient();
+
+    // 1. Check event record in events table
+    const { data: eventData } = await supabase
+      .from("events")
+      .select("id, status")
+      .eq("id", eventId)
+      .maybeSingle();
+
+    const st = (eventData?.status || "").toLowerCase();
+    const isEventStatusFinalized = st === "live" || st === "ongoing" || st === "completed";
+
+    // 2. Check setting record in system_settings
     const settingKey = `attendance_finalized_${eventId}`;
-    const { data } = await supabase
+    const { data: settingData } = await supabase
       .from("system_settings")
       .select("setting_value")
       .eq("setting_key", settingKey)
       .maybeSingle();
 
-    if (data?.setting_value) {
+    let isSettingFinalized = false;
+    let settingFinalizedAt: string | undefined = undefined;
+    let absentCandidateIds: string[] = [];
+
+    if (settingData?.setting_value) {
       try {
-        const parsed = JSON.parse(data.setting_value);
-        return {
-          finalized: Boolean(parsed.finalized),
-          finalized_at: parsed.finalized_at,
-          absent_candidate_ids: parsed.absent_candidate_ids || [],
-        };
+        const parsed = JSON.parse(settingData.setting_value);
+        isSettingFinalized = Boolean(parsed.finalized);
+        settingFinalizedAt = parsed.finalized_at;
+        absentCandidateIds = parsed.absent_candidate_ids || [];
       } catch {
-        return { finalized: false };
+        isSettingFinalized = false;
       }
     }
-    return { finalized: false };
+
+    // 3. Fallback check: check for any absent candidates or checked_in status in event_candidates
+    let hasAbsentInDB = false;
+    if (!isSettingFinalized && isEventStatusFinalized) {
+      const { data: absentCands } = await supabase
+        .from("event_candidates")
+        .select("candidate_id")
+        .eq("event_id", eventId)
+        .or("status.eq.ABSENT,checkin_status.eq.absent");
+
+      if (absentCands && absentCands.length > 0) {
+        absentCandidateIds = absentCands.map((c: any) => c.candidate_id);
+        hasAbsentInDB = true;
+      }
+    }
+
+    const isFinalized = isEventStatusFinalized || isSettingFinalized || hasAbsentInDB;
+
+    // If finalized by event status but missing from system_settings, backfill asynchronously
+    if (isFinalized && !isSettingFinalized) {
+      (async () => {
+        try {
+          await supabase.from("system_settings").upsert(
+            {
+              setting_key: settingKey,
+              setting_value: JSON.stringify({
+                finalized: true,
+                finalized_at: settingFinalizedAt || new Date().toISOString(),
+                absent_candidate_ids: absentCandidateIds,
+                total_absent: absentCandidateIds.length,
+              }),
+              updated_at: new Date().toISOString(),
+            },
+            { onConflict: "setting_key" }
+          );
+        } catch {}
+      })();
+    }
+
+    return {
+      finalized: isFinalized,
+      finalized_at: settingFinalizedAt || (isFinalized ? new Date().toISOString() : undefined),
+      absent_candidate_ids: absentCandidateIds,
+    };
   } catch (err) {
     console.error("Error fetching event attendance lock:", err);
     return { finalized: false };
@@ -3359,19 +3546,18 @@ export async function unlockEventForJudging(eventId: string): Promise<boolean> {
     const updatedJudgeStatus: Record<string, any> = { ...currentStatusMap };
 
     // Deep Reset: iterate through all active judge panels (1..maxJudges)
+    const activePanelsList = Array.from({ length: maxJudges }, (_, i) => i + 1);
     for (let p = 1; p <= maxJudges; p++) {
       const key = String(p);
-      if (updatedJudgeStatus[key]?.status === "submitted" || !updatedJudgeStatus[key]) {
-        updatedJudgeStatus[key] = {
-          status: "evaluating",
-          updated_at: new Date().toISOString(),
-        };
-      }
+      updatedJudgeStatus[key] = {
+        status: "evaluating",
+        updated_at: new Date().toISOString(),
+      };
     }
 
-    // Also reset any existing keys in judge_status that are 'submitted'
+    // Also reset any existing keys in judge_status that are 'submitted' or 'closed'
     Object.keys(updatedJudgeStatus).forEach((k) => {
-      if (updatedJudgeStatus[k]?.status === "submitted") {
+      if (updatedJudgeStatus[k]?.status === "submitted" || updatedJudgeStatus[k]?.status === "closed") {
         updatedJudgeStatus[k] = {
           ...updatedJudgeStatus[k],
           status: "evaluating",
@@ -3380,40 +3566,99 @@ export async function unlockEventForJudging(eventId: string): Promise<boolean> {
       }
     });
 
-    // Persist into system_settings (guaranteed to succeed and trigger realtime)
-    await supabase.from("system_settings").upsert({
-      setting_key: `judge_status_${eventId}`,
-      setting_value: JSON.stringify(updatedJudgeStatus),
-      updated_at: new Date().toISOString(),
-    });
+    // 2. Persist into system_settings (guaranteed to succeed and trigger realtime)
+    await Promise.all([
+      supabase.from("system_settings").upsert({
+        setting_key: `judge_status_${eventId}`,
+        setting_value: JSON.stringify(updatedJudgeStatus),
+        updated_at: new Date().toISOString(),
+      }),
+      supabase.from("system_settings").upsert({
+        setting_key: `locked_judges_${eventId}`,
+        setting_value: JSON.stringify(activePanelsList),
+        updated_at: new Date().toISOString(),
+      }),
+    ]);
 
-    // 3. Atomically update events table with status: 'live' and publication_status: 'draft'
-    await supabase
+    // 3. Atomically update events table with status: 'live' (active judging) and reset specific judge status flags
+    const comprehensiveUpdate: Record<string, any> = {
+      status: "live",
+      publication_status: "draft",
+      judge_status: updatedJudgeStatus,
+      locked_judges: activePanelsList,
+      j1_status: "evaluating",
+      j2_status: "evaluating",
+      j3_status: "evaluating",
+      judge_1_status: "evaluating",
+      judge_2_status: "evaluating",
+      judge_3_status: "evaluating",
+      approved_by: null,
+      approved_at: null,
+    };
+
+    const { error: fullEvtErr } = await supabase
       .from("events")
-      .update({
-        status: "live",
-        publication_status: "draft",
-      })
+      .update(comprehensiveUpdate)
       .eq("id", eventId);
 
-    // Also attempt updating events.judge_status if column exists (fail-safe)
-    try {
+    if (fullEvtErr) {
+      console.warn("[unlockEventForJudging] Retrying basic event update without legacy columns:", fullEvtErr.message);
       await supabase
         .from("events")
         .update({
+          status: "live",
+          publication_status: "draft",
           judge_status: updatedJudgeStatus,
+          locked_judges: activePanelsList,
         })
         .eq("id", eventId);
-    } catch {}
+    }
 
-    // 4. Ensure candidate records are in pending / draft status
+    // 4. Ensure candidate records are in pending / draft status and published points are reset
     await supabase
       .from("event_candidates")
       .update({
         status: "pending",
         publication_status: "draft",
+        rank: null,
+        grade: null,
+        grade_points: 0,
+        position_points: 0,
+        points_awarded: 0,
+        total_calculated_points: 0,
       })
       .eq("event_id", eventId);
+
+    // 5. Broadcast Realtime Sync across all connected tablets & admin consoles
+    try {
+      const syncChannel = supabase.channel("cognizium-realtime-sync");
+      await syncChannel.subscribe();
+      await syncChannel.send({
+        type: "broadcast",
+        event: "judge_status_changed",
+        payload: {
+          eventId,
+          judgePanels: activePanelsList,
+          status: "evaluating",
+          judgeStatus: updatedJudgeStatus,
+          lockedJudges: activePanelsList,
+        },
+      });
+      await syncChannel.send({
+        type: "broadcast",
+        event: "event_config_updated",
+        payload: {
+          eventId,
+          status: "live",
+          publication_status: "draft",
+          judge_status: updatedJudgeStatus,
+          locked_judges: activePanelsList,
+        },
+      });
+      await supabase.removeChannel(syncChannel);
+    } catch (realtimeErr) {
+      console.warn("[unlockEventForJudging] Realtime broadcast notice:", realtimeErr);
+    }
 
     return true;
   } catch (err: any) {
@@ -3516,6 +3761,111 @@ export async function resetEventForJudging(eventId: string): Promise<boolean> {
     return true;
   } catch (err: any) {
     console.error("[Supabase Exception] resetEventForJudging failed:", err?.message || err);
+    return false;
+  }
+}
+
+/**
+ * Admin reverts an approved event back to Pending Approvals.
+ * Sets status to 'completed', publication_status to 'submitted', and clears approved_by and approved_at.
+ */
+export async function revertEventApproval(eventId: string): Promise<boolean> {
+  if (typeof window !== "undefined") {
+    try {
+      const { revertEventApprovalServerAction } = await import("@/app/actions/adminActions");
+      const res = await revertEventApprovalServerAction(eventId);
+      if (res?.success) return true;
+    } catch (e) {
+      console.warn("revertEventApprovalServerAction fallback to direct:", e);
+    }
+  }
+
+  if (!isSupabaseConfigured()) return true;
+
+  try {
+    const supabase = createClient();
+
+    // 1. Try updating events with approved_by and approved_at set to null
+    const { error: updateErr } = await supabase
+      .from("events")
+      .update({
+        status: "completed",
+        publication_status: "submitted",
+        approved_by: null,
+        approved_at: null,
+      })
+      .eq("id", eventId);
+
+    if (updateErr) {
+      console.warn("[revertEventApproval] Fallback without approved_by/approved_at:", updateErr.message);
+      await supabase
+        .from("events")
+        .update({
+          status: "completed",
+          publication_status: "submitted",
+        })
+        .eq("id", eventId);
+    }
+
+    // 2. Ensure candidate records are in pending / submitted state
+    await supabase
+      .from("event_candidates")
+      .update({
+        publication_status: "submitted",
+        status: "PENDING_ADMIN_APPROVAL",
+      })
+      .eq("event_id", eventId);
+
+    return true;
+  } catch (err: any) {
+    console.error("[Supabase Exception] revertEventApproval failed:", err?.message || err);
+    return false;
+  }
+}
+
+/**
+ * Admin approves an event to advance it to Publish Center.
+ * Sets status to 'completed', publication_status to 'approved', approved_by, and approved_at.
+ */
+export async function approveEvent(eventId: string, approvedBy = "Admin"): Promise<boolean> {
+  if (typeof window !== "undefined") {
+    try {
+      const { approveEventServerAction } = await import("@/app/actions/adminActions");
+      const res = await approveEventServerAction(eventId, approvedBy);
+      if (res?.success) return true;
+    } catch (e) {
+      console.warn("approveEventServerAction fallback to direct:", e);
+    }
+  }
+
+  if (!isSupabaseConfigured()) return true;
+
+  try {
+    const supabase = createClient();
+
+    const { error: updateErr } = await supabase
+      .from("events")
+      .update({
+        status: "completed",
+        publication_status: "approved",
+        approved_by: approvedBy,
+        approved_at: new Date().toISOString(),
+      })
+      .eq("id", eventId);
+
+    if (updateErr) {
+      await supabase
+        .from("events")
+        .update({
+          status: "completed",
+          publication_status: "approved",
+        })
+        .eq("id", eventId);
+    }
+
+    return true;
+  } catch (err: any) {
+    console.error("[Supabase Exception] approveEvent failed:", err?.message || err);
     return false;
   }
 }

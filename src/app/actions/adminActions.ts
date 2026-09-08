@@ -642,5 +642,140 @@ export async function fetchLastPublishedTelemetryAction(): Promise<{
   return { timestamp: null, eventCount: 0 };
 }
 
+/**
+ * Server Action: Revert an approved event back to Pending Approvals.
+ * Resets event status to 'completed', publication_status to 'submitted', and clears approved_by / approved_at.
+ */
+export async function revertEventApprovalServerAction(
+  eventId: string
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    const serviceRoleKey =
+      process.env.SUPABASE_SERVICE_ROLE_KEY ||
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
 
+    const adminSupabase = createClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      serviceRoleKey,
+      {
+        auth: {
+          persistSession: false,
+          autoRefreshToken: false,
+        },
+      }
+    );
 
+    // 1. Try updating events with approved_by and approved_at reset to null
+    const { error: updateErr } = await adminSupabase
+      .from("events")
+      .update({
+        status: "completed",
+        publication_status: "submitted",
+        approved_by: null,
+        approved_at: null,
+      })
+      .eq("id", eventId);
+
+    // If approved_by / approved_at columns don't exist in postgres schema, fallback to basic update
+    if (updateErr) {
+      console.warn("[revertEventApprovalServerAction] Retrying without approved_by/approved_at:", updateErr.message);
+      const { error: fallbackErr } = await adminSupabase
+        .from("events")
+        .update({
+          status: "completed",
+          publication_status: "submitted",
+        })
+        .eq("id", eventId);
+
+      if (fallbackErr) {
+        console.error("[revertEventApprovalServerAction] Fallback update failed:", fallbackErr);
+        return { success: false, error: fallbackErr.message };
+      }
+    }
+
+    // 2. Ensure event_candidates are marked as submitted / pending approval
+    try {
+      await adminSupabase
+        .from("event_candidates")
+        .update({
+          publication_status: "submitted",
+          status: "PENDING_ADMIN_APPROVAL",
+        })
+        .eq("event_id", eventId);
+    } catch (candErr) {
+      console.warn("[revertEventApprovalServerAction] Updating candidates failed:", candErr);
+    }
+
+    try {
+      revalidatePath("/admin");
+      revalidatePath("/results");
+      revalidatePath("/standings");
+    } catch {}
+
+    return { success: true };
+  } catch (err: any) {
+    console.error("[Server Action Error] revertEventApprovalServerAction failed:", err);
+    return { success: false, error: err?.message || "Unexpected server error" };
+  }
+}
+
+/**
+ * Server Action: Approve an event and move it to Publish Center.
+ * Updates publication_status to 'approved', approved_by, and approved_at.
+ */
+export async function approveEventServerAction(
+  eventId: string,
+  approvedBy = "Admin"
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    const serviceRoleKey =
+      process.env.SUPABASE_SERVICE_ROLE_KEY ||
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
+
+    const adminSupabase = createClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      serviceRoleKey,
+      {
+        auth: {
+          persistSession: false,
+          autoRefreshToken: false,
+        },
+      }
+    );
+
+    const { error: updateErr } = await adminSupabase
+      .from("events")
+      .update({
+        status: "completed",
+        publication_status: "approved",
+        approved_by: approvedBy,
+        approved_at: new Date().toISOString(),
+      })
+      .eq("id", eventId);
+
+    if (updateErr) {
+      const { error: fallbackErr } = await adminSupabase
+        .from("events")
+        .update({
+          status: "completed",
+          publication_status: "approved",
+        })
+        .eq("id", eventId);
+
+      if (fallbackErr) {
+        return { success: false, error: fallbackErr.message };
+      }
+    }
+
+    try {
+      revalidatePath("/admin");
+      revalidatePath("/results");
+      revalidatePath("/standings");
+    } catch {}
+
+    return { success: true };
+  } catch (err: any) {
+    console.error("[Server Action Error] approveEventServerAction failed:", err);
+    return { success: false, error: err?.message || "Unexpected server error" };
+  }
+}

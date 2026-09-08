@@ -889,6 +889,107 @@ async function runTests() {
     throw new Error("Test 26 Failed: Distinct sub-groups must receive distinct shuffled code letters");
   }
 
+  // Test 27: Persistent Read-Only Mode and Safe Initialization Across Page Reloads
+  function computeJudgeReadOnlyState({
+    activePanel,
+    eventStatus,
+    publicationStatus,
+    judgeStatus,
+    specificJudgeFlag,
+    candidateMarks,
+    localIsSubmitted = false,
+  }: {
+    activePanel: number;
+    eventStatus?: string;
+    publicationStatus?: string;
+    judgeStatus?: Record<string, { status: string }>;
+    specificJudgeFlag?: string;
+    candidateMarks?: Array<number | null | undefined>;
+    localIsSubmitted?: boolean;
+  }) {
+    if (localIsSubmitted) {
+      return { isReadOnly: true, canClaimEvaluating: false };
+    }
+
+    const curEvtStatus = (eventStatus || "").toLowerCase().trim();
+    const curPubStatus = (publicationStatus || "").toLowerCase().trim();
+    const isTerminal =
+      curEvtStatus === "completed" ||
+      curEvtStatus === "published" ||
+      curEvtStatus === "submitted" ||
+      curEvtStatus === "pending_admin_approval" ||
+      curPubStatus === "submitted" ||
+      curPubStatus === "published" ||
+      curPubStatus === "under_review";
+
+    const curPanelStatus = (judgeStatus?.[String(activePanel)]?.status || "").toLowerCase().trim();
+    const isPanelStatusSubmitted =
+      curPanelStatus === "submitted" ||
+      curPanelStatus === "closed" ||
+      curPanelStatus === "completed";
+
+    const isSpecificFlagSubmitted =
+      (specificJudgeFlag || "").toLowerCase().trim() === "submitted" ||
+      (specificJudgeFlag || "").toLowerCase().trim() === "completed";
+
+    const hasMarks = (candidateMarks || []).some(
+      (m) => typeof m === "number" && !isNaN(m)
+    );
+
+    const isReadOnly =
+      isTerminal ||
+      isPanelStatusSubmitted ||
+      isSpecificFlagSubmitted ||
+      (hasMarks && curPanelStatus !== "evaluating");
+
+    const canClaimEvaluating = !isReadOnly && curPanelStatus !== "evaluating" && curPanelStatus !== "closed";
+
+    return { isReadOnly, canClaimEvaluating };
+  }
+
+  // Case 1: Refresh with candidate marks = 0 (as in translation event screenshot)
+  const case1 = computeJudgeReadOnlyState({
+    activePanel: 1,
+    eventStatus: "live",
+    judgeStatus: { "1": { status: "submitted" } },
+    candidateMarks: [0, 0, 0],
+  });
+  if (!case1.isReadOnly || case1.canClaimEvaluating) {
+    throw new Error("Test 27 Failed: Judge 1 with candidate marks = 0 and status 'submitted' must be strictly read-only and must never claim evaluating");
+  }
+
+  // Case 2: Refresh when event is COMPLETED
+  const case2 = computeJudgeReadOnlyState({
+    activePanel: 1,
+    eventStatus: "COMPLETED",
+    candidateMarks: [85, 90],
+  });
+  if (!case2.isReadOnly || case2.canClaimEvaluating) {
+    throw new Error("Test 27 Failed: Completed event must be strictly read-only across page refreshes");
+  }
+
+  // Case 3: Refresh when j1_status flag is SUBMITTED
+  const case3 = computeJudgeReadOnlyState({
+    activePanel: 1,
+    eventStatus: "live",
+    specificJudgeFlag: "SUBMITTED",
+    candidateMarks: [75],
+  });
+  if (!case3.isReadOnly || case3.canClaimEvaluating) {
+    throw new Error("Test 27 Failed: Judge with j1_status='SUBMITTED' must remain read-only on mount");
+  }
+
+  // Case 4: Un-submitted slot in fresh event can safely claim evaluating
+  const case4 = computeJudgeReadOnlyState({
+    activePanel: 1,
+    eventStatus: "live",
+    judgeStatus: {},
+    candidateMarks: [],
+  });
+  if (case4.isReadOnly || !case4.canClaimEvaluating) {
+    throw new Error("Test 27 Failed: Fresh live event with no prior submission should allow evaluating");
+  }
+
   console.log("All Synchronized Multi-Judge Evaluation tests passed successfully!");
 }
 

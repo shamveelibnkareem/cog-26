@@ -57,7 +57,7 @@ export interface CompetitionEvent {
   participant_count?: number;
   max_per_team?: number;
   max_participants?: number;
-  publication_status?: 'draft' | 'pending' | 'submitted' | 'under_review' | 'published';
+  publication_status?: 'draft' | 'pending' | 'submitted' | 'under_review' | 'published' | 'approved';
   publish_sequence?: number;
   is_group_event?: boolean;
   group_size?: number;
@@ -65,6 +65,8 @@ export interface CompetitionEvent {
   judge_status?: Record<string, { status: 'evaluating' | 'submitted' | 'closed'; device_id?: string; updated_at?: string }>;
   attendance_finalized?: boolean;
   attendance_finalized_at?: string;
+  approved_by?: string | null;
+  approved_at?: string | null;
 }
 
 export interface EventCandidate {

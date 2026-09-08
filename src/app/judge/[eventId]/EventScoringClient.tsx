@@ -14,7 +14,7 @@ import {
   generateCodeLetters,
 } from "@/lib/supabaseData";
 import { createClient } from "@/lib/supabase/client";
-import { setJudgeSlotStatusAction } from "@/app/actions/judgeActions";
+import { setJudgeSlotStatusAction, getEventJudgeSubmissionStatusAction } from "@/app/actions/judgeActions";
 import {
   ArrowLeft,
   CheckCircle2,
@@ -172,66 +172,169 @@ export function EventScoringClient({
     return 1;
   });
 
-  const initialPanelStatus = (initialEvent?.judge_status?.[String(activeJudgePanel)]?.status)?.toLowerCase();
+  const pKey = String(activeJudgePanel);
+  const initialPanelStatus = (
+    initialEvent?.judge_status?.[pKey]?.status ||
+    (initialEvent as any)?.[`j${activeJudgePanel}_status`] ||
+    (initialEvent as any)?.[`judge_${activeJudgePanel}_status`]
+  )?.toString().toLowerCase().trim();
+
   const hasInitialMarksForActivePanel = initialEventCandidates.some((c) => {
     const m = (c as any)[`mark_judge_${activeJudgePanel}`];
-    return typeof m === "number" && !isNaN(m) && m > 0;
+    return typeof m === "number" && !isNaN(m);
   });
+
+  const initStatusLower = (initialEvent?.status || "").toLowerCase().trim();
+  const initPubLower = (initialEvent?.publication_status || "").toLowerCase().trim();
+  const isInitialEventTerminal =
+    initStatusLower === "completed" ||
+    initStatusLower === "published" ||
+    initStatusLower === "submitted" ||
+    initStatusLower === "pending_admin_approval" ||
+    initPubLower === "submitted" ||
+    initPubLower === "published";
 
   const initialReadOnly =
     initialPanelStatus === "submitted" ||
     initialPanelStatus === "closed" ||
+    initialPanelStatus === "completed" ||
     (hasInitialMarksForActivePanel && initialPanelStatus !== "evaluating") ||
-    (initialEvent?.status === "completed" ||
-      initialEvent?.status === "PUBLISHED" ||
-      initialEvent?.status === "SUBMITTED" ||
-      initialEvent?.publication_status === "published");
+    (isInitialEventTerminal && initialPanelStatus !== "evaluating");
 
-  const [isSubmitted, setIsSubmitted] = useState<boolean>(initialReadOnly);
+  const [isSubmitted, setIsSubmitted] = useState<boolean>(Boolean(initialReadOnly));
 
   // Authoritative check if active panel has persisted candidate marks in the database
   const hasCandidateMarksForActivePanel = useMemo(() => {
     return eventCandidates.some((c) => {
       const m = (c as any)[`mark_judge_${activeJudgePanel}`];
-      return typeof m === "number" && !isNaN(m) && m > 0;
+      return typeof m === "number" && !isNaN(m);
     });
   }, [eventCandidates, activeJudgePanel]);
 
   // Authoritative read-only determination for current active judge
-  const liveJudgeStatus = event?.judge_status?.[String(activeJudgePanel)]?.status;
   const isCurrentJudgeSubmitted = useMemo(() => {
-    // 1. If event has reached terminal/completed/published/submitted state, UNCONDITIONALLY lock into Read-Only!
+    // 1. If local isSubmitted is true, strictly enforce Read-Only
+    if (isSubmitted) return true;
+
+    // 2. Active evaluation state takes precedence: if slot is evaluating, it is NOT read-only
+    const curPanelStatus = (event?.judge_status?.[String(activeJudgePanel)]?.status || "").toLowerCase().trim();
+    const initPanelStatus = (initialEvent?.judge_status?.[String(activeJudgePanel)]?.status || "").toLowerCase().trim();
+    const effectivePanelStatus = curPanelStatus || initPanelStatus;
+
+    if (effectivePanelStatus === "evaluating" || effectivePanelStatus === "ready" || effectivePanelStatus === "available") {
+      return false;
+    }
+
+    // 3. Terminal event status checks (using live event state when present)
+    const effectiveEvtStatus = (event?.status ?? initialEvent?.status ?? "").toLowerCase().trim();
+    const effectivePubStatus = (event?.publication_status ?? initialEvent?.publication_status ?? "").toLowerCase().trim();
+
     if (
-      event?.status === "completed" ||
-      event?.status === "PUBLISHED" ||
-      event?.status === "SUBMITTED" ||
-      event?.publication_status === "published" ||
-      initialEvent?.status === "completed" ||
-      initialEvent?.status === "PUBLISHED" ||
-      initialEvent?.status === "SUBMITTED" ||
-      initialEvent?.publication_status === "published"
+      effectiveEvtStatus === "completed" ||
+      effectiveEvtStatus === "published" ||
+      effectiveEvtStatus === "submitted" ||
+      effectiveEvtStatus === "pending_admin_approval" ||
+      effectivePubStatus === "submitted" ||
+      effectivePubStatus === "published" ||
+      effectivePubStatus === "under_review"
     ) {
       return true;
     }
 
-    // 2. If live judge_status is explicitly 'evaluating' (e.g. Admin unlocked the event), allow editing unless locally submitted
-    if (liveJudgeStatus === "evaluating") {
-      return isSubmitted;
-    }
+    // 4. Explicit specific judge flag check (e.g. j1_status === 'SUBMITTED' or judge_1_status)
+    const specificFlag = (
+      (event as any)?.[`j${activeJudgePanel}_status`] ??
+      (event as any)?.[`judge_${activeJudgePanel}_status`] ??
+      (initialEvent as any)?.[`j${activeJudgePanel}_status`] ??
+      (initialEvent as any)?.[`judge_${activeJudgePanel}_status`]
+    )?.toString().toLowerCase().trim();
 
-    // 3. If live judge_status explicitly marks this panel as 'submitted' or 'closed', lock it strictly into Read-Only
-    if (liveJudgeStatus === "submitted" || liveJudgeStatus === "closed") {
+    if (specificFlag === "submitted" || specificFlag === "completed" || specificFlag === "closed") {
       return true;
     }
 
-    // 4. If candidate rows already contain submitted marks for this panel and panel is not evaluating, lock it
-    if (hasCandidateMarksForActivePanel) {
+    // 5. Panel status in judge_status dictionary
+    if (effectivePanelStatus === "submitted" || effectivePanelStatus === "closed" || effectivePanelStatus === "completed") {
       return true;
     }
 
-    // 5. Fallback to local submission state
+    // 6. Existing marks for this panel
+    if (hasCandidateMarksForActivePanel && effectivePanelStatus !== "evaluating") {
+      return true;
+    }
+
     return isSubmitted;
-  }, [liveJudgeStatus, hasCandidateMarksForActivePanel, event?.status, event?.publication_status, initialEvent?.status, initialEvent?.publication_status, isSubmitted]);
+  }, [
+    isSubmitted,
+    event?.status,
+    event?.publication_status,
+    event?.judge_status,
+    initialEvent?.status,
+    initialEvent?.publication_status,
+    initialEvent?.judge_status,
+    activeJudgePanel,
+    hasCandidateMarksForActivePanel,
+  ]);
+
+  // Fetch Authoritative Submission Status from database on mount
+  useEffect(() => {
+    let isMounted = true;
+
+    async function verifySubmissionStatus() {
+      try {
+        const res = await getEventJudgeSubmissionStatusAction(eventId, activeJudgePanel);
+        if (!isMounted) return;
+
+        if (res.success) {
+          setIsSubmitted(Boolean(res.isSubmitted));
+
+          if (res.event) {
+            setEvent((prev) => {
+              if (!prev) return res.event;
+              return {
+                ...prev,
+                status: res.event.status || prev.status,
+                publication_status: res.event.publication_status || prev.publication_status,
+                judge_status: {
+                  ...(prev.judge_status || {}),
+                  ...(res.event.judge_status || {}),
+                },
+                locked_judges: res.event.locked_judges || prev.locked_judges,
+              };
+            });
+          }
+
+          const remoteCandidates = res.candidates;
+          if (remoteCandidates && remoteCandidates.length > 0) {
+            setEventCandidates((prev) => {
+              const freshMap = new Map(remoteCandidates.map((c: any) => [c.id || c.candidate_id, c]));
+              return prev.map((old) => {
+                const key = old.id || old.candidate_id;
+                const fresh = freshMap.get(key);
+                if (fresh) {
+                  return {
+                    ...old,
+                    mark_judge_1: fresh.mark_judge_1 ?? old.mark_judge_1,
+                    mark_judge_2: fresh.mark_judge_2 ?? old.mark_judge_2,
+                    mark_judge_3: fresh.mark_judge_3 ?? old.mark_judge_3,
+                  };
+                }
+                return old;
+              });
+            });
+          }
+        }
+      } catch (err) {
+        console.warn("Failed to check authoritative submission status on mount:", err);
+      }
+    }
+
+    verifySubmissionStatus();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [eventId, activeJudgePanel]);
 
   // Gateway Modal State: forces selection before entering scoring grid if not set
   const [showProfileGatewayModal, setShowProfileGatewayModal] = useState<boolean>(false);
@@ -253,11 +356,16 @@ export function EventScoringClient({
       if (savedPanelStr) {
         const savedPanel = parseInt(savedPanelStr, 10);
         if (!isNaN(savedPanel) && savedPanel >= 1 && savedPanel <= 3) {
-          const slotStatus = (event?.judge_status?.[String(savedPanel)]?.status ?? initialEvent?.judge_status?.[String(savedPanel)]?.status)?.toLowerCase();
+          const slotStatus = (
+            event?.judge_status?.[String(savedPanel)]?.status ??
+            initialEvent?.judge_status?.[String(savedPanel)]?.status ??
+            (initialEvent as any)?.[`j${savedPanel}_status`]
+          )?.toString().toLowerCase().trim();
+
           const isSlotLocked = event?.locked_judges?.includes(savedPanel) ?? initialEvent?.locked_judges?.includes(savedPanel);
           const hasSavedPanelMarks = initialEventCandidates.some((c) => {
             const m = (c as any)[`mark_judge_${savedPanel}`];
-            return typeof m === "number" && !isNaN(m) && m > 0;
+            return typeof m === "number" && !isNaN(m);
           });
 
           // If slot is closed by admin, open gateway modal
@@ -276,22 +384,30 @@ export function EventScoringClient({
           setActiveJudgePanel(savedPanel);
           setShowProfileGatewayModal(false);
 
+          const curEvtStatus = (event?.status || initialEvent?.status || "").toLowerCase().trim();
+          const curPubStatus = (event?.publication_status || initialEvent?.publication_status || "").toLowerCase().trim();
           const isEventCompleted =
-            event?.status === "completed" ||
-            event?.status === "PUBLISHED" ||
-            event?.status === "SUBMITTED" ||
-            event?.publication_status === "published" ||
-            initialEvent?.status === "completed" ||
-            initialEvent?.status === "PUBLISHED" ||
-            initialEvent?.status === "SUBMITTED" ||
-            initialEvent?.publication_status === "published";
+            curEvtStatus === "completed" ||
+            curEvtStatus === "published" ||
+            curEvtStatus === "submitted" ||
+            curEvtStatus === "pending_admin_approval" ||
+            curPubStatus === "submitted" ||
+            curPubStatus === "published" ||
+            curPubStatus === "under_review";
 
           // CRITICAL: If event is completed, slot is already submitted, or has marks, strictly preserve Read-Only!
           // NEVER overwrite a submitted slot or completed event with 'evaluating' on re-mount or route transition!
-          if (isEventCompleted || slotStatus === "submitted" || (hasSavedPanelMarks && slotStatus !== "evaluating")) {
+          if (
+            slotStatus === "submitted" ||
+            slotStatus === "completed" ||
+            (isEventCompleted && slotStatus !== "evaluating") ||
+            (hasSavedPanelMarks && slotStatus !== "evaluating")
+          ) {
             setIsSubmitted(true);
+          } else if (slotStatus === "evaluating") {
+            setIsSubmitted(false);
           } else {
-            // Instant claim slot in Supabase for this active session via Server Action
+            // Instant claim slot in Supabase for this active session via Server Action ONLY IF NOT SUBMITTED
             setJudgeSlotStatusAction(eventId, savedPanel, "evaluating").catch(() => {
               lockJudgeSlot(eventId, savedPanel);
             });
@@ -303,7 +419,7 @@ export function EventScoringClient({
         setShowProfileGatewayModal(true);
       }
     }
-  }, [eventId, initialJudgePanel]);
+  }, [eventId, initialJudgePanel, isSubmitted, isCurrentJudgeSubmitted]);
 
   // Real-time synchronization of event configuration and judge presence
   useEffect(() => {
@@ -331,14 +447,17 @@ export function EventScoringClient({
       }
       // Dynamically react to current judge's status in updatedEvt
       const currentPanelStatus = updatedEvt.judge_status?.[String(activeJudgePanel)]?.status;
+      const currentEvtStatus = (updatedEvt.status || "").toLowerCase().trim();
       if (currentPanelStatus === "submitted") {
         setIsSubmitted(true);
       } else if (
         currentPanelStatus === "evaluating" ||
         currentPanelStatus === "available" ||
-        currentPanelStatus === "ready"
+        currentPanelStatus === "ready" ||
+        currentEvtStatus === "live" ||
+        currentEvtStatus === "pending"
       ) {
-        // Only unlock if slot itself was explicitly reset/unlocked by Admin
+        // Explicitly unlock scoring when slot or event is reset/unlocked by Admin
         setIsSubmitted(false);
       }
     });
@@ -1072,12 +1191,13 @@ export function EventScoringClient({
                 const st = event.judge_status?.[String(p)]?.status;
                 const isLck = lockedJudges.includes(p);
                 const isYou = p === activeJudgePanel;
+                const isPanelSubmitted = st === "submitted" || (isYou && (isSubmitted || isCurrentJudgeSubmitted));
                 return (
                   <span
                     key={p}
                     className={cn(
                       "px-2 py-1 rounded-lg text-[10px] font-extrabold uppercase font-mono border",
-                      st === "submitted"
+                      isPanelSubmitted
                         ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/30"
                         : st === "evaluating" || isLck
                         ? isYou
@@ -1086,7 +1206,7 @@ export function EventScoringClient({
                         : "bg-zinc-900 text-zinc-500 border-zinc-800"
                     )}
                   >
-                    J{p}: {st === "submitted" ? "Submitted" : isYou ? "Evaluating (You)" : st === "evaluating" || isLck ? "Evaluating" : "Ready"}
+                    J{p}: {isPanelSubmitted ? "Submitted" : isYou ? "Evaluating (You)" : st === "evaluating" || isLck ? "Evaluating" : "Ready"}
                   </span>
                 );
               })}
@@ -1114,7 +1234,7 @@ export function EventScoringClient({
               )}
             </span>
 
-            {!isCurrentJudgeSubmitted ? (
+            {!(isCurrentJudgeSubmitted || isSubmitted) ? (
               <button
                 onClick={() => setShowConfirmModal(true)}
                 className="px-5 py-2.5 rounded-xl text-xs font-extrabold bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black transition-all hover:scale-105 flex items-center gap-2 shadow-lg cursor-pointer"
@@ -1133,7 +1253,7 @@ export function EventScoringClient({
         </div>
 
         {/* Read-Only Status Banner */}
-        {isCurrentJudgeSubmitted && (
+        {(isCurrentJudgeSubmitted || isSubmitted) && (
           <div className="bg-emerald-500/10 border border-emerald-500/30 p-4 rounded-2xl flex items-center justify-between flex-wrap gap-3">
             <div className="flex items-center gap-3">
               <ShieldCheck className="w-5 h-5 text-emerald-400 shrink-0" />
@@ -1196,7 +1316,7 @@ export function EventScoringClient({
                       key={key}
                       cand={cand}
                       scoreVal={scoreVal}
-                      isSubmitted={isCurrentJudgeSubmitted}
+                      isSubmitted={isCurrentJudgeSubmitted || isSubmitted}
                       onScoreChange={handleScoreChange}
                       isGroupEvent={isGroupEvent}
                       isAbsent={checkIsAbsent(cand)}

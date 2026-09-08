@@ -37,6 +37,7 @@ export default async function EventScoringPage({
             `judge_status_${eventId}`,
             `locked_judges_${eventId}`,
             `attendance_finalized_${eventId}`,
+            `judge_scores_${eventId}`,
           ]);
         return data || [];
       } catch {
@@ -49,6 +50,7 @@ export default async function EventScoringPage({
 
   let initialAttendanceFinalized = false;
   let initialAbsentCandidateIds: string[] = [];
+  let judgeScoresMap: Record<string, any> = {};
 
   if (foundEvt && settingsRows.length > 0) {
     let freshStatus = { ...(foundEvt.judge_status || {}) };
@@ -65,6 +67,8 @@ export default async function EventScoringPage({
           initialAbsentCandidateIds = Array.isArray(parsed.absent_candidate_ids)
             ? parsed.absent_candidate_ids
             : [];
+        } else if (row.setting_key === `judge_scores_${eventId}`) {
+          judgeScoresMap = JSON.parse(row.setting_value);
         }
       } catch {}
     }
@@ -85,7 +89,43 @@ export default async function EventScoringPage({
     redirect("/judge");
   }
 
-  const foundCands = regs.filter((ec) => ec.event_id === eventId);
+  const foundCands = regs
+    .filter((ec) => ec.event_id === eventId)
+    .map((cand) => {
+      const cKey = cand.id || cand.candidate_id || cand.chest_number || "";
+      const scoreObj =
+        judgeScoresMap[cand.id] ||
+        judgeScoresMap[cand.candidate_id] ||
+        judgeScoresMap[cand.chest_number] ||
+        judgeScoresMap[cKey] ||
+        {};
+
+      const m1 =
+        typeof cand.mark_judge_1 === "number" && !isNaN(cand.mark_judge_1)
+          ? cand.mark_judge_1
+          : typeof scoreObj.mark_judge_1 === "number"
+          ? scoreObj.mark_judge_1
+          : (cand as any).mark_judge_1 ?? null;
+      const m2 =
+        typeof cand.mark_judge_2 === "number" && !isNaN(cand.mark_judge_2)
+          ? cand.mark_judge_2
+          : typeof scoreObj.mark_judge_2 === "number"
+          ? scoreObj.mark_judge_2
+          : (cand as any).mark_judge_2 ?? null;
+      const m3 =
+        typeof cand.mark_judge_3 === "number" && !isNaN(cand.mark_judge_3)
+          ? cand.mark_judge_3
+          : typeof scoreObj.mark_judge_3 === "number"
+          ? scoreObj.mark_judge_3
+          : (cand as any).mark_judge_3 ?? null;
+
+      return {
+        ...cand,
+        mark_judge_1: m1,
+        mark_judge_2: m2,
+        mark_judge_3: m3,
+      };
+    });
 
   return (
     <EventScoringClient
