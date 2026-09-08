@@ -204,7 +204,16 @@ export async function submitJudgeRawScoresAction(
         }
       });
 
-      // Atomic upsert into system_settings and events table
+      const eventJudgeUpdates: Record<string, any> = {
+        judge_status: currentJudgeStatus,
+        locked_judges: currentLocks,
+      };
+      for (const p of panelsToSubmit) {
+        eventJudgeUpdates[`j${p}_status`] = "SUBMITTED";
+        eventJudgeUpdates[`judge_${p}_status`] = "SUBMITTED";
+      }
+
+      // Atomic upsert into system_settings and events table (preserve overall event status unchanged)
       await Promise.all([
         supabase.from("system_settings").upsert({
           setting_key: `judge_status_${eventId}`,
@@ -216,10 +225,7 @@ export async function submitJudgeRawScoresAction(
           setting_value: JSON.stringify(currentLocks),
           updated_at: new Date().toISOString(),
         }),
-        supabase.from("events").update({
-          judge_status: currentJudgeStatus,
-          locked_judges: currentLocks,
-        }).eq("id", eventId),
+        supabase.from("events").update(eventJudgeUpdates).eq("id", eventId),
       ]);
 
       // Broadcast realtime event on shared channel
@@ -254,25 +260,9 @@ export async function submitJudgeRawScoresAction(
         return s === "submitted" || s === "closed" || s === "completed";
       });
 
+      // When all judges submit, mark candidate entries as PENDING_ADMIN_APPROVAL for the Admin Console,
+      // but STRICTLY PRESERVE the overall competition status (e.g., 'live' / 'ongoing') unchanged until Admin approves.
       if (allJudgesSubmitted) {
-        const { error: evtErr } = await supabase
-          .from("events")
-          .update({
-            status: "completed",
-            publication_status: "submitted",
-          })
-          .eq("id", eventId);
-
-        if (evtErr) {
-          await supabase
-            .from("events")
-            .update({
-              status: "SUBMITTED",
-              publication_status: "submitted",
-            })
-            .eq("id", eventId);
-        }
-
         await supabase
           .from("event_candidates")
           .update({
@@ -410,7 +400,19 @@ async function setJudgeSlotStatusInternal(
     delete currentStatusMap[String(panelNumber)];
   }
 
-  // Persist into system_settings and events table
+  const eventSlotUpdates: Record<string, any> = {
+    judge_status: currentStatusMap,
+    locked_judges: currentLocks,
+  };
+  if (status === "submitted") {
+    eventSlotUpdates[`j${panelNumber}_status`] = "SUBMITTED";
+    eventSlotUpdates[`judge_${panelNumber}_status`] = "SUBMITTED";
+  } else if (status === "ready" || status === "available") {
+    eventSlotUpdates[`j${panelNumber}_status`] = null;
+    eventSlotUpdates[`judge_${panelNumber}_status`] = null;
+  }
+
+  // Persist into system_settings and events table (preserve overall event status unchanged)
   await Promise.all([
     supabase.from("system_settings").upsert({
       setting_key: `judge_status_${eventId}`,
@@ -422,10 +424,7 @@ async function setJudgeSlotStatusInternal(
       setting_value: JSON.stringify(currentLocks),
       updated_at: new Date().toISOString(),
     }),
-    supabase.from("events").update({
-      judge_status: currentStatusMap,
-      locked_judges: currentLocks,
-    }).eq("id", eventId),
+    supabase.from("events").update(eventSlotUpdates).eq("id", eventId),
   ]);
 
   // Broadcast realtime event on shared channel

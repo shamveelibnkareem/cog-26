@@ -2704,7 +2704,19 @@ export async function setJudgeSlotStatus(
       delete currentStatusMap[String(panelNumber)];
     }
 
-    // Persist into system_settings (guaranteed to succeed and trigger realtime)
+    const eventSlotUpdates: Record<string, any> = {
+      judge_status: currentStatusMap,
+      locked_judges: currentLocks,
+    };
+    if (status === "submitted") {
+      eventSlotUpdates[`j${panelNumber}_status`] = "SUBMITTED";
+      eventSlotUpdates[`judge_${panelNumber}_status`] = "SUBMITTED";
+    } else if (status === "available") {
+      eventSlotUpdates[`j${panelNumber}_status`] = null;
+      eventSlotUpdates[`judge_${panelNumber}_status`] = null;
+    }
+
+    // Persist into system_settings and events table (preserve overall event status unchanged)
     await Promise.all([
       supabase.from("system_settings").upsert({
         setting_key: `judge_status_${eventId}`,
@@ -2716,6 +2728,7 @@ export async function setJudgeSlotStatus(
         setting_value: JSON.stringify(currentLocks),
         updated_at: new Date().toISOString(),
       }),
+      supabase.from("events").update(eventSlotUpdates).eq("id", eventId),
     ]);
 
     return true;
@@ -3126,27 +3139,9 @@ export async function submitJudgeRawScores(
         return s === "submitted" || s === "closed" || s === "completed";
       });
 
+      // When all judges submit, mark candidate entries as PENDING_ADMIN_APPROVAL for the Admin Console,
+      // but STRICTLY PRESERVE the overall competition status (e.g., 'live' / 'ongoing') unchanged until Admin approves.
       if (allJudgesSubmitted) {
-        // Automatically update the events table status column from PENDING/LIVE to completed / submitted
-        const { error: evtErr } = await supabase
-          .from("events")
-          .update({
-            status: "completed",
-            publication_status: "submitted",
-          })
-          .eq("id", eventId);
-
-        if (evtErr) {
-          await supabase
-            .from("events")
-            .update({
-              status: "SUBMITTED",
-              publication_status: "submitted",
-            })
-            .eq("id", eventId);
-        }
-
-        // Also ensure all candidates in this event are marked as PENDING_ADMIN_APPROVAL and submitted
         await supabase
           .from("event_candidates")
           .update({

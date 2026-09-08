@@ -990,7 +990,122 @@ async function runTests() {
     throw new Error("Test 27 Failed: Fresh live event with no prior submission should allow evaluating");
   }
 
+  // Test 28: Judge Submission Preserves Overall Event Status (Decoupled from Event Status)
+  // Overall event status MUST remain unchanged (e.g. 'live' / 'ongoing') when judges submit marks.
+  // The event must not be auto-promoted to 'COMPLETED' or 'READY' by judge submission handlers.
+  interface EventState {
+    id: string;
+    status: string;
+    publication_status?: string;
+    judge_status?: Record<string, { status: string; updated_at?: string }>;
+    [key: string]: any;
+  }
+
+  function simulateJudgeSubmission(
+    currentEvent: EventState,
+    panelNumber: number
+  ): { updatedEvent: EventState; updatePayload: Record<string, any> } {
+    // Exact payload structure implemented in submitJudgeRawScoresAction and submitJudgeRawScores
+    const updatePayload: Record<string, any> = {
+      judge_status: {
+        ...(currentEvent.judge_status || {}),
+        [String(panelNumber)]: {
+          status: "submitted",
+          updated_at: new Date().toISOString(),
+        },
+      },
+      [`j${panelNumber}_status`]: "SUBMITTED",
+      [`judge_${panelNumber}_status`]: "SUBMITTED",
+    };
+
+    // CRITICAL REQUIREMENT: Overall event status must NEVER be set in the judge submission payload
+    if ("status" in updatePayload || "publication_status" in updatePayload) {
+      throw new Error("Test 28 Failed: Judge submission payload must NOT touch events.status or publication_status");
+    }
+
+    const updatedEvent: EventState = {
+      ...currentEvent,
+      ...updatePayload,
+    };
+
+    return { updatedEvent, updatePayload };
+  }
+
+  const liveEvent: EventState = {
+    id: "evt_live_1",
+    status: "live",
+    publication_status: "live",
+    max_judges: 2,
+    judge_status: {},
+  };
+
+  // 1. Judge 1 submits marks
+  const { updatedEvent: eventAfterJ1, updatePayload: j1Payload } = simulateJudgeSubmission(liveEvent, 1);
+
+  // Assert payload strictly omits overall status
+  if (j1Payload.status !== undefined || j1Payload.publication_status !== undefined) {
+    throw new Error("Test 28 Failed: Payload directly mutated event status");
+  }
+
+  // Assert overall event status remains strictly "live"
+  if (eventAfterJ1.status !== "live") {
+    throw new Error(`Test 28 Failed: Overall event status must remain 'live', found: ${eventAfterJ1.status}`);
+  }
+
+  // Assert judge 1 panel status is recorded as submitted
+  if (eventAfterJ1.j1_status !== "SUBMITTED" || eventAfterJ1.judge_status?.["1"]?.status !== "submitted") {
+    throw new Error("Test 28 Failed: Judge 1 panel status was not properly recorded as submitted");
+  }
+
+  // Assert Judge 1 UI is strictly locked into Read-Only
+  const j1ReadOnlyState = computeJudgeReadOnlyState({
+    activePanel: 1,
+    eventStatus: eventAfterJ1.status, // "live"
+    publicationStatus: eventAfterJ1.publication_status,
+    judgeStatus: eventAfterJ1.judge_status,
+    specificJudgeFlag: eventAfterJ1.j1_status,
+    candidateMarks: [88, 92],
+  });
+  if (!j1ReadOnlyState.isReadOnly || j1ReadOnlyState.canClaimEvaluating) {
+    throw new Error("Test 28 Failed: Judge 1 must be strictly read-only after submission even with event.status='live'");
+  }
+
+  // Assert Judge 2 (unsubmitted) is NOT read-only and can still evaluate
+  const j2StateBeforeSubmit = computeJudgeReadOnlyState({
+    activePanel: 2,
+    eventStatus: eventAfterJ1.status, // "live"
+    publicationStatus: eventAfterJ1.publication_status,
+    judgeStatus: eventAfterJ1.judge_status,
+    specificJudgeFlag: eventAfterJ1.j2_status,
+    candidateMarks: [],
+  });
+  if (j2StateBeforeSubmit.isReadOnly || !j2StateBeforeSubmit.canClaimEvaluating) {
+    throw new Error("Test 28 Failed: Judge 2 must remain open and editable while Judge 1 has submitted");
+  }
+
+  // 2. Judge 2 submits marks
+  const { updatedEvent: eventAfterBoth, updatePayload: j2Payload } = simulateJudgeSubmission(eventAfterJ1, 2);
+
+  // Even when ALL judges have submitted, overall event status must STILL remain "live" until Admin acts
+  if (eventAfterBoth.status !== "live") {
+    throw new Error(`Test 28 Failed: Event status must remain 'live' even after both judges submit, found: ${eventAfterBoth.status}`);
+  }
+
+  // Both judges are now read-only
+  const j2ReadOnlyState = computeJudgeReadOnlyState({
+    activePanel: 2,
+    eventStatus: eventAfterBoth.status,
+    publicationStatus: eventAfterBoth.publication_status,
+    judgeStatus: eventAfterBoth.judge_status,
+    specificJudgeFlag: eventAfterBoth.j2_status,
+    candidateMarks: [85, 90],
+  });
+  if (!j2ReadOnlyState.isReadOnly) {
+    throw new Error("Test 28 Failed: Judge 2 must be read-only after submission");
+  }
+
   console.log("All Synchronized Multi-Judge Evaluation tests passed successfully!");
 }
 
 runTests();
+

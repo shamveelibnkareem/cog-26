@@ -37,10 +37,15 @@ import {
   MapPin,
   Clock,
   ExternalLink,
+  Coins,
 } from "lucide-react";
 import { cn, formatCandidateNameWithPlace } from "@/lib/utils";
 import { Html5Qrcode } from "html5-qrcode";
 import { QRCodeSVG } from "qrcode.react";
+import {
+  calculateCandidatePrizes,
+  calculateCandidateTotalPrize,
+} from "@/lib/prizeLogic";
 
 export default function StudentPortalPage() {
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
@@ -256,6 +261,20 @@ export default function StudentPortalPage() {
     return activeStudent.total_points || 0;
   }, [activeStudent, allEventCandidates, allEvents]);
 
+  // Accumulated prize money (INR) strictly from published results based on the official payout matrix
+  const studentPrizeBreakdown = useMemo(() => {
+    if (!activeStudent) return [];
+    return calculateCandidatePrizes(
+      activeStudent.chest_number || activeStudent.id,
+      allEventCandidates,
+      allEvents
+    );
+  }, [activeStudent, allEventCandidates, allEvents]);
+
+  const studentTotalPrize = useMemo(() => {
+    return studentPrizeBreakdown.reduce((sum, item) => sum + item.prizeAmount, 0);
+  }, [studentPrizeBreakdown]);
+
   if (isLoading) {
     return (
       <div className="min-h-screen bg-black text-white flex flex-col justify-between">
@@ -349,8 +368,26 @@ export default function StudentPortalPage() {
               </p>
             </div>
 
-            {/* Student Actions & Sign Out */}
+            {/* Student Actions, Prize Badge & Sign Out */}
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full md:w-auto relative z-10">
+              {/* Dynamic Visually Distinct Prize Money Badge at Top Right Corner */}
+              <div
+                className="inline-flex items-center gap-3 px-4 py-2 rounded-2xl bg-gradient-to-r from-amber-500/15 via-yellow-500/10 to-amber-500/20 border border-amber-400/40 shadow-lg shadow-amber-500/5 backdrop-blur-sm shrink-0"
+                title="Official Accumulated Prize Money"
+              >
+                <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-amber-400 to-yellow-500 flex items-center justify-center text-black font-black text-sm shadow-md shrink-0">
+                  <Coins className="w-4 h-4 text-black" />
+                </div>
+                <div className="text-left font-mono">
+                  <span className="text-[10px] uppercase font-bold text-amber-300 block tracking-wider leading-none">
+                    Total Prize
+                  </span>
+                  <span className="text-lg sm:text-xl font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-200 via-yellow-100 to-white leading-tight">
+                    ₹ {studentTotalPrize.toLocaleString()}
+                  </span>
+                </div>
+              </div>
+
               <div className="flex gap-2 w-full sm:w-auto">
                 <div className="relative flex-1 sm:w-56">
                   <Search className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -410,6 +447,13 @@ export default function StudentPortalPage() {
                 <span className="text-2xl sm:text-3xl font-black text-[#86f5f6]">
                   {studentAccumulatedPoints}{" "}
                   <span className="text-xs text-zinc-500 font-sans">pts</span>
+                </span>
+              </div>
+              <div className="w-px h-8 bg-zinc-800" />
+              <div className="text-center px-3">
+                <span className="text-[10px] text-amber-400 uppercase font-bold block">Prize Money</span>
+                <span className="text-2xl sm:text-3xl font-black text-amber-300">
+                  ₹ {studentTotalPrize.toLocaleString()}
                 </span>
               </div>
               <div className="w-px h-8 bg-zinc-800" />
@@ -524,6 +568,7 @@ export default function StudentPortalPage() {
                         venue: "Main Hall",
                         scheduled_time: new Date().toISOString(),
                       };
+                      const prizeItem = studentPrizeBreakdown.find((p) => p.eventId === se.event_id);
 
                       return (
                         <div key={se.id} className="p-4 bg-black rounded-xl border border-zinc-800 space-y-2 font-mono">
@@ -539,9 +584,16 @@ export default function StudentPortalPage() {
                               {eventInfo.venue}
                             </span>
                             {se.rank ? (
-                              <span className="font-bold text-[#f5f8a9]">
-                                Placed #{se.rank} ({se.avg_score || 0} pts)
-                              </span>
+                              <div className="flex items-center gap-2">
+                                <span className="font-bold text-[#f5f8a9]">
+                                  Placed #{se.rank} ({se.avg_score || 0} pts)
+                                </span>
+                                {prizeItem && (
+                                  <span className="px-2 py-0.5 rounded-md bg-amber-400/15 text-amber-300 border border-amber-400/30 text-[10px] font-bold">
+                                    ₹ {prizeItem.prizeAmount} Won
+                                  </span>
+                                )}
+                              </div>
                             ) : (
                               <span className="text-zinc-500">
                                 {eventInfo.scheduled_time

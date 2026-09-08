@@ -880,6 +880,8 @@ export function EventScoringClient({
       if (!prev) return null;
       return {
         ...prev,
+        [`j${panelNum}_status`]: "SUBMITTED",
+        [`judge_${panelNum}_status`]: "SUBMITTED",
         judge_status: {
           ...(prev.judge_status || {}),
           [String(panelNum)]: {
