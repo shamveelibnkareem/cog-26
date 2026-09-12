@@ -17,7 +17,6 @@ import {
 } from "lucide-react";
 
 /* ── Dynamic PDF.js Loader (completely bypasses Webpack bundler evaluation) ── */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function loadPdfjsEngine(): Promise<any> {
   const dynamicImport = new Function("url", "return import(url)");
 
@@ -49,9 +48,7 @@ async function loadPdfjsEngine(): Promise<any> {
   }
 
   // Method 3: Global window.pdfjsLib (if already loaded)
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   if (typeof window !== "undefined" && (window as any).pdfjsLib) {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const lib = (window as any).pdfjsLib;
     lib.GlobalWorkerOptions.workerSrc = "/pdfjs/pdf.worker.min.mjs";
     return lib;
@@ -64,7 +61,6 @@ async function loadPdfjsEngine(): Promise<any> {
       "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";
     script.async = true;
     script.onload = () => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const lib = (window as any).pdfjsLib;
       if (lib) {
         lib.GlobalWorkerOptions.workerSrc =
@@ -388,7 +384,6 @@ export default function BrochureViewer() {
             }}
           >
             <div className="relative p-2 rounded-2xl shadow-[0_30px_90px_rgba(0,0,0,0.95)]">
-              {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
               <HTMLFlipBook
                 ref={bookRef as any}
                 width={dims.width}

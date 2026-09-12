@@ -794,7 +794,7 @@ export function ExportsPanel({
                     <div className="flex items-center justify-between pb-2">
                       <div>
                         <div className="text-xs font-bold uppercase tracking-widest text-black font-mono">
-                          COGNIZIUM '26 — ZARRAH HORIZON • OFFICIAL CALL LIST
+                          COGNIZIUM &apos;26 — ZARRAH HORIZON • OFFICIAL CALL LIST
                         </div>
                         <h1 className="print-team-title mt-1">
                           TEAM: {teamGroup.teamName}

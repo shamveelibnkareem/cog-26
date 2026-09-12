@@ -1757,11 +1757,12 @@ export async function updateCheckinStatus(
 
 /**
  * Finalizes attendance for an event.
- * Marks absent candidates with status 'ABSENT' and stores the attendance lock in system_settings.
+ * Automatically marks all unverified / pending candidates with status 'ABSENT',
+ * zeroes their scores, and stores the attendance lock in system_settings.
  */
 export async function finalizeEventAttendance(
   eventId: string,
-  absentCandidateIds: string[]
+  absentCandidateIds: string[] = []
 ): Promise<boolean> {
   if (!isSupabaseConfigured()) return true;
 
@@ -1769,29 +1770,63 @@ export async function finalizeEventAttendance(
     const supabase = createClient();
     const now = new Date().toISOString();
 
-    // 1. Mark absent candidates in event_candidates
-    if (absentCandidateIds.length > 0) {
-      // First try updating both checkin_status: 'absent' and status: 'ABSENT'
-      const { error: errCheckin } = await supabase
+    const absentPayload: Record<string, any> = {
+      status: "ABSENT",
+      raw_judge_score: 0,
+      marks_out_of_100: 0,
+      avg_score: 0,
+      points_awarded: 0,
+      grade: null,
+      grade_points: 0,
+      position_points: 0,
+      total_calculated_points: 0,
+    };
+
+    // 1. Mark all candidates for this event who are not checked_in as ABSENT
+    await supabase
+      .from("event_candidates")
+      .update(absentPayload)
+      .eq("event_id", eventId)
+      .neq("checkin_status", "checked_in");
+
+    // Also explicitly target by candidate_id and row id if provided
+    if (absentCandidateIds && absentCandidateIds.length > 0) {
+      await supabase
         .from("event_candidates")
-        .update({
-          checkin_status: "absent",
-          status: "ABSENT",
-        })
+        .update(absentPayload)
         .eq("event_id", eventId)
         .in("candidate_id", absentCandidateIds);
 
-      if (errCheckin) {
-        // Fallback: If enum 'absent' is not yet added in database enum type, update status column directly
-        await supabase
-          .from("event_candidates")
-          .update({
-            status: "ABSENT",
-          })
-          .eq("event_id", eventId)
-          .in("candidate_id", absentCandidateIds);
-      }
+      await supabase
+        .from("event_candidates")
+        .update(absentPayload)
+        .eq("event_id", eventId)
+        .in("id", absentCandidateIds);
     }
+
+    // Try updating checkin_status: 'absent' if the schema enum supports it
+    try {
+      await supabase
+        .from("event_candidates")
+        .update({ checkin_status: "absent" })
+        .eq("event_id", eventId)
+        .eq("status", "ABSENT");
+    } catch {}
+
+    // Find all absent candidate IDs for the setting record & broadcast
+    const { data: absentRows } = await supabase
+      .from("event_candidates")
+      .select("candidate_id, id")
+      .eq("event_id", eventId)
+      .or("status.eq.ABSENT,checkin_status.eq.absent");
+
+    const effectiveAbsentIds = Array.from(
+      new Set([
+        ...absentCandidateIds,
+        ...(absentRows || []).map((r: any) => r.candidate_id).filter(Boolean),
+        ...(absentRows || []).map((r: any) => r.id).filter(Boolean),
+      ])
+    );
 
     // 2. Persist in events table: update status to 'live' if currently pending
     try {
@@ -1817,8 +1852,8 @@ export async function finalizeEventAttendance(
     const settingVal = JSON.stringify({
       finalized: true,
       finalized_at: now,
-      absent_candidate_ids: absentCandidateIds,
-      total_absent: absentCandidateIds.length,
+      absent_candidate_ids: effectiveAbsentIds,
+      total_absent: effectiveAbsentIds.length,
     });
 
     const { error: errSettings } = await supabase
@@ -1846,7 +1881,7 @@ export async function finalizeEventAttendance(
         payload: {
           eventId,
           finalized: true,
-          absent_candidate_ids: absentCandidateIds,
+          absent_candidate_ids: effectiveAbsentIds,
         },
       });
       await supabase.removeChannel(syncChannel);
@@ -1925,6 +1960,41 @@ export async function fetchEventAttendanceLock(
     }
 
     const isFinalized = isEventStatusFinalized || isSettingFinalized || hasAbsentInDB;
+
+    // If finalized, ensure all unverified candidates in Supabase event_candidates are marked ABSENT
+    if (isFinalized) {
+      try {
+        const { data: unverified } = await supabase
+          .from("event_candidates")
+          .select("candidate_id, id")
+          .eq("event_id", eventId)
+          .neq("checkin_status", "checked_in")
+          .neq("status", "ABSENT");
+
+        if (unverified && unverified.length > 0) {
+          await supabase
+            .from("event_candidates")
+            .update({
+              status: "ABSENT",
+              raw_judge_score: 0,
+              marks_out_of_100: 0,
+              avg_score: 0,
+              points_awarded: 0,
+              grade: null,
+              grade_points: 0,
+              position_points: 0,
+              total_calculated_points: 0,
+            })
+            .eq("event_id", eventId)
+            .neq("checkin_status", "checked_in");
+
+          const unverifiedIds = unverified.map((u: any) => u.candidate_id || u.id).filter(Boolean);
+          absentCandidateIds = Array.from(new Set([...absentCandidateIds, ...unverifiedIds]));
+        }
+      } catch (e) {
+        console.warn("Could not auto-sync absentees in fetchEventAttendanceLock:", e);
+      }
+    }
 
     // If finalized by event status but missing from system_settings, backfill asynchronously
     if (isFinalized && !isSettingFinalized) {

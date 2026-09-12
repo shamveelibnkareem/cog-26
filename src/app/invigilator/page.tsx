@@ -250,6 +250,32 @@ export default function InvigilatorPortalPage() {
       setIsAttendanceFinalized(false);
     } else {
       setIsAttendanceFinalized(true);
+      // Automatically transition unverified candidates to absent if setting event to live or completed
+      const unverified = enrolledForEvent.filter((c) => c.checkin_status !== "checked_in");
+      if (unverified.length > 0) {
+        const unverifiedIds = unverified.map((c) => c.candidate_id).filter(Boolean);
+        const unverifiedRowIds = unverified.map((c) => c.id).filter(Boolean);
+        finalizeEventAttendance(selectedEventId, [...unverifiedIds, ...unverifiedRowIds]);
+        setCandidateList((prev) =>
+          prev.map((item) =>
+            item.event_id === selectedEventId && item.checkin_status !== "checked_in"
+              ? {
+                  ...item,
+                  checkin_status: "absent",
+                  status: "ABSENT",
+                  raw_judge_score: 0,
+                  marks_out_of_100: 0,
+                  avg_score: 0,
+                  points_awarded: 0,
+                  grade: undefined,
+                  grade_points: 0,
+                  position_points: 0,
+                  total_calculated_points: 0,
+                }
+              : item
+          )
+        );
+      }
     }
 
     await updateEventStatus(selectedEventId, nextStatus);
@@ -276,6 +302,35 @@ export default function InvigilatorPortalPage() {
       const isFinal = lock.finalized || isStatusLocked || hasAbsentInRegs;
       setIsAttendanceFinalized(isFinal);
       setAttendanceFinalizedAt(lock.finalized_at || (isStatusLocked ? (evt as any)?.attendance_finalized_at || null : null));
+
+      // Auto-sync unverified candidates to absent if event is finalized
+      if (isFinal) {
+        setCandidateList((prev) =>
+          prev.map((item) => {
+            if (
+              item.event_id === selectedEventId &&
+              item.checkin_status !== "checked_in" &&
+              item.checkin_status !== "absent" &&
+              item.status !== "ABSENT"
+            ) {
+              return {
+                ...item,
+                checkin_status: "absent",
+                status: "ABSENT",
+                raw_judge_score: 0,
+                marks_out_of_100: 0,
+                avg_score: 0,
+                points_awarded: 0,
+                grade: undefined,
+                grade_points: 0,
+                position_points: 0,
+                total_calculated_points: 0,
+              };
+            }
+            return item;
+          })
+        );
+      }
     }
     loadLockStatus();
   }, [selectedEventId, events, candidateList]);
@@ -289,6 +344,32 @@ export default function InvigilatorPortalPage() {
       .on("broadcast", { event: "attendance_finalized" }, (payload: any) => {
         if (payload.payload?.eventId === selectedEventId && payload.payload?.finalized) {
           setIsAttendanceFinalized(true);
+          const absentIds = payload.payload?.absent_candidate_ids || [];
+          setCandidateList((prev) =>
+            prev.map((item) => {
+              if (
+                item.event_id === selectedEventId &&
+                (item.checkin_status !== "checked_in" ||
+                  absentIds.includes(item.candidate_id) ||
+                  absentIds.includes(item.id))
+              ) {
+                return {
+                  ...item,
+                  checkin_status: "absent",
+                  status: "ABSENT",
+                  raw_judge_score: 0,
+                  marks_out_of_100: 0,
+                  avg_score: 0,
+                  points_awarded: 0,
+                  grade: undefined,
+                  grade_points: 0,
+                  position_points: 0,
+                  total_calculated_points: 0,
+                };
+              }
+              return item;
+            })
+          );
         }
       })
       .subscribe();
@@ -376,27 +457,38 @@ export default function InvigilatorPortalPage() {
     if (!selectedEventId || isFinalizing) return;
     setIsFinalizing(true);
 
-    const absentIds = pendingCandidates.map((c) => c.candidate_id);
+    const unverifiedCandidates = enrolledForEvent.filter((c) => c.checkin_status !== "checked_in");
+    const absentCandidateIds = unverifiedCandidates.map((c) => c.candidate_id).filter(Boolean);
+    const absentRowIds = unverifiedCandidates.map((c) => c.id).filter(Boolean);
+    const allAbsentIdentifiers = Array.from(new Set([...absentCandidateIds, ...absentRowIds]));
 
-    // Update local state immediately
+    // Update local state immediately so all Pending candidates become Absent without waiting or refreshing
     setCandidateList((prev) =>
       prev.map((item) =>
-        item.event_id === selectedEventId && absentIds.includes(item.candidate_id)
+        item.event_id === selectedEventId && item.checkin_status !== "checked_in"
           ? {
               ...item,
               checkin_status: "absent",
               status: "ABSENT",
+              raw_judge_score: 0,
+              marks_out_of_100: 0,
+              avg_score: 0,
+              points_awarded: 0,
+              grade: undefined,
+              grade_points: 0,
+              position_points: 0,
+              total_calculated_points: 0,
             }
           : item
       )
     );
 
-    const success = await finalizeEventAttendance(selectedEventId, absentIds);
+    const success = await finalizeEventAttendance(selectedEventId, allAbsentIdentifiers);
     if (success) {
       setIsAttendanceFinalized(true);
       setAttendanceFinalizedAt(new Date().toISOString());
       setIsFinalizeModalOpen(false);
-      showToast(`Attendance finalized! ${absentIds.length} candidate(s) marked ABSENT.`);
+      showToast(`Attendance finalized! ${unverifiedCandidates.length} candidate(s) marked ABSENT.`);
     } else {
       showToast("Failed to finalize attendance. Please try again.");
     }
@@ -410,11 +502,16 @@ export default function InvigilatorPortalPage() {
 
   const verifiedCount = enrolledForEvent.filter((c) => c.checkin_status === "checked_in").length;
   const absentCount = enrolledForEvent.filter(
-    (c) => c.checkin_status === "absent" || c.status === "ABSENT"
+    (c) =>
+      c.checkin_status === "absent" ||
+      c.status === "ABSENT" ||
+      (isRosterEffectivelyFinalized && c.checkin_status !== "checked_in")
   ).length;
-  const pendingCandidates = enrolledForEvent.filter(
-    (c) => c.checkin_status !== "checked_in" && c.checkin_status !== "absent" && c.status !== "ABSENT"
-  );
+  const pendingCandidates = isRosterEffectivelyFinalized
+    ? []
+    : enrolledForEvent.filter(
+        (c) => c.checkin_status !== "checked_in" && c.checkin_status !== "absent" && c.status !== "ABSENT"
+      );
   const pendingCount = pendingCandidates.length;
 
   const filteredRoster = useMemo(() => {
@@ -947,7 +1044,10 @@ export default function InvigilatorPortalPage() {
                 filteredRoster.map((ec) => {
                   const cand = allCandidates.find((c) => c.id === ec.candidate_id);
                   const isCheckedIn = ec.checkin_status === "checked_in";
-                  const isAbsent = ec.checkin_status === "absent" || ec.status === "ABSENT";
+                  const isAbsent =
+                    ec.checkin_status === "absent" ||
+                    ec.status === "ABSENT" ||
+                    (isRosterEffectivelyFinalized && !isCheckedIn);
 
                   return (
                     <div

@@ -14,6 +14,10 @@ import {
   updateEventConfigAction,
   resetEventJudgeSlotsAction,
   clearAllStagesAction,
+  fetchStagesAction,
+  saveStageAction,
+  deleteStageAction,
+  StageItem,
   revertEventApprovalServerAction,
   approveEventServerAction,
 } from "@/app/actions/adminActions";
@@ -114,6 +118,7 @@ interface AdminConsoleClientProps {
   initialRegistrations: EventCandidate[];
   initialPrizeClaims: PrizeClaim[];
   initialPortalLocked?: boolean;
+  initialStages?: StageItem[];
 }
 
 const FEST_ZONES = ["Hi zone", "D zone", "P zone"] as const;
@@ -350,6 +355,7 @@ export function AdminConsoleClient({
   initialRegistrations,
   initialPrizeClaims,
   initialPortalLocked = false,
+  initialStages = [],
 }: AdminConsoleClientProps) {
   const router = useRouter();
   const supabase = createClient();
@@ -359,7 +365,24 @@ export function AdminConsoleClient({
   const [candidates, setCandidates] = useState<Candidate[]>(initialCandidates);
   const [registrations, setRegistrations] = useState<EventCandidate[]>(initialRegistrations);
   const [prizeClaims, setPrizeClaims] = useState<PrizeClaim[]>(initialPrizeClaims);
+  const [customStages, setCustomStages] = useState<StageItem[]>(initialStages || []);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+
+  // Stage Modal States
+  const [isAddStageModalOpen, setIsAddStageModalOpen] = useState<boolean>(false);
+  const [editingStage, setEditingStage] = useState<{ number: number | string; name: string; capacity?: string; mapLink?: string } | null>(null);
+  const [stageFormData, setStageFormData] = useState<{
+    name: string;
+    number: string;
+    capacity: string;
+    mapLink: string;
+  }>({
+    name: "",
+    number: "",
+    capacity: "",
+    mapLink: "",
+  });
+  const [isSavingStage, setIsSavingStage] = useState<boolean>(false);
 
   // Sidebar Active Tab State: 9 unified ERP views (Timetable/Schedule added)
   type TabType = "dashboard" | "stages" | "teams" | "competitions" | "schedule" | "publish" | "topscorers" | "zonedesk" | "exports";
@@ -734,7 +757,7 @@ export function AdminConsoleClient({
   });
 
   // Stages Table Action Menu State & Ref
-  const [openStageMenuNumber, setOpenStageMenuNumber] = useState<number | null>(null);
+  const [openStageMenuNumber, setOpenStageMenuNumber] = useState<number | string | null>(null);
   const stageMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -749,16 +772,29 @@ export function AdminConsoleClient({
     };
   }, []);
 
-  const handleEditStage = (stage: { number: number; name: string }) => {
+  const handleEditStage = (stage: { number: number | string; name: string; capacity?: string; mapLink?: string }) => {
     setOpenStageMenuNumber(null);
-    showToast(`Edit Stage #${stage.number} (${stage.name}) modal opened`);
+    setEditingStage(stage);
+    setStageFormData({
+      name: stage.name,
+      number: String(stage.number),
+      capacity: stage.capacity && stage.capacity !== "-" ? stage.capacity.replace(/[^0-9]/g, "") : "",
+      mapLink: stage.mapLink && stage.mapLink !== "-" ? stage.mapLink : "",
+    });
+    setIsAddStageModalOpen(true);
   };
 
-  const handleDeleteStage = (stage: { number: number; name: string }) => {
+  const handleDeleteStage = async (stage: { number: number | string; name: string }) => {
     setOpenStageMenuNumber(null);
     if (confirm(`Are you sure you want to delete Stage #${stage.number} (${stage.name})?`)) {
-      setEvents((prev) => prev.map((e) => e.venue === stage.name ? { ...e, venue: "" } : e));
-      showToast(`Stage #${stage.number} (${stage.name}) deleted.`);
+      try {
+        setCustomStages((prev) => prev.filter((s) => String(s.number) !== String(stage.number) && s.name !== stage.name));
+        setEvents((prev) => prev.map((e) => e.venue === stage.name ? { ...e, venue: "" } : e));
+        await deleteStageAction(stage.number, stage.name);
+        showToast(`Stage #${stage.number} (${stage.name}) deleted.`);
+      } catch (err: any) {
+        showToast(`Error deleting stage: ${err?.message || "Failed"}`);
+      }
     }
   };
 
@@ -772,6 +808,7 @@ export function AdminConsoleClient({
       setIsClearingStages(true);
       const res = await clearAllStagesAction();
       if (res.success) {
+        setCustomStages([]);
         setEvents((prev) => prev.map((e) => ({ ...e, venue: "" })));
         showToast("All stage data cleared successfully.");
       } else {
@@ -781,6 +818,61 @@ export function AdminConsoleClient({
       showToast(`Error clearing stages: ${err?.message || "Failed"}`);
     } finally {
       setIsClearingStages(false);
+    }
+  };
+
+  const handleSaveStage = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (!stageFormData.name.trim()) {
+      showToast("Stage Name is required.");
+      return;
+    }
+    if (!stageFormData.number.trim()) {
+      showToast("Stage Number/ID is required.");
+      return;
+    }
+
+    setIsSavingStage(true);
+    try {
+      const newStage: StageItem = {
+        number: isNaN(Number(stageFormData.number)) ? stageFormData.number.trim() : Number(stageFormData.number),
+        name: stageFormData.name.trim(),
+        capacity: stageFormData.capacity.trim() ? `${stageFormData.capacity.trim()} Seats` : "-",
+        mapLink: stageFormData.mapLink.trim() || "-",
+      };
+
+      const oldName = editingStage ? editingStage.name : undefined;
+      const res = await saveStageAction(newStage, oldName);
+
+      if (res.success) {
+        setCustomStages((prev) => {
+          const filtered = prev.filter((s) => {
+            if (oldName && s.name.toLowerCase() === oldName.toLowerCase()) return false;
+            if (String(s.number) === String(newStage.number)) return false;
+            if (s.name.toLowerCase() === newStage.name.toLowerCase()) return false;
+            return true;
+          });
+          return [...filtered, newStage].sort((a, b) => {
+            const numA = Number(a.number);
+            const numB = Number(b.number);
+            if (!isNaN(numA) && !isNaN(numB)) return numA - numB;
+            return String(a.number).localeCompare(String(b.number));
+          });
+        });
+
+        if (oldName && oldName.toLowerCase() !== newStage.name.toLowerCase()) {
+          setEvents((prev) => prev.map((evt) => evt.venue === oldName ? { ...evt, venue: newStage.name } : evt));
+        }
+
+        setIsAddStageModalOpen(false);
+        showToast(`Stage "${newStage.name}" ${editingStage ? "updated" : "saved"} successfully!`);
+      } else {
+        showToast(`Failed to save stage: ${res.error || "Unknown error"}`);
+      }
+    } catch (err: any) {
+      showToast(`Error saving stage: ${err?.message || "Failed"}`);
+    } finally {
+      setIsSavingStage(false);
     }
   };
 
@@ -922,20 +1014,44 @@ export function AdminConsoleClient({
     return events.filter((e) => (e.status || "").toLowerCase() === "live").length;
   }, [events]);
 
-  // 1. STAGES TAB DERIVED DATA (Database Driven)
+  // 1. STAGES TAB DERIVED DATA (Database Driven + Custom Stages)
   const stagesList = useMemo(() => {
     const venueSet = Array.from(new Set(events.map((e) => e.venue).filter(Boolean)));
-    if (venueSet.length === 0) {
-      return [];
+    const customMap = new Map(customStages.map((cs) => [cs.name.toLowerCase().trim(), cs]));
+
+    const result: { number: number | string; name: string; capacity: string; mapLink: string }[] = customStages.map(
+      (cs) => ({
+        number: cs.number,
+        name: cs.name,
+        capacity: cs.capacity
+          ? String(cs.capacity).includes("Seat") || String(cs.capacity) === "-"
+            ? String(cs.capacity)
+            : `${cs.capacity} Seats`
+          : "-",
+        mapLink: cs.mapLink || "-",
+      })
+    );
+
+    let autoNum = result.length + 1;
+    for (const v of venueSet) {
+      if (!customMap.has(v.toLowerCase().trim())) {
+        result.push({
+          number: autoNum,
+          name: v,
+          capacity: v.toLowerCase().includes("non") ? "-" : `${autoNum * 300} Seats`,
+          mapLink: v.toLowerCase().includes("non") ? "-" : `Location #${autoNum}`,
+        });
+        autoNum++;
+      }
     }
 
-    return venueSet.map((v, i) => ({
-      number: i + 1,
-      name: v,
-      capacity: v.toLowerCase().includes("non") ? "-" : `${(i + 1) * 300} Seats`,
-      mapLink: v.toLowerCase().includes("non") ? "-" : `Location #${i + 1}`,
-    }));
-  }, [events]);
+    return result.sort((a, b) => {
+      const numA = Number(a.number);
+      const numB = Number(b.number);
+      if (!isNaN(numA) && !isNaN(numB)) return numA - numB;
+      return String(a.number).localeCompare(String(b.number));
+    });
+  }, [events, customStages]);
 
   const filteredStages = useMemo(() => {
     if (!stageSearchQuery.trim()) return stagesList;
@@ -1121,7 +1237,7 @@ export function AdminConsoleClient({
     if (isReloadingRef.current) return;
     isReloadingRef.current = true;
     try {
-      const [evtData, teamData, candData, regData, claimData, telemetry, lockStatus] = await Promise.all([
+      const [evtData, teamData, candData, regData, claimData, telemetry, lockStatus, stagesData] = await Promise.all([
         fetchEvents(),
         fetchTeams(),
         fetchCandidates(),
@@ -1129,12 +1245,14 @@ export function AdminConsoleClient({
         fetchPrizeClaims(),
         fetchLastPublishedTelemetry(),
         fetchPortalLockStatus(supabase),
+        fetchStagesAction(),
       ]);
       if (evtData && evtData.length > 0) setEvents(evtData);
       if (teamData && teamData.length > 0) setTeams(teamData);
       if (candData && candData.length > 0) setCandidates(candData);
       if (regData && regData.length > 0) setRegistrations(regData);
       if (claimData) setPrizeClaims(claimData);
+      if (stagesData) setCustomStages(stagesData);
       if (telemetry && telemetry.timestamp) {
         setLastSyncData(telemetry);
       }
@@ -2433,8 +2551,17 @@ export function AdminConsoleClient({
                 <div className="flex items-center gap-2.5 flex-wrap">
                   {renderGlobalUtilityActions()}
                   <button
-                    onClick={() => showToast("+ Add Stage modal opened")}
-                    className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold text-xs transition-all hover:scale-105 shadow-md flex items-center gap-1.5"
+                    onClick={() => {
+                      setEditingStage(null);
+                      setStageFormData({
+                        name: "",
+                        number: String(stagesList.length + 1),
+                        capacity: "",
+                        mapLink: "",
+                      });
+                      setIsAddStageModalOpen(true);
+                    }}
+                    className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold text-xs transition-all hover:scale-105 shadow-md flex items-center gap-1.5 cursor-pointer"
                   >
                     <Plus className="w-4 h-4 text-black" /> Add Stage
                   </button>
@@ -2491,7 +2618,20 @@ export function AdminConsoleClient({
                           <td className="py-2.5 px-4 text-center font-bold text-zinc-200">{s.number}</td>
                           <td className="py-2.5 px-4 text-left text-zinc-100 font-medium">{s.name}</td>
                           <td className="py-2.5 px-4 text-right text-zinc-300 font-mono">{s.capacity}</td>
-                          <td className="py-2.5 px-4 text-left text-[#86f5f6] hover:underline cursor-pointer">{s.mapLink}</td>
+                          <td className="py-2.5 px-4 text-left text-[#86f5f6]">
+                            {s.mapLink && s.mapLink !== "-" && (s.mapLink.startsWith("http://") || s.mapLink.startsWith("https://")) ? (
+                              <a
+                                href={s.mapLink}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="hover:underline flex items-center gap-1"
+                              >
+                                {s.mapLink}
+                              </a>
+                            ) : (
+                              <span>{s.mapLink}</span>
+                            )}
+                          </td>
                           <td className="py-2.5 px-4 text-right relative">
                             <div className="inline-block text-left" ref={openStageMenuNumber === s.number ? stageMenuRef : null}>
                               <button
@@ -2534,6 +2674,109 @@ export function AdminConsoleClient({
                   </tbody>
                 </table>
               </div>
+
+              {/* ADD / EDIT STAGE MODAL DIALOG */}
+              {isAddStageModalOpen && (
+                <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+                  <div className="bg-zinc-950 border border-zinc-800 rounded-2xl max-w-md w-full p-6 space-y-5 shadow-2xl animate-in zoom-in-95 font-mono">
+                    <div className="flex items-center justify-between border-b border-zinc-900 pb-3">
+                      <div className="flex items-center gap-2">
+                        <MapPin className="w-5 h-5 text-[#86f5f6]" />
+                        <h4 className="text-base font-bold text-white">
+                          {editingStage ? `Edit Stage #${editingStage.number}` : "Add New Stage"}
+                        </h4>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setIsAddStageModalOpen(false)}
+                        className="p-1 rounded-lg bg-zinc-900 text-zinc-400 hover:text-white"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    <form onSubmit={handleSaveStage} className="space-y-4 text-xs">
+                      {/* Stage Name (Required) */}
+                      <div className="space-y-1.5">
+                        <label className="text-zinc-300 font-semibold flex items-center gap-1">
+                          Stage Name <span className="text-rose-400">*</span>
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          placeholder="e.g. Main Auditorium, Stage 1..."
+                          value={stageFormData.name}
+                          onChange={(e) => setStageFormData((p) => ({ ...p, name: e.target.value }))}
+                          className="w-full bg-zinc-900 border border-zinc-800 text-white rounded-xl p-2.5 text-xs focus:outline-none focus:border-[#86f5f6]"
+                        />
+                      </div>
+
+                      {/* Stage Number / ID (Required) */}
+                      <div className="space-y-1.5">
+                        <label className="text-zinc-300 font-semibold flex items-center gap-1">
+                          Stage Number / ID <span className="text-rose-400">*</span>
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          placeholder="e.g. 1, 2, S-101..."
+                          value={stageFormData.number}
+                          onChange={(e) => setStageFormData((p) => ({ ...p, number: e.target.value }))}
+                          className="w-full bg-zinc-900 border border-zinc-800 text-white rounded-xl p-2.5 text-xs focus:outline-none focus:border-[#86f5f6]"
+                        />
+                      </div>
+
+                      {/* Capacity (Optional, Number) */}
+                      <div className="space-y-1.5">
+                        <label className="text-zinc-300 font-semibold flex items-center gap-1">
+                          Capacity <span className="text-zinc-500 font-normal">(Optional, number of seats)</span>
+                        </label>
+                        <input
+                          type="number"
+                          min="0"
+                          placeholder="e.g. 500"
+                          value={stageFormData.capacity}
+                          onChange={(e) => setStageFormData((p) => ({ ...p, capacity: e.target.value }))}
+                          className="w-full bg-zinc-900 border border-zinc-800 text-white rounded-xl p-2.5 text-xs focus:outline-none focus:border-[#86f5f6]"
+                        />
+                      </div>
+
+                      {/* Map Link (Optional, URL) */}
+                      <div className="space-y-1.5">
+                        <label className="text-zinc-300 font-semibold flex items-center gap-1">
+                          Map Link <span className="text-zinc-500 font-normal">(Optional, URL)</span>
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="e.g. https://maps.google.com/... or Campus Ground Floor"
+                          value={stageFormData.mapLink}
+                          onChange={(e) => setStageFormData((p) => ({ ...p, mapLink: e.target.value }))}
+                          className="w-full bg-zinc-900 border border-zinc-800 text-white rounded-xl p-2.5 text-xs focus:outline-none focus:border-[#86f5f6]"
+                        />
+                      </div>
+
+                      {/* Modal Actions */}
+                      <div className="flex items-center justify-end gap-3 pt-3 border-t border-zinc-900 text-xs">
+                        <button
+                          type="button"
+                          onClick={() => setIsAddStageModalOpen(false)}
+                          className="px-4 py-2 rounded-xl bg-zinc-900 text-zinc-300 hover:text-white border border-zinc-800 cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="submit"
+                          disabled={isSavingStage || !stageFormData.name.trim() || !stageFormData.number.trim()}
+                          className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold flex items-center gap-2 hover:scale-105 transition-all disabled:opacity-50 cursor-pointer shadow-md"
+                        >
+                          {isSavingStage && <Loader2 className="w-4 h-4 animate-spin text-black" />}
+                          <span>Save Stage</span>
+                        </button>
+                      </div>
+                    </form>
+                  </div>
+                </div>
+              )}
             </div>
           )}
 

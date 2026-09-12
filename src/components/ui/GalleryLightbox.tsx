@@ -23,8 +23,8 @@ export interface GalleryItem {
 
 /**
  * INSTRUCTIONS FOR ADDING LOCAL GALLERY IMAGES:
- * 1. Place your photo files inside the /public directory (e.g. public/gallery-1.jpg or public/gallery/stage.png).
- * 2. Reference them in the DEFAULT_GALLERY_IMAGES array below using root-relative paths (e.g. src: "/gallery-1.jpg").
+ * 1. Place your photo files inside the /public directory (e.g. public/title.webp or public/hidalogo.webp).
+ * 2. Reference them in the DEFAULT_GALLERY_IMAGES array below using root-relative paths (e.g. src: "/title.webp").
  * 3. Specify a unique id, alt text, and title for each photo.
  */
 export const DEFAULT_GALLERY_IMAGES: GalleryItem[] = [
