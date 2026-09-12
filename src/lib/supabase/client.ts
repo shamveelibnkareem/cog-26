@@ -4,18 +4,15 @@ import { SupabaseClient } from '@supabase/supabase-js'
 let client: SupabaseClient | undefined
 
 export function createClient() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://vsoeijxwqqiilhiwsgdf.supabase.co'
+  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'sb_publishable_S8SqrnwrIgJa-EheFs6UmA_cdf1Ec8C'
+
   if (typeof window === 'undefined') {
-    return createBrowserClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-    )
+    return createBrowserClient(url, key)
   }
 
   if (!client) {
-    client = createBrowserClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-    )
+    client = createBrowserClient(url, key)
   }
 
   return client

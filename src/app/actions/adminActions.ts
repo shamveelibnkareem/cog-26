@@ -779,3 +779,177 @@ export async function approveEventServerAction(
     return { success: false, error: err?.message || "Unexpected server error" };
   }
 }
+
+/**
+ * Server Action: Update schedule for an individual competition event.
+ */
+export async function updateEventScheduleAction(
+  eventId: string,
+  schedule: {
+    start_time?: string | null;
+    end_time?: string | null;
+    venue_name?: string | null;
+  }
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    const { updateEventScheduleInDb } = await import("@/lib/supabaseData");
+    const ok = await updateEventScheduleInDb(eventId, schedule);
+
+    if (!ok) {
+      return { success: false, error: "Failed to update event schedule in database" };
+    }
+
+    try {
+      revalidatePath("/admin");
+      revalidatePath("/results");
+      revalidatePath("/standings");
+    } catch {}
+
+    return { success: true };
+  } catch (err: any) {
+    console.error("[Server Action Error] updateEventScheduleAction failed:", err);
+    return { success: false, error: err?.message || "Failed to update schedule" };
+  }
+}
+
+/**
+ * Server Action: Bulk update schedules from CSV upload.
+ */
+export async function bulkUploadEventScheduleAction(
+  schedules: Array<{
+    eventId: string;
+    start_time: string;
+    end_time: string;
+    venue_name: string;
+  }>
+): Promise<{ success: boolean; count: number; error?: string }> {
+  try {
+    const { bulkUpdateEventSchedulesInDb } = await import("@/lib/supabaseData");
+    const res = await bulkUpdateEventSchedulesInDb(schedules);
+
+    try {
+      revalidatePath("/admin");
+      revalidatePath("/results");
+      revalidatePath("/standings");
+    } catch {}
+
+    return { success: res.success, count: res.count };
+  } catch (err: any) {
+    console.error("[Server Action Error] bulkUploadEventScheduleAction failed:", err);
+    return { success: false, count: 0, error: err?.message || "Bulk upload failed" };
+  }
+}
+
+const SCHEDULE_LOCK_SETTING_KEY = "schedule_lock_state";
+
+/**
+ * Server Action: Fetch timetable schedule lock state from Supabase system_settings.
+ */
+export async function fetchScheduleLockStatusAction(): Promise<{
+  isLocked: boolean;
+  lockedAt: string | null;
+}> {
+  try {
+    const serviceRoleKey =
+      process.env.SUPABASE_SERVICE_ROLE_KEY ||
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
+
+    const adminSupabase = createClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      serviceRoleKey,
+      {
+        auth: {
+          persistSession: false,
+          autoRefreshToken: false,
+        },
+      }
+    );
+
+    const { data, error } = await adminSupabase
+      .from("system_settings")
+      .select("setting_value, updated_at")
+      .eq("setting_key", SCHEDULE_LOCK_SETTING_KEY)
+      .maybeSingle();
+
+    if (!error && data?.setting_value) {
+      try {
+        const parsed = JSON.parse(data.setting_value);
+        return {
+          isLocked: Boolean(parsed.is_locked),
+          lockedAt: parsed.locked_at || data.updated_at || null,
+        };
+      } catch {
+        return {
+          isLocked: data.setting_value === "true",
+          lockedAt: data.updated_at || null,
+        };
+      }
+    }
+  } catch (err) {
+    console.error("[Server Action Error] fetchScheduleLockStatusAction failed:", err);
+  }
+
+  return { isLocked: false, lockedAt: null };
+}
+
+/**
+ * Server Action: Toggle timetable schedule lock state in Supabase system_settings.
+ */
+export async function toggleScheduleLockAction(
+  isLocked: boolean
+): Promise<{ success: boolean; isLocked: boolean; lockedAt: string | null; error?: string }> {
+  try {
+    const serviceRoleKey =
+      process.env.SUPABASE_SERVICE_ROLE_KEY ||
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
+
+    const adminSupabase = createClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      serviceRoleKey,
+      {
+        auth: {
+          persistSession: false,
+          autoRefreshToken: false,
+        },
+      }
+    );
+
+    const now = new Date().toISOString();
+    const payload = JSON.stringify({
+      is_locked: isLocked,
+      locked_at: isLocked ? now : null,
+      updated_at: now,
+    });
+
+    const { error } = await adminSupabase
+      .from("system_settings")
+      .upsert(
+        { setting_key: SCHEDULE_LOCK_SETTING_KEY, setting_value: payload },
+        { onConflict: "setting_key" }
+      );
+
+    if (error) {
+      console.error("[Server Action Error] Failed to update schedule lock:", error);
+      return { success: false, isLocked: !isLocked, lockedAt: null, error: error.message };
+    }
+
+    try {
+      revalidatePath("/admin");
+    } catch {}
+
+    return {
+      success: true,
+      isLocked,
+      lockedAt: isLocked ? now : null,
+    };
+  } catch (err: any) {
+    console.error("[Server Action Error] toggleScheduleLockAction failed:", err);
+    return {
+      success: false,
+      isLocked: !isLocked,
+      lockedAt: null,
+      error: err?.message || "Unexpected server error",
+    };
+  }
+}
+

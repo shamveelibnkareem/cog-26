@@ -7,10 +7,49 @@ export async function updateSession(request: NextRequest) {
   })
 
   const { pathname } = request.nextUrl
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://vsoeijxwqqiilhiwsgdf.supabase.co'
+  const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'sb_publishable_S8SqrnwrIgJa-EheFs6UmA_cdf1Ec8C'
+
+  // If Supabase environment variables are missing, do not crash the entire middleware
+  if (!supabaseUrl || !supabaseKey) {
+    console.warn('[middleware] NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_ANON_KEY is not defined.')
+
+    const isAdminRoute = pathname === '/admin' || pathname.startsWith('/admin/')
+    if (isAdminRoute) {
+      const loginUrl = new URL('/login/admin', request.url)
+      loginUrl.searchParams.set('redirectTo', pathname)
+      return NextResponse.redirect(loginUrl)
+    }
+
+    const roleRouteMap: Record<string, string> = {
+      '/judge': '/login/judge',
+      '/prize-team': '/login/prize-team',
+      '/invigilator': '/login/invigilator',
+      '/checkin': '/login/invigilator',
+    }
+
+    const matchedPrefix = Object.keys(roleRouteMap).find(
+      (route) => pathname === route || pathname.startsWith(`${route}/`)
+    )
+
+    if (matchedPrefix) {
+      const authRole = request.cookies.get('mock_auth_role')?.value
+      const isAuthenticated = request.cookies.get('mock_auth_authenticated')?.value === 'true'
+
+      if (!isAuthenticated || !authRole) {
+        const targetLoginRoute = roleRouteMap[matchedPrefix]
+        const loginUrl = new URL(targetLoginRoute, request.url)
+        loginUrl.searchParams.set('redirectTo', pathname)
+        return NextResponse.redirect(loginUrl)
+      }
+    }
+
+    return supabaseResponse
+  }
 
   const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    supabaseUrl,
+    supabaseKey,
     {
       cookies: {
         getAll() {
@@ -29,9 +68,13 @@ export async function updateSession(request: NextRequest) {
     }
   )
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  let user = null
+  try {
+    const { data } = await supabase.auth.getUser()
+    user = data?.user
+  } catch (authErr) {
+    console.warn('[middleware] Supabase getUser error:', authErr)
+  }
 
   // 1. Protected route checking specifically for /admin via Supabase Auth
   const isAdminRoute = pathname === '/admin' || pathname.startsWith('/admin/')

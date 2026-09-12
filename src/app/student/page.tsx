@@ -436,7 +436,7 @@ export default function StudentPortalPage() {
                   </span>
                 </div>
                 <p className="text-xs text-zinc-400 font-mono">
-                  CHEST NO: <strong className="text-[#86f5f6] font-bold">{activeStudent.chest_number}</strong> • GRADE: <strong className="text-zinc-200">{activeStudent.class_grade}</strong>
+                  CHEST NO: <strong className="text-[#86f5f6] font-bold">{activeStudent.chest_number}</strong> • ZONE: <strong className="text-zinc-200">{activeStudent.section || "General"}</strong>
                 </p>
               </div>
             </div>

@@ -47,8 +47,12 @@ import {
 } from "@/lib/supabaseData";
 import { calculateEventCandidatesResults, calculateTeamTotalsFromCandidates, calculateLivePreviewPointsMap, calculateIndividualStandings, formatDisplayGrade } from "@/lib/pointCalculator";
 import { ZoneDeskClient } from "./zone-desk/ZoneDeskClient";
+import { ScheduleManagerClient } from "./schedule/ScheduleManagerClient";
+import { ExportsPanel } from "./ExportsPanel";
+import { detectClashes } from "@/lib/clashDetection";
 import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
 import {
+  CalendarClock,
   Settings,
   RefreshCw,
   CheckCircle2,
@@ -357,10 +361,15 @@ export function AdminConsoleClient({
   const [prizeClaims, setPrizeClaims] = useState<PrizeClaim[]>(initialPrizeClaims);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
-  // Sidebar Active Tab State: 8 unified ERP views (Participants merged into Zone Desk, Exports & Reports)
-  type TabType = "dashboard" | "stages" | "teams" | "competitions" | "publish" | "topscorers" | "zonedesk" | "exports";
+  // Sidebar Active Tab State: 9 unified ERP views (Timetable/Schedule added)
+  type TabType = "dashboard" | "stages" | "teams" | "competitions" | "schedule" | "publish" | "topscorers" | "zonedesk" | "exports";
   const [activeTab, setActiveTab] = useState<TabType>("dashboard");
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState<boolean>(false);
+
+  // Automated Real-Time Event Clash Detection
+  const scheduleClashSummary = useMemo(() => {
+    return detectClashes(events, registrations);
+  }, [events, registrations]);
 
   // Search & Filter States for ERP Tables
   const [stageSearchQuery, setStageSearchQuery] = useState<string>("");
@@ -1888,6 +1897,15 @@ export function AdminConsoleClient({
       badge: `${events.length}`,
     },
     {
+      id: "schedule" as const,
+      label: "Timetable / Schedule",
+      icon: CalendarClock,
+      badge:
+        scheduleClashSummary.candidateClashes.length > 0
+          ? `${scheduleClashSummary.candidateClashes.length} Clashes`
+          : null,
+    },
+    {
       id: "publish" as const,
       label: "Results",
       icon: ListChecks,
@@ -1904,7 +1922,6 @@ export function AdminConsoleClient({
       label: "Exports & Reports",
       icon: FileText,
       badge: null,
-      href: "/admin/exports",
     },
   ];
 
@@ -1966,11 +1983,7 @@ export function AdminConsoleClient({
                   <button
                     key={item.id}
                     onClick={() => {
-                      if ("href" in item && item.href) {
-                        router.push(item.href);
-                      } else {
-                        setActiveTab(item.id as TabType);
-                      }
+                      setActiveTab(item.id as TabType);
                       setIsMobileSidebarOpen(false);
                     }}
                     className={cn(
@@ -1998,6 +2011,8 @@ export function AdminConsoleClient({
                             ? "bg-black/20 text-black border-black/30"
                             : item.id === "publish"
                             ? "bg-amber-500/20 text-amber-300 border-amber-500/40"
+                            : item.id === "schedule"
+                            ? "bg-rose-500/20 text-rose-300 border-rose-500/40 animate-pulse"
                             : "bg-[#86f5f6]/10 text-[#86f5f6] border-[#86f5f6]/30"
                         )}
                       >
@@ -2651,6 +2666,16 @@ export function AdminConsoleClient({
                 </table>
               </div>
             </div>
+          )}
+
+          {/* MODULE: TIMETABLE & SCHEDULE MANAGER WITH CLASH DETECTION */}
+          {activeTab === "schedule" && (
+            <ScheduleManagerClient
+              events={events}
+              registrations={registrations}
+              onEventsUpdated={(updatedEvents) => setEvents(updatedEvents)}
+              onOpenMobileSidebar={() => setIsMobileSidebarOpen(true)}
+            />
           )}
 
           {/* MODULE 5: RESULTS TAB VIEW (INLINE EXPANDABLE ROWS + STAGED POINT PUBLISHING) */}
@@ -3787,6 +3812,18 @@ export function AdminConsoleClient({
                 </table>
               </div>
             </div>
+          )}
+
+          {/* MODULE 9: EXPORTS & REPORTS TAB VIEW */}
+          {activeTab === "exports" && (
+            <ExportsPanel
+              events={events}
+              teams={teams}
+              candidates={candidates}
+              registrations={registrations}
+              onOpenMobileSidebar={() => setIsMobileSidebarOpen(true)}
+              onRefreshData={reloadData}
+            />
           )}
         </main>
       </div>

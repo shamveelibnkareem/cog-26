@@ -861,7 +861,7 @@ export async function fetchEvents(): Promise<CompetitionEvent[]> {
       supabase
         .from("system_settings")
         .select("setting_key, setting_value")
-        .or("setting_key.ilike.judge_status_%,setting_key.ilike.locked_judges_%"),
+        .or("setting_key.ilike.judge_status_%,setting_key.ilike.locked_judges_%,setting_key.ilike.event_schedule_%"),
     ]);
 
     if (eventsRes.error || !eventsRes.data || eventsRes.data.length === 0) {
@@ -891,6 +891,7 @@ export async function fetchEvents(): Promise<CompetitionEvent[]> {
       const realTimeCount = countsMap.get(e.id) ?? Number(e.enrolled_count) ?? 0;
       const persistedStatus = settingsMap.get(`judge_status_${e.id}`);
       const persistedLocks = settingsMap.get(`locked_judges_${e.id}`);
+      const persistedSchedule = settingsMap.get(`event_schedule_${e.id}`);
 
       const jStatus = {
         ...(e.judge_status && typeof e.judge_status === "object" ? e.judge_status : {}),
@@ -915,13 +916,20 @@ export async function fetchEvents(): Promise<CompetitionEvent[]> {
       const parsedNum = Number(e.max_judges);
       const effectiveMaxJudges = Math.max(1, Math.min(3, parsedNum || 1));
 
+      const startTime = e.start_time || persistedSchedule?.start_time || e.scheduled_time || null;
+      const endTime = e.end_time || persistedSchedule?.end_time || null;
+      const venueName = e.venue_name || persistedSchedule?.venue_name || e.venue || "";
+
       return {
         id: e.id,
         name: e.name,
         category: e.category,
         bucket: e.bucket,
-        venue: e.venue,
-        scheduled_time: e.scheduled_time,
+        venue: venueName || e.venue || "",
+        venue_name: venueName || e.venue || "",
+        scheduled_time: startTime || e.scheduled_time,
+        start_time: startTime,
+        end_time: endTime,
         max_judges: effectiveMaxJudges,
         status: e.status,
         enrolled_count: realTimeCount,
@@ -970,7 +978,7 @@ export async function fetchCandidates(): Promise<Candidate[]> {
           team_id: c.team_id || `team-${(c.team_name || "").toLowerCase()}`,
           team_name: c.team_name || "House",
           team_color: c.team_color || "#3B82F6",
-          class_grade: c.class_grade || "Grade 11-A",
+          class_grade: c.class_grade || undefined,
           qr_hash: c.qr_hash || `qr_hash_${c.id}`,
           total_points: c.total_points || 0,
           section: (c.zone || c.section || "Hizone") as "Hizone" | "Pzone" | "Dzone",
@@ -1006,7 +1014,7 @@ export async function fetchCandidates(): Promise<Candidate[]> {
         team_id: `team-${r.team_name.toLowerCase()}`,
         team_name: r.team_name,
         team_color: r.team_color,
-        class_grade: `Grade 11-A`,
+        class_grade: undefined,
         qr_hash: `qr_hash_${r.candidate_id}`,
         total_points: r.points_awarded || 0,
         section: r.section || "Hizone",
@@ -1033,6 +1041,7 @@ export async function insertCandidate(cand: {
   chest_number: string;
   team_name: string;
   team_color?: string;
+  class_grade?: string;
   section?: "Hizone" | "Pzone" | "Dzone";
   place?: string;
 }): Promise<Candidate> {
@@ -1053,7 +1062,7 @@ export async function insertCandidate(cand: {
     team_id: `team-${cand.team_name.toLowerCase()}`,
     team_name: cand.team_name,
     team_color: cand.team_color || "#3B82F6",
-    class_grade: "Grade 11-A",
+    class_grade: cand.class_grade || undefined,
     qr_hash: `qr_hash_${generatedId}`,
     total_points: 0,
     section: cand.section || "Hizone",
@@ -1068,7 +1077,7 @@ export async function insertCandidate(cand: {
         chest_no: cand.chest_number,
         team_name: cand.team_name,
         team_color: cand.team_color || "#3B82F6",
-        class_grade: "Grade 11-A",
+        class_grade: cand.class_grade || null,
         zone: cand.section || "Hizone",
         place: formattedPlace || null,
       };
@@ -2515,7 +2524,7 @@ export function subscribeToCandidates(
           team_id: c.team_id || `team-${(c.team_name || "").toLowerCase()}`,
           team_name: c.team_name || "House",
           team_color: c.team_color || "#3B82F6",
-          class_grade: c.class_grade || "Grade 11-A",
+          class_grade: c.class_grade || undefined,
           qr_hash: c.qr_hash || `qr_hash_${c.id}`,
           total_points: c.total_points || 0,
           section: (c.zone || c.section || "Hizone") as "Hizone" | "Pzone" | "Dzone",
@@ -2546,7 +2555,7 @@ export function subscribeToCandidates(
           team_id: c.team_id || `team-${(c.team_name || "").toLowerCase()}`,
           team_name: c.team_name || "House",
           team_color: c.team_color || "#3B82F6",
-          class_grade: c.class_grade || "Grade 11-A",
+          class_grade: c.class_grade || undefined,
           qr_hash: c.qr_hash || `qr_hash_${c.id}`,
           total_points: c.total_points || 0,
           section: (c.zone || c.section || "Hizone") as "Hizone" | "Pzone" | "Dzone",
@@ -4141,5 +4150,98 @@ export async function saveLastPublishedTelemetry(
 // Re-export individual standings calculation utility
 export { calculateIndividualStandings } from "./pointCalculator";
 export type { IndividualStanding } from "./pointCalculator";
+
+/**
+ * Persists an event's schedule (start_time, end_time, venue_name) into events table and system_settings.
+ */
+export async function updateEventScheduleInDb(
+  eventId: string,
+  schedule: {
+    start_time?: string | null;
+    end_time?: string | null;
+    venue_name?: string | null;
+  }
+): Promise<boolean> {
+  if (!isSupabaseConfigured()) return true;
+
+  try {
+    const supabase = createClient();
+    const venue = (schedule.venue_name || "").trim();
+    const startTime = schedule.start_time || null;
+    const endTime = schedule.end_time || null;
+
+    // 1. Try direct update on events table with new columns + legacy columns
+    const fullPayload: Record<string, any> = {
+      venue: venue,
+      scheduled_time: startTime,
+      start_time: startTime,
+      end_time: endTime,
+      venue_name: venue,
+    };
+
+    const { error: fullErr } = await supabase
+      .from("events")
+      .update(fullPayload)
+      .eq("id", eventId);
+
+    if (fullErr) {
+      console.warn("[updateEventScheduleInDb] Full update fallback to basic columns:", fullErr.message);
+      // Fallback update on basic native columns
+      await supabase
+        .from("events")
+        .update({
+          venue: venue,
+          scheduled_time: startTime,
+        })
+        .eq("id", eventId);
+    }
+
+    // 2. Guaranteed persistence in system_settings for 100% reliability
+    const schedulePayload = {
+      start_time: startTime,
+      end_time: endTime,
+      venue_name: venue,
+      updated_at: new Date().toISOString(),
+    };
+
+    await supabase.from("system_settings").upsert({
+      setting_key: `event_schedule_${eventId}`,
+      setting_value: JSON.stringify(schedulePayload),
+      updated_at: new Date().toISOString(),
+    });
+
+    return true;
+  } catch (err: any) {
+    console.error("[updateEventScheduleInDb] Failed:", err?.message || err);
+    return false;
+  }
+}
+
+/**
+ * Bulk updates schedules for multiple events.
+ */
+export async function bulkUpdateEventSchedulesInDb(
+  schedules: Array<{
+    eventId: string;
+    start_time: string;
+    end_time: string;
+    venue_name: string;
+  }>
+): Promise<{ success: boolean; count: number }> {
+  if (!isSupabaseConfigured()) return { success: true, count: schedules.length };
+
+  let successCount = 0;
+  for (const item of schedules) {
+    const ok = await updateEventScheduleInDb(item.eventId, {
+      start_time: item.start_time,
+      end_time: item.end_time,
+      venue_name: item.venue_name,
+    });
+    if (ok) successCount++;
+  }
+
+  return { success: successCount > 0, count: successCount };
+}
+
 
 

@@ -36,11 +36,11 @@ export interface Candidate {
   team_id: string;
   team_name: string;
   team_color: string;
-  class_grade: string;
+  class_grade?: string | undefined;
   qr_hash: string;
   total_points: number;
   section?: 'Hizone' | 'Pzone' | 'Dzone';
-  place?: string;
+  place?: string | undefined;
 }
 
 export interface CompetitionEvent {
@@ -67,6 +67,9 @@ export interface CompetitionEvent {
   attendance_finalized_at?: string;
   approved_by?: string | null;
   approved_at?: string | null;
+  start_time?: string;
+  end_time?: string;
+  venue_name?: string;
 }
 
 export interface EventCandidate {
