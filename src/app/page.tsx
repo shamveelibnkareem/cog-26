@@ -14,7 +14,6 @@ import {
   Flame,
   Award,
   ChevronRight,
-  Terminal,
   Palette,
   Image as ImageIcon,
   ShieldCheck,
@@ -42,20 +41,15 @@ const AstrolabeRadar = dynamic(
   { ssr: false }
 );
 
-const DEFAULT_TICKER_MESSAGES = [
-  "COGNIZIUM 2026: INTER-CAMPUS & REGIONAL ARTS FESTIVAL",
-  "LIVE EVENT SCORING ACTIVE ACROSS ALL 3 COMPETITION ZONES",
-  "OFFICIAL COMPETITION STANDINGS WILL UPDATE AS RESULTS ARE PUBLISHED",
-  "STUDENT DIGITAL ENTRY QR PASSES READY IN PARTICIPANT PORTAL",
-  "AWAITING OFFICIAL SCORECARD RELEASES FROM SCRUTINY COMMITTEE"
-];
+const ParticleGalaxyHero = dynamic(
+  () => import("@/components/home/ParticleGalaxyHero"),
+  {
+    ssr: false,
+    loading: () => <div className="fixed inset-0 bg-black z-[-1]" />,
+  }
+);
 
 export default function Home() {
-  const [tickerMessages, setTickerMessages] = useState<string[]>(DEFAULT_TICKER_MESSAGES);
-  const [currentMsgIndex, setCurrentMsgIndex] = useState(0);
-  const [displayText, setDisplayText] = useState("");
-  const [isDeleting, setIsDeleting] = useState(false);
-  const [typingSpeed, setTypingSpeed] = useState(40);
   const [isResultsModalOpen, setIsResultsModalOpen] = useState(false);
   const [teamCount, setTeamCount] = useState(10);
   const [eventCount, setEventCount] = useState(40);
@@ -139,76 +133,13 @@ export default function Home() {
           const sorted = [...processedTeams].sort((a, b) => b.total_points - a.total_points);
           setTopTeams(sorted.slice(0, 3));
 
-          const leader = sorted[0];
-          const second = sorted[1];
-          const third = sorted[2];
-
-          const liveMsgs: string[] = [];
-          if (leader && leader.total_points > 0) {
-            liveMsgs.push(`${leader.name.toUpperCase()} LEADS OVERALL CHAMPIONSHIP WITH ${leader.total_points} POINTS`);
-          }
-          if (second && third && second.total_points > 0 && third.total_points > 0) {
-            liveMsgs.push(`${second.name.toUpperCase()} (${second.total_points} PTS) & ${third.name.toUpperCase()} (${third.total_points} PTS) IN TIGHT RACE FOR TOP CHAMPIONSHIP TITLE`);
-          }
-
-          const hiZoneCampusLeader = [...teams]
-            .filter((t) => (t.zone_points?.HI_ZONE_CAMPUS || 0) > 0)
-            .sort((a, b) => (b.zone_points?.HI_ZONE_CAMPUS || 0) - (a.zone_points?.HI_ZONE_CAMPUS || 0))[0];
-          if (hiZoneCampusLeader && (hiZoneCampusLeader.zone_points?.HI_ZONE_CAMPUS || 0) > 0) {
-            liveMsgs.push(`${hiZoneCampusLeader.name.toUpperCase()} LEADS HI ZONE CAMPUS LEADERBOARD WITH ${hiZoneCampusLeader.zone_points.HI_ZONE_CAMPUS} PTS`);
-          }
-
-          const dZoneLeader = [...teams]
-            .filter((t) => (t.zone_points?.D_ZONE || 0) > 0)
-            .sort((a, b) => (b.zone_points?.D_ZONE || 0) - (a.zone_points?.D_ZONE || 0))[0];
-          if (dZoneLeader && (dZoneLeader.zone_points?.D_ZONE || 0) > 0) {
-            liveMsgs.push(`${dZoneLeader.name.toUpperCase()} TOPS D ZONE CAMPUS STANDINGS WITH ${dZoneLeader.zone_points.D_ZONE} PTS`);
-          }
-
-          liveMsgs.push("STUDENT DIGITAL ENTRY QR PASSES READY IN PARTICIPANT PORTAL");
-          liveMsgs.push("LIVE EVENT SCORING ACTIVE ACROSS ALL 3 COMPETITION ZONES");
-          liveMsgs.push("OFFICIAL COMPETITION STANDINGS WILL UPDATE AS RESULTS ARE PUBLISHED");
-
-          if (liveMsgs.length > 0) {
-            setTickerMessages(liveMsgs);
-          }
         }
       } catch (e) {
-        console.error("Failed to fetch dynamic ticker data from Supabase:", e);
+        console.error("Failed to fetch standings data from Supabase:", e);
       }
     }
     loadLiveStandingsData();
   }, []);
-
-  // Typewriter Terminal Animation Loop
-  useEffect(() => {
-    if (!tickerMessages || tickerMessages.length === 0) return;
-
-    const fullText = tickerMessages[currentMsgIndex % tickerMessages.length] || "";
-
-    const timer = setTimeout(() => {
-      if (!isDeleting) {
-        setDisplayText(fullText.substring(0, displayText.length + 1));
-        if (displayText.length + 1 === fullText.length) {
-          setTypingSpeed(2500);
-          setIsDeleting(true);
-        } else {
-          setTypingSpeed(40);
-        }
-      } else {
-        setDisplayText(fullText.substring(0, displayText.length - 1));
-        if (displayText.length === 0) {
-          setIsDeleting(false);
-          setCurrentMsgIndex((prev) => (prev + 1) % tickerMessages.length);
-          setTypingSpeed(500);
-        } else {
-          setTypingSpeed(20);
-        }
-      }
-    }, typingSpeed);
-
-    return () => clearTimeout(timer);
-  }, [displayText, isDeleting, currentMsgIndex, typingSpeed, tickerMessages]);
 
   useEffect(() => {
     const observer = new IntersectionObserver(
@@ -228,114 +159,16 @@ export default function Home() {
   }, []);
 
   return (
-    <div className="relative min-h-screen bg-black text-white selection:bg-[#86f5f6] selection:text-black">
+    <div className="relative min-h-screen bg-transparent text-white selection:bg-[#86f5f6] selection:text-black">
       {/* Navbar Slide-Down */}
-      <div className="animate-slide-down-navbar">
+      <div className="animate-slide-down-navbar relative z-40">
         <Navbar />
       </div>
 
-      {/* Unified Live Updates Terminal Ticker Bar */}
-      <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-3 pb-1 relative z-30 animate-slide-down-ticker">
-        <div className="p-2.5 sm:p-3 bg-zinc-950/90 border border-white/[0.08] rounded-xl flex items-center justify-between gap-3 font-mono text-xs shadow-sm">
-          <div className="flex items-center gap-2.5 truncate">
-            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/25 font-bold shrink-0 text-[11px]">
-              <Terminal className="w-3.5 h-3.5" /> LIVE UPDATES
-            </div>
-            <div className="text-zinc-200 tracking-wide truncate flex items-center text-xs">
-              <span className="truncate">{displayText}</span>
-              <span className="inline-block w-1.5 h-3.5 bg-[#86f5f6] ml-1.5 animate-pulse shrink-0" />
-            </div>
-          </div>
-        </div>
-      </div>
-
       {/* ========================================================================= */}
-      {/* 1. HERO SECTION (Precision Editorial Design & Responsive Astrolabe) */}
+      {/* 1. HERO SECTION (Interactive 3D Particle Galaxy Hero - Astra Inspired) */}
       {/* ========================================================================= */}
-      <section className="relative py-8 sm:py-12 lg:py-20 px-4 sm:px-6 lg:px-8 border-b border-white/[0.08] overflow-hidden">
-        {/* Subtle Background Precision Grid Pattern with Vignette */}
-        <div className="absolute inset-0 bg-precision-grid bg-radial-vignette opacity-40 pointer-events-none" />
-
-        {/* Telemetry Visuals: Rotating Astrolabe/Radar Background */}
-        <AstrolabeRadar className="absolute -right-20 -top-20 sm:right-4 sm:top-1/2 sm:-translate-y-1/2 w-[520px] h-[520px] sm:w-[680px] sm:h-[680px] lg:w-[840px] lg:h-[840px] opacity-15 sm:opacity-20 text-[#86f5f6] pointer-events-none z-0" />
-
-        <div className="max-w-7xl mx-auto w-full flex flex-col items-start relative z-10">
-          
-          {/* Editorial Typography, Narrative, CTAs & Metrics */}
-          <div
-            ref={textRef}
-            className="max-w-3xl lg:max-w-4xl space-y-6 sm:space-y-7 text-left flex flex-col items-start w-full"
-          >
-
-            {/* Main Title */}
-            <h1 className="text-4xl sm:text-6xl lg:text-5xl xl:text-6xl font-black tracking-tight leading-[1.05] uppercase">
-              <span className="text-white block">COGNIZIUM 2026</span>
-              <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#86f5f6] via-white to-[#f5f8a9] block mt-1">
-                THE NEXT DECIMAL
-              </span>
-            </h1>
-
-            {/* Subtitle / Statement */}
-            <p className="text-base sm:text-lg text-zinc-300 max-w-xl font-light leading-relaxed">
-              Step into the ultimate arena of artistic brilliance and intellectual discipline. Organized by HIDA, Cognizium 2026 brings together 700+ visionaries across 3 dynamic zones for an inter-team cultural showdown. Where precision meets passion, every performance matters, and every decimal counts.
-            </p>
-
-            {/* Primary Action Controls */}
-            <div className="flex flex-wrap items-center justify-start gap-3.5 pt-1 w-full sm:w-auto">
-              <Link
-                href="/standings"
-                className="group relative overflow-hidden w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-xl font-extrabold text-xs sm:text-sm bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black hover:opacity-95 transition-all hover:scale-[1.02] active:scale-[0.98] shadow-lg shadow-[#86f5f6]/10 min-h-[44px]"
-              >
-                <span className="absolute top-1 right-2 text-[8px] font-mono font-bold opacity-0 group-hover:opacity-100 transition-opacity text-black/80 select-none pointer-events-none">
-                  [0.001]
-                </span>
-                <Trophy className="w-4 h-4 text-black" />
-                <span>View Live Standings</span>
-                <ArrowRight className="w-4 h-4 text-black group-hover:translate-x-0.5 transition-transform" />
-              </Link>
-
-              <Link
-                href="/student"
-                className="group relative overflow-hidden w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl font-bold text-xs sm:text-sm bg-zinc-950 border border-white/[0.15] text-white hover:border-[#86f5f6]/50 hover:bg-zinc-900 transition-all hover:scale-[1.02] active:scale-[0.98] min-h-[44px]"
-              >
-                <span className="absolute top-1 right-2 text-[8px] font-mono font-bold opacity-0 group-hover:opacity-100 transition-opacity text-[#86f5f6] select-none pointer-events-none">
-                  [0.002]
-                </span>
-                <User className="w-4 h-4 text-[#86f5f6]" />
-                <span>Participant Portal</span>
-              </Link>
-
-              <Link
-                href="/results"
-                className="group relative overflow-hidden w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl font-semibold text-xs sm:text-sm bg-transparent border border-white/[0.08] text-zinc-400 hover:text-white hover:border-white/[0.2] transition-colors min-h-[44px]"
-              >
-                <span className="absolute top-1 right-2 text-[8px] font-mono font-bold opacity-0 group-hover:opacity-100 transition-opacity text-[#86f5f6] select-none pointer-events-none">
-                  [0.003]
-                </span>
-                <Activity className="w-4 h-4 text-[#86f5f6]" />
-                <span>Event Results</span>
-              </Link>
-            </div>
-
-            {/* Technical Metrics Strip */}
-            <div className="pt-3 grid grid-cols-3 gap-3 w-full max-w-lg">
-              <div className="p-3.5 bg-zinc-950/80 border border-white/[0.08] rounded-xl">
-                <span className="text-2xl sm:text-3xl font-black text-[#86f5f6] font-mono block">15+</span>
-                <span className="text-[10px] font-mono font-bold uppercase text-zinc-400 tracking-wider">TEAMS</span>
-              </div>
-              <div className="p-3.5 bg-zinc-950/80 border border-white/[0.08] rounded-xl">
-                <span className="text-2xl sm:text-3xl font-black text-[#f5f8a9] font-mono block">3</span>
-                <span className="text-[10px] font-mono font-bold uppercase text-zinc-400 tracking-wider">ZONES</span>
-              </div>
-              <div className="p-3.5 bg-zinc-950/80 border border-white/[0.08] rounded-xl">
-                <span className="text-2xl sm:text-3xl font-black text-white font-mono block">700+</span>
-                <span className="text-[10px] font-mono font-bold uppercase text-zinc-400 tracking-wider">CANDIDATES</span>
-              </div>
-            </div>
-          </div>
-
-        </div>
-      </section>
+      <ParticleGalaxyHero />
 
       {/* ========================================================================= */}
       {/* 2. THEME SECTION */}
@@ -345,7 +178,7 @@ export default function Home() {
         whileInView={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.7, ease: "easeOut" }}
         viewport={{ once: true, margin: "0px" }}
-        className="py-24 px-4 sm:px-6 max-w-7xl mx-auto border-b border-[#86f5f6]/20 transform-gpu will-change-transform"
+        className="relative z-10 py-24 px-4 sm:px-6 max-w-7xl mx-auto border-b border-[#86f5f6]/20 transform-gpu will-change-transform bg-transparent"
       >
         <div className="flex flex-col lg:grid lg:grid-cols-12 gap-8 lg:gap-12 items-center">
           <div className="lg:col-span-7 space-y-6 w-full">
@@ -376,7 +209,7 @@ export default function Home() {
           </div>
 
           <div className="lg:col-span-5 relative w-full">
-            <div className="p-8 rounded-3xl bg-zinc-950 border border-[#86f5f6]/20 space-y-6 relative overflow-hidden">
+            <div className="p-8 rounded-3xl bg-zinc-950/80 backdrop-blur-md border border-[#86f5f6]/20 space-y-6 relative overflow-hidden">
               <div className="border-b border-zinc-800 pb-4 flex items-center justify-between">
                 <span className="text-xs font-mono font-bold text-[#86f5f6] uppercase tracking-widest">
                   COSMIC PRECISION
@@ -426,7 +259,7 @@ export default function Home() {
         whileInView={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.7, ease: "easeOut" }}
         viewport={{ once: true, margin: "0px" }}
-        className="w-full transform-gpu will-change-transform"
+        className="relative z-10 w-full transform-gpu will-change-transform"
       >
         {/* Full-bleed gradient banner — mirrors the reference layout */}
         <div className="w-full bg-gradient-to-r from-[#86f5f6] via-[#a8f5d0] to-[#f5f8a9] px-6 sm:px-12 lg:px-24 py-24 sm:py-28 lg:py-32 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-8 sm:gap-10">
@@ -466,7 +299,7 @@ export default function Home() {
         whileInView={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.6, ease: "easeOut" }}
         viewport={{ once: true, margin: "0px" }}
-        className="py-20 sm:py-24 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto border-b border-white/[0.08]"
+        className="relative z-10 py-20 sm:py-24 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto border-b border-white/[0.08] bg-transparent"
       >
         <div className="text-left space-y-3 max-w-3xl mb-12 sm:mb-14">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-zinc-900 border border-white/[0.08] text-xs font-mono text-[#86f5f6]">
@@ -617,7 +450,7 @@ export default function Home() {
         whileInView={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.6, ease: "easeOut" }}
         viewport={{ once: true, margin: "0px" }}
-        className="py-20 sm:py-24 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto border-b border-white/[0.08]"
+        className="relative z-10 py-20 sm:py-24 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto border-b border-white/[0.08] bg-transparent"
       >
         <div className="mb-10 text-left flex flex-col items-start space-y-2">
           <h2 className="text-3xl sm:text-5xl font-black uppercase text-white tracking-tight">
@@ -774,7 +607,7 @@ export default function Home() {
         whileInView={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.7, ease: "easeOut" }}
         viewport={{ once: true, margin: "0px" }}
-        className="py-24 px-4 sm:px-6 max-w-7xl mx-auto transform-gpu will-change-transform"
+        className="relative z-10 py-24 px-4 sm:px-6 max-w-7xl mx-auto transform-gpu will-change-transform bg-transparent"
       >
         <div className="text-left space-y-4 max-w-3xl mb-16">
           <h2 className="text-4xl sm:text-5xl font-black uppercase text-white tracking-tight">

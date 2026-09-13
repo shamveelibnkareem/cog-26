@@ -7,7 +7,7 @@ interface IsolatedOfficialHeaderProps {
   portalTitle: string;
   roleBadge: string;
   badgeColor?: "amber" | "indigo" | "emerald" | "purple";
-  icon: React.ElementType;
+  icon: React.ComponentType<{ className?: string }>;
 }
 
 export function IsolatedOfficialHeader({
