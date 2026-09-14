@@ -29,6 +29,7 @@ import {
   ChevronRight,
   Unlock,
   Eye,
+  MessageSquare,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
@@ -203,6 +204,32 @@ export function EventScoringClient({
 
   const [isSubmitted, setIsSubmitted] = useState<boolean>(Boolean(initialReadOnly));
 
+  // Helper to extract existing or draft remark for a specific judge panel
+  const getInitialRemarksForPanel = useCallback((panelNum: number) => {
+    const key = String(panelNum);
+    const existing =
+      event?.judge_status?.[key]?.remarks ||
+      initialEvent?.judge_status?.[key]?.remarks ||
+      (event as any)?.[`j${panelNum}_remarks`] ||
+      (event as any)?.[`judge_${panelNum}_remarks`] ||
+      (initialEvent as any)?.[`j${panelNum}_remarks`] ||
+      (initialEvent as any)?.[`judge_${panelNum}_remarks`];
+    if (existing && typeof existing === "string" && existing.trim().length > 0) {
+      return existing.trim();
+    }
+    if (typeof window !== "undefined") {
+      try {
+        const cached = localStorage.getItem(`cognizium_draft_remarks_${eventId}_panel_${panelNum}`);
+        if (cached && cached.trim().length > 0) return cached;
+      } catch {}
+    }
+    return "";
+  }, [event, initialEvent, eventId]);
+
+  const [overallRemarks, setOverallRemarks] = useState<string>(() => {
+    return getInitialRemarksForPanel(activeJudgePanel);
+  });
+
   // Authoritative check if active panel has persisted candidate marks in the database
   const hasCandidateMarksForActivePanel = useMemo(() => {
     return eventCandidates.some((c) => {
@@ -276,6 +303,22 @@ export function EventScoringClient({
     hasCandidateMarksForActivePanel,
   ]);
 
+  // Keep overallRemarks in sync when active judge panel changes or event data updates
+  useEffect(() => {
+    const remark = getInitialRemarksForPanel(activeJudgePanel);
+    setOverallRemarks(remark);
+  }, [activeJudgePanel, getInitialRemarksForPanel]);
+
+  const handleRemarksChange = (val: string) => {
+    if (isCurrentJudgeSubmitted || isSubmitted) return;
+    setOverallRemarks(val);
+    if (typeof window !== "undefined") {
+      try {
+        localStorage.setItem(`cognizium_draft_remarks_${eventId}_panel_${activeJudgePanel}`, val);
+      } catch {}
+    }
+  };
+
   // Fetch Authoritative Submission Status from database on mount
   useEffect(() => {
     let isMounted = true;
@@ -302,6 +345,14 @@ export function EventScoringClient({
                 locked_judges: res.event.locked_judges || prev.locked_judges,
               };
             });
+
+            const serverRemark =
+              res.event.judge_status?.[String(activeJudgePanel)]?.remarks ||
+              res.event[`j${activeJudgePanel}_remarks`] ||
+              res.event[`judge_${activeJudgePanel}_remarks`];
+            if (serverRemark && typeof serverRemark === "string") {
+              setOverallRemarks(serverRemark.trim());
+            }
           }
 
           const remoteCandidates = res.candidates;
@@ -476,25 +527,25 @@ export function EventScoringClient({
       (newCand) => {
         if (newCand.event_id !== eventId) return;
         setEventCandidates((prev) => {
-          const exists = prev.some((c) => c.id === newCand.id || c.candidate_id === newCand.candidate_id);
+          const exists = prev.some((c) => c.id === newCand.id || (c.event_id === newCand.event_id && c.candidate_id === newCand.candidate_id));
           if (exists) {
-            return prev.map((c) => (c.id === newCand.id || c.candidate_id === newCand.candidate_id ? { ...c, ...newCand } : c));
+            return prev.map((c) => (c.id === newCand.id || (c.event_id === newCand.event_id && c.candidate_id === newCand.candidate_id) ? { ...c, ...newCand } : c));
           }
           return [...prev, newCand];
         });
       },
       (deletedId) => {
-        setEventCandidates((prev) => prev.filter((c) => c.id !== deletedId && c.candidate_id !== deletedId));
+        setEventCandidates((prev) => prev.filter((c) => c.id !== deletedId));
       },
       (updatedCand) => {
         if (updatedCand.event_id !== eventId) return;
         setEventCandidates((prev) =>
-          prev.map((c) => (c.id === updatedCand.id || c.candidate_id === updatedCand.candidate_id ? { ...c, ...updatedCand } : c))
+          prev.map((c) => (c.id === updatedCand.id || (c.event_id === updatedCand.event_id && c.candidate_id === updatedCand.candidate_id) ? { ...c, ...updatedCand } : c))
         );
       }
     );
 
-    // 2. Live subscription to broadcast channel for attendance_finalized
+    // 2. Live subscription to broadcast channel for attendance_finalized & candidate check-in
     const supabase = createClient();
     const broadcastChannel = supabase
       .channel(`judge-attendance-sync-${eventId}`)
@@ -508,9 +559,32 @@ export function EventScoringClient({
       })
       .subscribe();
 
+    const checkinSyncChannel = supabase
+      .channel(`event-checkin-sync-${eventId}`)
+      .on("broadcast", { event: "candidate_checked_in" }, (payload: any) => {
+        const data = payload?.payload;
+        if (data && data.eventId === eventId) {
+          setEventCandidates((prev) =>
+            prev.map((c) => {
+              if (c.candidate_id === data.candidateId || c.id === data.registrationId) {
+                return {
+                  ...c,
+                  checkin_status: data.status,
+                  checked_in_at: data.checked_in_at,
+                  secret_code: data.secret_code,
+                };
+              }
+              return c;
+            })
+          );
+        }
+      })
+      .subscribe();
+
     return () => {
       unsubscribeCandidates();
       supabase.removeChannel(broadcastChannel);
+      supabase.removeChannel(checkinSyncChannel);
     };
   }, [eventId]);
 
@@ -865,12 +939,14 @@ export function EventScoringClient({
     });
 
     const panelNum = Math.max(1, Math.min(3, Number(activeJudgePanel) || 1));
-    await submitJudgeRawScores(event.id, payload);
+    const remarksToSubmit = overallRemarks.trim();
+    await submitJudgeRawScores(event.id, payload, remarksToSubmit);
 
     // Clean up local draft cache upon successful submission
     if (typeof window !== "undefined") {
       try {
         localStorage.removeItem(`cognizium_draft_${event.id}_panel_${panelNum}`);
+        localStorage.removeItem(`cognizium_draft_remarks_${event.id}_panel_${panelNum}`);
       } catch {}
     }
     locallyEditedKeysRef.current.clear();
@@ -882,10 +958,14 @@ export function EventScoringClient({
         ...prev,
         [`j${panelNum}_status`]: "SUBMITTED",
         [`judge_${panelNum}_status`]: "SUBMITTED",
+        [`j${panelNum}_remarks`]: remarksToSubmit || null,
+        [`judge_${panelNum}_remarks`]: remarksToSubmit || null,
         judge_status: {
           ...(prev.judge_status || {}),
           [String(panelNum)]: {
+            ...(prev.judge_status?.[String(panelNum)] || {}),
             status: "submitted",
+            remarks: remarksToSubmit || undefined,
             updated_at: new Date().toISOString(),
           },
         },
@@ -1134,6 +1214,17 @@ export function EventScoringClient({
                 })}
               </div>
 
+              {overallRemarks.trim().length > 0 && (
+                <div className="p-3.5 rounded-xl bg-black/60 border border-zinc-800 space-y-1">
+                  <span className="text-[10px] font-mono font-bold text-[#86f5f6] uppercase tracking-wider block flex items-center gap-1.5">
+                    <MessageSquare className="w-3 h-3" /> Overall Remarks Preview
+                  </span>
+                  <p className="text-xs text-zinc-300 italic font-sans">
+                    &ldquo;{overallRemarks.trim()}&rdquo;
+                  </p>
+                </div>
+              )}
+
               <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-start gap-3 text-amber-300 text-xs font-mono">
                 <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" />
                 <span>
@@ -1178,10 +1269,6 @@ export function EventScoringClient({
           </Link>
 
           <div className="flex items-center gap-3 flex-wrap">
-            <span className="px-3 py-1.5 rounded-lg text-xs font-mono font-bold bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-[#86f5f6] flex items-center gap-1.5">
-              <Lock className="w-3.5 h-3.5 text-[#86f5f6]" /> Blind Judging Active • {isGroupEvent ? "Group Entries" : "Code Letters"}
-            </span>
-
             {/* Active Profile Slot Badge */}
             <span className="px-3 py-1.5 rounded-lg text-xs font-mono font-extrabold bg-indigo-500/10 border border-indigo-500/30 text-indigo-300 flex items-center gap-1.5">
               <UserCheck className="w-3.5 h-3.5 text-indigo-400" /> Active: Judge {activeJudgePanel} (J{activeJudgePanel})
@@ -1359,6 +1446,38 @@ export function EventScoringClient({
             <span className="text-xs font-mono text-zinc-400">
               Active Session: <strong className="text-[#86f5f6]">Judge {activeJudgePanel} (J{activeJudgePanel})</strong>
             </span>
+          </div>
+
+          {/* Overall Remarks / Feedback Section */}
+          <div className="pt-5 border-t border-zinc-800/80 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <label htmlFor="judge-overall-remarks" className="text-xs font-bold font-mono text-zinc-300 flex items-center gap-2">
+                <MessageSquare className="w-3.5 h-3.5 text-[#86f5f6]" />
+                Overall Remarks (Optional)
+              </label>
+              {(isCurrentJudgeSubmitted || isSubmitted) && (
+                <span className="text-[10px] font-mono text-emerald-400 font-bold bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded">
+                  Locked (Submitted)
+                </span>
+              )}
+            </div>
+            <textarea
+              id="judge-overall-remarks"
+              value={overallRemarks}
+              onChange={(e) => handleRemarksChange(e.target.value)}
+              disabled={isCurrentJudgeSubmitted || isSubmitted}
+              rows={3}
+              placeholder={
+                isCurrentJudgeSubmitted || isSubmitted
+                  ? "No remarks provided."
+                  : "Enter qualitative feedback, notes on candidate performances, or general observations for this event..."
+              }
+              className={cn(
+                "w-full px-4 py-3 rounded-xl text-xs font-sans border transition-all resize-y",
+                "bg-zinc-900 border-zinc-800 text-zinc-200 placeholder:text-zinc-600 focus:outline-none focus:border-[#86f5f6]/60 focus:ring-1 focus:ring-[#86f5f6]/40",
+                (isCurrentJudgeSubmitted || isSubmitted) && "cursor-not-allowed bg-zinc-950/80 border-zinc-800/80 text-zinc-400 select-text"
+              )}
+            />
           </div>
         </div>
       </main>

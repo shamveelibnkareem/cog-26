@@ -10,6 +10,7 @@ import {
   calculateEventCandidatesResults,
 } from "../pointCalculator";
 import { getFilteredTeamsByTab, getTeamScoreForTab, Team } from "../types";
+import { fetchTeams } from "../supabaseData";
 
 async function runProductionReadinessTests() {
   console.log("Starting Prize Panel & Live Standings Production Readiness Verification...");
@@ -202,6 +203,36 @@ async function runProductionReadinessTests() {
     throw new Error(`Test 5 Failed: Expected 0, got ${deciphyScore}`);
   }
   console.log("✓ Test 5 Passed: Zone tab filtering and score retrieval accurate");
+
+  const dbTeams = await fetchTeams();
+  console.log("Database teams count:", dbTeams.length);
+
+  const campusTeams = getFilteredTeamsByTab(dbTeams, "HI_ZONE_CAMPUS");
+  if (campusTeams.length !== 3 || !campusTeams.every(t => ["NABLAX", "MATRIX", "SCALARX"].includes(t.name))) {
+    throw new Error(`Test 5 Failed: HI_ZONE_CAMPUS must have strictly 3 teams (NABLAX, MATRIX, SCALARX), got: ${campusTeams.map(t => t.name).join(", ")}`);
+  }
+
+  const interTeams = getFilteredTeamsByTab(dbTeams, "HI_ZONE_INTER");
+  if (interTeams.length !== 3 || !interTeams.every(t => ["DECIPHY", "AXIOPHY", "RADIPHY"].includes(t.name))) {
+    throw new Error(`Test 5 Failed: HI_ZONE_INTER must have strictly 3 teams (DECIPHY, AXIOPHY, RADIPHY), got: ${interTeams.map(t => t.name).join(", ")}`);
+  }
+
+  const dZoneTeams = getFilteredTeamsByTab(dbTeams, "D_ZONE");
+  if (dZoneTeams.length !== 6 || !dZoneTeams.every(t => ["NABLAX", "MATRIX", "SCALARX", "NOMOPHY", "LOGIPHY", "METRIPHY"].includes(t.name))) {
+    throw new Error(`Test 5 Failed: D_ZONE must have strictly 6 teams, got: ${dZoneTeams.map(t => t.name).join(", ")}`);
+  }
+
+  const pZoneTeams = getFilteredTeamsByTab(dbTeams, "P_ZONE");
+  if (pZoneTeams.length !== 3 || !pZoneTeams.every(t => ["NABLAX", "MATRIX", "SCALARX"].includes(t.name))) {
+    throw new Error(`Test 5 Failed: P_ZONE must have strictly 3 teams (NABLAX, MATRIX, SCALARX), got: ${pZoneTeams.map(t => t.name).join(", ")}`);
+  }
+
+  const allOverallTeams = getFilteredTeamsByTab(dbTeams, "OVERALL");
+  if (allOverallTeams.length !== 9) {
+    throw new Error(`Test 5 Failed: OVERALL must have all 9 teams, got: ${allOverallTeams.length}`);
+  }
+
+  console.log("✓ Test 5 (All Zone Tabs Verified): HI_ZONE_CAMPUS (3), HI_ZONE_INTER (3), D_ZONE (6), P_ZONE (3), OVERALL (9)");
 
   console.log("All Prize Panel & Live Standings Production Readiness Tests Passed Successfully!");
 }

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
-import Footer from "@/components/layout/Footer";
+import ConditionalFooter from "@/components/layout/ConditionalFooter";
 
 const aguda = localFont({
   src: [
@@ -50,7 +50,7 @@ export default function RootLayout({
     <html lang="en" className="scroll-smooth font-sans">
       <body className={`${aguda.variable} font-sans antialiased bg-black text-slate-100 min-h-screen flex flex-col justify-between`}>
         <div className="flex-1 w-full">{children}</div>
-        <Footer />
+        <ConditionalFooter />
       </body>
     </html>
   );

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef, useMemo } from "react";
+import { motion, AnimatePresence } from "framer-motion";
 import { IsolatedOfficialHeader } from "@/components/layout/IsolatedOfficialHeader";
 import { DarkToast } from "@/components/ui/DarkToast";
 import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
@@ -11,10 +12,13 @@ import {
   fetchCandidates,
   updateEventStatus,
   updateCheckinStatus,
+  batchUpdateGroupCheckinStatus,
   finalizeEventAttendance,
   fetchEventAttendanceLock,
   generateCodeLetters,
+  getSecretCodeLetter,
   isSupabaseConfigured,
+  subscribeToRegistrations,
 } from "@/lib/supabaseData";
 import { createClient } from "@/lib/supabase/client";
 import {
@@ -32,6 +36,10 @@ import {
   UserX,
   Clock,
   ShieldCheck,
+  Sparkles,
+  Shuffle,
+  HelpCircle,
+  Dices,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Html5Qrcode } from "html5-qrcode";
@@ -45,6 +53,20 @@ interface ScannedSuccessData {
   eventName?: string;
   venue?: string;
   timestamp?: string;
+  secretCode?: string;
+}
+
+interface BlindDrawState {
+  candidate: Candidate;
+  registration: EventCandidate;
+  cards: string[];
+  selectedCardIdx: number | null;
+  revealedLetter: string | null;
+  isRevealing: boolean;
+  isCompleted: boolean;
+  isGroup?: boolean;
+  teamName?: string;
+  teamMembers?: EventCandidate[];
 }
 
 export default function InvigilatorPortalPage() {
@@ -58,6 +80,9 @@ export default function InvigilatorPortalPage() {
   const [scannerActive, setScannerActive] = useState(false);
   const [scannedHash, setScannedHash] = useState("");
   const [toastMessage, setToastMessage] = useState("");
+
+  // Interactive Blind Draw State
+  const [blindDrawState, setBlindDrawState] = useState<BlindDrawState | null>(null);
 
   // Attendance Finalization State
   const [isAttendanceFinalized, setIsAttendanceFinalized] = useState(false);
@@ -211,7 +236,21 @@ export default function InvigilatorPortalPage() {
   const currentEvent = events.find((e) => e.id === selectedEventId) || events[0];
   const enrolledForEvent = useMemo(() => {
     const rawList = candidateList.filter((ec) => ec.event_id === selectedEventId);
-    return generateCodeLetters(rawList, currentEvent);
+    const seenIds = new Set<string>();
+    const seenCandidateIds = new Set<string>();
+    const dedupedList: EventCandidate[] = [];
+
+    for (const ec of rawList) {
+      const rowId = ec.id;
+      const candId = ec.candidate_id;
+      if (rowId && seenIds.has(rowId)) continue;
+      if (candId && seenCandidateIds.has(candId)) continue;
+      if (rowId) seenIds.add(rowId);
+      if (candId) seenCandidateIds.add(candId);
+      dedupedList.push(ec);
+    }
+
+    return generateCodeLetters(dedupedList, currentEvent);
   }, [candidateList, selectedEventId, currentEvent]);
 
   // Immediate synchronous lock status derived from event status (ONGOING, LIVE, COMPLETED)
@@ -225,6 +264,84 @@ export default function InvigilatorPortalPage() {
   const isRosterEffectivelyFinalized = Boolean(
     isAttendanceFinalized || isEventStatusFinalized
   );
+
+  // Identify Group Events
+  const isGroupEvent = Boolean(
+    currentEvent?.event_type === "Group" ||
+    currentEvent?.is_group_event === true ||
+    (currentEvent as any)?.type === "GROUP" ||
+    (currentEvent as any)?.type === "Group" ||
+    (currentEvent?.group_size && currentEvent.group_size > 1)
+  );
+
+  // Dynamic Data Grouping (Frontend): Group candidates array by team_name using .reduce()
+  const allGroupedRoster = useMemo(() => {
+    if (!isGroupEvent) return [];
+
+    const groupsMap = enrolledForEvent.reduce((acc, ec) => {
+      const cand = allCandidates.find((c) => c.id === ec.candidate_id);
+      const team = (cand?.team_name || ec.team_name || "Independent").trim();
+      if (!acc[team]) {
+        acc[team] = {
+          teamName: team,
+          teamColor: cand?.team_color,
+          members: [],
+        };
+      }
+      const isCheckedIn = ec.checkin_status === "checked_in";
+      const isAbsent =
+        ec.checkin_status === "absent" ||
+        ec.status === "ABSENT" ||
+        (isRosterEffectivelyFinalized && !isCheckedIn);
+
+      acc[team].members.push({
+        registration: ec,
+        candidate: cand,
+        name: cand?.name || ec.candidate_name || "Unknown",
+        chestNumber: cand?.chest_number || ec.chest_number || "N/A",
+        isCheckedIn,
+        isAbsent,
+        secretCode: ec.secret_code,
+        checkedInAt: ec.checked_in_at,
+      });
+      return acc;
+    }, {} as Record<string, { teamName: string; teamColor?: string; members: any[] }>);
+
+    return Object.values(groupsMap).map((grp) => {
+      const checkedInMember = grp.members.find((m) => m.isCheckedIn && m.secretCode);
+      const isCheckedIn = grp.members.some((m) => m.isCheckedIn);
+      const allAbsent = grp.members.length > 0 && grp.members.every((m) => m.isAbsent);
+      const isAbsent = allAbsent || (isRosterEffectivelyFinalized && !isCheckedIn);
+      const secretCode = checkedInMember?.secretCode || grp.members.find((m) => m.secretCode)?.secretCode;
+      const checkedInAt = checkedInMember?.checkedInAt || grp.members.find((m) => m.checkedInAt)?.checkedInAt;
+
+      return {
+        ...grp,
+        isCheckedIn,
+        isAbsent,
+        secretCode,
+        checkedInAt,
+      };
+    });
+  }, [isGroupEvent, enrolledForEvent, allCandidates, isRosterEffectivelyFinalized]);
+
+  const groupedRoster = useMemo(() => {
+    if (!rosterSearchQuery.trim()) return allGroupedRoster;
+    const q = rosterSearchQuery.toLowerCase().trim();
+    return allGroupedRoster.filter((g) => {
+      if (g.teamName.toLowerCase().includes(q)) return true;
+      return g.members.some(
+        (m: any) =>
+          m.name.toLowerCase().includes(q) ||
+          m.chestNumber.toLowerCase().includes(q)
+      );
+    });
+  }, [allGroupedRoster, rosterSearchQuery]);
+
+  const groupVerifiedCount = allGroupedRoster.filter((g) => g.isCheckedIn).length;
+  const groupTotalCount = allGroupedRoster.length;
+  const groupAbsentCount = allGroupedRoster.filter((g) => g.isAbsent).length;
+  const groupPendingCount = allGroupedRoster.filter((g) => !g.isCheckedIn && !g.isAbsent).length;
 
   const filteredEventsForCombo = events.filter(
     (e) =>
@@ -335,11 +452,13 @@ export default function InvigilatorPortalPage() {
     loadLockStatus();
   }, [selectedEventId, events, candidateList]);
 
-  // Real-time synchronization for attendance finalization broadcast
+  // Real-time synchronization for attendance finalization, registrations, & check-ins
   useEffect(() => {
     if (!isSupabaseConfigured() || !selectedEventId) return;
     const supabase = createClient();
-    const channel = supabase
+
+    // 1. Attendance finalization broadcast channel
+    const finalizationChannel = supabase
       .channel(`invigilator-sync-${selectedEventId}`)
       .on("broadcast", { event: "attendance_finalized" }, (payload: any) => {
         if (payload.payload?.eventId === selectedEventId && payload.payload?.finalized) {
@@ -374,17 +493,322 @@ export default function InvigilatorPortalPage() {
       })
       .subscribe();
 
+    // 2. Candidate check-in broadcast channel for zero-latency cross-panel sync
+    const checkinChannel = supabase
+      .channel(`event-checkin-sync-${selectedEventId}`)
+      .on("broadcast", { event: "candidate_checked_in" }, (payload: any) => {
+        const data = payload?.payload;
+        if (data && data.eventId === selectedEventId) {
+          setCandidateList((prev) =>
+            prev.map((c) => {
+              if (
+                c.event_id === selectedEventId &&
+                (c.candidate_id === data.candidateId || c.id === data.registrationId)
+              ) {
+                return {
+                  ...c,
+                  checkin_status: data.status,
+                  checked_in_at: data.checked_in_at,
+                  secret_code: data.secret_code,
+                };
+              }
+              return c;
+            })
+          );
+        }
+      })
+      .on("broadcast", { event: "group_checked_in" }, (payload: any) => {
+        const data = payload?.payload;
+        if (data && data.eventId === selectedEventId) {
+          const regIds: string[] = data.registrationIds || [];
+          const candIds: string[] = data.candidateIds || [];
+          setCandidateList((prev) =>
+            prev.map((c) => {
+              if (
+                c.event_id === selectedEventId &&
+                (regIds.includes(c.id) || candIds.includes(c.candidate_id))
+              ) {
+                return {
+                  ...c,
+                  checkin_status: data.status,
+                  checked_in_at: data.checked_in_at,
+                  secret_code: data.secret_code,
+                };
+              }
+              return c;
+            })
+          );
+        }
+      })
+      .subscribe();
+
+    // 3. Supabase Postgres changes subscription
+    const unsubscribeRegistrations = subscribeToRegistrations(
+      (newCand) => {
+        if (newCand.event_id !== selectedEventId) return;
+        setCandidateList((prev) => {
+          const exists = prev.some(
+            (c) => c.id === newCand.id || (c.event_id === newCand.event_id && c.candidate_id === newCand.candidate_id)
+          );
+          if (exists) {
+            return prev.map((c) =>
+              c.id === newCand.id || (c.event_id === newCand.event_id && c.candidate_id === newCand.candidate_id)
+                ? { ...c, ...newCand }
+                : c
+            );
+          }
+          return [...prev, newCand];
+        });
+      },
+      (deletedId) => {
+        setCandidateList((prev) => prev.filter((c) => c.id !== deletedId));
+      },
+      (updatedCand) => {
+        if (updatedCand.event_id !== selectedEventId) return;
+        setCandidateList((prev) =>
+          prev.map((c) =>
+            c.id === updatedCand.id || (c.event_id === updatedCand.event_id && c.candidate_id === updatedCand.candidate_id)
+              ? { ...c, ...updatedCand }
+              : c
+          )
+        );
+      }
+    );
+
     return () => {
-      supabase.removeChannel(channel);
+      supabase.removeChannel(finalizationChannel);
+      supabase.removeChannel(checkinChannel);
+      unsubscribeRegistrations();
     };
   }, [selectedEventId]);
+
+  // Keyboard shortcut listener to cancel Blind Draw on Escape
+  useEffect(() => {
+    if (!blindDrawState || blindDrawState.isRevealing) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        handleCancelBlindDraw();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [blindDrawState]);
+
+  const handleCancelBlindDraw = () => {
+    if (blindDrawState?.isRevealing) return;
+    setBlindDrawState(null);
+    isScanningPausedRef.current = false;
+  };
+
+  const handleStartGroupBlindDraw = (group: {
+    teamName: string;
+    teamColor?: string;
+    members: Array<{
+      registration: EventCandidate;
+      candidate?: Candidate;
+      name: string;
+      chestNumber: string;
+      isCheckedIn: boolean;
+      isAbsent: boolean;
+      secretCode?: string;
+      checkedInAt?: string;
+    }>;
+  }) => {
+    if (isRosterEffectivelyFinalized) {
+      showToast("Attendance for this competition is finalized & locked.");
+      return;
+    }
+    if (isScanningPausedRef.current || blindDrawState?.isRevealing) return;
+
+    // Check if group is already verified
+    const isAlreadyCheckedIn = group.members.some((m) => m.isCheckedIn);
+    if (isAlreadyCheckedIn) {
+      showToast(`Team ${group.teamName} is ALREADY verified!`);
+      return;
+    }
+
+    // Dynamic pool of letters based on total number of competing teams in this group event
+    const totalTeams = Math.max(allGroupedRoster.length, 1);
+    const basePool = Array.from({ length: totalTeams }, (_, i) => getSecretCodeLetter(i));
+
+    // Filter out letters already assigned to verified teams
+    const usedLetters = new Set<string>();
+    candidateList.forEach((c) => {
+      if (c.event_id === selectedEventId && c.checkin_status === "checked_in" && c.secret_code) {
+        const clean = String(c.secret_code).replace(/^Code\s*/i, "").trim().toUpperCase();
+        if (clean) usedLetters.add(clean);
+      }
+    });
+
+    let availableLetters = basePool.filter((letter) => !usedLetters.has(letter.toUpperCase()));
+
+    // Fallback if all standard letters taken
+    if (availableLetters.length === 0) {
+      let idx = 0;
+      while (usedLetters.has(getSecretCodeLetter(idx).toUpperCase())) {
+        idx++;
+      }
+      availableLetters = [getSecretCodeLetter(idx)];
+    }
+
+    // Fisher-Yates shuffle
+    const shuffled = [...availableLetters];
+    for (let i = shuffled.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+    }
+
+    const firstMember = group.members[0];
+    const primaryCand = firstMember?.candidate || ({
+      id: firstMember?.registration.candidate_id || "group-cand",
+      name: group.members.map((m) => m.name).join(" & "),
+      chest_number: group.members.map((m) => m.chestNumber).join(", "),
+      team_name: group.teamName,
+      team_color: group.teamColor,
+    } as Candidate);
+
+    isScanningPausedRef.current = true;
+    setBlindDrawState({
+      candidate: primaryCand,
+      registration: firstMember?.registration,
+      cards: shuffled,
+      selectedCardIdx: null,
+      revealedLetter: null,
+      isRevealing: false,
+      isCompleted: false,
+      isGroup: true,
+      teamName: group.teamName,
+      teamMembers: group.members.map((m) => m.registration),
+    });
+  };
+
+  const handleSelectCard = (idx: number) => {
+    if (!blindDrawState || blindDrawState.isRevealing || blindDrawState.isCompleted) return;
+
+    const chosenLetter = blindDrawState.cards[idx];
+    setBlindDrawState((prev) =>
+      prev
+        ? {
+            ...prev,
+            selectedCardIdx: idx,
+            revealedLetter: chosenLetter,
+            isRevealing: true,
+          }
+        : null
+    );
+
+    // Suspense delay (~1100ms) for competitor reveal animation before finalizing
+    setTimeout(async () => {
+      const checkinTime = new Date().toISOString();
+      const matched = blindDrawState.candidate;
+      const reg = blindDrawState.registration;
+
+      if (blindDrawState.isGroup && blindDrawState.teamMembers && blindDrawState.teamMembers.length > 0) {
+        const teamName = blindDrawState.teamName || matched.team_name || "Team";
+        const registrationIds = blindDrawState.teamMembers.map((m) => m.id).filter(Boolean);
+        const candidateIds = blindDrawState.teamMembers.map((m) => m.candidate_id).filter(Boolean);
+
+        // 1. Batch update in Supabase database
+        await batchUpdateGroupCheckinStatus(
+          selectedEventId,
+          registrationIds,
+          chosenLetter,
+          candidateIds
+        );
+
+        // 2. Update local candidateList state for all group members simultaneously
+        setCandidateList((prev) =>
+          prev.map((item) => {
+            if (
+              item.event_id === selectedEventId &&
+              (registrationIds.includes(item.id) || candidateIds.includes(item.candidate_id))
+            ) {
+              return {
+                ...item,
+                checkin_status: "checked_in",
+                checked_in_at: checkinTime,
+                secret_code: chosenLetter,
+              };
+            }
+            return item;
+          })
+        );
+
+        // 3. Close Blind Draw modal
+        setBlindDrawState(null);
+
+        // 4. Trigger prominent success popup modal for the Team
+        const memberNames = blindDrawState.teamMembers
+          .map((m) => m.candidate_name)
+          .filter(Boolean)
+          .join(" & ");
+        const chestNumbers = blindDrawState.teamMembers
+          .map((m) => m.chest_number)
+          .filter(Boolean)
+          .join(", ");
+
+        setScannedSuccessData({
+          candidateId: matched.id,
+          name: memberNames || `Team ${teamName}`,
+          chestNumber: chestNumbers || "N/A",
+          teamName: teamName,
+          teamColor: matched.team_color,
+          eventName: currentEvent?.name,
+          venue: currentEvent?.venue,
+          secretCode: chosenLetter,
+          timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
+        });
+
+        showToast(`Verified & Checked In Team "${teamName}" with Code Letter "${chosenLetter}"!`);
+        return;
+      }
+
+      // 1. Write immediately to Supabase database (real-time safe storage)
+      await updateCheckinStatus(matched.id, selectedEventId, "checked_in", reg.id, chosenLetter);
+
+      // 2. Update local state
+      setCandidateList((prev) =>
+        prev.map((item) =>
+          item.candidate_id === matched.id && item.event_id === selectedEventId
+            ? {
+                ...item,
+                checkin_status: "checked_in",
+                checked_in_at: checkinTime,
+                secret_code: chosenLetter,
+              }
+            : item
+        )
+      );
+
+      // 3. Close Blind Draw modal
+      setBlindDrawState(null);
+
+      // 4. Trigger prominent success popup modal
+      setScannedSuccessData({
+        candidateId: matched.id,
+        name: matched.name,
+        chestNumber: matched.chest_number || "N/A",
+        teamName: matched.team_name || "N/A",
+        teamColor: matched.team_color,
+        eventName: currentEvent?.name,
+        venue: currentEvent?.venue,
+        secretCode: chosenLetter,
+        timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
+      });
+
+      showToast(`Verified & Checked In ${matched.name} with Code Letter "${chosenLetter}"!`);
+    }, 1100);
+  };
 
   const handleSimulateScan = async (hash: string) => {
     if (isRosterEffectivelyFinalized) {
       showToast("Attendance for this competition is finalized & locked.");
       return;
     }
-    if (isScanningPausedRef.current) return;
+    if (isScanningPausedRef.current || blindDrawState?.isRevealing) return;
     const trimmed = hash.trim();
     if (!trimmed) return;
 
@@ -416,38 +840,149 @@ export default function InvigilatorPortalPage() {
         return;
       }
 
+      // If Group Event, initiate group blind draw for this candidate's team
+      if (isGroupEvent) {
+        const teamName = (matched.team_name || reg.team_name || "").trim().toLowerCase();
+        const targetGroup = allGroupedRoster.find(
+          (g) => g.teamName.trim().toLowerCase() === teamName
+        );
+        if (targetGroup) {
+          if (targetGroup.isCheckedIn) {
+            showToast(`Team "${targetGroup.teamName}" is ALREADY verified with Code "${targetGroup.secretCode || ""}"!`);
+            return;
+          }
+          if (targetGroup.isAbsent) {
+            showToast(`Team "${targetGroup.teamName}" was marked ABSENT for this competition.`);
+            return;
+          }
+          setScannedHash("");
+          handleStartGroupBlindDraw(targetGroup);
+          return;
+        }
+      }
+
       // Pause scanner immediately to prevent duplicate frame scans
       isScanningPausedRef.current = true;
-      const checkinTime = new Date().toISOString();
 
-      setCandidateList((prev) =>
-        prev.map((item) =>
-          item.candidate_id === matched.id && item.event_id === selectedEventId
-            ? {
-                ...item,
-                checkin_status: "checked_in",
-                checked_in_at: checkinTime,
-              }
-            : item
-        )
-      );
+      // Check if Group Event and teammate in same sub-group already has a code letter
+      const isGroup = currentEvent?.event_type === "Group" || currentEvent?.is_group_event === true;
+      const groupSize = currentEvent?.group_size != null ? Math.max(1, Number(currentEvent.group_size)) : (isGroup ? 2 : 1);
 
-      // Write immediately to Supabase database (real-time safe storage)
-      await updateCheckinStatus(matched.id, selectedEventId, "checked_in", reg.id);
-      setScannedHash("");
-      showToast(`Verified & Checked In ${matched.name} [Chest No: ${matched.chest_number}]!`);
+      let existingGroupCode: string | null = null;
+      if (isGroup && (matched.team_name || reg.team_name)) {
+        const teamName = (matched.team_name || reg.team_name || "").trim().toLowerCase();
+        const teamRegs = candidateList
+          .filter((c) => c.event_id === selectedEventId && (c.team_name || "").toLowerCase().trim() === teamName)
+          .sort((a, b) => {
+            const tA = (a as any).created_at ? new Date((a as any).created_at).getTime() : 0;
+            const tB = (b as any).created_at ? new Date((b as any).created_at).getTime() : 0;
+            if (tA !== tB) return tA - tB;
+            return (a.chest_number || a.id || "").localeCompare(b.chest_number || b.id || "");
+          });
 
-      // Trigger prominent success popup modal
-      setScannedSuccessData({
-        candidateId: matched.id,
-        name: matched.name,
-        chestNumber: matched.chest_number || "N/A",
-        teamName: matched.team_name || "N/A",
-        teamColor: matched.team_color,
-        eventName: currentEvent?.name,
-        venue: currentEvent?.venue,
-        timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
+        const currentIdx = teamRegs.findIndex((r) => r.candidate_id === matched.id || r.id === reg.id);
+        if (currentIdx !== -1) {
+          const subGroupIdx = Math.floor(currentIdx / groupSize);
+          const subGroupMembers = teamRegs.slice(subGroupIdx * groupSize, (subGroupIdx + 1) * groupSize);
+          const memberWithCode = subGroupMembers.find((m) => m.secret_code && m.checkin_status === "checked_in");
+          if (memberWithCode?.secret_code) {
+            existingGroupCode = String(memberWithCode.secret_code).replace(/^Code\s*/i, "").trim();
+          }
+        }
+      }
+
+      // If teammate in the same group already drew a code letter, automatically assign that shared code
+      if (existingGroupCode) {
+        const checkinTime = new Date().toISOString();
+        setCandidateList((prev) =>
+          prev.map((item) =>
+            item.candidate_id === matched.id && item.event_id === selectedEventId
+              ? {
+                  ...item,
+                  checkin_status: "checked_in",
+                  checked_in_at: checkinTime,
+                  secret_code: existingGroupCode!,
+                }
+              : item
+          )
+        );
+
+        await updateCheckinStatus(matched.id, selectedEventId, "checked_in", reg.id, existingGroupCode);
+        setScannedHash("");
+        showToast(`Verified & Checked In ${matched.name} with Team Code "${existingGroupCode}"!`);
+
+        setScannedSuccessData({
+          candidateId: matched.id,
+          name: matched.name,
+          chestNumber: matched.chest_number || "N/A",
+          teamName: matched.team_name || "N/A",
+          teamColor: matched.team_color,
+          eventName: currentEvent?.name,
+          venue: currentEvent?.venue,
+          secretCode: existingGroupCode,
+          timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
+        });
+        return;
+      }
+
+      // Dynamic Available Letters Pool:
+      // Calculate total sub-groups / competitors count N
+      let totalPoolCount = enrolledForEvent.length;
+      if (isGroup && groupSize > 1) {
+        const teamMap = new Map<string, typeof enrolledForEvent>();
+        enrolledForEvent.forEach((c) => {
+          const k = (c.team_name || "Independent").toLowerCase().trim();
+          if (!teamMap.has(k)) teamMap.set(k, []);
+          teamMap.get(k)!.push(c);
+        });
+        let subGroups = 0;
+        teamMap.forEach((m) => {
+          subGroups += Math.ceil(m.length / groupSize);
+        });
+        totalPoolCount = Math.max(subGroups, 1);
+      }
+
+      // Base sequential pool of letters (e.g. 10 candidates = A to J)
+      const basePool = Array.from({ length: totalPoolCount }, (_, i) => getSecretCodeLetter(i));
+
+      // Filter out letters already assigned to verified candidates for this event
+      const usedLetters = new Set<string>();
+      candidateList.forEach((c) => {
+        if (c.event_id === selectedEventId && c.checkin_status === "checked_in" && c.secret_code) {
+          const clean = String(c.secret_code).replace(/^Code\s*/i, "").trim().toUpperCase();
+          if (clean) usedLetters.add(clean);
+        }
       });
+
+      let availableLetters = basePool.filter((letter) => !usedLetters.has(letter.toUpperCase()));
+
+      // Fallback: If pool exhausted, dynamically generate next sequential letter not yet used
+      if (availableLetters.length === 0) {
+        let idx = 0;
+        while (usedLetters.has(getSecretCodeLetter(idx).toUpperCase())) {
+          idx++;
+        }
+        availableLetters = [getSecretCodeLetter(idx)];
+      }
+
+      // Unbiased Fisher-Yates shuffle behind mystery cards
+      const shuffled = [...availableLetters];
+      for (let i = shuffled.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+      }
+
+      // Open interactive Blind Draw modal
+      setBlindDrawState({
+        candidate: matched,
+        registration: reg,
+        cards: shuffled,
+        selectedCardIdx: null,
+        revealedLetter: null,
+        isRevealing: false,
+        isCompleted: false,
+      });
+      setScannedHash("");
     } else {
       showToast(`Invalid QR Pass or no candidate found matching "${trimmed}"!`);
     }
@@ -554,6 +1089,246 @@ export default function InvigilatorPortalPage() {
       {/* Toast Notification */}
       <DarkToast message={toastMessage} />
 
+      {/* Interactive Competitor Blind Draw Modal */}
+      <AnimatePresence>
+        {blindDrawState && (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 backdrop-blur-md p-4 sm:p-6 overflow-y-auto animate-in fade-in duration-200"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="blind-draw-title"
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 15 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 15 }}
+              className="relative w-full max-w-3xl bg-zinc-950/95 border border-zinc-800 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-6 font-sans my-auto"
+            >
+              {/* Top Close / Cancel Button (only enabled when not in revealing state) */}
+              {!blindDrawState.isRevealing && (
+                <button
+                  type="button"
+                  onClick={handleCancelBlindDraw}
+                  className="absolute top-5 right-5 p-2.5 text-zinc-400 hover:text-white rounded-xl bg-zinc-900 border border-zinc-800 hover:border-zinc-700 transition-colors cursor-pointer"
+                  title="Cancel Draw (Esc)"
+                  aria-label="Cancel Draw"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              )}
+
+              {/* Modal Header */}
+              <div className="text-center space-y-2">
+                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-[#86f5f6] text-xs font-mono font-bold uppercase tracking-wider">
+                  <Sparkles className="w-3.5 h-3.5 text-[#86f5f6]" />{" "}
+                  {blindDrawState.isGroup ? "Group Code Draw" : "Competitor Code Draw"}
+                </div>
+                <h2 id="blind-draw-title" className="text-2xl sm:text-3xl font-black text-white tracking-tight">
+                  {blindDrawState.isGroup
+                    ? `Team Draw: Team ${blindDrawState.teamName}`
+                    : "Competitor Draw: Select Your Code"}
+                </h2>
+                <p className="text-base sm:text-lg font-medium text-zinc-300 leading-relaxed max-w-xl mx-auto">
+                  {blindDrawState.isGroup
+                    ? `Tap a mystery card to reveal the assigned code letter for Team ${blindDrawState.teamName}`
+                    : "Tap a mystery card to reveal your assigned code letter"}
+                </p>
+              </div>
+
+              {/* Candidate Info Card */}
+              <div className="p-4 rounded-2xl bg-zinc-900/80 border border-zinc-800 text-xs font-mono">
+                {blindDrawState.isGroup ? (
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between flex-wrap gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="text-zinc-400 font-bold uppercase">GROUP:</span>
+                        <span className="font-black text-white text-base">
+                          Team {blindDrawState.teamName}
+                        </span>
+                      </div>
+                      <span className="px-2.5 py-1 rounded-md bg-zinc-800 text-cyan-400 font-bold text-xs border border-zinc-700">
+                        {blindDrawState.teamMembers?.length || 0} Members
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 flex-wrap pt-2 border-t border-zinc-800/80">
+                      {blindDrawState.teamMembers?.map((m, idx) => (
+                        <span
+                          key={m.id || idx}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-zinc-950 border border-zinc-800 text-zinc-300 text-xs"
+                        >
+                          <span className="font-bold text-white">{m.candidate_name}</span>
+                          <span className="text-cyan-400 font-bold">[{m.chest_number}]</span>
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex items-center justify-between flex-wrap gap-3">
+                    <div className="flex items-center gap-2.5">
+                      <span className="font-bold text-white text-base">
+                        {blindDrawState.candidate.name}
+                      </span>
+                      <span className="px-2.5 py-1 rounded-md bg-zinc-800 text-zinc-200 font-bold text-xs border border-zinc-700">
+                        {blindDrawState.candidate.team_name || blindDrawState.registration.team_name}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-zinc-400 font-bold">CHEST NO:</span>
+                      <span className="font-black text-cyan-400 text-base">
+                        {blindDrawState.candidate.chest_number || blindDrawState.registration.chest_number}
+                      </span>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Cards Grid Container */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-xs font-mono text-zinc-400 px-1">
+                  <span>{blindDrawState.cards.length} Mystery Cards in Shuffle Pool</span>
+                  <span className="text-cyan-400 font-bold">{blindDrawState.selectedCardIdx !== null ? "Card Selected" : "Tap Any Mystery Card"}</span>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3.5 sm:gap-4 max-h-[460px] overflow-y-auto p-2">
+                  {blindDrawState.cards.map((letter, idx) => {
+                    const isSelected = blindDrawState.selectedCardIdx === idx;
+                    const isOtherCardSelected =
+                      blindDrawState.selectedCardIdx !== null && !isSelected;
+
+                    return (
+                      <div
+                        key={idx}
+                        className="h-40 sm:h-48 relative"
+                        style={{ perspective: "1000px" }}
+                      >
+                        <motion.button
+                          type="button"
+                          disabled={blindDrawState.isRevealing}
+                          onClick={() => handleSelectCard(idx)}
+                          whileHover={
+                            !blindDrawState.isRevealing && !isSelected
+                              ? { scale: 1.05, y: -4 }
+                              : undefined
+                          }
+                          whileTap={
+                            !blindDrawState.isRevealing && !isSelected
+                              ? { scale: 0.96 }
+                              : undefined
+                          }
+                          animate={{
+                            rotateY: isSelected ? 180 : 0,
+                            scale: isSelected ? 1.08 : isOtherCardSelected ? 0.92 : 1,
+                            opacity: isOtherCardSelected ? 0.35 : 1,
+                          }}
+                          transition={{ duration: 0.6, ease: "easeOut" }}
+                          className={cn(
+                            "w-full h-full relative rounded-2xl cursor-pointer select-none outline-none focus:outline-none",
+                            blindDrawState.isRevealing && !isSelected && "cursor-not-allowed"
+                          )}
+                          style={{ transformStyle: "preserve-3d" }}
+                        >
+                          {/* Front Face (Mystery Card - visible when unselected) */}
+                          <div
+                            className={cn(
+                              "absolute inset-0 rounded-2xl p-4 flex flex-col justify-between items-center transition-all shadow-xl",
+                              "bg-gradient-to-b from-zinc-900 via-zinc-950 to-zinc-900",
+                              "border-2 border-zinc-700/80 hover:border-cyan-400 hover:shadow-[0_0_20px_rgba(34,211,238,0.25)] group"
+                            )}
+                            style={{ backfaceVisibility: "hidden" }}
+                          >
+                            <div className="w-full flex justify-between items-center text-xs font-mono text-zinc-400 font-bold">
+                              <span className="bg-zinc-800/80 px-2 py-0.5 rounded text-zinc-300">#{idx + 1}</span>
+                              <Sparkles className="w-4 h-4 text-cyan-400/50 group-hover:text-cyan-400 transition-colors" />
+                            </div>
+
+                            <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-zinc-900 border-2 border-zinc-700 group-hover:border-cyan-400 flex items-center justify-center transition-all group-hover:scale-110 shadow-inner">
+                              <span className="text-2xl sm:text-3xl font-mono font-black text-zinc-400 group-hover:text-cyan-400 transition-colors">
+                                ?
+                              </span>
+                            </div>
+
+                            <span className="text-[11px] font-mono uppercase tracking-wider text-zinc-400 group-hover:text-cyan-400 font-bold transition-colors">
+                              Tap to Draw
+                            </span>
+                          </div>
+
+                          {/* Back Face (Revealed Code Letter - visible when flipped) */}
+                          <div
+                            className={cn(
+                              "absolute inset-0 rounded-2xl p-4 flex flex-col justify-between items-center shadow-2xl",
+                              "bg-gradient-to-b from-cyan-950/90 via-zinc-950 to-zinc-900",
+                              "border-2 border-cyan-400 ring-4 ring-cyan-400/20"
+                            )}
+                            style={{
+                              backfaceVisibility: "hidden",
+                              transform: "rotateY(180deg)",
+                            }}
+                          >
+                            <div className="w-full flex justify-between items-center text-xs font-mono text-cyan-400 font-bold">
+                              <span>CODE</span>
+                              <Check className="w-4 h-4 text-emerald-400" />
+                            </div>
+
+                            <div className="flex flex-col items-center justify-center my-auto">
+                              <span className="text-6xl sm:text-7xl font-black text-cyan-400 font-mono tracking-tighter drop-shadow-[0_0_30px_rgba(34,211,238,0.6)]">
+                                {letter}
+                              </span>
+                              <span className="text-[10px] font-mono font-black text-emerald-400 uppercase tracking-widest mt-1 bg-emerald-950/80 px-2.5 py-0.5 rounded-full border border-emerald-500/40">
+                                ASSIGNED
+                              </span>
+                            </div>
+
+                            <span className="text-[10px] font-mono text-zinc-500">
+                              Card #{idx + 1}
+                            </span>
+                          </div>
+                        </motion.button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Status / Suspense Banner */}
+              {blindDrawState.isRevealing ? (
+                <div className="p-4 rounded-2xl bg-cyan-950/40 border border-cyan-400/50 flex items-center gap-3.5 animate-in fade-in duration-300">
+                  <LoadingSpinner size="md" />
+                  <div className="text-left font-mono">
+                    <p className="text-sm font-black text-cyan-400 uppercase tracking-wider">
+                      Assigned Code Letter:{" "}
+                      <span className="text-2xl font-black text-white px-2 py-0.5 bg-cyan-500/20 rounded border border-cyan-400/40 ml-1">
+                        {blindDrawState.revealedLetter}
+                      </span>
+                      {blindDrawState.isGroup && (
+                        <span className="ml-2 text-xs text-zinc-300 font-normal">
+                          for Team {blindDrawState.teamName}
+                        </span>
+                      )}
+                    </p>
+                    <p className="text-xs text-zinc-400 mt-0.5">
+                      Synchronizing with Judge scoring panel & recording gate pass...
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex items-center justify-between pt-1">
+                  <button
+                    type="button"
+                    onClick={handleCancelBlindDraw}
+                    className="px-4 py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-400 hover:text-zinc-200 text-xs font-mono font-bold transition-all cursor-pointer"
+                  >
+                    Cancel / Re-scan
+                  </button>
+                  <span className="text-xs text-zinc-400 font-mono">
+                    Selection is final once tapped
+                  </span>
+                </div>
+              )}
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
       {/* Full-Screen Verified Attendance Success Modal */}
       {scannedSuccessData && (
         <div
@@ -601,6 +1376,13 @@ export default function InvigilatorPortalPage() {
                   <span className="text-xs font-mono text-emerald-400/70 mr-1.5">CHEST:</span>
                   {scannedSuccessData.chestNumber}
                 </div>
+
+                {scannedSuccessData.secretCode && (
+                  <div className="px-4 py-2 rounded-2xl bg-[#86f5f6]/15 border border-[#86f5f6]/50 font-mono text-lg sm:text-xl font-black text-[#86f5f6]">
+                    <span className="text-xs font-mono text-[#86f5f6]/70 mr-1.5">CODE LETTER:</span>
+                    {scannedSuccessData.secretCode}
+                  </div>
+                )}
 
                 <div className="px-3.5 py-2 rounded-xl bg-zinc-900 border border-zinc-700 font-mono text-xs sm:text-sm font-bold text-zinc-200">
                   {scannedSuccessData.teamName}
@@ -673,11 +1455,11 @@ export default function InvigilatorPortalPage() {
                   <span>Candidates to be Marked Absent ({pendingCount})</span>
                 </div>
                 <div className="max-h-48 overflow-y-auto space-y-1.5 p-2 bg-zinc-900/60 rounded-xl border border-zinc-800/80">
-                  {pendingCandidates.map((c) => {
+                  {pendingCandidates.map((c, idx) => {
                     const cand = allCandidates.find((ac) => ac.id === c.candidate_id);
                     return (
                       <div
-                        key={c.id}
+                        key={c.id || `${c.candidate_id || "cand"}-${idx}`}
                         className="flex items-center justify-between px-3 py-2 rounded-lg bg-black/60 border border-zinc-800 text-xs font-mono"
                       >
                         <div className="truncate mr-2">
@@ -992,7 +1774,9 @@ export default function InvigilatorPortalPage() {
                   <UserCheck className="w-5 h-5 text-[#86f5f6]" /> Candidate Roster
                 </h3>
                 <p className="text-xs text-zinc-400 font-mono mt-0.5">
-                  Live verification tracking ({verifiedCount} of {enrolledForEvent.length} verified)
+                  {isGroupEvent
+                    ? `Live verification tracking (${groupVerifiedCount} of ${groupTotalCount} teams verified • ${verifiedCount} of ${enrolledForEvent.length} candidates)`
+                    : `Live verification tracking (${verifiedCount} of ${enrolledForEvent.length} verified)`}
                 </p>
               </div>
 
@@ -1018,7 +1802,7 @@ export default function InvigilatorPortalPage() {
               <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
-                placeholder="Filter roster by candidate name, chest no, or team..."
+                placeholder={isGroupEvent ? "Filter roster by team name, member name, or chest no..." : "Filter roster by candidate name, chest no, or team..."}
                 value={rosterSearchQuery}
                 onChange={(e) => setRosterSearchQuery(e.target.value)}
                 className="w-full bg-zinc-950 border border-zinc-800 text-white text-xs rounded-xl pl-9 pr-8 py-2 focus:outline-none focus:border-[#86f5f6]/50 font-mono placeholder:text-zinc-600 transition-colors"
@@ -1034,81 +1818,202 @@ export default function InvigilatorPortalPage() {
             </div>
 
             <div className="space-y-2.5 max-h-[520px] overflow-y-auto pr-1">
-              {filteredRoster.length === 0 ? (
-                <div className="p-8 text-center text-xs text-zinc-500 font-mono bg-zinc-950/40 rounded-xl border border-dashed border-zinc-800">
-                  {rosterSearchQuery
-                    ? `No candidates match "${rosterSearchQuery}"`
-                    : "No candidates enrolled in this competition."}
-                </div>
-              ) : (
-                filteredRoster.map((ec) => {
-                  const cand = allCandidates.find((c) => c.id === ec.candidate_id);
-                  const isCheckedIn = ec.checkin_status === "checked_in";
-                  const isAbsent =
-                    ec.checkin_status === "absent" ||
-                    ec.status === "ABSENT" ||
-                    (isRosterEffectivelyFinalized && !isCheckedIn);
+              {isGroupEvent ? (
+                groupedRoster.length === 0 ? (
+                  <div className="p-8 text-center text-xs text-zinc-500 font-mono bg-zinc-950/40 rounded-xl border border-dashed border-zinc-800">
+                    {rosterSearchQuery
+                      ? `No teams match "${rosterSearchQuery}"`
+                      : "No teams enrolled in this group competition."}
+                  </div>
+                ) : (
+                  groupedRoster.map((group) => {
+                    const isCheckedIn = group.isCheckedIn;
+                    const isAbsent = group.isAbsent;
 
-                  return (
-                    <div
-                      key={ec.id}
-                      className={cn(
-                        "p-3.5 sm:p-4 rounded-xl border transition-all flex items-center justify-between gap-4",
-                        isCheckedIn
-                          ? "bg-emerald-950/15 border-emerald-500/30"
-                          : isAbsent
-                          ? "bg-rose-950/20 border-rose-500/30"
-                          : "bg-zinc-950/80 border-zinc-800/80 hover:border-zinc-700"
-                      )}
-                    >
-                      <div className="space-y-1 min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="font-bold text-white text-sm truncate">
-                            {cand?.name || ec.candidate_name}
-                          </span>
-                          {ec.secret_code && (
-                            <span 
-                              className="px-2 py-0.5 rounded text-[10px] font-mono font-extrabold bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/30"
-                              title="Code Letter"
-                            >
-                              Code {ec.secret_code.replace(/^Code\s*/i, "").trim()}
-                            </span>
-                          )}
-                          <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-zinc-900 text-zinc-300 border border-zinc-800">
-                            {cand?.team_name || ec.team_name}
-                          </span>
-                        </div>
-                        <div className="text-xs text-zinc-400 font-mono flex items-center gap-3 flex-wrap">
-                          <span>
-                            Chest No: <strong className="text-white font-mono">{cand?.chest_number || ec.chest_number}</strong>
-                          </span>
-                          {isCheckedIn && ec.checked_in_at && (
-                            <span className="text-emerald-400/80 text-[11px]">
-                              Verified at {new Date(ec.checked_in_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-
-                      {/* Strict Read-Only Status Indicator */}
-                      <div className="shrink-0">
-                        {isCheckedIn ? (
-                          <span className="inline-flex items-center gap-1.5 text-xs font-mono font-bold px-3 py-1.5 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
-                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> Verified
-                          </span>
-                        ) : isAbsent ? (
-                          <span className="inline-flex items-center gap-1.5 text-xs font-mono font-bold px-3 py-1.5 rounded-lg bg-rose-500/10 text-rose-400 border border-rose-500/30">
-                            <UserX className="w-3.5 h-3.5 text-rose-400" /> Absent
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1.5 text-xs font-mono font-medium px-3 py-1.5 rounded-lg bg-zinc-900 text-zinc-400 border border-zinc-800">
-                            <Clock className="w-3.5 h-3.5 text-zinc-500" /> Pending
-                          </span>
+                    return (
+                      <div
+                        key={group.teamName}
+                        className={cn(
+                          "p-4 sm:p-5 rounded-2xl border transition-all space-y-3.5 shadow-sm",
+                          isCheckedIn
+                            ? "bg-emerald-950/15 border-emerald-500/30"
+                            : isAbsent
+                            ? "bg-rose-950/20 border-rose-500/30"
+                            : "bg-zinc-950/80 border-zinc-800/80 hover:border-zinc-700"
                         )}
+                      >
+                        {/* Group Header: Team Name, Member Count, Code Letter Badge & Action Button */}
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-zinc-800/60">
+                          <div className="flex items-center gap-2.5 flex-wrap">
+                            <div className="flex items-center gap-2">
+                              <div
+                                className="w-2.5 h-2.5 rounded-full"
+                                style={{ backgroundColor: group.teamColor || "#86f5f6" }}
+                              />
+                              <h4 className="font-black text-white text-base tracking-tight">
+                                Team {group.teamName}
+                              </h4>
+                            </div>
+                            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-zinc-900 text-zinc-300 border border-zinc-800">
+                              {group.members.length} {group.members.length === 1 ? "Member" : "Members"}
+                            </span>
+                            {isCheckedIn && group.secretCode && (
+                              <span
+                                className="px-2.5 py-0.5 rounded-lg text-xs font-mono font-black bg-[#86f5f6]/15 text-[#86f5f6] border border-[#86f5f6]/40 shadow-sm"
+                                title="Assigned Code Letter"
+                              >
+                                Code {group.secretCode.replace(/^Code\s*/i, "").trim()}
+                              </span>
+                            )}
+                          </div>
+
+                          {/* Right Side Action / Status */}
+                          <div className="shrink-0 flex items-center gap-2">
+                            {isCheckedIn ? (
+                              <div className="flex items-center gap-2">
+                                {group.checkedInAt && (
+                                  <span className="text-emerald-400/80 text-[11px] font-mono hidden sm:inline">
+                                    Verified at {new Date(group.checkedInAt).toLocaleTimeString([], {
+                                      hour: "2-digit",
+                                      minute: "2-digit",
+                                    })}
+                                  </span>
+                                )}
+                                <span className="inline-flex items-center gap-1.5 text-xs font-mono font-bold px-3 py-1.5 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
+                                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> Verified
+                                </span>
+                              </div>
+                            ) : isAbsent ? (
+                              <span className="inline-flex items-center gap-1.5 text-xs font-mono font-bold px-3 py-1.5 rounded-lg bg-rose-500/10 text-rose-400 border border-rose-500/30">
+                                <UserX className="w-3.5 h-3.5 text-rose-400" /> Absent
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={isRosterEffectivelyFinalized}
+                                onClick={() => handleStartGroupBlindDraw(group)}
+                                className="inline-flex items-center gap-2 text-xs font-mono font-black px-4 py-2 rounded-xl bg-zinc-900 hover:bg-[#86f5f6]/15 text-zinc-200 hover:text-[#86f5f6] border border-zinc-700 hover:border-[#86f5f6]/60 transition-all cursor-pointer group/btn disabled:opacity-50 disabled:cursor-not-allowed shadow-md hover:shadow-[#86f5f6]/10 active:scale-95"
+                                title={`Start Gate Check-in & Blind Draw for Team ${group.teamName}`}
+                              >
+                                <Sparkles className="w-3.5 h-3.5 text-[#86f5f6] group-hover/btn:rotate-12 transition-transform" />
+                                <span>Check-In / Draw</span>
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Members List inside Team Box */}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          {group.members.map((m: any, mIdx: number) => (
+                            <div
+                              key={m.registration.id || mIdx}
+                              className="flex items-center justify-between p-2.5 rounded-xl bg-zinc-900/60 border border-zinc-800/80 text-xs font-mono"
+                            >
+                              <div className="flex items-center gap-2 truncate mr-2">
+                                <span className="w-5 h-5 rounded-full bg-zinc-800 text-zinc-400 text-[10px] font-bold flex items-center justify-center shrink-0">
+                                  {mIdx + 1}
+                                </span>
+                                <span className="font-bold text-zinc-200 truncate" title={m.name}>
+                                  {m.name}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                <span className="text-zinc-500 text-[10px]">CHEST:</span>
+                                <span className="font-black text-cyan-400 text-xs bg-zinc-950 px-2 py-0.5 rounded border border-zinc-800">
+                                  {m.chestNumber}
+                                </span>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
                       </div>
-                    </div>
-                  );
-                })
+                    );
+                  })
+                )
+              ) : (
+                filteredRoster.length === 0 ? (
+                  <div className="p-8 text-center text-xs text-zinc-500 font-mono bg-zinc-950/40 rounded-xl border border-dashed border-zinc-800">
+                    {rosterSearchQuery
+                      ? `No candidates match "${rosterSearchQuery}"`
+                      : "No candidates enrolled in this competition."}
+                  </div>
+                ) : (
+                  filteredRoster.map((ec, idx) => {
+                    const cand = allCandidates.find((c) => c.id === ec.candidate_id);
+                    const isCheckedIn = ec.checkin_status === "checked_in";
+                    const isAbsent =
+                      ec.checkin_status === "absent" ||
+                      ec.status === "ABSENT" ||
+                      (isRosterEffectivelyFinalized && !isCheckedIn);
+
+                    return (
+                      <div
+                        key={ec.id ? `${ec.id}` : `${ec.candidate_id || "cand"}-${idx}`}
+                        className={cn(
+                          "p-3.5 sm:p-4 rounded-xl border transition-all flex items-center justify-between gap-4",
+                          isCheckedIn
+                            ? "bg-emerald-950/15 border-emerald-500/30"
+                            : isAbsent
+                            ? "bg-rose-950/20 border-rose-500/30"
+                            : "bg-zinc-950/80 border-zinc-800/80 hover:border-zinc-700"
+                        )}
+                      >
+                        <div className="space-y-1 min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-bold text-white text-sm truncate">
+                              {cand?.name || ec.candidate_name}
+                            </span>
+                            {isCheckedIn && ec.secret_code && (
+                              <span 
+                                className="px-2 py-0.5 rounded text-[10px] font-mono font-extrabold bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/30"
+                                title="Assigned Code Letter"
+                              >
+                                Code {ec.secret_code.replace(/^Code\s*/i, "").trim()}
+                              </span>
+                            )}
+                            <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-zinc-900 text-zinc-300 border border-zinc-800">
+                              {cand?.team_name || ec.team_name}
+                            </span>
+                          </div>
+                          <div className="text-xs text-zinc-400 font-mono flex items-center gap-3 flex-wrap">
+                            <span>
+                              Chest No: <strong className="text-white font-mono">{cand?.chest_number || ec.chest_number}</strong>
+                            </span>
+                            {isCheckedIn && ec.checked_in_at && (
+                              <span className="text-emerald-400/80 text-[11px]">
+                                Verified at {new Date(ec.checked_in_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Strict Read-Only Status Indicator */}
+                        <div className="shrink-0">
+                          {isCheckedIn ? (
+                            <span className="inline-flex items-center gap-1.5 text-xs font-mono font-bold px-3 py-1.5 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
+                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> Verified
+                            </span>
+                          ) : isAbsent ? (
+                            <span className="inline-flex items-center gap-1.5 text-xs font-mono font-bold px-3 py-1.5 rounded-lg bg-rose-500/10 text-rose-400 border border-rose-500/30">
+                              <UserX className="w-3.5 h-3.5 text-rose-400" /> Absent
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={isRosterEffectivelyFinalized}
+                              onClick={() => handleSimulateScan(cand?.chest_number || ec.chest_number || ec.candidate_id)}
+                              className="inline-flex items-center gap-1.5 text-xs font-mono font-bold px-3 py-1.5 rounded-lg bg-zinc-900 hover:bg-[#86f5f6]/15 text-zinc-300 hover:text-[#86f5f6] border border-zinc-800 hover:border-[#86f5f6]/50 transition-all cursor-pointer group/btn disabled:opacity-50 disabled:cursor-not-allowed"
+                              title="Start Gate Check-in & Blind Draw"
+                            >
+                              <Sparkles className="w-3.5 h-3.5 text-[#86f5f6] group-hover/btn:rotate-12 transition-transform" />
+                              <span>Check-In / Draw</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })
+                )
               )}
             </div>
 
@@ -1120,13 +2025,19 @@ export default function InvigilatorPortalPage() {
                   <span>Attendance Finalized & Locked (Read-Only Mode)</span>
                 </div>
                 <span className="text-zinc-400 font-mono">
-                  {verifiedCount} Verified • {absentCount} Absent
+                  {isGroupEvent
+                    ? `${groupVerifiedCount} Teams Verified • ${groupAbsentCount} Absent`
+                    : `${verifiedCount} Verified • ${absentCount} Absent`}
                 </span>
               </div>
-            ) : enrolledForEvent.length > 0 ? (
+            ) : (isGroupEvent ? allGroupedRoster.length > 0 : enrolledForEvent.length > 0) ? (
               <div className="pt-3 border-t border-zinc-800/80 flex flex-col sm:flex-row items-center justify-between gap-3">
                 <span className="text-xs text-zinc-400 font-mono">
-                  {pendingCount === 0
+                  {isGroupEvent
+                    ? groupPendingCount === 0
+                      ? "All enrolled teams are verified!"
+                      : `${groupPendingCount} team${groupPendingCount === 1 ? "" : "s"} (${pendingCount} candidate${pendingCount === 1 ? "" : "s"}) awaiting verification.`
+                    : pendingCount === 0
                     ? "All enrolled candidates are verified!"
                     : `${pendingCount} candidate${pendingCount === 1 ? "" : "s"} awaiting verification.`}
                 </span>
@@ -1135,7 +2046,7 @@ export default function InvigilatorPortalPage() {
                   className="w-full sm:w-auto px-4 py-2 rounded-xl text-xs font-extrabold font-mono transition-all cursor-pointer bg-gradient-to-r from-amber-500 to-rose-500 hover:from-amber-400 hover:to-rose-400 text-black shadow-md flex items-center justify-center gap-2 active:scale-95"
                 >
                   <ShieldCheck className="w-4 h-4 text-black" />
-                  Finalize Attendance ({pendingCount} Absent)
+                  Finalize Attendance ({isGroupEvent ? `${groupPendingCount} Teams / ${pendingCount} Absent` : `${pendingCount} Absent`})
                 </button>
               </div>
             ) : null}

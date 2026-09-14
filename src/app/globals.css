@@ -346,6 +346,16 @@ body {
   animation: ndc-core-pulse 1.5s ease-in-out infinite;
 }
 
+
+
+@media (min-width: 768px) {
+  .hero-container {
+    display: flex;
+    justify-content: space-between;
+    gap: 40px;
+  }
+}
+
 /* Print optimization for official certificates and gate passes */
 @media print {
   body {

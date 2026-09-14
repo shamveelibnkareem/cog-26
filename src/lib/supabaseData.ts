@@ -5,6 +5,9 @@ import {
   fetchPortalLockStatusServerAction,
   saveLastPublishedTelemetryAction,
   fetchLastPublishedTelemetryAction,
+  updateCheckinStatusServerAction,
+  batchUpdateGroupCheckinStatusServerAction,
+  finalizeEventAttendanceServerAction,
 } from "@/app/actions/adminActions";
 import {
   Team,
@@ -18,18 +21,36 @@ import {
 import { calculateCandidateResult } from "@/lib/resultsScoring";
 import { calculateTeamTotalsFromCandidates } from "@/lib/pointCalculator";
 
+let anonNativeClient: any = null;
+
+export function createPublicAnonClient(): any {
+  if (!anonNativeClient) {
+    const url = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://vsoeijxwqqiilhiwsgdf.supabase.co";
+    const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "sb_publishable_S8SqrnwrIgJa-EheFs6UmA_cdf1Ec8C";
+    anonNativeClient = createClientNative(url, key, {
+      auth: {
+        persistSession: false,
+        autoRefreshToken: false,
+        detectSessionInUrl: false,
+      },
+    });
+  }
+  return anonNativeClient;
+}
+
 export function createClient(): any {
-  if (typeof window === "undefined" && process.env.SUPABASE_SERVICE_ROLE_KEY) {
-    return createClientNative(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.SUPABASE_SERVICE_ROLE_KEY,
-      {
-        auth: {
-          persistSession: false,
-          autoRefreshToken: false,
-        },
-      }
-    );
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://vsoeijxwqqiilhiwsgdf.supabase.co";
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "sb_publishable_S8SqrnwrIgJa-EheFs6UmA_cdf1Ec8C";
+
+  if (typeof window === "undefined") {
+    const keyToUse = serviceKey || anonKey;
+    return createClientNative(url, keyToUse, {
+      auth: {
+        persistSession: false,
+        autoRefreshToken: false,
+      },
+    });
   }
   return createBrowserSupabaseClient();
 }
@@ -237,12 +258,33 @@ export function generateCodeLetters<T extends Partial<EventCandidate>>(
     const shuffledPool = shuffleArrayWithSeed(pool, eventSeed);
 
     // 3. Map sorted candidates to shuffled code letters
+    // First, identify any candidates who already have a secret_code (e.g. from blind draw check-in)
+    const assignedCodes = new Set<string>();
+    sorted.forEach((cand) => {
+      if (cand.secret_code) {
+        const clean = String(cand.secret_code).replace(/^Code\s*/i, "").trim();
+        if (clean) assignedCodes.add(clean);
+      }
+    });
+
+    // Determine unassigned letters from the shuffled pool
+    const remainingPool = shuffledPool.filter((code) => !assignedCodes.has(code));
+    let poolIdx = 0;
+
     const resultMap = new Map<string, T>();
     sorted.forEach((cand, idx) => {
       const key = cand.id || cand.candidate_id || (cand.chest_number ? `${cand.chest_number}_${cand.event_id}` : Math.random().toString());
+      let finalCode = cand.secret_code ? String(cand.secret_code).replace(/^Code\s*/i, "").trim() : undefined;
+      if (!finalCode) {
+        if (poolIdx < remainingPool.length) {
+          finalCode = remainingPool[poolIdx++];
+        } else {
+          finalCode = shuffledPool[idx];
+        }
+      }
       resultMap.set(key, {
         ...cand,
-        secret_code: shuffledPool[idx],
+        secret_code: finalCode,
       });
     });
 
@@ -322,10 +364,32 @@ export function generateCodeLetters<T extends Partial<EventCandidate>>(
   const shuffledPool = shuffleArrayWithSeed(pool, eventSeed);
 
   // 6. Assign shuffled Code Letter to each sub-group (all members of the sub-group share the same code)
+  // First, identify any sub-groups that already have an assigned code letter
+  const assignedGroupCodes = new Set<string>();
+  allSubGroups.forEach((subGroup) => {
+    const existing = subGroup.candidates.find((c) => c.secret_code)?.secret_code;
+    if (existing) {
+      const clean = String(existing).replace(/^Code\s*/i, "").trim();
+      if (clean) assignedGroupCodes.add(clean);
+    }
+  });
+
+  const remainingGroupPool = shuffledPool.filter((code) => !assignedGroupCodes.has(code));
+  let groupPoolIdx = 0;
+
   const resultMap = new Map<string, T>();
 
   allSubGroups.forEach((subGroup, subGroupIdx) => {
-    const assignedCode = shuffledPool[subGroupIdx];
+    const existing = subGroup.candidates.find((c) => c.secret_code)?.secret_code;
+    let assignedCode = existing ? String(existing).replace(/^Code\s*/i, "").trim() : undefined;
+    if (!assignedCode) {
+      if (groupPoolIdx < remainingGroupPool.length) {
+        assignedCode = remainingGroupPool[groupPoolIdx++];
+      } else {
+        assignedCode = shuffledPool[subGroupIdx];
+      }
+    }
+
     subGroup.candidates.forEach((cand) => {
       const key = cand.id || cand.candidate_id || (cand.chest_number ? `${cand.chest_number}_${cand.event_id}` : Math.random().toString());
       resultMap.set(key, {
@@ -454,13 +518,13 @@ export async function fetchRegistrations(): Promise<EventCandidate[]> {
   }
 
   try {
-    const supabase = createClient();
+    let supabase = createClient();
 
     let candsRes: any = null;
     let settingsRes: any = null;
     let lastFetchError: any = null;
 
-    // Retry up to 3 times with exponential backoff for resilience against transient browser throttling or network blips
+    // Retry up to 3 times with exponential backoff and JWT skew recovery
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
         const [cRes, sRes] = await Promise.all([
@@ -480,9 +544,25 @@ export async function fetchRegistrations(): Promise<EventCandidate[]> {
           lastFetchError = null;
           break;
         }
+
         lastFetchError = cRes.error || new Error("No registration data returned");
+
+        // Check if error is due to clock skew or JWT validation ("JWT issued at future")
+        const errMsg = String(lastFetchError?.message || "").toLowerCase();
+        if (errMsg.includes("future") || errMsg.includes("jwt") || lastFetchError?.code === "PGRST303" || lastFetchError?.code === "PGRST301") {
+          // Switch to pure unauthenticated anonymous client that has no skewed session token
+          supabase = createPublicAnonClient();
+          await new Promise((resolve) => setTimeout(resolve, 600));
+          continue;
+        }
       } catch (err: any) {
         lastFetchError = err;
+        const errMsg = String(err?.message || "").toLowerCase();
+        if (errMsg.includes("future") || errMsg.includes("jwt")) {
+          supabase = createPublicAnonClient();
+          await new Promise((resolve) => setTimeout(resolve, 600));
+          continue;
+        }
       }
 
       if (attempt < 2) {
@@ -494,9 +574,12 @@ export async function fetchRegistrations(): Promise<EventCandidate[]> {
     const error = lastFetchError;
 
     if (error || !data) {
+      const errMsg = String(error?.message || "");
+      const isSkew = errMsg.toLowerCase().includes("future") || errMsg.toLowerCase().includes("jwt");
+
       if (cachedRegistrations.length > 0) {
         console.warn(
-          "[fetchRegistrations] Network/fetch issue, returning cached registrations fallback:",
+          `[fetchRegistrations] ${isSkew ? "JWT clock skew" : "Network/fetch"} issue, returning cached registrations fallback:`,
           error?.message || (typeof error === "object" ? JSON.stringify(error) : String(error))
         );
         return cachedRegistrations;
@@ -516,10 +599,17 @@ export async function fetchRegistrations(): Promise<EventCandidate[]> {
       }
 
       if (error) {
-        console.error(
-          "Error fetching registrations:",
-          error?.message || (typeof error === "object" ? JSON.stringify(error) : String(error))
-        );
+        if (isSkew) {
+          console.warn(
+            "[fetchRegistrations] Clock skew detected (JWT issued at future). Using fallback data while clock syncs:",
+            error?.message
+          );
+        } else {
+          console.error(
+            "Error fetching registrations:",
+            error?.message || (typeof error === "object" ? JSON.stringify(error) : String(error))
+          );
+        }
       }
       return INITIAL_SEED_REGISTRATIONS && INITIAL_SEED_REGISTRATIONS.length > 0
         ? INITIAL_SEED_REGISTRATIONS
@@ -666,12 +756,19 @@ export async function fetchRegistrations(): Promise<EventCandidate[]> {
     });
 
     const processedRegs: EventCandidate[] = [];
+    const seenRegIds = new Set<string>();
     const updatesToPersist: { id: string; secret_code: string }[] = [];
 
     regsByEvent.forEach((eventCands, evtId) => {
       const evt = eventMap.get(evtId) || { id: evtId };
       const withCodes = generateCodeLetters(eventCands, evt);
-      processedRegs.push(...withCodes);
+      withCodes.forEach((wc) => {
+        if (wc.id) {
+          if (seenRegIds.has(wc.id)) return;
+          seenRegIds.add(wc.id);
+        }
+        processedRegs.push(wc);
+      });
 
       // Collect candidates whose persistent DB secret_code is unassigned or differs from shuffled code
       withCodes.forEach((wc) => {
@@ -771,9 +868,40 @@ export async function fetchTeams(): Promise<Team[]> {
   if (!isSupabaseConfigured()) return INITIAL_SEED_TEAMS;
 
   try {
-    const supabase = createClient();
+    let supabaseClient = createClient();
 
-    const { data, error } = await supabase.from("teams").select("*");
+    let data: any = null;
+    let error: any = null;
+
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const res = await supabaseClient.from("teams").select("*");
+        if (!res.error && res.data && res.data.length > 0) {
+          data = res.data;
+          error = null;
+          break;
+        }
+        error = res.error;
+        const errMsg = String(res.error?.message || "").toLowerCase();
+        if (errMsg.includes("future") || errMsg.includes("jwt") || res.error?.code === "PGRST303") {
+          supabaseClient = createPublicAnonClient();
+          await new Promise((resolve) => setTimeout(resolve, 600));
+          continue;
+        }
+      } catch (err: any) {
+        error = err;
+        const errMsg = String(err?.message || "").toLowerCase();
+        if (errMsg.includes("future") || errMsg.includes("jwt")) {
+          supabaseClient = createPublicAnonClient();
+          await new Promise((resolve) => setTimeout(resolve, 600));
+          continue;
+        }
+      }
+      if (attempt < 2) {
+        await new Promise((resolve) => setTimeout(resolve, 250 * Math.pow(2, attempt)));
+      }
+    }
+
     if (error || !data || data.length === 0) {
       if (cachedTeams.length > 0) return cachedTeams;
       return INITIAL_SEED_TEAMS;
@@ -853,18 +981,50 @@ export async function fetchEvents(): Promise<CompetitionEvent[]> {
   }
 
   try {
-    const supabase = createClient();
+    let supabase = createClient();
+    let eventsRes: any = null;
+    let candsRes: any = null;
+    let settingsRes: any = null;
 
-    const [eventsRes, candsRes, settingsRes] = await Promise.all([
-      supabase.from("events").select("*"),
-      supabase.from("event_candidates").select("event_id"),
-      supabase
-        .from("system_settings")
-        .select("setting_key, setting_value")
-        .or("setting_key.ilike.judge_status_%,setting_key.ilike.locked_judges_%,setting_key.ilike.event_schedule_%"),
-    ]);
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const [eRes, cRes, sRes] = await Promise.all([
+          supabase.from("events").select("*"),
+          supabase.from("event_candidates").select("event_id"),
+          supabase
+            .from("system_settings")
+            .select("setting_key, setting_value")
+            .or("setting_key.ilike.judge_status_%,setting_key.ilike.locked_judges_%,setting_key.ilike.event_schedule_%"),
+        ]);
 
-    if (eventsRes.error || !eventsRes.data || eventsRes.data.length === 0) {
+        if (!eRes.error && eRes.data && eRes.data.length > 0) {
+          eventsRes = eRes;
+          candsRes = cRes;
+          settingsRes = sRes;
+          break;
+        }
+
+        const errMsg = String(eRes.error?.message || "").toLowerCase();
+        if (errMsg.includes("future") || errMsg.includes("jwt") || eRes.error?.code === "PGRST303") {
+          supabase = createPublicAnonClient();
+          await new Promise((resolve) => setTimeout(resolve, 600));
+          continue;
+        }
+      } catch (err: any) {
+        const errMsg = String(err?.message || "").toLowerCase();
+        if (errMsg.includes("future") || errMsg.includes("jwt")) {
+          supabase = createPublicAnonClient();
+          await new Promise((resolve) => setTimeout(resolve, 600));
+          continue;
+        }
+      }
+
+      if (attempt < 2) {
+        await new Promise((resolve) => setTimeout(resolve, 250 * Math.pow(2, attempt)));
+      }
+    }
+
+    if (!eventsRes || eventsRes.error || !eventsRes.data || eventsRes.data.length === 0) {
       if (cachedEvents.length > 0) return cachedEvents;
       return INITIAL_SEED_EVENTS;
     }
@@ -945,6 +1105,12 @@ export async function fetchEvents(): Promise<CompetitionEvent[]> {
         publication_status: e.publication_status,
         locked_judges: locks,
         judge_status: jStatus,
+        j1_remarks: e.j1_remarks || jStatus["1"]?.remarks || null,
+        j2_remarks: e.j2_remarks || jStatus["2"]?.remarks || null,
+        j3_remarks: e.j3_remarks || jStatus["3"]?.remarks || null,
+        judge_1_remarks: e.judge_1_remarks || e.j1_remarks || jStatus["1"]?.remarks || null,
+        judge_2_remarks: e.judge_2_remarks || e.j2_remarks || jStatus["2"]?.remarks || null,
+        judge_3_remarks: e.judge_3_remarks || e.j3_remarks || jStatus["3"]?.remarks || null,
       };
     });
 
@@ -1657,13 +1823,32 @@ export async function updateEventStatus(eventId: string, status: 'pending' | 'li
 export async function updateCheckinStatus(
   candidateId: string,
   eventId: string,
-  status: 'checked_in' | 'pending' = 'checked_in',
-  registrationId?: string
+  status: 'checked_in' | 'pending' | 'absent' = 'checked_in',
+  registrationId?: string,
+  assignedCodeLetter?: string
 ): Promise<boolean> {
   if (!isSupabaseConfigured()) return true;
 
+  // 1. Primary path: Server Action using Service Role Key (bypasses RLS and client clock skew)
   try {
-    const supabase = createClient();
+    const sActionRes = await updateCheckinStatusServerAction(
+      candidateId,
+      eventId,
+      status,
+      registrationId,
+      assignedCodeLetter
+    );
+    if (sActionRes.success) {
+      return true;
+    }
+    console.warn("[updateCheckinStatus] Server Action warning, attempting direct client fallback:", sActionRes.error);
+  } catch (saErr: any) {
+    console.warn("[updateCheckinStatus] Server Action call error, attempting direct client fallback:", saErr?.message || saErr);
+  }
+
+  // 2. Resilient Client Fallback with clock skew recovery
+  try {
+    let supabase = createClient();
 
     // Query candidate details to check existing team_name and secret_code
     let query = supabase
@@ -1677,10 +1862,24 @@ export async function updateCheckinStatus(
       query = query.eq("candidate_id", candidateId);
     }
 
-    const { data: currentReg } = await query.maybeSingle();
+    let { data: currentReg, error: fetchErr } = await query.maybeSingle();
 
-    let secretCode = currentReg?.secret_code ? String(currentReg.secret_code).replace(/^Code\s*/i, "").trim() : undefined;
-    if (status === "checked_in" && currentReg) {
+    if (fetchErr) {
+      const errMsg = String(fetchErr?.message || "").toLowerCase();
+      if (errMsg.includes("future") || errMsg.includes("jwt") || fetchErr?.code === "PGRST303") {
+        supabase = createPublicAnonClient();
+        const retryRes = await query.maybeSingle();
+        currentReg = retryRes.data;
+      }
+    }
+
+    let secretCode = assignedCodeLetter && assignedCodeLetter.trim()
+      ? assignedCodeLetter.replace(/^Code\s*/i, "").trim()
+      : currentReg?.secret_code
+      ? String(currentReg.secret_code).replace(/^Code\s*/i, "").trim()
+      : undefined;
+
+    if (status === "checked_in" && currentReg && !secretCode) {
       secretCode = await getOrAssignSecretCode(supabase, eventId, currentReg.team_name, currentReg.secret_code);
     }
     if (secretCode) {
@@ -1707,53 +1906,207 @@ export async function updateCheckinStatus(
       updateQuery = updateQuery.eq("candidate_id", candidateId);
     }
 
-    const { error } = await updateQuery;
+    let { error } = await updateQuery;
+
+    // Retry with pure unauthenticated client if clock skew occurred
+    if (error) {
+      const errMsg = String(error?.message || "").toLowerCase();
+      if (errMsg.includes("future") || errMsg.includes("jwt") || error?.code === "PGRST303") {
+        const anonClient = createPublicAnonClient();
+        let retryUpdate = anonClient
+          .from("event_candidates")
+          .update(updatePayload)
+          .eq("event_id", eventId);
+        if (registrationId) {
+          retryUpdate = retryUpdate.eq("id", registrationId);
+        } else {
+          retryUpdate = retryUpdate.eq("candidate_id", candidateId);
+        }
+        const retryRes = await retryUpdate;
+        error = retryRes.error;
+      }
+    }
 
     if (error) {
-      console.error("Failed to update checkin status:", error);
+      const formattedError =
+        error?.message ||
+        error?.details ||
+        error?.hint ||
+        (typeof error === "object" ? JSON.stringify(error) : String(error));
+      console.error("Failed to update checkin status:", formattedError);
       return false;
     }
 
     // If Group Event, ensure teammates in the same sub-group chunk share the same secret_code
     if (status === "checked_in" && currentReg?.team_name && secretCode) {
-      const { data: evt } = await supabase
-        .from("events")
-        .select("event_type, is_group_event, group_size")
-        .eq("id", eventId)
-        .maybeSingle();
+      try {
+        const { data: evt } = await supabase
+          .from("events")
+          .select("event_type, is_group_event, group_size")
+          .eq("id", eventId)
+          .maybeSingle();
 
-      if (evt?.event_type === "Group" || evt?.is_group_event === true) {
-        const groupSize = evt.group_size != null ? Math.max(1, Number(evt.group_size)) : 2;
-        const { data: teamRegs } = await supabase
-          .from("event_candidates")
-          .select("id, created_at")
-          .eq("event_id", eventId)
-          .ilike("team_name", currentReg.team_name.trim())
-          .order("created_at", { ascending: true });
+        if (evt?.event_type === "Group" || evt?.is_group_event === true) {
+          const groupSize = evt.group_size != null ? Math.max(1, Number(evt.group_size)) : 2;
+          const { data: teamRegs } = await supabase
+            .from("event_candidates")
+            .select("id, created_at")
+            .eq("event_id", eventId)
+            .ilike("team_name", currentReg.team_name.trim())
+            .order("created_at", { ascending: true });
 
-        if (teamRegs && teamRegs.length > 0) {
-          const currentIdx = teamRegs.findIndex((r: any) => r.id === currentReg.id);
-          if (currentIdx !== -1) {
-            const subGroupIdx = Math.floor(currentIdx / groupSize);
-            const subGroupMemberIds = teamRegs
-              .slice(subGroupIdx * groupSize, (subGroupIdx + 1) * groupSize)
-              .map((r: any) => r.id);
+          if (teamRegs && teamRegs.length > 0) {
+            const currentIdx = teamRegs.findIndex((r: any) => r.id === currentReg.id);
+            if (currentIdx !== -1) {
+              const subGroupIdx = Math.floor(currentIdx / groupSize);
+              const subGroupMemberIds = teamRegs
+                .slice(subGroupIdx * groupSize, (subGroupIdx + 1) * groupSize)
+                .map((r: any) => r.id);
 
-            await supabase
-              .from("event_candidates")
-              .update({ secret_code: secretCode })
-              .in("id", subGroupMemberIds);
+              await supabase
+                .from("event_candidates")
+                .update({ secret_code: secretCode })
+                .in("id", subGroupMemberIds);
+            }
           }
         }
-      }
+      } catch (_) {}
     }
 
+    // Broadcast check-in notification for immediate cross-panel synchronization
+    try {
+      const broadcastChannel = supabase.channel(`event-checkin-sync-${eventId}`);
+      await broadcastChannel.send({
+        type: "broadcast",
+        event: "candidate_checked_in",
+        payload: {
+          eventId,
+          candidateId,
+          registrationId,
+          status,
+          secret_code: secretCode,
+          checked_in_at: checkinTime,
+        },
+      });
+      supabase.removeChannel(broadcastChannel);
+    } catch (_) {}
+
     return true;
-  } catch (err) {
-    console.error("Error updating checkin status:", err);
+  } catch (err: any) {
+    const formatted = err?.message || (typeof err === "object" ? JSON.stringify(err) : String(err));
+    console.error("Error updating checkin status:", formatted);
     return false;
   }
 }
+
+/**
+ * Batch update check-in status and assigned code letter for all candidates in a group.
+ */
+export async function batchUpdateGroupCheckinStatus(
+  eventId: string,
+  registrationIds: string[],
+  assignedCodeLetter: string,
+  candidateIds?: string[]
+): Promise<boolean> {
+  if (!isSupabaseConfigured() || (!registrationIds?.length && !candidateIds?.length)) return true;
+
+  // 1. Primary path: Server Action using Service Role Key
+  try {
+    const sActionRes = await batchUpdateGroupCheckinStatusServerAction(
+      eventId,
+      registrationIds,
+      assignedCodeLetter,
+      candidateIds
+    );
+    if (sActionRes.success) {
+      return true;
+    }
+    console.warn("[batchUpdateGroupCheckinStatus] Server action warning, trying fallback:", sActionRes.error);
+  } catch (saErr: any) {
+    console.warn("[batchUpdateGroupCheckinStatus] Server action call error, trying fallback:", saErr?.message || saErr);
+  }
+
+  // 2. Direct client fallback
+  try {
+    let supabase = createClient();
+    const cleanCode = (assignedCodeLetter || "").replace(/^Code\s*/i, "").trim().toUpperCase();
+    const checkinTime = new Date().toISOString();
+
+    let query = supabase
+      .from("event_candidates")
+      .update({
+        checkin_status: "checked_in",
+        checked_in_at: checkinTime,
+        secret_code: cleanCode,
+      })
+      .eq("event_id", eventId);
+
+    if (registrationIds && registrationIds.length > 0 && candidateIds && candidateIds.length > 0) {
+      query = query.or(`id.in.(${registrationIds.join(",")}),candidate_id.in.(${candidateIds.join(",")})`);
+    } else if (registrationIds && registrationIds.length > 0) {
+      query = query.in("id", registrationIds);
+    } else if (candidateIds && candidateIds.length > 0) {
+      query = query.in("candidate_id", candidateIds);
+    }
+
+    let { error } = await query;
+
+    if (error) {
+      const errMsg = String(error?.message || "").toLowerCase();
+      if (errMsg.includes("future") || errMsg.includes("jwt") || error?.code === "PGRST303") {
+        supabase = createPublicAnonClient();
+        let retryQuery = supabase
+          .from("event_candidates")
+          .update({
+            checkin_status: "checked_in",
+            checked_in_at: checkinTime,
+            secret_code: cleanCode,
+          })
+          .eq("event_id", eventId);
+
+        if (registrationIds && registrationIds.length > 0 && candidateIds && candidateIds.length > 0) {
+          retryQuery = retryQuery.or(`id.in.(${registrationIds.join(",")}),candidate_id.in.(${candidateIds.join(",")})`);
+        } else if (registrationIds && registrationIds.length > 0) {
+          retryQuery = retryQuery.in("id", registrationIds);
+        } else if (candidateIds && candidateIds.length > 0) {
+          retryQuery = retryQuery.in("candidate_id", candidateIds);
+        }
+
+        const retryRes = await retryQuery;
+        error = retryRes.error;
+      }
+    }
+
+    if (error) {
+      console.error("Failed to batch update group checkin status:", error);
+      return false;
+    }
+
+    // Broadcast update
+    try {
+      const channel = supabase.channel(`event-checkin-sync-${eventId}`);
+      await channel.send({
+        type: "broadcast",
+        event: "group_checked_in",
+        payload: {
+          eventId,
+          registrationIds,
+          candidateIds: candidateIds || [],
+          status: "checked_in",
+          checked_in_at: checkinTime,
+          secret_code: cleanCode,
+        },
+      });
+      supabase.removeChannel(channel);
+    } catch (_) {}
+
+    return true;
+  } catch (err) {
+    console.error("Error in batchUpdateGroupCheckinStatus fallback:", err);
+    return false;
+  }
+}
+
 
 /**
  * Finalizes attendance for an event.
@@ -1766,6 +2119,18 @@ export async function finalizeEventAttendance(
 ): Promise<boolean> {
   if (!isSupabaseConfigured()) return true;
 
+  // 1. Primary path: Server Action using Service Role Key (bypasses RLS and client clock skew)
+  try {
+    const sActionRes = await finalizeEventAttendanceServerAction(eventId, absentCandidateIds);
+    if (sActionRes.success) {
+      return true;
+    }
+    console.warn("[finalizeEventAttendance] Server Action warning, attempting direct client fallback:", sActionRes.error);
+  } catch (saErr: any) {
+    console.warn("[finalizeEventAttendance] Server Action call error, attempting direct client fallback:", saErr?.message || saErr);
+  }
+
+  // 2. Direct client fallback
   try {
     const supabase = createClient();
     const now = new Date().toISOString();
@@ -3042,12 +3407,13 @@ export async function submitJudgeMarks(
  */
 export async function submitJudgeRawScores(
   eventId: string,
-  scores: Array<{ id?: string; candidate_id: string; chest_number?: string; rawScore: number; judgePanel?: number; isAbsent?: boolean }>
+  scores: Array<{ id?: string; candidate_id: string; chest_number?: string; rawScore: number; judgePanel?: number; isAbsent?: boolean }>,
+  remarks?: string
 ): Promise<boolean> {
   if (typeof window !== "undefined") {
     try {
       const { submitJudgeRawScoresAction } = await import("@/app/actions/judgeActions");
-      const res = await submitJudgeRawScoresAction(eventId, scores);
+      const res = await submitJudgeRawScoresAction(eventId, scores, remarks);
       if (res?.success) return true;
     } catch (e) {
       console.warn("submitJudgeRawScoresAction fallback to direct:", e);

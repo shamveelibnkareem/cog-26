@@ -162,13 +162,6 @@ export function LiveStandings({
     });
   }, [teams, liveTeamTotalsMap]);
 
-  // Dynamic team lists per zone category
-  const overallTeamsList = useMemo(() => getFilteredTeamsByTab(effectiveTeams, "OVERALL"), [effectiveTeams]);
-  const campusTeamsList = useMemo(() => getFilteredTeamsByTab(effectiveTeams, "HI_ZONE_CAMPUS"), [effectiveTeams]);
-  const interTeamsList = useMemo(() => getFilteredTeamsByTab(effectiveTeams, "HI_ZONE_INTER"), [effectiveTeams]);
-  const dZoneTeamsList = useMemo(() => getFilteredTeamsByTab(effectiveTeams, "D_ZONE"), [effectiveTeams]);
-  const pZoneTeamsList = useMemo(() => getFilteredTeamsByTab(effectiveTeams, "P_ZONE"), [effectiveTeams]);
-
   // Current tab teams sorted by score descending
   const categoryTeams = useMemo(() => getFilteredTeamsByTab(effectiveTeams, activeTab), [effectiveTeams, activeTab]);
   const sortedTeams = useMemo(() => {
@@ -190,15 +183,11 @@ export function LiveStandings({
   }
 
   return (
-    <div className="w-full space-y-8 font-sans">
+    <div className="w-full space-y-6 font-sans">
       {/* Header Title Section */}
       {showTitleHeader && (
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-5 bg-zinc-950/90 p-6 sm:p-8 rounded-2xl border border-white/[0.08] shadow-sm">
           <div className="space-y-1.5">
-            <div className="inline-flex items-center gap-2 px-3 py-0.5 rounded-full bg-zinc-900 border border-white/[0.08] text-[11px] font-mono text-[#86f5f6]">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#86f5f6] animate-pulse" />
-              <span>LIVE COMPETITION ARENA</span>
-            </div>
             <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-[#86f5f6] via-white to-[#f5f8a9]">
               Championship Standings
             </h1>
@@ -208,7 +197,7 @@ export function LiveStandings({
           </div>
 
           <div className="flex items-center gap-3 w-full md:w-auto justify-between md:justify-end shrink-0">
-            <span className="text-xs text-zinc-300 flex items-center gap-2 bg-black px-3.5 py-2 rounded-xl border border-white/[0.08] font-mono">
+            <span className="text-[11px] text-zinc-200 flex items-center gap-2 bg-black px-3 py-1.5 rounded-xl border border-white/[0.08] font-mono">
               <span className="w-2 h-2 rounded-full bg-[#86f5f6] animate-pulse" />
               <span>Sync: {lastUpdated || "Connected"}</span>
             </span>
@@ -216,7 +205,7 @@ export function LiveStandings({
             <button
               onClick={() => loadData(true)}
               disabled={isRefreshing}
-              className="inline-flex items-center gap-2 text-xs font-bold px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black hover:opacity-90 transition-all hover:scale-[1.02] active:scale-[0.98] disabled:opacity-50 min-h-[44px]"
+              className="inline-flex items-center gap-2 text-[11px] font-bold px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black hover:opacity-90 transition-all hover:scale-[1.02] active:scale-[0.98] disabled:opacity-50 min-h-[36px]"
             >
               <RefreshCw className={cn("w-3.5 h-3.5 text-black", isRefreshing && "animate-spin")} />
               <span>{isRefreshing ? "Syncing..." : "Refresh Standings"}</span>
@@ -224,65 +213,6 @@ export function LiveStandings({
           </div>
         </div>
       )}
-
-      {/* Statistics Bar */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
-        <div className="p-4 rounded-xl bg-zinc-950/80 border border-white/[0.08] flex flex-col justify-between">
-          <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-zinc-400">
-            Overall Championship
-          </span>
-          <div className="flex items-baseline justify-between mt-3">
-            <span className="text-2xl sm:text-3xl font-black text-[#86f5f6] font-mono">
-              {overallTeamsList.length} Teams
-            </span>
-            <span className="text-[10px] font-mono text-zinc-400 bg-black px-2 py-0.5 rounded border border-white/[0.08] truncate max-w-[130px]">
-              {overallTeamsList.length > 0 ? `${overallTeamsList.length} Enrolled` : "Awaiting Teams"}
-            </span>
-          </div>
-        </div>
-
-        <div className="p-4 rounded-xl bg-zinc-950/80 border border-white/[0.08] flex flex-col justify-between">
-          <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-zinc-400">
-            Hi Zone Campus
-          </span>
-          <div className="flex items-baseline justify-between mt-3">
-            <span className="text-2xl sm:text-3xl font-black text-[#f5f8a9] font-mono">
-              {campusTeamsList.length} Teams
-            </span>
-            <span className="text-[10px] font-mono text-zinc-400 bg-black px-2 py-0.5 rounded border border-white/[0.08]">
-              Campus
-            </span>
-          </div>
-        </div>
-
-        <div className="p-4 rounded-xl bg-zinc-950/80 border border-white/[0.08] flex flex-col justify-between">
-          <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-zinc-400">
-            Hi Zone Inter Campus
-          </span>
-          <div className="flex items-baseline justify-between mt-3">
-            <span className="text-2xl sm:text-3xl font-black text-[#86f5f6] font-mono">
-              {interTeamsList.length} Teams
-            </span>
-            <span className="text-[10px] font-mono text-zinc-400 bg-black px-2 py-0.5 rounded border border-white/[0.08]">
-              Inter Campus
-            </span>
-          </div>
-        </div>
-
-        <div className="p-4 rounded-xl bg-zinc-950/80 border border-white/[0.08] flex flex-col justify-between">
-          <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-zinc-400">
-            D Zone & P Zone
-          </span>
-          <div className="flex items-baseline justify-between mt-3">
-            <span className="text-2xl sm:text-3xl font-black text-[#f5f8a9] font-mono">
-              {dZoneTeamsList.length + pZoneTeamsList.length} Teams
-            </span>
-            <span className="text-[10px] font-mono text-zinc-400 bg-black px-2 py-0.5 rounded border border-white/[0.08]">
-              Regional Zones
-            </span>
-          </div>
-        </div>
-      </div>
 
       {/* Category Navigation Controls */}
       <div className="space-y-3">

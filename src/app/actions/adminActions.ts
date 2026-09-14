@@ -1193,3 +1193,397 @@ export async function toggleScheduleLockAction(
   }
 }
 
+/**
+ * Server Action: Update checkin status and assigned secret code with Service Role Key (bypasses RLS).
+ */
+export async function updateCheckinStatusServerAction(
+  candidateId: string,
+  eventId: string,
+  status: "checked_in" | "pending" | "absent" = "checked_in",
+  registrationId?: string,
+  assignedCodeLetter?: string
+): Promise<{ success: boolean; secret_code?: string; error?: string }> {
+  try {
+    const serviceRoleKey =
+      process.env.SUPABASE_SERVICE_ROLE_KEY ||
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
+
+    const adminSupabase = createClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      serviceRoleKey,
+      {
+        auth: {
+          persistSession: false,
+          autoRefreshToken: false,
+        },
+      }
+    );
+
+    const checkinTime = new Date().toISOString();
+
+    // 1. Locate registration record in event_candidates
+    let currentReg: any = null;
+    if (registrationId) {
+      const { data: byId } = await adminSupabase
+        .from("event_candidates")
+        .select("*")
+        .eq("id", registrationId)
+        .maybeSingle();
+      currentReg = byId;
+    }
+
+    if (!currentReg) {
+      const { data: byCand } = await adminSupabase
+        .from("event_candidates")
+        .select("*")
+        .eq("event_id", eventId)
+        .eq("candidate_id", candidateId)
+        .maybeSingle();
+      currentReg = byCand;
+    }
+
+    let secretCode = assignedCodeLetter && assignedCodeLetter.trim()
+      ? assignedCodeLetter.replace(/^Code\s*/i, "").trim()
+      : currentReg?.secret_code
+      ? String(currentReg.secret_code).replace(/^Code\s*/i, "").trim()
+      : undefined;
+
+    const updatePayload: Record<string, any> = {
+      checkin_status: status,
+      checked_in_at: status === "checked_in" ? checkinTime : null,
+    };
+    if (secretCode) {
+      updatePayload.secret_code = secretCode;
+    }
+
+    let updateQuery = adminSupabase
+      .from("event_candidates")
+      .update(updatePayload)
+      .eq("event_id", eventId);
+
+    if (currentReg?.id) {
+      updateQuery = updateQuery.eq("id", currentReg.id);
+    } else if (registrationId) {
+      updateQuery = updateQuery.eq("id", registrationId);
+    } else {
+      updateQuery = updateQuery.eq("candidate_id", candidateId);
+    }
+
+    const { error: updateErr } = await updateQuery;
+    if (updateErr) {
+      console.error("[updateCheckinStatusServerAction] Error updating registration:", updateErr);
+      return { success: false, error: updateErr.message || "Failed to update registration record" };
+    }
+
+    // 2. For Group events, sync secret_code to teammates in the same sub-group chunk
+    if (status === "checked_in" && currentReg?.team_name && secretCode) {
+      try {
+        const { data: evt } = await adminSupabase
+          .from("events")
+          .select("event_type, is_group_event, group_size")
+          .eq("id", eventId)
+          .maybeSingle();
+
+        if (evt?.event_type === "Group" || evt?.is_group_event === true) {
+          const groupSize = evt.group_size != null ? Math.max(1, Number(evt.group_size)) : 2;
+          const { data: teamRegs } = await adminSupabase
+            .from("event_candidates")
+            .select("id, created_at")
+            .eq("event_id", eventId)
+            .ilike("team_name", currentReg.team_name.trim())
+            .order("created_at", { ascending: true });
+
+          if (teamRegs && teamRegs.length > 0) {
+            const currentIdx = teamRegs.findIndex((r: any) => r.id === (currentReg?.id || registrationId));
+            if (currentIdx !== -1) {
+              const subGroupIdx = Math.floor(currentIdx / groupSize);
+              const subGroupMemberIds = teamRegs
+                .slice(subGroupIdx * groupSize, (subGroupIdx + 1) * groupSize)
+                .map((r: any) => r.id);
+
+              await adminSupabase
+                .from("event_candidates")
+                .update({ secret_code: secretCode })
+                .in("id", subGroupMemberIds);
+            }
+          }
+        }
+      } catch (grpErr) {
+        console.warn("[updateCheckinStatusServerAction] Teammate sync non-blocking warning:", grpErr);
+      }
+    }
+
+    // 3. Broadcast check-in event for real-time synchronization across invigilator and judge panels
+    try {
+      const broadcastChannel = adminSupabase.channel(`event-checkin-sync-${eventId}`);
+      await broadcastChannel.send({
+        type: "broadcast",
+        event: "candidate_checked_in",
+        payload: {
+          eventId,
+          candidateId,
+          registrationId: currentReg?.id || registrationId,
+          status,
+          secret_code: secretCode,
+          checked_in_at: checkinTime,
+        },
+      });
+      adminSupabase.removeChannel(broadcastChannel);
+    } catch (bcErr) {
+      console.warn("[updateCheckinStatusServerAction] Broadcast warning:", bcErr);
+    }
+
+    return { success: true, secret_code: secretCode };
+  } catch (err: any) {
+    console.error("[updateCheckinStatusServerAction] Unexpected failure:", err);
+    return { success: false, error: err?.message || "Server action failed" };
+  }
+}
+
+/**
+ * Server Action: Finalize attendance for an event with Service Role Key (bypasses RLS).
+ */
+export async function finalizeEventAttendanceServerAction(
+  eventId: string,
+  absentCandidateIds: string[] = []
+): Promise<{ success: boolean; effectiveAbsentIds: string[]; error?: string }> {
+  try {
+    const serviceRoleKey =
+      process.env.SUPABASE_SERVICE_ROLE_KEY ||
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
+
+    const adminSupabase = createClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      serviceRoleKey,
+      {
+        auth: {
+          persistSession: false,
+          autoRefreshToken: false,
+        },
+      }
+    );
+
+    const now = new Date().toISOString();
+
+    const absentPayload: Record<string, any> = {
+      status: "ABSENT",
+      raw_judge_score: 0,
+      marks_out_of_100: 0,
+      avg_score: 0,
+      points_awarded: 0,
+      grade: null,
+      grade_points: 0,
+      position_points: 0,
+      total_calculated_points: 0,
+    };
+
+    // 1. Mark unverified candidates as ABSENT
+    await adminSupabase
+      .from("event_candidates")
+      .update(absentPayload)
+      .eq("event_id", eventId)
+      .neq("checkin_status", "checked_in");
+
+    if (absentCandidateIds && absentCandidateIds.length > 0) {
+      await adminSupabase
+        .from("event_candidates")
+        .update(absentPayload)
+        .eq("event_id", eventId)
+        .in("candidate_id", absentCandidateIds);
+
+      await adminSupabase
+        .from("event_candidates")
+        .update(absentPayload)
+        .eq("event_id", eventId)
+        .in("id", absentCandidateIds);
+    }
+
+    // Try updating checkin_status: 'absent' if enum supports it
+    try {
+      await adminSupabase
+        .from("event_candidates")
+        .update({ checkin_status: "absent" })
+        .eq("event_id", eventId)
+        .eq("status", "ABSENT");
+    } catch {}
+
+    // Find all absent candidate IDs
+    const { data: absentRows } = await adminSupabase
+      .from("event_candidates")
+      .select("candidate_id, id")
+      .eq("event_id", eventId)
+      .or("status.eq.ABSENT,checkin_status.eq.absent");
+
+    const effectiveAbsentIds = Array.from(
+      new Set([
+        ...absentCandidateIds,
+        ...(absentRows || []).map((r: any) => r.candidate_id).filter(Boolean),
+        ...(absentRows || []).map((r: any) => r.id).filter(Boolean),
+      ])
+    );
+
+    // 2. Update events table status to 'live' if currently pending
+    try {
+      const { data: currentEvt } = await adminSupabase
+        .from("events")
+        .select("status")
+        .eq("id", eventId)
+        .maybeSingle();
+
+      if (currentEvt && currentEvt.status === "pending") {
+        await adminSupabase
+          .from("events")
+          .update({
+            status: "live",
+            attendance_finalized: true,
+            attendance_finalized_at: now,
+          })
+          .eq("id", eventId);
+      } else {
+        await adminSupabase
+          .from("events")
+          .update({
+            attendance_finalized: true,
+            attendance_finalized_at: now,
+          })
+          .eq("id", eventId);
+      }
+    } catch (errEvt) {
+      console.warn("[finalizeEventAttendanceServerAction] Could not update event status:", errEvt);
+    }
+
+    // 3. Persist attendance lock record in system_settings
+    try {
+      await adminSupabase
+        .from("system_settings")
+        .upsert(
+          {
+            setting_key: `attendance_locked_${eventId}`,
+            setting_value: JSON.stringify({
+              finalized: true,
+              finalized_at: now,
+              absent_candidate_ids: effectiveAbsentIds,
+            }),
+          },
+          { onConflict: "setting_key" }
+        );
+    } catch (errSettings) {
+      console.warn("[finalizeEventAttendanceServerAction] Could not persist attendance lock setting:", errSettings);
+    }
+
+    // 4. Real-time broadcast
+    try {
+      const broadcastChannel = adminSupabase.channel(`invigilator-sync-${eventId}`);
+      await broadcastChannel.send({
+        type: "broadcast",
+        event: "attendance_finalized",
+        payload: {
+          eventId,
+          finalized: true,
+          finalized_at: now,
+          absent_candidate_ids: effectiveAbsentIds,
+        },
+      });
+      adminSupabase.removeChannel(broadcastChannel);
+
+      const judgeChannel = adminSupabase.channel(`judge-attendance-sync-${eventId}`);
+      await judgeChannel.send({
+        type: "broadcast",
+        event: "attendance_finalized",
+        payload: {
+          eventId,
+          finalized: true,
+          finalized_at: now,
+          absent_candidate_ids: effectiveAbsentIds,
+        },
+      });
+      adminSupabase.removeChannel(judgeChannel);
+    } catch (bcErr) {
+      console.warn("[finalizeEventAttendanceServerAction] Broadcast warning:", bcErr);
+    }
+
+    return { success: true, effectiveAbsentIds };
+  } catch (err: any) {
+    console.error("[finalizeEventAttendanceServerAction] Unexpected failure:", err);
+    return { success: false, effectiveAbsentIds: absentCandidateIds, error: err?.message || "Server action failed" };
+  }
+}
+
+/**
+ * Batch update check-in status and assigned code letter for an entire group of candidates in an event.
+ */
+export async function batchUpdateGroupCheckinStatusServerAction(
+  eventId: string,
+  registrationIds: string[],
+  assignedCodeLetter: string,
+  candidateIds?: string[]
+): Promise<{ success: boolean; count?: number; error?: string }> {
+  try {
+    const serviceRoleKey =
+      process.env.SUPABASE_SERVICE_ROLE_KEY ||
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
+
+    const adminSupabase = createClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      serviceRoleKey,
+      {
+        auth: {
+          persistSession: false,
+          autoRefreshToken: false,
+        },
+      }
+    );
+    const cleanCode = (assignedCodeLetter || "").replace(/^Code\s*/i, "").trim().toUpperCase();
+    const checkinTime = new Date().toISOString();
+
+    let query = adminSupabase
+      .from("event_candidates")
+      .update({
+        checkin_status: "checked_in",
+        checked_in_at: checkinTime,
+        secret_code: cleanCode,
+      })
+      .eq("event_id", eventId);
+
+    if (registrationIds && registrationIds.length > 0 && candidateIds && candidateIds.length > 0) {
+      query = query.or(`id.in.(${registrationIds.join(",")}),candidate_id.in.(${candidateIds.join(",")})`);
+    } else if (registrationIds && registrationIds.length > 0) {
+      query = query.in("id", registrationIds);
+    } else if (candidateIds && candidateIds.length > 0) {
+      query = query.in("candidate_id", candidateIds);
+    }
+
+    const { data, error } = await query.select("id, candidate_id");
+
+    if (error) {
+      console.error("[batchUpdateGroupCheckinStatusServerAction] Error updating event_candidates:", error);
+      return { success: false, error: error.message };
+    }
+
+    // Broadcast update for realtime sync across panels
+    try {
+      const channel = adminSupabase.channel(`event-checkin-sync-${eventId}`);
+      await channel.send({
+        type: "broadcast",
+        event: "group_checked_in",
+        payload: {
+          eventId,
+          registrationIds,
+          candidateIds: candidateIds || [],
+          status: "checked_in",
+          checked_in_at: checkinTime,
+          secret_code: cleanCode,
+        },
+      });
+      adminSupabase.removeChannel(channel);
+    } catch (bcErr) {
+      console.warn("[batchUpdateGroupCheckinStatusServerAction] Broadcast warning:", bcErr);
+    }
+
+    return { success: true, count: data?.length || 0 };
+  } catch (err: any) {
+    console.error("[batchUpdateGroupCheckinStatusServerAction] Unexpected failure:", err);
+    return { success: false, error: err?.message || String(err) };
+  }
+}
+

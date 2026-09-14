@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState, useEffect, useMemo, useRef, Fragment } from "react";
 import { IsolatedOfficialHeader } from "@/components/layout/IsolatedOfficialHeader";
 import { DarkToast } from "@/components/ui/DarkToast";
-import { CompetitionEvent, Team, Candidate, EventCandidate, PrizeClaim } from "@/lib/types";
+import { CompetitionEvent, Team, Candidate, EventCandidate, PrizeClaim, getFilteredTeamsByTab } from "@/lib/types";
 import { createClient } from "@/lib/supabase/client";
 import {
   togglePortalLockServerAction,
@@ -99,6 +99,7 @@ import {
   SlidersHorizontal,
   Pencil,
   Trash2,
+  MessageSquareQuote,
 } from "lucide-react";
 import { cn, formatCandidateNameWithPlace, formatSyncTimestamp } from "@/lib/utils";
 
@@ -230,6 +231,56 @@ function RenderLiveJudgeStatusBadges({
             </div>
           );
         })}
+      </div>
+    </div>
+  );
+}
+
+function getEventJudgeRemarks(evt: any): Array<{ panel: number; remarks: string }> {
+  if (!evt) return [];
+  const maxJ = Math.max(1, Math.min(3, Number(evt.max_judges) || 1));
+  const remarksList: Array<{ panel: number; remarks: string }> = [];
+
+  for (let p = 1; p <= maxJ; p++) {
+    const rawRemark =
+      evt.judge_status?.[String(p)]?.remarks ??
+      evt.judge_status?.[p]?.remarks ??
+      evt[`j${p}_remarks`] ??
+      evt[`judge_${p}_remarks`] ??
+      evt.remarks?.[String(p)];
+    if (typeof rawRemark === "string" && rawRemark.trim().length > 0) {
+      remarksList.push({ panel: p, remarks: rawRemark.trim() });
+    }
+  }
+
+  return remarksList;
+}
+
+function RenderJudgeFeedback({ event }: { event: any }) {
+  const remarksList = getEventJudgeRemarks(event);
+  if (remarksList.length === 0) return null;
+
+  return (
+    <div className="rounded-xl border border-zinc-800/80 bg-zinc-950/70 p-3.5 sm:p-4 space-y-2.5 shadow-inner">
+      <div className="flex items-center gap-2 text-xs font-mono font-bold text-cyan-400">
+        <MessageSquareQuote className="w-4 h-4 text-cyan-400 shrink-0" />
+        <span className="uppercase tracking-wider">Judge Feedback</span>
+        <span className="text-[10px] text-zinc-500 font-normal">({remarksList.length} submitted)</span>
+      </div>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+        {remarksList.map(({ panel, remarks }) => (
+          <div
+            key={panel}
+            className="rounded-lg bg-zinc-900/60 border border-zinc-800/60 p-3 relative space-y-1"
+          >
+            <span className="text-[11px] font-mono font-bold text-zinc-300 block">
+              Judge {panel}:
+            </span>
+            <blockquote className="border-l-2 border-cyan-500 pl-3 italic text-xs text-zinc-400 font-sans leading-relaxed">
+              &ldquo;{remarks}&rdquo;
+            </blockquote>
+          </div>
+        ))}
       </div>
     </div>
   );
@@ -695,54 +746,24 @@ export function AdminConsoleClient({
   };
 
   const filterTeamsByZone = (teamsList: Team[], zoneFilter: string) => {
-    const target = zoneFilter.toLowerCase().trim();
+    const target = (zoneFilter || "overall").toLowerCase().trim();
 
     if (target === "overall") {
-      return teamsList;
+      return getFilteredTeamsByTab(teamsList, "OVERALL");
     }
-
     if (target.includes("p")) {
-      // P Zone: Group 1 teams set in Team Leader portal (NABLAX, MATRIX, SCALARX)
-      return teamsList.filter((t) => {
-        const n = (t.name || "").toUpperCase();
-        const c = (t.code || "").toUpperCase();
-        const pZones = (t.participating_zones || []).map((z) => String(z).toUpperCase());
-        const isGroup1 =
-          n.includes("NABLAX") ||
-          n.includes("MATRIX") ||
-          n.includes("SCALARX") ||
-          c.includes("NBL") ||
-          c.includes("MTX") ||
-          c.includes("SCL");
-        return isGroup1 || pZones.includes("P_ZONE") || pZones.includes("PZONE");
-      });
+      return getFilteredTeamsByTab(teamsList, "P_ZONE");
     }
-
     if (target.includes("d")) {
-      // D Zone: Group 1 (NABLAX, MATRIX, SCALARX) & Group 2 (RADIPHY, DECIPHY, LOGIPHY)
-      return teamsList.filter((t) => {
-        const n = (t.name || "").toUpperCase();
-        const c = (t.code || "").toUpperCase();
-        const pZones = (t.participating_zones || []).map((z) => String(z).toUpperCase());
-        const isGroup1 =
-          n.includes("NABLAX") ||
-          n.includes("MATRIX") ||
-          n.includes("SCALARX") ||
-          c.includes("NBL") ||
-          c.includes("MTX") ||
-          c.includes("SCL");
-        const isGroup2 =
-          n.includes("RADIPHY") ||
-          n.includes("DECIPHY") ||
-          n.includes("LOGIPHY") ||
-          c.includes("RAD") ||
-          c.includes("DEC") ||
-          c.includes("LOG");
-        return isGroup1 || isGroup2 || pZones.includes("D_ZONE") || pZones.includes("DZONE");
-      });
+      return getFilteredTeamsByTab(teamsList, "D_ZONE");
+    }
+    if (target.includes("inter")) {
+      return getFilteredTeamsByTab(teamsList, "HI_ZONE_INTER");
+    }
+    if (target.includes("hi") || target.includes("campus")) {
+      return getFilteredTeamsByTab(teamsList, "HI_ZONE_CAMPUS");
     }
 
-    // Default Hi Zone: All 9 teams
     return teamsList;
   };
 
@@ -3240,6 +3261,9 @@ export function AdminConsoleClient({
                                           </div>
                                         )}
 
+                                        {/* Judge Feedback Section */}
+                                        <RenderJudgeFeedback event={evt} />
+
                                         <div className="flex items-center justify-between gap-4 pt-3.5 border-t border-zinc-800/50 flex-wrap">
                                             {/* Administrative Slot Management Controls */}
                                             <div className="flex items-center gap-2.5 flex-wrap">
@@ -3617,6 +3641,9 @@ export function AdminConsoleClient({
                                               </table>
                                             </div>
                                           )}
+
+                                          {/* Judge Feedback Section */}
+                                          <RenderJudgeFeedback event={evt} />
 
                                           <div className="flex items-center justify-end gap-3 pt-2 border-t border-zinc-900">
                                             {isPub ? (

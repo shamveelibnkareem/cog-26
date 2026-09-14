@@ -25,26 +25,11 @@ const supabase = createClient(supabaseUrl, supabaseKey);
 import { fetchRegistrations, fetchEvents, fetchTeams } from "../src/lib/supabaseData";
 
 async function testQuery() {
-  const [regs, evts, tms] = await Promise.all([
-    fetchRegistrations(),
-    fetchEvents(),
-    fetchTeams(),
-  ]);
-
-  const pubEvts = evts.filter(e => e.status === "PUBLISHED" || e.publication_status === "published");
-  console.log("FETCHED PUB EVENTS:", pubEvts.map(e => ({ id: e.id, name: e.name, status: e.status, bucket: e.bucket })));
-
-  const pubEventIds = new Set(pubEvts.map(e => e.id));
-  const pubRegs = regs.filter(r => r.event_id && pubEventIds.has(r.event_id));
-  console.log("FETCHED PUB REGS COUNT:", pubRegs.length);
-  console.log("FETCHED PUB REGS:", pubRegs.map(r => ({
-    name: r.candidate_name,
-    team: r.team_name,
-    points_awarded: r.points_awarded,
-    rank: r.rank,
-    grade: r.grade,
-    section: r.section,
-  })));
+  const { data: cands } = await supabase.from('event_candidates').select('status, checkin_status').limit(100);
+  const statuses = new Set(cands?.map(c => c.status));
+  const checkinStatuses = new Set(cands?.map(c => c.checkin_status));
+  console.log('Unique status values:', Array.from(statuses));
+  console.log('Unique checkin_status values:', Array.from(checkinStatuses));
 }
 
 testQuery();

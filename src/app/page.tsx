@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import { Navbar } from "@/components/layout/Navbar";
@@ -50,9 +50,60 @@ const ParticleGalaxyHero = dynamic(
 );
 
 export default function Home() {
+  const [is3DLoaded, setIs3DLoaded] = useState(false);
+  const [showHeroText, setShowHeroText] = useState(false);
+  const [showChrome, setShowChrome] = useState(false);
+  const [showFloatingButton, setShowFloatingButton] = useState(false);
   const [isResultsModalOpen, setIsResultsModalOpen] = useState(false);
   const [teamCount, setTeamCount] = useState(10);
   const [eventCount, setEventCount] = useState(40);
+
+  // Force scroll to top immediately upon page refresh/load
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      if ("scrollRestoration" in window.history) {
+        window.history.scrollRestoration = "manual";
+      }
+      window.scrollTo(0, 0);
+    }
+  }, []);
+
+  // Orchestrated Sequential Loading Sequence
+  const handle3DLoaded = useCallback(() => {
+    setIs3DLoaded((prev) => {
+      if (prev) return prev;
+      return true;
+    });
+
+    // Step 2: Fade in large 'ZARRAH HORIZON' text smoothly (duration ~700ms)
+    setTimeout(() => {
+      setShowHeroText(true);
+    }, 150);
+
+    // Step 3: Delay until text finishes entrance (~700ms), then slide up and fade in Navbar and Bottom Hero Division
+    setTimeout(() => {
+      setShowChrome(true);
+    }, 850);
+  }, []);
+
+  // Safety fallback timer to prevent infinite black screen if WebGL fails
+  useEffect(() => {
+    const fallbackTimer = setTimeout(() => {
+      handle3DLoaded();
+    }, 3000);
+    return () => clearTimeout(fallbackTimer);
+  }, [handle3DLoaded]);
+
+  // Floating button scroll listener (> window.innerHeight)
+  useEffect(() => {
+    const handleScroll = () => {
+      const heroThreshold = window.innerHeight * 0.9;
+      setShowFloatingButton(window.scrollY > heroThreshold);
+    };
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    handleScroll();
+    return () => window.removeEventListener("scroll", handleScroll);
+  }, []);
 
   // Mobile Scroll Reveal State for Text Content
   const [textInView, setTextInView] = useState(false);
@@ -132,10 +183,9 @@ export default function Home() {
 
           const sorted = [...processedTeams].sort((a, b) => b.total_points - a.total_points);
           setTopTeams(sorted.slice(0, 3));
-
         }
       } catch (e) {
-        console.error("Failed to fetch standings data from Supabase:", e);
+        console.error("Failed to fetch dynamic data from Supabase:", e);
       }
     }
     loadLiveStandingsData();
@@ -159,21 +209,36 @@ export default function Home() {
   }, []);
 
   return (
-    <div className="relative min-h-screen bg-transparent text-white selection:bg-[#86f5f6] selection:text-black">
-      {/* Navbar Slide-Down */}
-      <div className="animate-slide-down-navbar relative z-40">
+    <div className="relative min-h-screen bg-black text-white selection:bg-[#86f5f6] selection:text-black">
+      {/* Navbar Staggered Slide-Down */}
+      <div
+        className={cn(
+          "relative z-40 transform-gpu will-change-[transform,opacity] transition-[transform,opacity] duration-700 ease-out",
+          showChrome
+            ? "opacity-100 translate-y-0"
+            : "opacity-0 -translate-y-6 pointer-events-none"
+        )}
+      >
         <Navbar />
       </div>
 
       {/* ========================================================================= */}
       {/* 1. HERO SECTION (Interactive 3D Particle Galaxy Hero - Astra Inspired) */}
       {/* ========================================================================= */}
-      <ParticleGalaxyHero />
+      <ParticleGalaxyHero
+        onLoaded={handle3DLoaded}
+        is3DLoaded={is3DLoaded}
+        showHeroText={showHeroText}
+        showChrome={showChrome}
+      />
 
-      {/* ========================================================================= */}
-      {/* 2. THEME SECTION */}
-      {/* ========================================================================= */}
-      <motion.section
+      {/* Delay rendering of all content below the Hero section until is3DLoaded is true */}
+      {is3DLoaded && (
+        <div className="transition-opacity duration-700 ease-out">
+          {/* ========================================================================= */}
+          {/* 2. THEME SECTION */}
+          {/* ========================================================================= */}
+          <motion.section
         initial={{ opacity: 0, y: 50 }}
         whileInView={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.7, ease: "easeOut" }}
@@ -621,11 +686,18 @@ export default function Home() {
         {/* Interactive Photo Showcase Lightbox Gallery */}
         <GalleryLightbox />
       </motion.section>
+        </div>
+      )}
 
-      {/* Floating Action Button (FAB) for Public Results Checking */}
+      {/* Floating Action Button (FAB) for Public Results Checking (Hidden in Hero, Shows after 100vh, slides behind footer z-50) */}
       <button
         onClick={() => setIsResultsModalOpen(true)}
-        className="group overflow-hidden fixed bottom-6 right-6 z-50 bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-mono font-extrabold px-5 py-3.5 rounded-full flex items-center gap-2.5 shadow-2xl hover:scale-105 active:scale-95 transition-all text-xs sm:text-sm border border-black/20 min-h-[44px]"
+        className={cn(
+          "group overflow-hidden fixed bottom-6 right-6 z-30 bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-mono font-extrabold px-5 py-3.5 rounded-full flex items-center gap-2.5 shadow-2xl hover:scale-105 active:scale-95 transition-all duration-300 text-xs sm:text-sm border border-black/20 min-h-[44px]",
+          showFloatingButton
+            ? "opacity-100 translate-y-0 pointer-events-auto"
+            : "opacity-0 translate-y-8 pointer-events-none"
+        )}
         title="Check published competition results"
         aria-label="Check published competition results"
       >

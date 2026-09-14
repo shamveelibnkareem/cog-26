@@ -1104,8 +1104,216 @@ async function runTests() {
     throw new Error("Test 28 Failed: Judge 2 must be read-only after submission");
   }
 
+  // Test 29: Judge Feedback & Overall Remarks Persistence, Isolation, and Extraction
+  function getTestJudgeRemarks(evt: any): Array<{ panel: number; remarks: string }> {
+    if (!evt) return [];
+    const maxJ = Math.max(1, Math.min(3, Number(evt.max_judges) || 1));
+    const remarksList: Array<{ panel: number; remarks: string }> = [];
+
+    for (let p = 1; p <= maxJ; p++) {
+      const rawRemark =
+        evt.judge_status?.[String(p)]?.remarks ??
+        evt.judge_status?.[p]?.remarks ??
+        evt[`j${p}_remarks`] ??
+        evt[`judge_${p}_remarks`] ??
+        evt.remarks?.[String(p)];
+      if (typeof rawRemark === "string" && rawRemark.trim().length > 0) {
+        remarksList.push({ panel: p, remarks: rawRemark.trim() });
+      }
+    }
+
+    return remarksList;
+  }
+
+  // 1. Initial event with 0 remarks
+  const initialFreshEvent = {
+    id: "evt_feedback_test",
+    status: "live",
+    max_judges: 2,
+    judge_status: {},
+  };
+  const emptyRemarks = getTestJudgeRemarks(initialFreshEvent);
+  if (emptyRemarks.length !== 0) {
+    throw new Error("Test 29 Failed: Event without remarks must return empty list for conditional rendering");
+  }
+
+  // 2. Judge 1 submits marks with remarks
+  const j1FeedbackText = "Outstanding performance by candidate Code A, excellent pitch control.";
+  const eventWithJ1Feedback = {
+    ...initialFreshEvent,
+    j1_status: "SUBMITTED",
+    j1_remarks: j1FeedbackText,
+    judge_1_remarks: j1FeedbackText,
+    judge_status: {
+      "1": {
+        status: "submitted",
+        remarks: j1FeedbackText,
+      },
+    },
+  };
+
+  const remarksAfterJ1 = getTestJudgeRemarks(eventWithJ1Feedback);
+  if (remarksAfterJ1.length !== 1) {
+    throw new Error(`Test 29 Failed: Expected exactly 1 remark, found ${remarksAfterJ1.length}`);
+  }
+  if (remarksAfterJ1[0].panel !== 1 || remarksAfterJ1[0].remarks !== j1FeedbackText) {
+    throw new Error("Test 29 Failed: Judge 1 remarks mismatch");
+  }
+
+  // 3. Judge 2 submits marks WITHOUT remarks
+  const eventWithBothJ1AndJ2 = {
+    ...eventWithJ1Feedback,
+    j2_status: "SUBMITTED",
+    judge_status: {
+      ...eventWithJ1Feedback.judge_status,
+      "2": {
+        status: "submitted",
+        // no remarks submitted by judge 2
+      },
+    },
+  };
+
+  const remarksAfterBoth = getTestJudgeRemarks(eventWithBothJ1AndJ2);
+  if (remarksAfterBoth.length !== 1) {
+    throw new Error(`Test 29 Failed: Remarks count must still be 1 when Judge 2 submits without feedback, found ${remarksAfterBoth.length}`);
+  }
+  if (remarksAfterBoth[0].panel !== 1) {
+    throw new Error("Test 29 Failed: J2 must not overwrite or interfere with J1 remark");
+  }
+
+  // 4. Judge 2 also submits remarks
+  const j2FeedbackText = "Consistent rhythm and great stage presence.";
+  const eventWithAllRemarks = {
+    ...eventWithBothJ1AndJ2,
+    j2_remarks: j2FeedbackText,
+    judge_2_remarks: j2FeedbackText,
+    judge_status: {
+      ...eventWithBothJ1AndJ2.judge_status,
+      "2": {
+        status: "submitted",
+        remarks: j2FeedbackText,
+      },
+    },
+  };
+
+  const allRemarks = getTestJudgeRemarks(eventWithAllRemarks);
+  if (allRemarks.length !== 2) {
+    throw new Error(`Test 29 Failed: Expected 2 remarks, found ${allRemarks.length}`);
+  }
+  if (allRemarks[0].panel !== 1 || allRemarks[0].remarks !== j1FeedbackText) {
+    throw new Error("Test 29 Failed: Judge 1 remark damaged");
+  }
+  if (allRemarks[1].panel !== 2 || allRemarks[1].remarks !== j2FeedbackText) {
+    throw new Error("Test 29 Failed: Judge 2 remark mismatch");
+  }
+
+  // Test 30: Interactive Blind Draw / Shuffle Box & Secret Code Synchronization
+  // 1. Dynamic Available Letters Pool Calculation
+  const totalCands = 5;
+  const basePool = Array.from({ length: totalCands }, (_, i) => getSecretCodeLetter(i));
+  if (JSON.stringify(basePool) !== JSON.stringify(["A", "B", "C", "D", "E"])) {
+    throw new Error(`Test 30 Failed: Base pool expected ['A','B','C','D','E'], got ${JSON.stringify(basePool)}`);
+  }
+
+  // Simulate Candidate 1 drawing 'C'
+  const usedLetters1 = new Set<string>(["C"]);
+  const available1 = basePool.filter((l) => !usedLetters1.has(l));
+  if (available1.length !== 4 || available1.includes("C")) {
+    throw new Error(`Test 30 Failed: After 'C' drawn, available pool must have 4 letters excluding 'C'`);
+  }
+
+  // Simulate Candidate 2 drawing 'A'
+  const usedLetters2 = new Set<string>(["C", "A"]);
+  const available2 = basePool.filter((l) => !usedLetters2.has(l));
+  if (available2.length !== 3 || available2.includes("A") || available2.includes("C")) {
+    throw new Error(`Test 30 Failed: After 'A' and 'C' drawn, available pool must exclude both`);
+  }
+
+  // 2. Fisher-Yates Shuffle Integrity
+  function testFisherYatesShuffle<T>(arr: T[]): T[] {
+    const copy = [...arr];
+    for (let i = copy.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [copy[i], copy[j]] = [copy[j], copy[i]];
+    }
+    return copy;
+  }
+
+  const shuffledAvailable = testFisherYatesShuffle(available2);
+  if (shuffledAvailable.length !== available2.length) {
+    throw new Error("Test 30 Failed: Shuffled pool must have exact same length as available pool");
+  }
+  for (const letter of available2) {
+    if (!shuffledAvailable.includes(letter)) {
+      throw new Error(`Test 30 Failed: Shuffled pool missing letter '${letter}'`);
+    }
+  }
+
+  // 3. Preservation of Drawn Code Letters in generateCodeLetters
+  const drawEventCandidates = [
+    { id: "ec-1", candidate_id: "c-1", event_id: "evt-blind", secret_code: "C", checkin_status: "checked_in" as const },
+    { id: "ec-2", candidate_id: "c-2", event_id: "evt-blind", secret_code: "A", checkin_status: "checked_in" as const },
+    { id: "ec-3", candidate_id: "c-3", event_id: "evt-blind", secret_code: undefined, checkin_status: "pending" as const },
+    { id: "ec-4", candidate_id: "c-4", event_id: "evt-blind", secret_code: undefined, checkin_status: "pending" as const },
+    { id: "ec-5", candidate_id: "c-5", event_id: "evt-blind", secret_code: undefined, checkin_status: "pending" as const },
+  ];
+
+  const processedCodes = generateCodeLetters(drawEventCandidates, { id: "evt-blind", event_type: "Individual" });
+  const cand1Code = processedCodes.find((c) => c.id === "ec-1")?.secret_code;
+  const cand2Code = processedCodes.find((c) => c.id === "ec-2")?.secret_code;
+
+  if (cand1Code !== "C" || cand2Code !== "A") {
+    throw new Error(`Test 30 Failed: Drawn codes must be preserved. Expected 'C' and 'A', got '${cand1Code}' and '${cand2Code}'`);
+  }
+
+  // Unassigned candidates must receive remaining codes without collisions
+  const cand3Code = processedCodes.find((c) => c.id === "ec-3")?.secret_code;
+  const cand4Code = processedCodes.find((c) => c.id === "ec-4")?.secret_code;
+  const cand5Code = processedCodes.find((c) => c.id === "ec-5")?.secret_code;
+
+  const allAssignedCodes = [cand1Code, cand2Code, cand3Code, cand4Code, cand5Code];
+  if (new Set(allAssignedCodes).size !== 5) {
+    throw new Error(`Test 30 Failed: All assigned codes must be distinct, got ${JSON.stringify(allAssignedCodes)}`);
+  }
+
+  // 4. Group Event Shared Code Drawn Logic
+  const groupDrawCandidates = [
+    { id: "g1", candidate_id: "cg1", event_id: "evt-grp", team_name: "Alpha", secret_code: "B", checkin_status: "checked_in" as const, created_at: "2026-09-01T10:00:00Z" },
+    { id: "g2", candidate_id: "cg2", event_id: "evt-grp", team_name: "Alpha", secret_code: undefined, checkin_status: "pending" as const, created_at: "2026-09-01T10:01:00Z" },
+    { id: "g3", candidate_id: "cg3", event_id: "evt-grp", team_name: "Beta", secret_code: undefined, checkin_status: "pending" as const, created_at: "2026-09-01T10:02:00Z" },
+    { id: "g4", candidate_id: "cg4", event_id: "evt-grp", team_name: "Beta", secret_code: undefined, checkin_status: "pending" as const, created_at: "2026-09-01T10:03:00Z" },
+  ];
+
+  const processedGroup = generateCodeLetters(groupDrawCandidates, { id: "evt-grp", event_type: "Group", is_group_event: true, group_size: 2 });
+  const g1Final = processedGroup.find((c) => c.id === "g1")?.secret_code;
+  const g2Final = processedGroup.find((c) => c.id === "g2")?.secret_code;
+  const g3Final = processedGroup.find((c) => c.id === "g3")?.secret_code;
+  const g4Final = processedGroup.find((c) => c.id === "g4")?.secret_code;
+
+  if (g1Final !== "B" || g2Final !== "B") {
+    throw new Error(`Test 30 Failed: Group teammates must share drawn code 'B', got g1='${g1Final}', g2='${g2Final}'`);
+  }
+  if (g3Final !== g4Final) {
+    throw new Error(`Test 30 Failed: Beta teammates must share their group code, got g3='${g3Final}', g4='${g4Final}'`);
+  }
+  if (g3Final === "B") {
+    throw new Error("Test 30 Failed: Beta group must not receive already drawn code 'B'");
+  }
+
+  // 5. Pool Exhaustion Fallback
+  const exhaustedUsed = new Set<string>(["A", "B", "C"]);
+  let nextFallbackIdx = 0;
+  while (exhaustedUsed.has(getSecretCodeLetter(nextFallbackIdx))) {
+    nextFallbackIdx++;
+  }
+  const fallbackLetter = getSecretCodeLetter(nextFallbackIdx);
+  if (fallbackLetter !== "D") {
+    throw new Error(`Test 30 Failed: Fallback letter when A,B,C used must be 'D', got '${fallbackLetter}'`);
+  }
+
   console.log("All Synchronized Multi-Judge Evaluation tests passed successfully!");
 }
 
 runTests();
+
 

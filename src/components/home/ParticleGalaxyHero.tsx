@@ -5,160 +5,23 @@ import Link from "next/link";
 import { Canvas, useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { Trophy, User, Activity, ArrowRight, ChevronDown } from "lucide-react";
+import { cn } from "@/lib/utils";
 
 // ============================================================================
-// 1. IMAGE-SAMPLED LOGO PARTICLE SYSTEM (Logo (1).png -> 3D WebGL Points)
+// 1. 3D GALAXY PARTICLE SYSTEM (WebGL Three.js)
 // ============================================================================
 
-interface LogoParticlesProps {
+interface GalaxyParticlesProps {
   scrollProgress: number;
+  onLoaded?: () => void;
 }
 
-interface ParticleData {
-  initialPositions: Float32Array;
-  dispersedPositions: Float32Array;
-  colors: Float32Array;
-  count: number;
-}
-
-function sampleLogoParticles(
-  image: HTMLImageElement,
-  particleCount = 8500
-): ParticleData {
-  const naturalWidth = image.naturalWidth || image.width || 622;
-  const naturalHeight = image.naturalHeight || image.height || 1024;
-
-  const canvas = document.createElement("canvas");
-  canvas.width = naturalWidth;
-  canvas.height = naturalHeight;
-  const ctx = canvas.getContext("2d", { willReadFrequently: true });
-
-  if (!ctx) {
-    const empty = new Float32Array(particleCount * 3);
-    return {
-      initialPositions: empty,
-      dispersedPositions: empty,
-      colors: empty,
-      count: particleCount,
-    };
-  }
-
-  ctx.drawImage(image, 0, 0, naturalWidth, naturalHeight);
-  const imgData = ctx.getImageData(0, 0, naturalWidth, naturalHeight);
-  const data = imgData.data;
-
-  // Collect all non-transparent pixels from the logo
-  const validPixels: { x: number; y: number; r: number; g: number; b: number }[] = [];
-  let minX = naturalWidth;
-  let maxX = 0;
-  let minY = naturalHeight;
-  let maxY = 0;
-
-  for (let y = 0; y < naturalHeight; y++) {
-    for (let x = 0; x < naturalWidth; x++) {
-      const idx = (y * naturalWidth + x) * 4;
-      const a = data[idx + 3];
-      if (a > 35) {
-        validPixels.push({
-          x,
-          y,
-          r: data[idx],
-          g: data[idx + 1],
-          b: data[idx + 2],
-        });
-        if (x < minX) minX = x;
-        if (x > maxX) maxX = x;
-        if (y < minY) minY = y;
-        if (y > maxY) maxY = y;
-      }
-    }
-  }
-
-  if (validPixels.length === 0) {
-    const empty = new Float32Array(particleCount * 3);
-    return {
-      initialPositions: empty,
-      dispersedPositions: empty,
-      colors: empty,
-      count: particleCount,
-    };
-  }
-
-  const boxHeight = Math.max(1, maxY - minY);
-  const centerX = (minX + maxX) / 2;
-  const centerY = (minY + maxY) / 2;
-
-  // Responsive 3D height scale: compact on mobile, majestic on desktop
-  const isMobile = typeof window !== "undefined" && window.innerWidth < 640;
-  const target3DHeight = isMobile ? 5.0 : 6.3;
-  const scale = target3DHeight / boxHeight;
-
-  const initPos = new Float32Array(particleCount * 3);
-  const dispPos = new Float32Array(particleCount * 3);
-  const cols = new Float32Array(particleCount * 3);
-
-  const stride = validPixels.length / particleCount;
-
-  for (let i = 0; i < particleCount; i++) {
-    const pIdx = Math.floor(i * stride) % validPixels.length;
-    const p = validPixels[pIdx];
-
-    // Sub-pixel jitter for smooth volume filling and antialiased edges
-    const jitterX = (Math.random() - 0.5) * 1.5;
-    const jitterY = (Math.random() - 0.5) * 1.5;
-    const jitterZ = (Math.random() - 0.5) * 0.4;
-
-    const x3d = (p.x + jitterX - centerX) * scale;
-    const y3d = -(p.y + jitterY - centerY) * scale; // Invert Y: 2D canvas Y down -> 3D WebGL Y up
-    const z3d = jitterZ;
-
-    const i3 = i * 3;
-    initPos[i3] = x3d;
-    initPos[i3 + 1] = y3d;
-    initPos[i3 + 2] = z3d;
-
-    // Dispersed starfield targets across 3D space
-    const disperseDist = 5.5 + Math.random() * 11.5;
-    const theta = Math.random() * Math.PI * 2;
-    const phi = Math.acos(Math.random() * 2 - 1);
-
-    dispPos[i3] = x3d * 2.2 + Math.sin(phi) * Math.cos(theta) * disperseDist;
-    dispPos[i3 + 1] = y3d * 2.2 + Math.sin(phi) * Math.sin(theta) * disperseDist * 0.85;
-    dispPos[i3 + 2] = z3d + Math.cos(phi) * disperseDist * 1.3;
-
-    // Normalized color mapping with luminescent boost for AdditiveBlending
-    const rN = p.r / 255;
-    const gN = p.g / 255;
-    const bN = p.b / 255;
-
-    // Distinguish between the dark indigo swooshes and the bright colorful dots
-    if (bN > 0.35 && bN > gN && rN < 0.45) {
-      // Indigo swoosh: enhance with celestial cyan-violet glow
-      cols[i3] = Math.min(1, rN * 1.4 + 0.22);
-      cols[i3 + 1] = Math.min(1, gN * 1.6 + 0.38);
-      cols[i3 + 2] = Math.min(1, bN * 1.9 + 0.5);
-    } else {
-      // Colorful dots (magenta, gold/yellow, orange, emerald green, pink, ruby red)
-      cols[i3] = Math.min(1, rN * 1.3 + 0.12);
-      cols[i3 + 1] = Math.min(1, gN * 1.3 + 0.12);
-      cols[i3 + 2] = Math.min(1, bN * 1.3 + 0.12);
-    }
-  }
-
-  return {
-    initialPositions: initPos,
-    dispersedPositions: dispPos,
-    colors: cols,
-    count: particleCount,
-  };
-}
-
-function ImageSampledLogoParticles({ scrollProgress }: LogoParticlesProps) {
+function GalaxyParticles({ scrollProgress, onLoaded }: GalaxyParticlesProps) {
   const pointsRef = useRef<THREE.Points>(null!);
   const mouseRef = useRef({ x: 0, y: 0 });
-  const [particleData, setParticleData] = useState<ParticleData | null>(null);
+  const loadedTriggered = useRef(false);
 
-  // Subtle interactive mouse inertia
+  // Mouse move listener for subtle 3D tilt inertia
   useEffect(() => {
     const handleMouseMove = (e: MouseEvent) => {
       mouseRef.current = {
@@ -170,64 +33,107 @@ function ImageSampledLogoParticles({ scrollProgress }: LogoParticlesProps) {
     return () => window.removeEventListener("mousemove", handleMouseMove);
   }, []);
 
-  // Hidden 2D Canvas sampling on mount
-  useEffect(() => {
-    const img = new Image();
-    img.crossOrigin = "anonymous";
-    img.src = "/Logo (1).png";
+  // Generate galaxy spiral positions and dispersed starfield targets
+  const { initialPositions, dispersedPositions, colors } = useMemo(() => {
+    const particleCount = 6500;
+    const branches = 3;
+    const maxRadius = 6.5;
+    const spin = 1.2;
+    const randomnessPower = 3;
+    const randomness = 0.55;
 
-    const processImage = () => {
-      const data = sampleLogoParticles(img, 8500);
-      setParticleData(data);
-    };
+    const initPos = new Float32Array(particleCount * 3);
+    const dispPos = new Float32Array(particleCount * 3);
+    const cols = new Float32Array(particleCount * 3);
 
-    const handleFallback = () => {
-      const fallbackImg = new Image();
-      fallbackImg.crossOrigin = "anonymous";
-      fallbackImg.src = "/logo.png";
-      fallbackImg.onload = () => {
-        const data = sampleLogoParticles(fallbackImg, 8500);
-        setParticleData(data);
-      };
-    };
+    const insideColor = new THREE.Color("#ffffff");
+    const midColor = new THREE.Color("#86f5f6");
+    const accentColor = new THREE.Color("#f5f8a9");
+    const outsideColor = new THREE.Color("#1e293b");
 
-    if (img.complete && img.naturalWidth > 0) {
-      processImage();
-    } else {
-      img.onload = processImage;
-      img.onerror = handleFallback;
+    for (let i = 0; i < particleCount; i++) {
+      const i3 = i * 3;
+
+      // Logarithmic Spiral Distribution
+      const radius = Math.pow(Math.random(), 1.8) * maxRadius + 0.15;
+      const branchAngle = ((i % branches) * 2 * Math.PI) / branches;
+      const spinAngle = radius * spin;
+
+      // Randomness spread
+      const randomX =
+        Math.pow(Math.random(), randomnessPower) *
+        (Math.random() < 0.5 ? 1 : -1) *
+        randomness *
+        radius;
+      const randomY =
+        Math.pow(Math.random(), randomnessPower) *
+        (Math.random() < 0.5 ? 1 : -1) *
+        (randomness * 0.6) *
+        radius;
+      const randomZ =
+        Math.pow(Math.random(), randomnessPower) *
+        (Math.random() < 0.5 ? 1 : -1) *
+        randomness *
+        radius;
+
+      // Galaxy Spiral Positions (Compact Core)
+      const gx = Math.cos(branchAngle + spinAngle) * radius + randomX;
+      const gy = (Math.random() - 0.5) * 0.35 + randomY;
+      const gz = Math.sin(branchAngle + spinAngle) * radius + randomZ;
+
+      initPos[i3] = gx;
+      initPos[i3 + 1] = gy;
+      initPos[i3 + 2] = gz;
+
+      // Dispersed Starfield Positions (Expanded outwards in all 3 directions)
+      const disperseFactor = 2.4 + Math.random() * 2.2;
+      const sphericalAngleTheta = Math.random() * Math.PI * 2;
+      const sphericalAnglePhi = Math.acos(Math.random() * 2 - 1);
+      const disperseDist = 4.5 + Math.random() * 9.0;
+
+      dispPos[i3] = gx * disperseFactor + Math.sin(sphericalAnglePhi) * Math.cos(sphericalAngleTheta) * disperseDist;
+      dispPos[i3 + 1] = gy * 2.5 + Math.sin(sphericalAnglePhi) * Math.sin(sphericalAngleTheta) * disperseDist * 0.7;
+      dispPos[i3 + 2] = gz * disperseFactor + Math.cos(sphericalAnglePhi) * disperseDist;
+
+      // Color Gradient Mapping based on radius
+      const mixedColor = insideColor.clone();
+      const radiusRatio = radius / maxRadius;
+
+      if (radiusRatio < 0.2) {
+        mixedColor.lerp(accentColor, radiusRatio * 5);
+      } else if (radiusRatio < 0.6) {
+        mixedColor.lerp(midColor, (radiusRatio - 0.2) * 2.5);
+      } else {
+        mixedColor.lerp(outsideColor, (radiusRatio - 0.6) * 2.5);
+      }
+
+      cols[i3] = mixedColor.r;
+      cols[i3 + 1] = mixedColor.g;
+      cols[i3 + 2] = mixedColor.b;
     }
+
+    return {
+      initialPositions: initPos,
+      dispersedPositions: dispPos,
+      colors: cols,
+    };
   }, []);
 
-  // Soft circular glowing particle texture
-  const circleTexture = useMemo(() => {
-    if (typeof document === "undefined") return null;
-    const canvas = document.createElement("canvas");
-    canvas.width = 32;
-    canvas.height = 32;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return null;
+  // Geometry attributes
+  const currentPositions = useMemo(() => new Float32Array(initialPositions), [initialPositions]);
 
-    const gradient = ctx.createRadialGradient(16, 16, 0, 16, 16, 16);
-    gradient.addColorStop(0, "rgba(255, 255, 255, 1)");
-    gradient.addColorStop(0.35, "rgba(255, 255, 255, 0.85)");
-    gradient.addColorStop(0.7, "rgba(255, 255, 255, 0.25)");
-    gradient.addColorStop(1, "rgba(255, 255, 255, 0)");
-
-    ctx.fillStyle = gradient;
-    ctx.fillRect(0, 0, 32, 32);
-
-    return new THREE.CanvasTexture(canvas);
-  }, []);
-
-  const currentPositions = useMemo(() => {
-    if (!particleData) return new Float32Array(0);
-    return new Float32Array(particleData.initialPositions);
-  }, [particleData]);
-
-  // Frame update loop: logo shape at top, smooth dispersion on scroll
+  // Frame update loop: interpolate positions according to scroll progress and orbit rotation
   useFrame(({ clock }) => {
-    if (!pointsRef.current || !particleData) return;
+    if (!pointsRef.current) return;
+
+    if (!loadedTriggered.current) {
+      loadedTriggered.current = true;
+      if (onLoaded) {
+        requestAnimationFrame(() => {
+          onLoaded();
+        });
+      }
+    }
 
     const t = clock.getElapsedTime();
     const positionsAttr = pointsRef.current.geometry.attributes.position;
@@ -239,9 +145,7 @@ function ImageSampledLogoParticles({ scrollProgress }: LogoParticlesProps) {
     // Smooth cubic easing for dispersion
     const easeProgress = progress * progress * (3 - 2 * progress);
 
-    const { initialPositions, dispersedPositions, count } = particleData;
-
-    for (let i = 0; i < count * 3; i += 3) {
+    for (let i = 0; i < currentPositions.length; i += 3) {
       const initX = initialPositions[i];
       const initY = initialPositions[i + 1];
       const initZ = initialPositions[i + 2];
@@ -250,29 +154,30 @@ function ImageSampledLogoParticles({ scrollProgress }: LogoParticlesProps) {
       const dispY = dispersedPositions[i + 1];
       const dispZ = dispersedPositions[i + 2];
 
-      // Subtle organic breathing shimmer when at the top (progress near 0)
-      const shimmer = (1 - easeProgress) * Math.sin(t * 1.8 + initY * 1.5 + initX * 2.0) * 0.02;
+      // Swirling wobble
+      const wobble = Math.sin(t * 0.8 + initX * 0.5) * 0.05;
 
-      pArray[i] = THREE.MathUtils.lerp(initX, dispX, easeProgress) + shimmer;
-      pArray[i + 1] = THREE.MathUtils.lerp(initY, dispY, easeProgress) + shimmer * 0.5;
+      pArray[i] = THREE.MathUtils.lerp(initX, dispX, easeProgress) + wobble;
+      pArray[i + 1] = THREE.MathUtils.lerp(initY, dispY, easeProgress) + wobble * 0.5;
       pArray[i + 2] = THREE.MathUtils.lerp(initZ, dispZ, easeProgress);
     }
     positionsAttr.needsUpdate = true;
 
-    // Interactive 3D mouse inertia
+    // Slow orbital rotation + scroll spin
+    pointsRef.current.rotation.y = t * 0.04 + progress * 0.8;
+
+    // Interactive mouse inertia
     pointsRef.current.rotation.x = THREE.MathUtils.lerp(
       pointsRef.current.rotation.x,
-      -mouseRef.current.y * 0.2,
-      0.06
+      0.25 - mouseRef.current.y * 0.15,
+      0.05
     );
-    pointsRef.current.rotation.y = THREE.MathUtils.lerp(
-      pointsRef.current.rotation.y,
-      mouseRef.current.x * 0.22 + easeProgress * (t * 0.04 + progress * 0.7),
-      0.06
+    pointsRef.current.rotation.z = THREE.MathUtils.lerp(
+      pointsRef.current.rotation.z,
+      mouseRef.current.x * 0.1,
+      0.05
     );
   });
-
-  if (!particleData) return null;
 
   return (
     <points ref={pointsRef}>
@@ -283,7 +188,7 @@ function ImageSampledLogoParticles({ scrollProgress }: LogoParticlesProps) {
         />
         <bufferAttribute
           attach="attributes-color"
-          args={[particleData.colors, 3]}
+          args={[colors, 3]}
         />
       </bufferGeometry>
       <pointsMaterial
@@ -293,7 +198,6 @@ function ImageSampledLogoParticles({ scrollProgress }: LogoParticlesProps) {
         transparent={true}
         vertexColors={true}
         blending={THREE.AdditiveBlending}
-        map={circleTexture || undefined}
       />
     </points>
   );
@@ -303,7 +207,19 @@ function ImageSampledLogoParticles({ scrollProgress }: LogoParticlesProps) {
 // 2. HERO COMPONENT WITH ASTRA-INSPIRED TYPOGRAPHY & OVERLAY
 // ============================================================================
 
-export default function ParticleGalaxyHero() {
+interface ParticleGalaxyHeroProps {
+  onLoaded?: () => void;
+  is3DLoaded?: boolean;
+  showHeroText?: boolean;
+  showChrome?: boolean;
+}
+
+export default function ParticleGalaxyHero({
+  onLoaded,
+  is3DLoaded = true,
+  showHeroText = true,
+  showChrome = true,
+}: ParticleGalaxyHeroProps) {
   const [mounted, setMounted] = useState(false);
   const [globalScrollProgress, setGlobalScrollProgress] = useState(0);
   const [heroScrollProgress, setHeroScrollProgress] = useState(0);
@@ -344,15 +260,20 @@ export default function ParticleGalaxyHero() {
       {/* ===================================================================== */}
       {/* GLOBAL FIXED 3D WEBGL GALAXY CANVAS BACKGROUND */}
       {/* ===================================================================== */}
-      <div className="fixed inset-0 z-[-1] pointer-events-none w-full h-full overflow-hidden">
+      <div
+        className={cn(
+          "fixed inset-0 z-0 pointer-events-none w-full h-full overflow-hidden transition-opacity duration-700 ease-out",
+          is3DLoaded ? "opacity-100" : "opacity-0"
+        )}
+      >
         {mounted ? (
           <Canvas
-            camera={{ position: [0, 0, 8.5], fov: 48 }}
+            camera={{ position: [0, 3.2, 8.5], fov: 48 }}
             gl={{ antialias: true, alpha: false, powerPreference: "high-performance" }}
             className="w-full h-full"
           >
             <color attach="background" args={["#000000"]} />
-            <ImageSampledLogoParticles scrollProgress={globalScrollProgress} />
+            <GalaxyParticles scrollProgress={globalScrollProgress} onLoaded={onLoaded} />
           </Canvas>
         ) : (
           <div className="w-full h-full bg-black" />
@@ -366,95 +287,127 @@ export default function ParticleGalaxyHero() {
       {/* ===================================================================== */}
       {/* HERO CONTENT SECTION */}
       {/* ===================================================================== */}
-      <section className="relative z-10 w-full min-h-[92vh] sm:min-h-screen bg-transparent overflow-hidden flex flex-col justify-between select-none border-b border-white/[0.08]">
-        {/* TYPOGRAPHY & INTERACTIVE OVERLAY */}
-        <div className="relative z-20 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 pt-8 sm:pt-12 pb-8 flex-1 flex flex-col justify-between pointer-events-none">
+      <section className="relative z-10 w-full bg-transparent select-none">
+        {/* 1. INITIAL 100vh VIEWPORT (Galaxy + Main Title + Scroll Cue Just Above the Fold) */}
+        <div className="relative z-20 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 pt-12 sm:pt-16 pb-6 h-[100dvh] sm:h-screen flex flex-col justify-between pointer-events-none overflow-hidden">
+
           {/* Center Stage: Astra-Style Split Headline (ZARRAH • HORIZON) */}
           <div className="my-auto py-12 sm:py-16 w-full flex flex-col items-center justify-center relative">
-            <div className="w-full flex items-center justify-center gap-6 sm:gap-8 px-4">
+            <div className="hero-container w-full flex flex-col md:flex-row items-center justify-center md:justify-between gap-1 sm:gap-2 md:gap-10 px-2 sm:px-8 md:px-16 lg:px-24 translate-y-[15vh] md:translate-y-0">
               {/* Center-Left Word: ZARRAH */}
-              <span
-                style={{
-                  transform: `translateX(-${splitOffset}px)`,
-                  opacity: splitOpacity,
-                }}
-                className="text-4xl sm:text-6xl md:text-7xl lg:text-8xl xl:text-9xl font-black tracking-tighter uppercase text-transparent bg-clip-text bg-gradient-to-r from-white via-zinc-200 to-zinc-400 transition-transform duration-75 ease-out drop-shadow-2xl"
+              <div
+                className={cn(
+                  "w-full md:w-auto flex justify-center md:justify-start text-center md:text-left transform-gpu will-change-[transform,opacity] transition-[transform,opacity] duration-700 ease-out",
+                  showHeroText
+                    ? "opacity-100 translate-x-0"
+                    : "opacity-0 -translate-x-6 md:-translate-x-12"
+                )}
               >
-                ZARRAH
-              </span>
+                <span
+                  style={{
+                    transform: `translateX(-${splitOffset}px)`,
+                    opacity: splitOpacity,
+                  }}
+                  className="text-6xl sm:text-7xl md:text-[8vw] lg:text-8xl xl:text-9xl font-black tracking-tighter uppercase text-transparent bg-clip-text bg-gradient-to-r from-white via-zinc-200 to-zinc-400 transition-transform duration-75 ease-out drop-shadow-2xl inline-block text-center md:text-left leading-none transform-gpu will-change-transform"
+                >
+                  ZARRAH
+                </span>
+              </div>
 
               {/* Center-Right Word: HORIZON */}
-              <span
-                style={{
-                  transform: `translateX(${splitOffset}px)`,
-                  opacity: splitOpacity,
-                }}
-                className="text-4xl sm:text-6xl md:text-7xl lg:text-8xl xl:text-9xl font-black tracking-tighter uppercase text-transparent bg-clip-text bg-gradient-to-r from-[#86f5f6] via-white to-[#f5f8a9] transition-transform duration-75 ease-out drop-shadow-2xl"
+              <div
+                className={cn(
+                  "w-full md:w-auto flex justify-center md:justify-end text-center md:text-right transform-gpu will-change-[transform,opacity] transition-[transform,opacity] duration-700 ease-out",
+                  showHeroText
+                    ? "opacity-100 translate-x-0"
+                    : "opacity-0 translate-x-6 md:translate-x-12"
+                )}
               >
-                HORIZON
-              </span>
+                <span
+                  style={{
+                    transform: `translateX(${splitOffset}px)`,
+                    opacity: splitOpacity,
+                  }}
+                  className="text-6xl sm:text-7xl md:text-[8vw] lg:text-8xl xl:text-9xl font-black tracking-tighter uppercase text-transparent bg-clip-text bg-gradient-to-r from-[#86f5f6] via-white to-[#f5f8a9] transition-transform duration-75 ease-out drop-shadow-2xl inline-block text-center md:text-right leading-none transform-gpu will-change-transform"
+                >
+                  HORIZON
+                </span>
+              </div>
             </div>
           </div>
 
-          {/* Bottom Section: Primary CTAs, Metrics & Scroll Cue */}
-          <div className="w-full flex flex-col items-center gap-6 pointer-events-auto">
-            
+          {/* Minimalist Scroll Cue: Vertically shifted upwards (-40px) via transform without affecting sibling margin:auto flow */}
+          <div
+            style={{ opacity: Math.max(0, 1 - heroScrollProgress * 2.5) }}
+            className={cn(
+              "w-full flex items-center justify-center gap-1.5 text-[10px] font-mono text-zinc-500 uppercase tracking-widest pb-4 transform-gpu will-change-[transform,opacity] transition-[transform,opacity] duration-700 ease-out",
+              showChrome
+                ? "opacity-100 -translate-y-[40px]"
+                : "opacity-0 -translate-y-[24px] pointer-events-none"
+            )}
+          >
+            <span>Scroll to discover</span>
+            <ChevronDown className="w-3 h-3 text-[#86f5f6] animate-bounce" />
+          </div>
+        </div>
+
+        {/* 2. PUSHED COMPLETELY BELOW THE FOLD: Action Buttons & Metrics Strip */}
+        {/* USER: Adjust the mt-[30vh] value below to move this section up or down */}
+        <div className="relative z-20 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 pb-16 pointer-events-none mt-[5vh]">
+          <div
+            className={cn(
+              "w-full max-w-2xl mx-auto flex flex-col items-center gap-5 p-6 rounded-xl bg-white/[0.02] border border-white/10 transform-gpu will-change-[transform,opacity] transition-[transform,opacity] duration-700 ease-out pointer-events-auto",
+              showChrome
+                ? "opacity-100 translate-y-0"
+                : "opacity-0 translate-y-4 pointer-events-none"
+            )}
+          >
             {/* Portal Action Buttons */}
-            <div className="flex flex-wrap items-center justify-center gap-3 w-full sm:w-auto">
+            <div className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-3 w-full">
               <Link
                 href="/standings"
-                className="group relative overflow-hidden inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl font-extrabold text-xs sm:text-sm bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black hover:opacity-95 transition-all hover:scale-105 active:scale-95 shadow-lg shadow-[#86f5f6]/15 min-h-[44px]"
+                className="group relative overflow-hidden inline-flex items-center justify-center gap-2 px-5 sm:px-6 py-2.5 sm:py-3 rounded-xl font-extrabold text-xs sm:text-sm bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black shadow-lg shadow-[#86f5f6]/20 hover:shadow-[#86f5f6]/35 transition-all duration-300 hover:scale-[1.03] active:scale-[0.98] min-h-[42px]"
               >
-                <Trophy className="w-4 h-4 text-black" />
+                <Trophy className="w-4 h-4 text-black shrink-0" />
                 <span>View Live Standings</span>
                 <ArrowRight className="w-4 h-4 text-black group-hover:translate-x-1 transition-transform" />
               </Link>
 
               <Link
                 href="/student"
-                className="group relative overflow-hidden inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl font-bold text-xs sm:text-sm bg-zinc-950/80 backdrop-blur-md border border-white/[0.15] text-white hover:border-[#86f5f6]/50 hover:bg-zinc-900 transition-all hover:scale-105 active:scale-95 min-h-[44px]"
+                className="group relative overflow-hidden inline-flex items-center justify-center gap-2 px-4 sm:px-5 py-2.5 sm:py-3 rounded-xl font-bold text-xs sm:text-sm bg-black/50 hover:bg-zinc-900/90 border border-white/[0.12] hover:border-[#86f5f6]/70 text-zinc-200 hover:text-white transition-all duration-300 hover:scale-[1.02] active:scale-[0.98] hover:shadow-[0_0_20px_rgba(134,245,246,0.18)] min-h-[42px]"
               >
-                <User className="w-4 h-4 text-[#86f5f6]" />
+                <User className="w-4 h-4 text-[#86f5f6] group-hover:scale-110 transition-transform" />
                 <span>Student Portal</span>
               </Link>
 
               <Link
                 href="/results"
-                className="group relative overflow-hidden inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl font-semibold text-xs sm:text-sm bg-black/40 backdrop-blur-md border border-white/[0.1] text-zinc-300 hover:text-white hover:border-white/[0.25] transition-colors min-h-[44px]"
+                className="group relative overflow-hidden inline-flex items-center justify-center gap-2 px-4 sm:px-5 py-2.5 sm:py-3 rounded-xl font-semibold text-xs sm:text-sm bg-black/50 hover:bg-zinc-900/90 border border-white/[0.12] hover:border-[#f5f8a9]/70 text-zinc-300 hover:text-white transition-all duration-300 hover:scale-[1.02] active:scale-[0.98] hover:shadow-[0_0_20px_rgba(245,248,169,0.18)] min-h-[42px]"
               >
-                <Activity className="w-4 h-4 text-[#86f5f6]" />
+                <Activity className="w-4 h-4 text-[#f5f8a9] group-hover:scale-110 transition-transform" />
                 <span>Event Results</span>
               </Link>
             </div>
 
             {/* Minimalist Metrics Strip */}
-            <div className="flex items-center justify-center gap-6 sm:gap-10 font-mono text-xs text-zinc-400">
-              <div className="flex items-baseline gap-1.5">
-                <span className="text-base sm:text-lg font-black text-[#86f5f6]">15+</span>
-                <span className="text-[10px] tracking-wider uppercase text-zinc-500">TEAMS</span>
+            <div className="flex items-center justify-center gap-5 sm:gap-8 pt-2 sm:pt-2.5 border-t border-white/[0.06] w-full font-mono text-xs text-zinc-400">
+              <div className="flex items-center gap-1.5 cursor-default">
+                <span className="text-sm sm:text-base font-black text-[#86f5f6]">15+</span>
+                <span className="text-[10px] tracking-wider uppercase text-zinc-400 font-medium">TEAMS</span>
               </div>
               <span className="text-zinc-700">•</span>
-              <div className="flex items-baseline gap-1.5">
-                <span className="text-base sm:text-lg font-black text-[#f5f8a9]">3</span>
-                <span className="text-[10px] tracking-wider uppercase text-zinc-500">ZONES</span>
+              <div className="flex items-center gap-1.5 cursor-default">
+                <span className="text-sm sm:text-base font-black text-[#f5f8a9]">3</span>
+                <span className="text-[10px] tracking-wider uppercase text-zinc-400 font-medium">ZONES</span>
               </div>
               <span className="text-zinc-700">•</span>
-              <div className="flex items-baseline gap-1.5">
-                <span className="text-base sm:text-lg font-black text-white">700+</span>
-                <span className="text-[10px] tracking-wider uppercase text-zinc-500">CANDIDATES</span>
+              <div className="flex items-center gap-1.5 cursor-default">
+                <span className="text-sm sm:text-base font-black text-white">700+</span>
+                <span className="text-[10px] tracking-wider uppercase text-zinc-400 font-medium">CANDIDATES</span>
               </div>
-            </div>
-
-            {/* Minimalist Scroll Cue */}
-            <div
-              style={{ opacity: Math.max(0, 1 - heroScrollProgress * 2.5) }}
-              className="flex items-center gap-1.5 text-[10px] font-mono text-zinc-500 uppercase tracking-widest pt-1 transition-opacity"
-            >
-              <span>Scroll to disperse</span>
-              <ChevronDown className="w-3 h-3 text-[#86f5f6] animate-bounce" />
             </div>
           </div>
-
         </div>
       </section>
     </>

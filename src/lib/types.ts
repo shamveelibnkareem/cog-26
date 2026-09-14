@@ -62,7 +62,14 @@ export interface CompetitionEvent {
   is_group_event?: boolean;
   group_size?: number;
   locked_judges?: number[];
-  judge_status?: Record<string, { status: 'evaluating' | 'submitted' | 'closed'; device_id?: string; updated_at?: string }>;
+  judge_status?: Record<string, { status: 'evaluating' | 'submitted' | 'closed'; device_id?: string; updated_at?: string; remarks?: string }>;
+  j1_remarks?: string | null;
+  j2_remarks?: string | null;
+  j3_remarks?: string | null;
+  judge_1_remarks?: string | null;
+  judge_2_remarks?: string | null;
+  judge_3_remarks?: string | null;
+  remarks?: Record<string, string>;
   attendance_finalized?: boolean;
   attendance_finalized_at?: string;
   approved_by?: string | null;
@@ -225,52 +232,88 @@ export function isOverallTeam(team: Team): boolean {
 export function getFilteredTeamsByTab(teams: Team[], tab: ZoneTab): Team[] {
   if (!teams || teams.length === 0) return [];
 
-  let filtered: Team[] = [];
-
-  switch (tab) {
-    case 'OVERALL':
-      filtered = teams.filter((t) => isOverallTeam(t));
-      if (filtered.length === 0) {
-        filtered = teams;
-      }
-      break;
-    case 'HI_ZONE_CAMPUS':
-      filtered = teams.filter(
-        (t) =>
-          t.participating_zones?.includes('HI_ZONE_CAMPUS') ||
-          isOverallTeam(t) ||
-          t.zone === 'HI_ZONE_CAMPUS' ||
-          t.zone === 'HI_ZONE'
-      );
-      break;
-    case 'HI_ZONE_INTER':
-      filtered = teams.filter(
-        (t) =>
-          t.participating_zones?.includes('HI_ZONE_INTER') ||
-          t.zone === 'HI_ZONE_INTER' ||
-          (t.zone === 'HI_ZONE' && !isOverallTeam(t))
-      );
-      break;
-    case 'D_ZONE':
-      filtered = teams.filter(
-        (t) =>
-          t.participating_zones?.includes('D_ZONE') ||
-          t.zone === 'D_ZONE'
-      );
-      break;
-    case 'P_ZONE':
-      filtered = teams.filter(
-        (t) =>
-          t.participating_zones?.includes('P_ZONE') ||
-          t.zone === 'P_ZONE'
-      );
-      break;
-    default:
-      filtered = teams;
+  if (tab === 'OVERALL') {
+    return teams;
   }
 
-  return filtered;
+  return teams.filter((t) => {
+    if (!t) return false;
+
+    // Normalize participating_zones
+    let zones: string[] = [];
+    if (Array.isArray(t.participating_zones)) {
+      zones = t.participating_zones.map((z) => String(z).toUpperCase().trim());
+    } else if (typeof t.participating_zones === 'string') {
+      try {
+        const parsed = JSON.parse(t.participating_zones);
+        if (Array.isArray(parsed)) {
+          zones = parsed.map((z) => String(z).toUpperCase().trim());
+        }
+      } catch {
+        zones = (t.participating_zones as string)
+          .replace(/[{}]/g, '')
+          .split(',')
+          .map((s) => s.toUpperCase().trim())
+          .filter(Boolean);
+      }
+    }
+
+    const targetTab = String(tab).toUpperCase().trim();
+
+    // Primary check: explicitly listed in participating_zones
+    if (zones.length > 0) {
+      return zones.includes(targetTab);
+    }
+
+    // Fallback if participating_zones array is empty/unset:
+    const nameUpper = String(t.name || '').toUpperCase().trim();
+    const codeUpper = String(t.code || t.houseCode || '').toUpperCase().trim();
+
+    // Group 1 (Campus): NABLAX, MATRIX, SCALARX participate in HI_ZONE_CAMPUS, D_ZONE, P_ZONE
+    const isGroup1 =
+      nameUpper.includes('NABLAX') ||
+      nameUpper.includes('MATRIX') ||
+      nameUpper.includes('SCALARX') ||
+      codeUpper === 'NBL' ||
+      codeUpper === 'MTX' ||
+      codeUpper === 'SCL';
+
+    // Group 2 (Inter Campus): DECIPHY, AXIOPHY, RADIPHY participate in HI_ZONE_INTER
+    const isGroup2 =
+      nameUpper.includes('DECIPHY') ||
+      nameUpper.includes('AXIOPHY') ||
+      nameUpper.includes('RADIPHY') ||
+      codeUpper === 'DEC' ||
+      codeUpper === 'AXI' ||
+      codeUpper === 'RAD';
+
+    // Group 3 (D Zone): NOMOPHY, LOGIPHY, METRIPHY participate in D_ZONE
+    const isGroup3 =
+      nameUpper.includes('NOMOPHY') ||
+      nameUpper.includes('LOGIPHY') ||
+      nameUpper.includes('METRIPHY') ||
+      codeUpper === 'NOM' ||
+      codeUpper === 'LOG' ||
+      codeUpper === 'MET';
+
+    if (targetTab === 'HI_ZONE_CAMPUS') {
+      return isGroup1;
+    }
+    if (targetTab === 'HI_ZONE_INTER') {
+      return isGroup2;
+    }
+    if (targetTab === 'D_ZONE') {
+      return isGroup1 || isGroup3;
+    }
+    if (targetTab === 'P_ZONE') {
+      return isGroup1;
+    }
+
+    return false;
+  });
 }
+
+export const filterTeamsByZone = getFilteredTeamsByTab;
 
 export function getTeamScoreForTab(team: Team, tab: ZoneTab): number {
   if (!team) return 0;

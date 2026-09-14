@@ -29,7 +29,8 @@ export async function submitJudgeRawScoresAction(
     rawScore: number;
     judgePanel?: number;
     isAbsent?: boolean;
-  }>
+  }>,
+  remarks?: string
 ): Promise<{ success: boolean; error?: string }> {
   try {
     const supabase = getAdminSupabaseClient();
@@ -193,6 +194,7 @@ export async function submitJudgeRawScoresAction(
         currentJudgeStatus[String(p)] = {
           status: "submitted",
           updated_at: new Date().toISOString(),
+          ...(remarks !== undefined && remarks !== null && remarks.trim().length > 0 ? { remarks: remarks.trim() } : {}),
         };
         if (!currentLocks.includes(p)) currentLocks.push(p);
       }
@@ -211,6 +213,10 @@ export async function submitJudgeRawScoresAction(
       for (const p of panelsToSubmit) {
         eventJudgeUpdates[`j${p}_status`] = "SUBMITTED";
         eventJudgeUpdates[`judge_${p}_status`] = "SUBMITTED";
+        if (remarks !== undefined && remarks !== null && remarks.trim().length > 0) {
+          eventJudgeUpdates[`j${p}_remarks`] = remarks.trim();
+          eventJudgeUpdates[`judge_${p}_remarks`] = remarks.trim();
+        }
       }
 
       // Atomic upsert into system_settings and events table (preserve overall event status unchanged)
@@ -225,7 +231,23 @@ export async function submitJudgeRawScoresAction(
           setting_value: JSON.stringify(currentLocks),
           updated_at: new Date().toISOString(),
         }),
-        supabase.from("events").update(eventJudgeUpdates).eq("id", eventId),
+        (async () => {
+          try {
+            const { error: updateErr } = await supabase.from("events").update(eventJudgeUpdates).eq("id", eventId);
+            if (updateErr) {
+              // Fallback to essential columns if specific j_remarks column does not exist in schema
+              await supabase.from("events").update({
+                judge_status: currentJudgeStatus,
+                locked_judges: currentLocks,
+              }).eq("id", eventId);
+            }
+          } catch {
+            await supabase.from("events").update({
+              judge_status: currentJudgeStatus,
+              locked_judges: currentLocks,
+            }).eq("id", eventId);
+          }
+        })(),
       ]);
 
       // Broadcast realtime event on shared channel
@@ -593,8 +615,19 @@ export async function getEventJudgeSubmissionStatusAction(
       eventStatus: evt?.status,
       publicationStatus: evt?.publication_status,
       judgeStatus,
-      lockedJudges,
-      event: evt ? { ...evt, judge_status: judgeStatus, locked_judges: lockedJudges } : null,
+      event: evt
+        ? {
+            ...evt,
+            judge_status: judgeStatus,
+            locked_judges: lockedJudges,
+            j1_remarks: evt?.j1_remarks || judgeStatus["1"]?.remarks || null,
+            j2_remarks: evt?.j2_remarks || judgeStatus["2"]?.remarks || null,
+            j3_remarks: evt?.j3_remarks || judgeStatus["3"]?.remarks || null,
+            judge_1_remarks: evt?.judge_1_remarks || evt?.j1_remarks || judgeStatus["1"]?.remarks || null,
+            judge_2_remarks: evt?.judge_2_remarks || evt?.j2_remarks || judgeStatus["2"]?.remarks || null,
+            judge_3_remarks: evt?.judge_3_remarks || evt?.j3_remarks || judgeStatus["3"]?.remarks || null,
+          }
+        : null,
       candidates,
     };
   } catch (err: any) {
