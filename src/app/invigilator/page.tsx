@@ -66,6 +66,8 @@ interface BlindDrawState {
   isCompleted: boolean;
   isGroup?: boolean;
   teamName?: string;
+  displayName?: string;
+  groupId?: string;
   teamMembers?: EventCandidate[];
 }
 
@@ -274,27 +276,68 @@ export default function InvigilatorPortalPage() {
     (currentEvent?.group_size && currentEvent.group_size > 1)
   );
 
-  // Dynamic Data Grouping (Frontend): Group candidates array by team_name using .reduce()
+  // Dynamic Data Grouping (Frontend): Group candidates array by team + sub-group batch using .reduce()
   const allGroupedRoster = useMemo(() => {
     if (!isGroupEvent) return [];
 
-    const groupsMap = enrolledForEvent.reduce((acc, ec) => {
+    const groupSize =
+      currentEvent?.group_size != null
+        ? Math.max(1, Number(currentEvent.group_size))
+        : 2;
+
+    // 1. Sort candidates chronologically by created_at to maintain registration submission order
+    const sortedEnrolled = [...enrolledForEvent].sort((a, b) => {
+      const tA = (a as any).created_at ? new Date((a as any).created_at).getTime() : 0;
+      const tB = (b as any).created_at ? new Date((b as any).created_at).getTime() : 0;
+      if (tA !== tB) return tA - tB;
+      return (a.chest_number || a.id || "").localeCompare(b.chest_number || b.id || "");
+    });
+
+    // 2. Count total candidates per team to detect which teams field multiple sub-groups
+    const teamTotalCounts: Record<string, number> = {};
+    sortedEnrolled.forEach((ec) => {
       const cand = allCandidates.find((c) => c.id === ec.candidate_id);
       const team = (cand?.team_name || ec.team_name || "Independent").trim();
-      if (!acc[team]) {
-        acc[team] = {
+      teamTotalCounts[team] = (teamTotalCounts[team] || 0) + 1;
+    });
+
+    // 3. Group candidates using composite key: team + sub-group batch index
+    const teamRunningCounts: Record<string, number> = {};
+    const groupsMap = sortedEnrolled.reduce((acc, ec) => {
+      const cand = allCandidates.find((c) => c.id === ec.candidate_id);
+      const team = (cand?.team_name || ec.team_name || "Independent").trim();
+
+      const runningIdx = teamRunningCounts[team] || 0;
+      const subGroupIdx = Math.floor(runningIdx / groupSize) + 1;
+      teamRunningCounts[team] = runningIdx + 1;
+
+      const totalSubGroupsForTeam = Math.ceil((teamTotalCounts[team] || 0) / groupSize);
+      const compositeKey = `${team}_subgroup_${subGroupIdx}`;
+
+      if (!acc[compositeKey]) {
+        const displayName =
+          totalSubGroupsForTeam > 1
+            ? `Team ${team} (Group ${subGroupIdx})`
+            : `Team ${team}`;
+
+        acc[compositeKey] = {
+          key: compositeKey,
           teamName: team,
+          displayName,
+          subGroupNumber: subGroupIdx,
+          totalSubGroupsInTeam: totalSubGroupsForTeam,
           teamColor: cand?.team_color,
           members: [],
         };
       }
+
       const isCheckedIn = ec.checkin_status === "checked_in";
       const isAbsent =
         ec.checkin_status === "absent" ||
         ec.status === "ABSENT" ||
         (isRosterEffectivelyFinalized && !isCheckedIn);
 
-      acc[team].members.push({
+      acc[compositeKey].members.push({
         registration: ec,
         candidate: cand,
         name: cand?.name || ec.candidate_name || "Unknown",
@@ -304,16 +347,25 @@ export default function InvigilatorPortalPage() {
         secretCode: ec.secret_code,
         checkedInAt: ec.checked_in_at,
       });
+
       return acc;
-    }, {} as Record<string, { teamName: string; teamColor?: string; members: any[] }>);
+    }, {} as Record<string, {
+      key: string;
+      teamName: string;
+      displayName: string;
+      subGroupNumber: number;
+      totalSubGroupsInTeam: number;
+      teamColor?: string;
+      members: any[];
+    }>);
 
     return Object.values(groupsMap).map((grp) => {
       const checkedInMember = grp.members.find((m) => m.isCheckedIn && m.secretCode);
       const isCheckedIn = grp.members.some((m) => m.isCheckedIn);
       const allAbsent = grp.members.length > 0 && grp.members.every((m) => m.isAbsent);
       const isAbsent = allAbsent || (isRosterEffectivelyFinalized && !isCheckedIn);
-      const secretCode = checkedInMember?.secretCode || grp.members.find((m) => m.secretCode)?.secretCode;
-      const checkedInAt = checkedInMember?.checkedInAt || grp.members.find((m) => m.checkedInAt)?.checkedInAt;
+      const secretCode = checkedInMember?.secretCode || (isCheckedIn ? grp.members.find((m) => m.secretCode)?.secretCode : undefined);
+      const checkedInAt = checkedInMember?.checkedInAt || (isCheckedIn ? grp.members.find((m) => m.checkedInAt)?.checkedInAt : undefined);
 
       return {
         ...grp,
@@ -323,13 +375,18 @@ export default function InvigilatorPortalPage() {
         checkedInAt,
       };
     });
-  }, [isGroupEvent, enrolledForEvent, allCandidates, isRosterEffectivelyFinalized]);
+  }, [isGroupEvent, enrolledForEvent, allCandidates, isRosterEffectivelyFinalized, currentEvent]);
 
   const groupedRoster = useMemo(() => {
     if (!rosterSearchQuery.trim()) return allGroupedRoster;
     const q = rosterSearchQuery.toLowerCase().trim();
     return allGroupedRoster.filter((g) => {
-      if (g.teamName.toLowerCase().includes(q)) return true;
+      if (
+        g.teamName.toLowerCase().includes(q) ||
+        g.displayName.toLowerCase().includes(q)
+      ) {
+        return true;
+      }
       return g.members.some(
         (m: any) =>
           m.name.toLowerCase().includes(q) ||

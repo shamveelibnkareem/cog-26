@@ -123,14 +123,29 @@ export function Footer() {
           </div>
         </div>
 
-        {/* Bottom Bar: Copyright & Precision Indicator */}
-        <div className="pt-6 flex flex-col sm:flex-row items-center justify-center sm:justify-between text-center sm:text-left gap-3 text-[11px] font-mono text-zinc-500">
-          <div>
-            © 2026 COGNIZIUM • ALL RIGHTS RESERVED • HIDA KUTTIADY
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#86f5f6]" />
-            <span>PRECISION ART & INTELLECTUAL PLATFORM</span>
+        {/* Bottom Bar: Unified Copyright & Developer Credit */}
+        <div className="pt-6 flex flex-wrap items-center justify-center text-center gap-x-3 gap-y-2 text-[11px] font-mono text-zinc-500">
+          <span>© 2026 COGNIZIUM • ALL RIGHTS RESERVED • HIDA KUTTIADY</span>
+          <span className="text-zinc-700 hidden sm:inline">•</span>
+          <div className="inline-flex items-center gap-1.5">
+            <span className="text-zinc-500 font-semibold tracking-wider uppercase">
+              CRAFTED BY
+            </span>
+            <Link
+              href="https://loopdesign.vercel.app/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 hover:opacity-80 transition-opacity"
+            >
+              <Image
+                src="/loop.webp"
+                alt="Loop Design"
+                width={70}
+                height={24}
+                className="h-3 w-auto object-contain"
+              />
+              <span className="text-zinc-400 font-medium uppercase">DESIGN CO.</span>
+            </Link>
           </div>
         </div>
       </div>
