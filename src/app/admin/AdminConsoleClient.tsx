@@ -5,7 +5,15 @@ import { useRouter } from "next/navigation";
 import { useState, useEffect, useMemo, useRef, Fragment } from "react";
 import { IsolatedOfficialHeader } from "@/components/layout/IsolatedOfficialHeader";
 import { DarkToast } from "@/components/ui/DarkToast";
-import { CompetitionEvent, Team, Candidate, EventCandidate, PrizeClaim, getFilteredTeamsByTab } from "@/lib/types";
+import {
+  CompetitionEvent,
+  Team,
+  Candidate,
+  EventCandidate,
+  PrizeClaim,
+  getFilteredTeamsByTab,
+  StageItem,
+} from "@/lib/types";
 import { createClient } from "@/lib/supabase/client";
 import {
   togglePortalLockServerAction,
@@ -13,14 +21,15 @@ import {
   unlockEventServerAction,
   updateEventConfigAction,
   resetEventJudgeSlotsAction,
-  clearAllStagesAction,
-  fetchStagesAction,
-  saveStageAction,
-  deleteStageAction,
-  StageItem,
   revertEventApprovalServerAction,
   approveEventServerAction,
 } from "@/app/actions/adminActions";
+import {
+  fetchStagesAction,
+  saveStageAction,
+  deleteStageAction,
+  clearAllStagesAction,
+} from "@/app/actions/stageActions";
 import {
   setJudgeSlotStatusAction,
   toggleJudgePanelOpenStateAction,
@@ -811,7 +820,22 @@ export function AdminConsoleClient({
       try {
         setCustomStages((prev) => prev.filter((s) => String(s.number) !== String(stage.number) && s.name !== stage.name));
         setEvents((prev) => prev.map((e) => e.venue === stage.name ? { ...e, venue: "" } : e));
-        await deleteStageAction(stage.number, stage.name);
+        let success = false;
+        try {
+          const res = await deleteStageAction(stage.number, stage.name);
+          if (res?.success) success = true;
+        } catch (actionErr) {
+          console.warn("deleteStageAction fallback to API:", actionErr);
+        }
+        if (!success) {
+          const res = await fetch("/api/admin/stages", {
+            method: "DELETE",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ stageNumber: stage.number, stageName: stage.name }),
+          });
+          const json = await res.json();
+          if (!json.success) throw new Error(json.error || "Failed to delete stage");
+        }
         showToast(`Stage #${stage.number} (${stage.name}) deleted.`);
       } catch (err: any) {
         showToast(`Error deleting stage: ${err?.message || "Failed"}`);
@@ -827,14 +851,25 @@ export function AdminConsoleClient({
     }
     try {
       setIsClearingStages(true);
-      const res = await clearAllStagesAction();
-      if (res.success) {
-        setCustomStages([]);
-        setEvents((prev) => prev.map((e) => ({ ...e, venue: "" })));
-        showToast("All stage data cleared successfully.");
-      } else {
-        showToast(`Failed to clear stages: ${res.error || "Unknown error"}`);
+      let success = false;
+      try {
+        const res = await clearAllStagesAction();
+        if (res?.success) success = true;
+      } catch (actionErr) {
+        console.warn("clearAllStagesAction fallback to API:", actionErr);
       }
+      if (!success) {
+        const res = await fetch("/api/admin/stages", {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ clearAll: true }),
+        });
+        const json = await res.json();
+        if (!json.success) throw new Error(json.error || "Failed to clear stages");
+      }
+      setCustomStages([]);
+      setEvents((prev) => prev.map((e) => ({ ...e, venue: "" })));
+      showToast("All stage data cleared successfully.");
     } catch (err: any) {
       showToast(`Error clearing stages: ${err?.message || "Failed"}`);
     } finally {
@@ -863,9 +898,35 @@ export function AdminConsoleClient({
       };
 
       const oldName = editingStage ? editingStage.name : undefined;
-      const res = await saveStageAction(newStage, oldName);
+      let success = false;
+      let errorMsg = "";
 
-      if (res.success) {
+      try {
+        const res = await saveStageAction(newStage, oldName);
+        if (res?.success) {
+          success = true;
+        } else {
+          errorMsg = res?.error || "";
+        }
+      } catch (actionErr: any) {
+        console.warn("saveStageAction fallback to API:", actionErr);
+      }
+
+      if (!success) {
+        const res = await fetch("/api/admin/stages", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ stage: newStage, oldStageName: oldName }),
+        });
+        const json = await res.json();
+        if (json.success) {
+          success = true;
+        } else {
+          errorMsg = json.error || errorMsg || "Failed to save stage";
+        }
+      }
+
+      if (success) {
         setCustomStages((prev) => {
           const filtered = prev.filter((s) => {
             if (oldName && s.name.toLowerCase() === oldName.toLowerCase()) return false;
@@ -888,7 +949,7 @@ export function AdminConsoleClient({
         setIsAddStageModalOpen(false);
         showToast(`Stage "${newStage.name}" ${editingStage ? "updated" : "saved"} successfully!`);
       } else {
-        showToast(`Failed to save stage: ${res.error || "Unknown error"}`);
+        showToast(`Failed to save stage: ${errorMsg || "Unknown error"}`);
       }
     } catch (err: any) {
       showToast(`Error saving stage: ${err?.message || "Failed"}`);
@@ -2067,7 +2128,7 @@ export function AdminConsoleClient({
   const maxZoneCount = Math.max(...Object.values(participantsByZone), 1);
 
   return (
-    <div className="min-h-screen bg-[#0a0a0a] text-white flex flex-col font-sans selection:bg-[#86f5f6] selection:text-black">
+    <div className="min-h-screen bg-[#0a0a0a] text-white flex flex-col font-sans selection:bg-[#86f5f6] selection:text-black print:min-h-0 print:h-auto print:bg-white print:text-black print:block print:w-full print:p-0 print:m-0">
       {/* Official Header Bar */}
       <IsolatedOfficialHeader
         portalTitle="Official Director Operations"
@@ -2077,22 +2138,24 @@ export function AdminConsoleClient({
       />
 
       {/* Admin Dark Toast */}
-      <DarkToast message={toastMessage} />
+      <div className="print:hidden">
+        <DarkToast message={toastMessage} />
+      </div>
 
       {/* Main Structural Layout: Left Sidebar + Right Content Area */}
-      <div className="flex flex-1 w-full min-h-[calc(100vh-65px)] relative">
+      <div className="flex flex-1 w-full min-h-[calc(100vh-65px)] relative print:min-h-0 print:h-auto print:block print:w-full print:p-0 print:m-0">
         {/* Mobile Overlay Background */}
         {isMobileSidebarOpen && (
           <div
             onClick={() => setIsMobileSidebarOpen(false)}
-            className="fixed inset-0 bg-black/80 z-40 lg:hidden backdrop-blur-sm transition-opacity"
+            className="fixed inset-0 bg-black/80 z-40 lg:hidden backdrop-blur-sm transition-opacity print:hidden"
           />
         )}
 
         {/* LEFT SIDEBAR: Expanded Vertical Navigation Bar (Clean Start without Header Branding) */}
         <aside
           className={cn(
-            "fixed lg:sticky top-0 lg:top-[65px] left-0 bottom-0 z-50 lg:z-auto w-72 bg-zinc-950 border-r border-zinc-800 flex flex-col justify-between p-4 shrink-0 transition-transform duration-300 ease-in-out h-full lg:h-[calc(100vh-65px)] overflow-y-auto custom-scrollbar",
+            "fixed lg:sticky top-0 lg:top-[65px] left-0 bottom-0 z-50 lg:z-auto w-72 bg-zinc-950 border-r border-zinc-800 flex flex-col justify-between p-4 shrink-0 transition-transform duration-300 ease-in-out h-full lg:h-[calc(100vh-65px)] overflow-y-auto custom-scrollbar print:hidden",
             isMobileSidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
           )}
         >
@@ -2215,7 +2278,7 @@ export function AdminConsoleClient({
         </aside>
 
         {/* RIGHT CONTENT AREA: Dynamic View Rendering */}
-        <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 space-y-6 overflow-y-auto">
+        <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 space-y-6 overflow-y-auto print:p-0 print:pl-0 print:ml-0 print:pt-0 print:m-0 print:w-full print:max-w-none print:overflow-visible print:h-auto print:block print:space-y-0 print:border-none">
           {/* MODULE 1: DASHBOARD OVERVIEW VIEW */}
           {activeTab === "dashboard" && (
             <div className="space-y-6">

@@ -356,19 +356,36 @@ body {
   }
 }
 
-/* Print optimization for official certificates and gate passes */
+/* Print optimization for official certificates, call lists, and reports */
 @media print {
+  html,
   body {
+    overflow: visible !important;
+    height: auto !important;
+    min-height: 0 !important;
     background: #ffffff !important;
     color: #000000 !important;
   }
 
   header,
+  aside,
   nav,
   footer,
   button,
-  .no-print {
+  .no-print,
+  .print\:hidden {
     display: none !important;
+  }
+
+  main {
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    max-width: none !important;
+    overflow: visible !important;
+    height: auto !important;
+    display: block !important;
+    border: none !important;
   }
 
   #certificate-print-area {

@@ -478,3 +478,11 @@ export function checkDuplicateNameRegistration(
 
   return { isDuplicate: false };
 }
+
+export interface StageItem {
+  id?: string;
+  number: number | string;
+  name: string;
+  capacity?: string | number;
+  mapLink?: string;
+}

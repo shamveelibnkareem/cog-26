@@ -29,7 +29,7 @@ export function IsolatedOfficialHeader({
 
 
   return (
-    <header className="sticky top-0 z-50 border-b border-[#86f5f6]/20 bg-black/95 backdrop-blur-xl">
+    <header className="sticky top-0 z-50 border-b border-[#86f5f6]/20 bg-black/95 backdrop-blur-xl print:hidden">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex items-center justify-between gap-4">
         {/* Isolated Portal Title Banner */}
         <div className="flex items-center space-x-3">

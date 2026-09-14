@@ -8,7 +8,7 @@ import {
   fetchPrizeClaims,
   fetchPortalLockStatus,
 } from "@/lib/supabaseData";
-import { fetchStagesAction } from "@/app/actions/adminActions";
+import { fetchStagesAction } from "@/app/actions/stageActions";
 import { AdminConsoleClient } from "./AdminConsoleClient";
 
 export default async function AdminConsolePage() {

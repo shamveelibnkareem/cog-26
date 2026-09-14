@@ -423,7 +423,7 @@ export function ExportsPanel({
   };
 
   return (
-    <div className="space-y-6 font-sans print:bg-white print:text-black">
+    <div className="space-y-6 font-sans print:bg-white print:text-black print:m-0 print:p-0 print:w-full print:max-w-none print:space-y-0">
       {/* Embedded Print CSS for pure black-and-white A4 printing with per-team page breaks */}
       <style
         dangerouslySetInnerHTML={{
@@ -737,7 +737,7 @@ export function ExportsPanel({
       </div>
 
       {/* REPORT DATA LISTING: Grouped by Team -> Category -> Table */}
-      <div className="call-list-print-container">
+      <div className="call-list-print-container print:w-full print:m-0 print:p-0 print:block print:overflow-visible">
         {groupedCallListData.length === 0 ? (
           <div className="bg-zinc-950 rounded-2xl border border-zinc-800 p-12 text-center space-y-3 font-mono print:hidden">
             <FileText className="w-12 h-12 text-zinc-600 mx-auto" />
@@ -759,12 +759,12 @@ export function ExportsPanel({
             </button>
           </div>
         ) : (
-          <div className="space-y-8 print:space-y-0">
+          <div className="space-y-8 print:space-y-0 print:w-full print:m-0 print:p-0 print:block">
             {groupedCallListData.map((teamGroup) => {
               return (
                 <div
                   key={teamGroup.teamId}
-                  className="call-list-team-page bg-zinc-950 rounded-2xl border border-zinc-800 p-6 md:p-8 space-y-6 shadow-xl print:bg-white print:border-none print:shadow-none print:p-0 print:rounded-none"
+                  className="call-list-team-page bg-zinc-950 rounded-2xl border border-zinc-800 p-6 md:p-8 space-y-6 shadow-xl print:bg-white print:border-none print:shadow-none print:p-0 print:m-0 print:rounded-none print:w-full print:block print:overflow-visible"
                 >
                   {/* Team Section Header (Screen styling) */}
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b border-zinc-800 print:hidden font-mono">
@@ -827,7 +827,7 @@ export function ExportsPanel({
                           </div>
 
                           {/* Clean 3-Column Table: Competition | Chest No | Participant */}
-                          <div className="overflow-x-auto rounded-xl border border-zinc-800 bg-black/40 print:rounded-none print:border-none print:bg-white">
+                          <div className="overflow-x-auto rounded-xl border border-zinc-800 bg-black/40 print:rounded-none print:border-none print:bg-white print:overflow-visible print:w-full print:block">
                             <table className="w-full text-left border-collapse text-xs call-list-table">
                               <thead>
                                 <tr className="bg-zinc-900/90 border-b border-zinc-800 text-zinc-400 font-bold uppercase tracking-wider print:bg-zinc-100 print:text-black print:border-b-2 print:border-black">
