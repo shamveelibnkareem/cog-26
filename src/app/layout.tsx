@@ -32,6 +32,7 @@ const aguda = localFont({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://cognizium.in"),
   title: "COGNIZIUM | Zarrah Horizon",
   description: "Official Digital Platform for Cognizium 26 - Zarrah Horizon.",
   icons: {
