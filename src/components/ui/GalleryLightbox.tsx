@@ -11,21 +11,26 @@ import {
   Share2,
   Maximize2,
   Check,
+  Camera,
 } from "lucide-react";
+import Link from "next/link";
 import { DarkToast } from "@/components/ui/DarkToast";
+import { fetchLatestMediaAssets, subscribeToMediaAssetsUpdates } from "@/lib/supabaseData";
 
 export interface GalleryItem {
   id: string;
   src: string;
   alt: string;
   title: string;
+  caption?: string | null;
+  uploaded_by?: string | null;
+  created_at?: string | null;
+  isFallback?: boolean;
 }
 
 /**
- * INSTRUCTIONS FOR ADDING LOCAL GALLERY IMAGES:
- * 1. Place your photo files inside the /public directory (e.g. public/title.webp or public/hidalogo.webp).
- * 2. Reference them in the DEFAULT_GALLERY_IMAGES array below using root-relative paths (e.g. src: "/title.webp").
- * 3. Specify a unique id, alt text, and title for each photo.
+ * Fallback Static Showcase Logos:
+ * Displayed when no dynamic photos have been uploaded yet by the festival media crew.
  */
 export const DEFAULT_GALLERY_IMAGES: GalleryItem[] = [
   {
@@ -33,32 +38,79 @@ export const DEFAULT_GALLERY_IMAGES: GalleryItem[] = [
     src: "/title.webp",
     alt: "Cognizium 2026 Zarrah Horizon Title Banner",
     title: "Cognizium 2026 Title Showcase",
+    caption: "Zarrah Horizon Cognizium 2026 Official Festival Identity",
+    isFallback: true,
   },
   {
     id: "hida-official-emblem",
     src: "/hidalogo.webp",
     alt: "HIDA Official Festival Emblem",
     title: "HIDA Official Emblem",
+    caption: "HIDA Grand Emblem & Campus Representation",
+    isFallback: true,
   },
 ];
 
 interface GalleryLightboxProps {
-  images?: GalleryItem[];
+  initialImages?: GalleryItem[];
+  limit?: number;
+  maxDisplayCount?: number;
 }
 
-export function GalleryLightbox({ images = DEFAULT_GALLERY_IMAGES }: GalleryLightboxProps) {
+export function GalleryLightbox({ initialImages, limit = 8, maxDisplayCount }: GalleryLightboxProps) {
+  const [images, setImages] = useState<GalleryItem[]>(initialImages || DEFAULT_GALLERY_IMAGES);
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const [toastMsg, setToastMsg] = useState("");
   const [isCopied, setIsCopied] = useState(false);
   const [mounted, setMounted] = useState(false);
+  const [isLoading, setIsLoading] = useState(!initialImages);
   const lightboxContainerRef = useRef<HTMLDivElement>(null);
   const toastTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const activeImage = selectedIndex !== null ? images[selectedIndex] : null;
+  const displayedImages = maxDisplayCount ? images.slice(0, maxDisplayCount) : images;
+  const hasMore = !images[0]?.isFallback && Boolean(maxDisplayCount) && images.length > (maxDisplayCount || 4);
+  const activeImage = selectedIndex !== null ? displayedImages[selectedIndex] : null;
+
+  const loadMedia = useCallback(async () => {
+    try {
+      const assets = await fetchLatestMediaAssets(limit);
+      if (assets && assets.length > 0) {
+        const formatted: GalleryItem[] = assets.map((a) => ({
+          id: a.id,
+          src: a.file_url,
+          alt: a.caption || "Cognizium 2026 Festival Moment",
+          title: a.caption || "Festival Highlight",
+          caption: a.caption,
+          uploaded_by: a.uploaded_by,
+          created_at: a.created_at,
+          isFallback: false,
+        }));
+        setImages(formatted);
+      } else {
+        setImages(DEFAULT_GALLERY_IMAGES);
+      }
+    } catch {
+      setImages(DEFAULT_GALLERY_IMAGES);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [limit]);
 
   useEffect(() => {
     setMounted(true);
-  }, []);
+    if (!initialImages) {
+      loadMedia();
+    }
+
+    // Subscribe to real-time media updates
+    const unsubscribe = subscribeToMediaAssetsUpdates(() => {
+      loadMedia();
+    });
+
+    return () => {
+      unsubscribe();
+    };
+  }, [initialImages, loadMedia]);
 
   // Safe Toast Trigger with Auto-Dismiss Timer & Previous Timeout Clearance
   const triggerToast = useCallback((msg: string) => {
@@ -82,13 +134,13 @@ export function GalleryLightbox({ images = DEFAULT_GALLERY_IMAGES }: GalleryLigh
 
   const handlePrev = useCallback(() => {
     if (selectedIndex === null) return;
-    setSelectedIndex((prev) => (prev === null || prev === 0 ? images.length - 1 : prev - 1));
-  }, [selectedIndex, images.length]);
+    setSelectedIndex((prev) => (prev === null || prev === 0 ? displayedImages.length - 1 : prev - 1));
+  }, [selectedIndex, displayedImages.length]);
 
   const handleNext = useCallback(() => {
     if (selectedIndex === null) return;
-    setSelectedIndex((prev) => (prev === null || prev === images.length - 1 ? 0 : prev + 1));
-  }, [selectedIndex, images.length]);
+    setSelectedIndex((prev) => (prev === null || prev === displayedImages.length - 1 ? 0 : prev + 1));
+  }, [selectedIndex, displayedImages.length]);
 
   const handleClose = useCallback(() => {
     setSelectedIndex(null);
@@ -141,7 +193,7 @@ export function GalleryLightbox({ images = DEFAULT_GALLERY_IMAGES }: GalleryLigh
       link.click();
       document.body.removeChild(link);
       window.URL.revokeObjectURL(url);
-      triggerToast(`✓ Downloaded image ${item.id}`);
+      triggerToast(`✓ Downloaded image`);
     } catch {
       // Fallback direct link download
       const link = document.createElement("a");
@@ -157,7 +209,9 @@ export function GalleryLightbox({ images = DEFAULT_GALLERY_IMAGES }: GalleryLigh
   const handleShare = async (item: GalleryItem) => {
     const shareData = {
       title: item.title,
-      text: `Check out photo #${item.id} on Cognizium 2026 Zarrah Horizon!`,
+      text: item.caption
+        ? `${item.caption} • Cognizium 2026 Zarrah Horizon`
+        : `Check out festival photo on Cognizium 2026!`,
       url: window.location.href,
     };
 
@@ -174,9 +228,9 @@ export function GalleryLightbox({ images = DEFAULT_GALLERY_IMAGES }: GalleryLigh
     // Fallback to Clipboard Copy
     if (typeof navigator !== "undefined" && navigator.clipboard) {
       try {
-        await navigator.clipboard.writeText(window.location.href);
+        await navigator.clipboard.writeText(item.src);
         setIsCopied(true);
-        triggerToast("✓ Link copied to clipboard!");
+        triggerToast("✓ Image URL copied to clipboard!");
         setTimeout(() => setIsCopied(false), 2000);
       } catch {
         triggerToast("Unable to copy link.");
@@ -202,29 +256,80 @@ export function GalleryLightbox({ images = DEFAULT_GALLERY_IMAGES }: GalleryLigh
     <>
       <DarkToast message={toastMsg} onClose={() => setToastMsg("")} />
 
-      {/* Clean Gallery Grid Layout (Responsive & Auto-Centering for any image count) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 max-w-5xl mx-auto">
-        {images.map((item, idx) => (
-          <motion.div
-            key={item.id}
-            initial={{ opacity: 0, y: 20 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5, delay: idx * 0.05, ease: "easeOut" }}
-            viewport={{ once: true, margin: "0px" }}
-            onClick={() => setSelectedIndex(idx)}
-            className="group relative h-64 rounded-xl overflow-hidden bg-zinc-950 border border-zinc-800/80 hover:border-[#86f5f6]/40 cursor-pointer transition-all duration-300 shadow-md transform-gpu will-change-transform flex items-center justify-center p-6"
-          >
-            {/* Image Thumbnail */}
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={item.src}
-              alt={item.alt}
-              className="max-w-full max-h-full object-contain group-hover:scale-105 transition-transform duration-500 ease-out"
-              loading="lazy"
-            />
-          </motion.div>
-        ))}
+      {/* Dynamic Gallery Grid Layout (2 cols with gap-2 on mobile, 4 cols with gap-6 on desktop) */}
+      <div className="w-full grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-6 max-w-7xl mx-auto">
+        {displayedImages.map((item, idx) => {
+          if (item.isFallback) {
+            // Fallback Static Emblem / Logo Card
+            return (
+              <motion.div
+                key={item.id}
+                initial={{ opacity: 0, y: 20 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.5, delay: idx * 0.05, ease: "easeOut" }}
+                viewport={{ once: true, margin: "0px" }}
+                onClick={() => setSelectedIndex(idx)}
+                className="group relative aspect-video w-full h-auto rounded-2xl overflow-hidden bg-zinc-950 border border-zinc-800/80 hover:border-[#86f5f6]/40 cursor-pointer transition-all duration-300 shadow-md transform-gpu will-change-transform flex items-center justify-center p-3 sm:p-8"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={item.src}
+                  alt={item.alt}
+                  className="max-w-full max-h-full object-contain group-hover:scale-105 transition-transform duration-500 ease-out"
+                  loading="lazy"
+                />
+              </motion.div>
+            );
+          }
+
+          // Dynamic Uploaded Photo Card
+          return (
+            <motion.div
+              key={item.id}
+              initial={{ opacity: 0, y: 20 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.5, delay: idx * 0.05, ease: "easeOut" }}
+              viewport={{ once: true, margin: "0px" }}
+              onClick={() => setSelectedIndex(idx)}
+              className="group relative aspect-video w-full h-auto rounded-2xl overflow-hidden bg-zinc-950 border border-zinc-800/80 hover:border-[#86f5f6]/50 cursor-pointer transition-all duration-300 shadow-lg transform-gpu will-change-transform flex flex-col justify-end"
+            >
+              {/* Image with object-cover w-full h-full and hover zoom */}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={item.src}
+                alt={item.alt}
+                className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 ease-out"
+                loading="lazy"
+              />
+
+              {/* Subtle Dark Gradient Overlay */}
+              <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/25 to-transparent pointer-events-none transition-opacity group-hover:from-black/95" />
+
+              {/* Caption Overlay at the Bottom */}
+              {item.caption && (
+                <div className="relative z-10 p-2 sm:p-4">
+                  <p className="text-[10px] sm:text-xs font-semibold text-white line-clamp-1 sm:line-clamp-2 leading-tight drop-shadow-md">
+                    {item.caption}
+                  </p>
+                </div>
+              )}
+            </motion.div>
+          );
+        })}
       </div>
+
+      {/* "View all" Button when more than 4 photos */}
+      {hasMore && (
+        <div className="pt-10 sm:pt-14 mt-4 flex justify-start w-full">
+          <Link
+            href="/gallery"
+            className="group relative overflow-hidden inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold text-xs transition-all hover:scale-[1.02] shadow-sm min-h-[44px]"
+          >
+            <span>View all</span>
+            <ChevronRight className="w-4 h-4 text-black group-hover:translate-x-0.5 transition-transform" />
+          </Link>
+        </div>
+      )}
 
       {/* Strict Fullscreen Lightbox Modal rendered via React Portal attached to document.body */}
       {mounted &&
@@ -239,26 +344,26 @@ export function GalleryLightbox({ images = DEFAULT_GALLERY_IMAGES }: GalleryLigh
                 exit={{ opacity: 0 }}
                 transition={{ duration: 0.2 }}
                 onClick={handleClose}
-                className="fixed inset-0 z-[99999] w-screen h-[100dvh] bg-black/95 flex flex-col select-none overflow-hidden"
+                className="fixed inset-0 z-[99999] w-full h-[100dvh] bg-black/95 flex flex-col items-center justify-center p-4 md:p-8 select-none overflow-hidden"
               >
                 {/* Top-Right Control Buttons */}
                 <div
                   onClick={(e) => e.stopPropagation()}
-                  className="fixed top-4 right-4 sm:top-6 sm:right-6 z-[100000] flex items-center gap-1 pointer-events-auto"
+                  className="fixed top-4 right-4 sm:top-6 sm:right-6 z-[100000] flex items-center gap-2 pointer-events-auto"
                 >
                   {/* Expand / Fullscreen Button */}
                   <button
                     onClick={handleFullScreen}
-                    className="w-10 h-10 bg-transparent text-zinc-400 hover:text-white hover:bg-white/10 rounded-md flex items-center justify-center transition-colors"
+                    className="w-10 h-10 bg-black/60 hover:bg-black/80 text-zinc-300 hover:text-white rounded-full border border-white/10 backdrop-blur-md flex items-center justify-center transition-colors cursor-pointer shadow-lg"
                     title="Fullscreen Mode"
                   >
-                    <Maximize2 className="w-5 h-5" />
+                    <Maximize2 className="w-4 h-4 sm:w-5 sm:h-5" />
                   </button>
 
                   {/* Close (X) Button */}
                   <button
                     onClick={handleClose}
-                    className="w-10 h-10 bg-transparent text-zinc-400 hover:text-white hover:bg-white/10 rounded-md flex items-center justify-center transition-colors"
+                    className="w-10 h-10 bg-black/60 hover:bg-black/80 text-zinc-300 hover:text-white rounded-full border border-white/10 backdrop-blur-md flex items-center justify-center transition-colors cursor-pointer shadow-lg"
                     title="Close Lightbox (Esc)"
                   >
                     <X className="w-5 h-5" />
@@ -266,32 +371,36 @@ export function GalleryLightbox({ images = DEFAULT_GALLERY_IMAGES }: GalleryLigh
                 </div>
 
                 {/* Borderless Side Navigation Arrows Fixed to Left & Right Edges */}
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handlePrev();
-                  }}
-                  className="fixed left-2 sm:left-6 top-1/2 -translate-y-1/2 z-[100000] w-12 h-12 bg-transparent text-zinc-400 hover:text-white hover:bg-white/10 rounded-md flex items-center justify-center transition-colors pointer-events-auto"
-                  title="Previous Image"
-                >
-                  <ChevronLeft className="w-7 h-7" />
-                </button>
+                {displayedImages.length > 1 && (
+                  <>
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handlePrev();
+                      }}
+                      className="fixed left-3 sm:left-6 top-1/2 -translate-y-1/2 z-[100000] w-10 h-10 sm:w-12 sm:h-12 bg-black/60 hover:bg-black/80 text-zinc-300 hover:text-white rounded-full border border-white/10 backdrop-blur-md flex items-center justify-center transition-all pointer-events-auto cursor-pointer shadow-lg"
+                      title="Previous Image"
+                    >
+                      <ChevronLeft className="w-6 h-6 sm:w-7 sm:h-7" />
+                    </button>
 
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleNext();
-                  }}
-                  className="fixed right-2 sm:right-6 top-1/2 -translate-y-1/2 z-[100000] w-12 h-12 bg-transparent text-zinc-400 hover:text-white hover:bg-white/10 rounded-md flex items-center justify-center transition-colors pointer-events-auto"
-                  title="Next Image"
-                >
-                  <ChevronRight className="w-7 h-7" />
-                </button>
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleNext();
+                      }}
+                      className="fixed right-3 sm:right-6 top-1/2 -translate-y-1/2 z-[100000] w-10 h-10 sm:w-12 sm:h-12 bg-black/60 hover:bg-black/80 text-zinc-300 hover:text-white rounded-full border border-white/10 backdrop-blur-md flex items-center justify-center transition-all pointer-events-auto cursor-pointer shadow-lg"
+                      title="Next Image"
+                    >
+                      <ChevronRight className="w-6 h-6 sm:w-7 sm:h-7" />
+                    </button>
+                  </>
+                )}
 
                 {/* Main Image Viewport Area with Strict Flex Containment */}
                 <div
                   onClick={(e) => e.stopPropagation()}
-                  className="flex-1 w-full min-h-0 relative flex items-center justify-center p-4 md:p-8 pointer-events-auto overflow-hidden"
+                  className="relative flex items-center justify-center max-w-full pointer-events-auto overflow-hidden"
                 >
                   <motion.div
                     key={activeImage.id}
@@ -299,50 +408,54 @@ export function GalleryLightbox({ images = DEFAULT_GALLERY_IMAGES }: GalleryLigh
                     animate={{ scale: 1, opacity: 1 }}
                     exit={{ scale: 0.96, opacity: 0 }}
                     transition={{ duration: 0.2, ease: "easeOut" }}
-                    className="max-w-full max-h-full flex items-center justify-center relative overflow-hidden"
+                    className="relative flex items-center justify-center max-w-full"
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={activeImage.src}
                       alt={activeImage.alt}
-                      className="max-w-full max-h-full object-contain w-auto h-auto rounded-sm shadow-2xl"
+                      className="object-contain max-w-full max-h-[75vh] md:max-h-[85vh] w-auto h-auto rounded-xl shadow-2xl"
                     />
                   </motion.div>
                 </div>
 
-                {/* Bottom Caption & Borderless Action Bar */}
+                {/* Bottom Bar: Decoupled from image height, sitting neatly with mt-4 */}
                 <div
                   onClick={(e) => e.stopPropagation()}
-                  className="shrink-0 w-full pb-6 pt-2 flex flex-col items-center justify-center pointer-events-auto z-[100000] bg-black/90"
+                  className="mt-4 shrink-0 w-full max-w-xl flex flex-col items-center justify-center pointer-events-auto z-[100000]"
                 >
-                  {/* Image ID / Caption */}
-                  <div className="text-center font-mono text-xs text-zinc-400 tracking-wider mb-3">
-                    {activeImage.id}
-                  </div>
+                  {/* Image Caption */}
+                  {(activeImage.caption || activeImage.title) && (
+                    <div className="text-center px-4 mb-2">
+                      <p className="text-xs sm:text-sm font-semibold text-white/90 drop-shadow">
+                        {activeImage.caption || activeImage.title}
+                      </p>
+                    </div>
+                  )}
 
                   {/* Action Buttons */}
-                  <div className="flex items-center justify-center gap-2 sm:gap-4 flex-wrap px-4">
+                  <div className="flex items-center justify-center gap-1.5 sm:gap-3 flex-wrap px-2">
                     <button
                       onClick={handleFullScreen}
-                      className="px-4 py-2 bg-transparent text-zinc-400 hover:text-white hover:bg-white/10 rounded-md font-mono text-xs tracking-wider uppercase flex items-center gap-2 transition-colors"
+                      className="px-3 py-1.5 sm:px-4 sm:py-2 bg-white/5 hover:bg-white/10 text-zinc-400 hover:text-white rounded-lg border border-white/5 font-mono text-[11px] sm:text-xs tracking-wider uppercase flex items-center gap-1.5 sm:gap-2 transition-colors cursor-pointer"
                     >
-                      <Maximize2 className="w-4 h-4" />
+                      <Maximize2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                       <span>FULL SCREEN</span>
                     </button>
 
                     <button
                       onClick={() => handleDownload(activeImage)}
-                      className="px-4 py-2 bg-transparent text-zinc-400 hover:text-white hover:bg-white/10 rounded-md font-mono text-xs tracking-wider uppercase flex items-center gap-2 transition-colors"
+                      className="px-3 py-1.5 sm:px-4 sm:py-2 bg-white/5 hover:bg-white/10 text-zinc-400 hover:text-white rounded-lg border border-white/5 font-mono text-[11px] sm:text-xs tracking-wider uppercase flex items-center gap-1.5 sm:gap-2 transition-colors cursor-pointer"
                     >
-                      <Download className="w-4 h-4" />
+                      <Download className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                       <span>DOWNLOAD</span>
                     </button>
 
                     <button
                       onClick={() => handleShare(activeImage)}
-                      className="px-4 py-2 bg-transparent text-zinc-400 hover:text-white hover:bg-white/10 rounded-md font-mono text-xs tracking-wider uppercase flex items-center gap-2 transition-colors"
+                      className="px-3 py-1.5 sm:px-4 sm:py-2 bg-white/5 hover:bg-white/10 text-zinc-400 hover:text-white rounded-lg border border-white/5 font-mono text-[11px] sm:text-xs tracking-wider uppercase flex items-center gap-1.5 sm:gap-2 transition-colors cursor-pointer"
                     >
-                      {isCopied ? <Check className="w-4 h-4 text-emerald-400" /> : <Share2 className="w-4 h-4" />}
+                      {isCopied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Share2 className="w-3.5 h-3.5" />}
                       <span>SHARE</span>
                     </button>
                   </div>

@@ -642,7 +642,7 @@ export default function Home() {
         whileInView={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.7, ease: "easeOut" }}
         viewport={{ once: true, margin: "0px" }}
-        className="relative z-10 py-24 px-4 sm:px-6 max-w-7xl mx-auto transform-gpu will-change-transform bg-black/60"
+        className="relative z-10 py-24 px-4 sm:px-6 max-w-7xl mx-auto transform-gpu will-change-transform bg-black/60 overflow-hidden sm:overflow-visible"
       >
         <div className="text-left space-y-4 max-w-3xl mb-16">
           <h2 className="text-4xl sm:text-5xl font-black uppercase text-white tracking-tight">
@@ -654,7 +654,7 @@ export default function Home() {
         </div>
 
         {/* Interactive Photo Showcase Lightbox Gallery */}
-        <GalleryLightbox />
+        <GalleryLightbox maxDisplayCount={4} limit={8} />
       </motion.section>
     </div>
 

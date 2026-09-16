@@ -23,6 +23,7 @@ import {
   PrizeClaim,
   ZonePoints,
   AdminLogItem,
+  MediaAsset,
 } from "@/lib/types";
 import { calculateCandidateResult } from "@/lib/resultsScoring";
 import { calculateTeamTotalsFromCandidates } from "@/lib/pointCalculator";
@@ -4781,3 +4782,78 @@ export function subscribeToAdminLogs(
     return () => {};
   }
 }
+
+/**
+ * Fetch latest published media assets from Supabase `media_assets` table.
+ * Falls back to server action / system_settings if schema cache hasn't loaded media_assets yet.
+ */
+export async function fetchLatestMediaAssets(limit: number = 8): Promise<MediaAsset[]> {
+  try {
+    const supabase = createClient();
+    const { data, error } = await supabase
+      .from("media_assets")
+      .select("*")
+      .order("created_at", { ascending: false })
+      .limit(limit);
+
+    if (!error && Array.isArray(data) && data.length > 0) {
+      return data as MediaAsset[];
+    }
+
+    // Fallback via server action
+    const { fetchMediaAssetsServerAction } = await import("@/app/actions/mediaActions");
+    const res = await fetchMediaAssetsServerAction();
+    if (res.success && Array.isArray(res.data) && res.data.length > 0) {
+      return res.data.slice(0, limit);
+    }
+    return [];
+  } catch (err) {
+    console.warn("[fetchLatestMediaAssets] query exception, falling back to server action:", err);
+    try {
+      const { fetchMediaAssetsServerAction } = await import("@/app/actions/mediaActions");
+      const res = await fetchMediaAssetsServerAction();
+      if (res.success && Array.isArray(res.data)) {
+        return res.data.slice(0, limit);
+      }
+    } catch {}
+    return [];
+  }
+}
+
+/**
+ * Subscribe to real-time additions, updates, or deletions of media assets.
+ */
+export function subscribeToMediaAssetsUpdates(onUpdate: () => void): () => void {
+  try {
+    const supabase = createClient();
+    const rand = Math.random().toString(36).substring(2, 8);
+    const channelName = `media-assets-realtime-${rand}`;
+
+    const channel = supabase
+      .channel(channelName)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "media_assets" },
+        () => {
+          onUpdate();
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "system_settings", filter: "setting_key=eq.festival_media_assets_store" },
+        () => {
+          onUpdate();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      try {
+        supabase.removeChannel(channel);
+      } catch {}
+    };
+  } catch {
+    return () => {};
+  }
+}
+

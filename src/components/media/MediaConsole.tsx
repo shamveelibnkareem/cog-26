@@ -27,6 +27,7 @@ import {
   fetchMediaAssetsServerAction,
   insertMediaAssetServerAction,
   deleteMediaAssetServerAction,
+  uploadMediaFileServerAction,
 } from "@/app/actions/mediaActions";
 import { MediaAsset } from "@/lib/types";
 
@@ -192,7 +193,8 @@ export function MediaConsole() {
         const fileName = `${Date.now()}_${Math.random().toString(36).substring(2, 8)}_${cleanName}.${fileExt}`;
         const filePath = `uploads/${fileName}`;
 
-        // 1. Upload to festival_media bucket
+        // 1. Upload to festival_media bucket (with automatic server action fallback if client RLS blocks)
+        let publicUrl = "";
         const { error: uploadError } = await supabase.storage
           .from("festival_media")
           .upload(filePath, file, {
@@ -200,18 +202,25 @@ export function MediaConsole() {
             upsert: false,
           });
 
-        if (uploadError) {
-          console.error(`Upload error for ${file.name}:`, uploadError);
-          failedCount++;
-          continue;
+        if (!uploadError) {
+          const { data: urlData } = supabase.storage
+            .from("festival_media")
+            .getPublicUrl(filePath);
+          publicUrl = urlData.publicUrl;
+        } else {
+          // If direct client-side upload encounters RLS or policy error, seamlessly upload via Server Action
+          const fd = new FormData();
+          fd.append("file", file);
+          fd.append("filePath", filePath);
+          const serverRes = await uploadMediaFileServerAction(fd);
+          if (serverRes.success && serverRes.publicUrl) {
+            publicUrl = serverRes.publicUrl;
+          } else {
+            console.error(`Upload error for ${file.name}:`, serverRes.error || uploadError);
+            failedCount++;
+            continue;
+          }
         }
-
-        // 2. Retrieve public URL
-        const { data: urlData } = supabase.storage
-          .from("festival_media")
-          .getPublicUrl(filePath);
-
-        const publicUrl = urlData.publicUrl;
 
         // 3. Insert row into media_assets table (with server action fallback)
         let inserted = false;

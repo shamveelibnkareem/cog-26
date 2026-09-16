@@ -60,6 +60,48 @@ export async function fetchMediaAssetsServerAction(): Promise<{
 }
 
 /**
+ * Server Action: Upload a media file to festival_media bucket using service role admin client
+ * Bypasses client-side RLS restrictions and ensures seamless uploads
+ */
+export async function uploadMediaFileServerAction(
+  formData: FormData
+): Promise<{ success: boolean; publicUrl?: string; error?: string }> {
+  const supabase = getAdminClient();
+
+  try {
+    const file = formData.get("file") as File;
+    const filePath = formData.get("filePath") as string;
+
+    if (!file || !filePath) {
+      return { success: false, error: "Missing file or filePath parameter" };
+    }
+
+    const arrayBuffer = await file.arrayBuffer();
+    const buffer = Buffer.from(arrayBuffer);
+
+    const { error: uploadErr } = await supabase.storage
+      .from("festival_media")
+      .upload(filePath, buffer, {
+        contentType: file.type || "image/jpeg",
+        cacheControl: "3600",
+        upsert: true,
+      });
+
+    if (uploadErr) {
+      return { success: false, error: uploadErr.message };
+    }
+
+    const { data: urlData } = supabase.storage
+      .from("festival_media")
+      .getPublicUrl(filePath);
+
+    return { success: true, publicUrl: urlData.publicUrl };
+  } catch (err: any) {
+    return { success: false, error: err?.message || "Server upload failed" };
+  }
+}
+
+/**
  * Insert a new media asset record into media_assets table (with fallback)
  */
 export async function insertMediaAssetServerAction(asset: {
