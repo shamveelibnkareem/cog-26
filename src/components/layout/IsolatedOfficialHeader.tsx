@@ -5,7 +5,7 @@ import { createClient } from "@/lib/supabase/client";
 
 interface IsolatedOfficialHeaderProps {
   portalTitle: string;
-  roleBadge: string;
+  roleBadge?: string;
   badgeColor?: "amber" | "indigo" | "emerald" | "purple";
   icon: React.ComponentType<{ className?: string }>;
   actions?: React.ReactNode;
@@ -13,7 +13,7 @@ interface IsolatedOfficialHeaderProps {
 
 export function IsolatedOfficialHeader({
   portalTitle,
-  roleBadge,
+  roleBadge: _roleBadge,
   icon: Icon,
   actions,
 }: IsolatedOfficialHeaderProps) {
@@ -39,16 +39,8 @@ export function IsolatedOfficialHeader({
             <Icon className="w-5 h-5" />
           </div>
           <div>
-            <div className="flex items-center gap-2">
-              <span className="text-base font-bold text-white tracking-tight font-serif">
-                {portalTitle}
-              </span>
-              <span className="text-xs font-mono font-medium text-[#86f5f6]">
-                ({roleBadge})
-              </span>
-            </div>
-            <span className="text-[10px] text-zinc-400 font-semibold tracking-wider block">
-              ISOLATED OFFICIAL SESSION • RESTRICTED ACCESS
+            <span className="text-base font-bold text-white tracking-tight font-serif">
+              {portalTitle}
             </span>
           </div>
         </div>

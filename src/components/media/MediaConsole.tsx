@@ -446,16 +446,9 @@ export function MediaConsole() {
         <div className="bg-zinc-950 p-6 sm:p-8 rounded-3xl border border-zinc-800/80 shadow-2xl relative overflow-hidden">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
             <div className="space-y-2 max-w-2xl">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-[#86f5f6] text-xs font-mono uppercase tracking-wider font-bold">
-                <Camera className="w-3.5 h-3.5" /> Media Crew Console
-              </div>
               <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9]">
                 Festival Media Operations
               </h1>
-              <p className="text-xs sm:text-sm text-zinc-400 font-normal leading-relaxed">
-                Dedicated cloud upload and management portal for the official festival photography team.
-                Images are stored securely in the Supabase Storage <code className="text-[#86f5f6] font-mono">festival_media</code> bucket.
-              </p>
             </div>
 
             {/* Quick Stats Pill */}
@@ -466,14 +459,6 @@ export function MediaConsole() {
                 </span>
                 <span className="text-2xl font-black text-white font-mono">
                   {mediaList.length}
-                </span>
-              </div>
-              <div className="bg-black/60 border border-zinc-800 rounded-2xl p-4 text-center min-w-[120px]">
-                <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500 block">
-                  Bucket
-                </span>
-                <span className="text-xs font-bold text-emerald-400 font-mono block mt-1">
-                  festival_media
                 </span>
               </div>
             </div>
@@ -570,7 +555,7 @@ export function MediaConsole() {
                 <span className="text-[#86f5f6] underline underline-offset-4">browse files</span>
               </p>
               <p className="text-xs text-zinc-500 font-mono">
-                Supports multiple images (JPG, PNG, WebP, GIF) • Up to 50MB per file
+                Support multiple files. Add webP file
               </p>
             </div>
           </div>
