@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { Navbar } from "@/components/layout/Navbar";
 import { CompetitionEvent, EventCandidate } from "@/lib/types";
-import { Activity, Search, Printer, X, Image as ImageIcon, MapPin, Clock, ChevronRight, CheckCircle2, Trophy, Award } from "lucide-react";
+import { Activity, Search, X, MapPin, Clock } from "lucide-react";
 import { cn, formatCandidateNameWithPlace } from "@/lib/utils";
 import { formatDisplayGrade } from "@/lib/pointCalculator";
 
@@ -16,7 +16,6 @@ export function ResultsClient({ initialEvents, initialCandidates }: ResultsClien
   const [events, setEvents] = useState<CompetitionEvent[]>(initialEvents);
   const [candidates, setCandidates] = useState<EventCandidate[]>(initialCandidates);
   const [searchQuery, setSearchQuery] = useState<string>("");
-  const [posterEvent, setPosterEvent] = useState<CompetitionEvent | null>(null);
   const [selectedDetailEvent, setSelectedDetailEvent] = useState<CompetitionEvent | null>(null);
 
   useEffect(() => {
@@ -28,17 +27,16 @@ export function ResultsClient({ initialEvents, initialCandidates }: ResultsClien
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        if (posterEvent) setPosterEvent(null);
         if (selectedDetailEvent) setSelectedDetailEvent(null);
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [posterEvent, selectedDetailEvent]);
+  }, [selectedDetailEvent]);
 
-  // Lock body scroll when any modal is open
+  // Lock body scroll when modal is open
   useEffect(() => {
-    if (posterEvent || selectedDetailEvent) {
+    if (selectedDetailEvent) {
       document.body.style.overflow = "hidden";
     } else {
       document.body.style.overflow = "";
@@ -46,7 +44,7 @@ export function ResultsClient({ initialEvents, initialCandidates }: ResultsClien
     return () => {
       document.body.style.overflow = "";
     };
-  }, [posterEvent, selectedDetailEvent]);
+  }, [selectedDetailEvent]);
 
   const filteredEvents = events
     .filter((evt) => {
@@ -64,200 +62,9 @@ export function ResultsClient({ initialEvents, initialCandidates }: ResultsClien
       return 0;
     });
 
-  const publishedCandidates = candidates;
-
-  const handlePrintPoster = () => {
-    window.print();
-  };
-
   return (
     <div className="min-h-screen bg-black text-white flex flex-col selection:bg-[#86f5f6] selection:text-black">
       <Navbar />
-
-      {/* Result Poster Modal */}
-      {posterEvent && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="poster-modal-title"
-          className="fixed inset-0 z-50 bg-black/90 backdrop-blur-xl flex items-center justify-center p-4 overflow-y-auto"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setPosterEvent(null);
-          }}
-        >
-          <div className="bg-zinc-950 border border-zinc-800 rounded-3xl max-w-2xl w-full p-6 sm:p-8 space-y-6 relative max-h-[90dvh] overflow-y-auto shadow-2xl">
-            {/* Modal Controls */}
-            <div className="flex justify-between items-center pb-4 border-b border-zinc-800/80">
-              <div className="flex items-center gap-2">
-                <ImageIcon className="w-5 h-5 text-[#86f5f6]" />
-                <h3 id="poster-modal-title" className="font-bold text-white text-base font-mono">
-                  Official Competition Result Poster
-                </h3>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={handlePrintPoster}
-                  className="min-h-[44px] px-4 py-2 bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold text-xs rounded-xl flex items-center gap-2 transition-all hover:scale-105 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#86f5f6]"
-                >
-                  <Printer className="w-4 h-4 text-black" />
-                  <span>Download / Print</span>
-                </button>
-                <button
-                  onClick={() => setPosterEvent(null)}
-                  aria-label="Close poster view"
-                  className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-zinc-900 text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#86f5f6]"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-            </div>
-
-            {/* Poster Card Printable Area */}
-            <div
-              id="poster-print-area"
-              className="p-8 sm:p-10 rounded-2xl border border-zinc-800 bg-black text-center space-y-6 relative overflow-hidden"
-            >
-              {/* Technical Precision Header */}
-              <div className="flex items-center justify-between text-[10px] font-mono text-zinc-500 border-b border-zinc-900 pb-3">
-                <span className="text-[#86f5f6] font-bold">COGNIZIUM 2026</span>
-                <span>OFFICIAL RESULT POSTER</span>
-              </div>
-
-              <div>
-                <span className="text-xs font-mono font-bold uppercase tracking-widest text-[#86f5f6] block">
-                  OFFICIAL ART FESTIVAL RESULT POSTER
-                </span>
-                <h1 className="text-3xl sm:text-4xl font-black text-white uppercase mt-2 tracking-tight">
-                  {posterEvent.name}
-                </h1>
-                <div className="flex flex-wrap items-center justify-center gap-2 mt-2 text-xs text-zinc-400 font-mono">
-                  <span>Category: <strong className="text-zinc-200">{posterEvent.category}</strong></span>
-                  <span>•</span>
-                  <span>Venue: <strong className="text-zinc-200">{posterEvent.venue || "Main Hall"}</strong></span>
-                </div>
-              </div>
-
-              {/* Winners & Participants Grid */}
-              {(() => {
-                const eventCands = publishedCandidates.filter((ec) => ec.event_id === posterEvent.id);
-                const isGroup = posterEvent.event_type === "Group" || posterEvent.is_group_event === true;
-
-                let displayCands = eventCands;
-                if (isGroup) {
-                  const teamMap = new Map<string, { rep: EventCandidate; count: number }>();
-                  eventCands.forEach((ec) => {
-                    const tName = ec.team_name || "Team";
-                    const existing = teamMap.get(tName);
-                    if (!existing) {
-                      teamMap.set(tName, { rep: ec, count: 1 });
-                    } else {
-                      existing.count += 1;
-                    }
-                  });
-                  displayCands = Array.from(teamMap.values()).map(({ rep }) => {
-                    const firstCandName = rep.candidate_name || rep.team_name || "Participant";
-                    return {
-                      ...rep,
-                      candidate_name: `${firstCandName} & Team`,
-                    };
-                  });
-                }
-
-                if (displayCands.length === 0) {
-                  return <p className="text-xs text-zinc-500 italic py-6">No evaluated participants recorded for this event.</p>;
-                }
-
-                const winners = displayCands
-                  .filter((ec) => ec.rank && ec.rank <= 3)
-                  .sort((a, b) => (a.rank || 0) - (b.rank || 0));
-
-                const others = displayCands
-                  .filter((ec) => !ec.rank || ec.rank > 3)
-                  .sort((a, b) => (b.points_awarded || 0) - (a.points_awarded || 0));
-
-                return (
-                  <div className="space-y-6">
-                    {/* Top 3 Podium */}
-                    {winners.length > 0 && (
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
-                        {winners.map((w) => (
-                          <div
-                            key={w.id}
-                            className={cn(
-                              "p-4 rounded-xl border flex flex-col justify-between items-center text-center space-y-2 bg-zinc-950",
-                              w.rank === 1
-                                ? "border-[#86f5f6]/60 bg-[#86f5f6]/5"
-                                : w.rank === 2
-                                ? "border-[#f5f8a9]/50 bg-[#f5f8a9]/5"
-                                : "border-zinc-800"
-                            )}
-                          >
-                            <span
-                              className={cn(
-                                "text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded font-mono",
-                                w.rank === 1
-                                  ? "bg-[#86f5f6] text-black"
-                                  : w.rank === 2
-                                  ? "bg-[#f5f8a9] text-black"
-                                  : "bg-zinc-800 text-zinc-300"
-                              )}
-                            >
-                              {w.rank === 1 ? "1st Place" : w.rank === 2 ? "2nd Place" : "3rd Place"}
-                            </span>
-                            <h4 className="font-bold text-white text-sm">
-                              {formatCandidateNameWithPlace(w.candidate_name, w.place)}
-                            </h4>
-                            <span
-                              className="text-[10px] font-semibold px-2 py-0.5 rounded text-white font-mono"
-                              style={{ backgroundColor: w.team_color }}
-                            >
-                              {w.team_name}
-                            </span>
-                            <div className="text-xs font-mono font-bold text-[#86f5f6] pt-1 flex items-center gap-2">
-                              <span>Grade: {formatDisplayGrade(w.grade)}</span>
-                              <span>•</span>
-                              <span>+{w.points_awarded || 0} Pts</span>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-
-                    {/* Poster Others Section */}
-                    {others.length > 0 && (
-                      <div className="pt-4 border-t border-zinc-900 text-left space-y-3 font-mono">
-                        <span className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider block text-center">
-                          Other Evaluated Participants ({others.length})
-                        </span>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                          {others.map((cand) => (
-                            <div
-                              key={cand.id}
-                              className="p-2.5 bg-zinc-950 border border-zinc-900 rounded-lg flex items-center justify-between"
-                            >
-                              <span className="font-bold text-white truncate text-xs">
-                                {formatCandidateNameWithPlace(cand.candidate_name, cand.place)}
-                              </span>
-                              <span className="text-zinc-400 text-[10px] shrink-0 ml-2">
-                                Grade: {formatDisplayGrade(cand.grade)} ({cand.points_awarded || 0} Pts)
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                );
-              })()}
-
-              <div className="pt-4 border-t border-zinc-900 flex justify-between items-center text-[10px] text-zinc-500 uppercase font-mono">
-                <span>Verified by Festival Director</span>
-                <span className="text-[#86f5f6] font-bold">CERTIFIED OFFICIAL SCORECARD</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* Event Details Modal */}
       {selectedDetailEvent && (
@@ -293,19 +100,6 @@ export function ResultsClient({ initialEvents, initialCandidates }: ResultsClien
               </div>
 
               <div className="flex items-center gap-2 shrink-0">
-                {(selectedDetailEvent.status === "PUBLISHED" ||
-                  selectedDetailEvent.publication_status === "published") && (
-                  <button
-                    onClick={() => {
-                      setPosterEvent(selectedDetailEvent);
-                      setSelectedDetailEvent(null);
-                    }}
-                    className="min-h-[44px] px-3.5 py-2 bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold text-xs rounded-xl flex items-center gap-1.5 transition-all hover:scale-105 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#86f5f6]"
-                  >
-                    <ImageIcon className="w-4 h-4 text-black" />
-                    <span>Poster</span>
-                  </button>
-                )}
                 <button
                   onClick={() => setSelectedDetailEvent(null)}
                   aria-label="Close event scorecard"
@@ -345,7 +139,30 @@ export function ResultsClient({ initialEvents, initialCandidates }: ResultsClien
 
               // Published Event Winners
               const eventCandidatesList = candidates.filter((ec) => ec.event_id === selectedDetailEvent.id);
-              const sortedCandidates = [...eventCandidatesList].sort((a, b) => {
+              const isGroup = selectedDetailEvent.event_type === "Group" || selectedDetailEvent.is_group_event === true;
+
+              let displayCands = eventCandidatesList;
+              if (isGroup) {
+                const teamMap = new Map<string, { rep: EventCandidate; count: number }>();
+                eventCandidatesList.forEach((ec) => {
+                  const tName = ec.team_name || "Team";
+                  const existing = teamMap.get(tName);
+                  if (!existing) {
+                    teamMap.set(tName, { rep: ec, count: 1 });
+                  } else {
+                    existing.count += 1;
+                  }
+                });
+                displayCands = Array.from(teamMap.values()).map(({ rep }) => {
+                  const firstCandName = rep.candidate_name || rep.team_name || "Participant";
+                  return {
+                    ...rep,
+                    candidate_name: `${firstCandName} & Team`,
+                  };
+                });
+              }
+
+              const sortedCandidates = [...displayCands].sort((a, b) => {
                 const rankA = a.rank && a.rank <= 3 ? a.rank : 99;
                 const rankB = b.rank && b.rank <= 3 ? b.rank : 99;
                 if (rankA !== rankB) return rankA - rankB;
@@ -359,62 +176,70 @@ export function ResultsClient({ initialEvents, initialCandidates }: ResultsClien
 
               return (
                 <div className="space-y-6 font-sans">
-                  {/* Top 3 Podium Winners */}
+                  {/* Top 3 Winners Vertical List */}
                   {top3.length > 0 && (
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div className="flex flex-col gap-3">
                       {top3.map((win) => {
-                        const isGold = win.rank === 1;
-                        const isSilver = win.rank === 2;
+                        const isFirst = win.rank === 1;
+                        const isSecond = win.rank === 2;
+                        const isThird = win.rank === 3;
 
                         return (
                           <div
                             key={win.id}
                             className={cn(
-                              "p-4 rounded-2xl border flex flex-col justify-between space-y-3 bg-black",
-                              isGold
-                                ? "border-[#86f5f6]/50 bg-[#86f5f6]/5"
-                                : isSilver
-                                ? "border-[#f5f8a9]/40 bg-[#f5f8a9]/5"
-                                : "border-zinc-800"
+                              "flex flex-row items-center justify-between p-4 border rounded-xl bg-zinc-950/80 transition-colors gap-3 sm:gap-4",
+                              isFirst
+                                ? "border-[#86f5f6]/30 bg-[#86f5f6]/[0.03] hover:border-[#86f5f6]/50"
+                                : isSecond
+                                ? "border-[#f5f8a9]/30 bg-[#f5f8a9]/[0.02] hover:border-[#f5f8a9]/50"
+                                : "border-zinc-800/80 bg-zinc-900/20 hover:border-zinc-700"
                             )}
                           >
-                            <div className="flex justify-between items-center">
+                            {/* Left: Rank Badge */}
+                            <div className="shrink-0">
                               <span
                                 className={cn(
-                                  "px-2.5 py-1 rounded-xl text-xs font-black uppercase tracking-wider font-mono",
-                                  isGold
-                                    ? "bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black"
-                                    : isSilver
-                                    ? "bg-[#f5f8a9]/20 text-[#f5f8a9] border border-[#f5f8a9]/30"
-                                    : "bg-zinc-900 text-zinc-300 border border-zinc-800"
+                                  "inline-flex items-center justify-center px-3 py-1.5 rounded-lg text-xs font-black uppercase tracking-wider font-mono min-w-[90px] text-center shadow-sm",
+                                  isFirst
+                                    ? "bg-[#86f5f6] text-black"
+                                    : isSecond
+                                    ? "bg-[#f5f8a9] text-black"
+                                    : "bg-zinc-800 text-zinc-300 border border-zinc-700/80"
                                 )}
                               >
-                                {win.rank === 1 ? "1st Place" : win.rank === 2 ? "2nd Place" : "3rd Place"}
-                              </span>
-
-                              <span className="text-xs font-mono font-bold text-[#86f5f6]">
-                                +{win.points_awarded || 0} Pts
+                                {isFirst ? "1ST PLACE" : isSecond ? "2ND PLACE" : "3RD PLACE"}
                               </span>
                             </div>
 
-                            <div>
-                              <h4 className="font-bold text-white text-base">
+                            {/* Middle: Candidate Name & Team */}
+                            <div className="flex-1 min-w-0">
+                              <h4 className="font-bold text-white text-sm sm:text-base leading-snug truncate">
                                 {formatCandidateNameWithPlace(win.candidate_name, win.place)}
                               </h4>
-                              <div className="mt-1 flex items-center gap-2">
-                                <span
-                                  className="w-2.5 h-2.5 rounded-full"
-                                  style={{ backgroundColor: win.team_color }}
-                                />
-                                <span className="text-xs font-semibold text-zinc-300 font-mono">
+                              <div className="flex items-center gap-2 mt-0.5">
+                                {win.team_color && (
+                                  <span
+                                    className="w-2.5 h-2.5 rounded-full shrink-0 shadow-sm"
+                                    style={{ backgroundColor: win.team_color }}
+                                  />
+                                )}
+                                <span className="text-xs font-semibold text-zinc-400 font-mono truncate">
                                   {win.team_name}
                                 </span>
                               </div>
                             </div>
 
-                            <div className="pt-2 border-t border-zinc-900 flex justify-between items-center text-xs font-mono">
-                              <span className="text-zinc-400">Awarded Grade</span>
-                              <span className="font-bold text-[#86f5f6] text-sm">Grade: {formatDisplayGrade(win.grade)}</span>
+                            {/* Right: Grade & Points */}
+                            <div className="flex items-center gap-2 sm:gap-3 shrink-0 font-mono text-xs text-right">
+                              {win.grade && (
+                                <span className="px-2 py-1 rounded-md bg-zinc-900 border border-zinc-800 text-zinc-300 font-bold text-xs">
+                                  Grade: {formatDisplayGrade(win.grade)}
+                                </span>
+                              )}
+                              <span className="font-bold text-[#86f5f6] text-xs sm:text-sm whitespace-nowrap">
+                                +{win.points_awarded || 0} Pts
+                              </span>
                             </div>
                           </div>
                         );
@@ -424,29 +249,39 @@ export function ResultsClient({ initialEvents, initialCandidates }: ResultsClien
 
                   {/* Others Section */}
                   {others.length > 0 && (
-                    <div className="space-y-3">
+                    <div className="space-y-3 pt-2">
                       <div className="border-t border-zinc-900 pt-4">
                         <span className="text-xs font-mono font-bold text-zinc-400 uppercase tracking-wider">
                           Other Evaluated Participants ({others.length})
                         </span>
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="flex flex-col gap-2">
                         {others.map((cand) => (
                           <div
                             key={cand.id}
-                            className="p-3 rounded-xl border border-zinc-900 bg-black flex items-center justify-between gap-3 font-mono text-xs"
+                            className="p-3 rounded-xl border border-zinc-900 bg-zinc-950/60 flex items-center justify-between gap-3 font-mono text-xs hover:border-zinc-800 transition-colors"
                           >
-                            <div>
-                              <span className="font-bold text-white text-xs block">
+                            <div className="flex-1 min-w-0">
+                              <span className="font-bold text-white text-xs block truncate">
                                 {formatCandidateNameWithPlace(cand.candidate_name, cand.place)}
                               </span>
-                              <span className="text-zinc-400 text-[10px]">{cand.team_name}</span>
+                              <div className="flex items-center gap-1.5 mt-0.5">
+                                {cand.team_color && (
+                                  <span
+                                    className="w-2 h-2 rounded-full shrink-0"
+                                    style={{ backgroundColor: cand.team_color }}
+                                  />
+                                )}
+                                <span className="text-zinc-500 text-[10px] truncate">{cand.team_name}</span>
+                              </div>
                             </div>
-                            <div className="flex items-center gap-2">
-                              <span className="px-2 py-0.5 rounded bg-zinc-900 text-zinc-300 font-bold text-[10px]">
-                                {formatDisplayGrade(cand.grade)}
-                              </span>
+                            <div className="flex items-center gap-2 shrink-0">
+                              {cand.grade && (
+                                <span className="px-2 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-zinc-300 font-bold text-[10px]">
+                                  Grade: {formatDisplayGrade(cand.grade)}
+                                </span>
+                              )}
                               <span className="font-bold text-[#f5f8a9] text-xs">
                                 +{cand.points_awarded || 0} Pts
                               </span>
@@ -457,7 +292,7 @@ export function ResultsClient({ initialEvents, initialCandidates }: ResultsClien
                     </div>
                   )}
 
-                  {eventCandidatesList.length === 0 && (
+                  {displayCands.length === 0 && (
                     <div className="p-8 text-center text-zinc-500 text-sm font-mono">
                       No participant scores recorded for this event.
                     </div>
@@ -482,7 +317,7 @@ export function ResultsClient({ initialEvents, initialCandidates }: ResultsClien
               Event Scorecard Directory
             </h1>
             <p className="text-sm text-zinc-400 max-w-2xl font-mono leading-relaxed">
-              Official candidate ranks, awarded grades, team points, and downloadable winner result posters.
+              Official candidate ranks, awarded grades, and verified team points.
             </p>
           </div>
 

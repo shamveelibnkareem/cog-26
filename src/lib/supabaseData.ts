@@ -10,6 +10,11 @@ import {
   finalizeEventAttendanceServerAction,
 } from "@/app/actions/adminActions";
 import {
+  logAdminAction as logAdminActionServerAction,
+  fetchAdminLogsAction,
+  clearAdminLogsAction,
+} from "@/app/actions/adminLogActions";
+import {
   Team,
   Candidate,
   CompetitionEvent,
@@ -17,6 +22,7 @@ import {
   Certificate,
   PrizeClaim,
   ZonePoints,
+  AdminLogItem,
 } from "@/lib/types";
 import { calculateCandidateResult } from "@/lib/resultsScoring";
 import { calculateTeamTotalsFromCandidates } from "@/lib/pointCalculator";
@@ -1810,6 +1816,22 @@ export async function updateEventStatus(eventId: string, status: 'pending' | 'li
       console.error("Failed to update event status:", error);
       return false;
     }
+
+    try {
+      const syncChannel = supabase.channel("cognizium-status-broadcast");
+      await syncChannel.subscribe();
+      await syncChannel.send({
+        type: "broadcast",
+        event: "event_status_changed",
+        payload: {
+          id: eventId,
+          eventId,
+          status,
+        },
+      });
+      supabase.removeChannel(syncChannel);
+    } catch {}
+
     return true;
   } catch (err) {
     console.error("Error updating event status:", err);
@@ -2279,12 +2301,12 @@ export async function fetchEventAttendanceLock(
     // 1. Check event record in events table
     const { data: eventData } = await supabase
       .from("events")
-      .select("id, status")
+      .select("id, status, attendance_finalized, attendance_finalized_at")
       .eq("id", eventId)
       .maybeSingle();
 
     const st = (eventData?.status || "").toLowerCase();
-    const isEventStatusFinalized = st === "live" || st === "ongoing" || st === "completed";
+    const isEventStatusFinalized = st === "completed" || Boolean((eventData as any)?.attendance_finalized);
 
     // 2. Check setting record in system_settings
     const settingKey = `attendance_finalized_${eventId}`;
@@ -2309,22 +2331,7 @@ export async function fetchEventAttendanceLock(
       }
     }
 
-    // 3. Fallback check: check for any absent candidates or checked_in status in event_candidates
-    let hasAbsentInDB = false;
-    if (!isSettingFinalized && isEventStatusFinalized) {
-      const { data: absentCands } = await supabase
-        .from("event_candidates")
-        .select("candidate_id")
-        .eq("event_id", eventId)
-        .or("status.eq.ABSENT,checkin_status.eq.absent");
-
-      if (absentCands && absentCands.length > 0) {
-        absentCandidateIds = absentCands.map((c: any) => c.candidate_id);
-        hasAbsentInDB = true;
-      }
-    }
-
-    const isFinalized = isEventStatusFinalized || isSettingFinalized || hasAbsentInDB;
+    const isFinalized = isEventStatusFinalized || isSettingFinalized;
 
     // If finalized, ensure all unverified candidates in Supabase event_candidates are marked ABSENT
     if (isFinalized) {
@@ -3306,14 +3313,14 @@ export function subscribeToAllEventsUpdates(onChange: (updatedEvent?: any) => vo
   }
   try {
     const supabase = createClient();
-    const channelName = `cognizium-realtime-sync`;
+    const channelName = `cognizium-realtime-events-${Math.random().toString(36).slice(2, 9)}`;
     const channel = supabase
       .channel(channelName)
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "events" },
         (payload: any) => {
-          onChange(payload.new);
+          onChange(payload.new || payload);
         }
       )
       .on(
@@ -3323,7 +3330,8 @@ export function subscribeToAllEventsUpdates(onChange: (updatedEvent?: any) => vo
           if (
             payload.new?.setting_key?.startsWith("judge_status_") ||
             payload.new?.setting_key?.startsWith("judge_scores_") ||
-            payload.new?.setting_key?.startsWith("locked_judges_")
+            payload.new?.setting_key?.startsWith("locked_judges_") ||
+            payload.new?.setting_key?.startsWith("attendance_locked_")
           ) {
             onChange(payload.new);
           }
@@ -3332,6 +3340,13 @@ export function subscribeToAllEventsUpdates(onChange: (updatedEvent?: any) => vo
       .on(
         "broadcast",
         { event: "judge_status_changed" },
+        (payload: any) => {
+          onChange(payload.payload || payload);
+        }
+      )
+      .on(
+        "broadcast",
+        { event: "event_status_changed" },
         (payload: any) => {
           onChange(payload.payload || payload);
         }
@@ -4679,5 +4694,90 @@ export async function bulkUpdateEventSchedulesInDb(
   return { success: successCount > 0, count: successCount };
 }
 
+/**
+ * Log an administrative action to the audit trail.
+ */
+export async function logAdminAction(
+  actionType: string,
+  description: string,
+  details: Record<string, any> = {},
+  adminUserId: string = "admin"
+): Promise<boolean> {
+  try {
+    const res = await logAdminActionServerAction(actionType, description, details, adminUserId);
+    return Boolean(res?.success);
+  } catch (err) {
+    console.warn("[logAdminAction] Client call failed:", err);
+    return false;
+  }
+}
 
+/**
+ * Fetch latest administrative logs.
+ */
+export async function fetchAdminLogs(limit: number = 50): Promise<AdminLogItem[]> {
+  try {
+    return await fetchAdminLogsAction(limit);
+  } catch (err) {
+    console.warn("[fetchAdminLogs] Error fetching logs:", err);
+    return [];
+  }
+}
 
+/**
+ * Clear administrative logs.
+ */
+export async function clearAdminLogs(): Promise<boolean> {
+  try {
+    const res = await clearAdminLogsAction();
+    return Boolean(res?.success);
+  } catch (err) {
+    console.warn("[clearAdminLogs] Error clearing logs:", err);
+    return false;
+  }
+}
+
+/**
+ * Subscribe to realtime updates for administrative logs.
+ */
+export function subscribeToAdminLogs(
+  onNewLog: (log: AdminLogItem) => void,
+  onCleared?: () => void
+): () => void {
+  if (!isSupabaseConfigured()) return () => {};
+
+  try {
+    const supabase = createClient();
+    const rand = Math.random().toString(36).substring(2, 8);
+    const channelName = `admin-logs-realtime-${rand}`;
+
+    const channel = supabase
+      .channel(channelName)
+      .on("broadcast", { event: "new_admin_log" }, (payload: any) => {
+        if (payload?.payload) {
+          onNewLog(payload.payload as AdminLogItem);
+        }
+      })
+      .on("broadcast", { event: "admin_logs_cleared" }, () => {
+        if (onCleared) onCleared();
+      })
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "admin_logs" },
+        (payload: any) => {
+          if (payload?.new) {
+            onNewLog(payload.new as AdminLogItem);
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      try {
+        supabase.removeChannel(channel);
+      } catch {}
+    };
+  } catch {
+    return () => {};
+  }
+}

@@ -36,31 +36,31 @@ interface TabConfig {
 const TAB_CONFIGS: TabConfig[] = [
   {
     id: "OVERALL",
-    label: "Overall Championship Standings",
+    label: "Overall Championship Leaderboard",
     shortLabel: "Overall",
     icon: Trophy,
   },
   {
     id: "HI_ZONE_CAMPUS",
-    label: "Hi Zone Campus Standings",
+    label: "Hi Zone Campus Leaderboard",
     shortLabel: "Hi Zone Campus",
     icon: Building2,
   },
   {
     id: "HI_ZONE_INTER",
-    label: "Hi Zone Inter Campus Standings",
+    label: "Hi Zone Inter Campus Leaderboard",
     shortLabel: "Hi Zone Inter Campus",
     icon: Sparkles,
   },
   {
     id: "D_ZONE",
-    label: "D Zone Standings",
+    label: "D Zone Leaderboard",
     shortLabel: "D Zone",
     icon: MapPin,
   },
   {
     id: "P_ZONE",
-    label: "P Zone Standings",
+    label: "P Zone Leaderboard",
     shortLabel: "P Zone",
     icon: Award,
   },
@@ -177,7 +177,7 @@ export function LiveStandings({
   if (isLoading) {
     return (
       <div className="py-24 flex flex-col items-center justify-center">
-        <LoadingSpinner size="lg" label="Connecting to live standings..." />
+        <LoadingSpinner size="lg" label="Connecting to live leaderboard..." />
       </div>
     );
   }
@@ -189,7 +189,7 @@ export function LiveStandings({
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-5 bg-zinc-950/90 p-6 sm:p-8 rounded-2xl border border-white/[0.08] shadow-sm">
           <div className="space-y-1.5">
             <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-[#86f5f6] via-white to-[#f5f8a9]">
-              Championship Standings
+              Championship Leaderboard
             </h1>
             <p className="text-xs sm:text-sm text-zinc-400 font-light max-w-xl">
               Official real-time aggregated scores for Overall Championship and Category Zones across Cognizium 2026.
@@ -208,7 +208,7 @@ export function LiveStandings({
               className="inline-flex items-center gap-2 text-[11px] font-bold px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black hover:opacity-90 transition-all hover:scale-[1.02] active:scale-[0.98] disabled:opacity-50 min-h-[36px]"
             >
               <RefreshCw className={cn("w-3.5 h-3.5 text-black", isRefreshing && "animate-spin")} />
-              <span>{isRefreshing ? "Syncing..." : "Refresh Standings"}</span>
+              <span>{isRefreshing ? "Syncing..." : "Refresh Leaderboard"}</span>
             </button>
           </div>
         </div>
@@ -390,7 +390,7 @@ export function LiveStandings({
             <div className="space-y-1.5 max-w-md mx-auto">
               <h4 className="font-bold text-white text-base">Results will be published soon</h4>
               <p className="text-xs text-zinc-400 leading-relaxed font-sans">
-                Awaiting final scores for {currentTabConfig.label}. Official team standings will update in real-time as event evaluations conclude and results are certified by festival administrators.
+                Awaiting final scores for {currentTabConfig.label}. Official team leaderboard will update in real-time as event evaluations conclude and results are certified by festival administrators.
               </p>
             </div>
 

@@ -57,11 +57,13 @@ import {
   saveLastPublishedTelemetry,
   revertEventApproval,
   approveEvent,
+  logAdminAction,
 } from "@/lib/supabaseData";
 import { calculateEventCandidatesResults, calculateTeamTotalsFromCandidates, calculateLivePreviewPointsMap, calculateIndividualStandings, formatDisplayGrade } from "@/lib/pointCalculator";
 import { ZoneDeskClient } from "./zone-desk/ZoneDeskClient";
 import { ScheduleManagerClient } from "./schedule/ScheduleManagerClient";
 import { ExportsPanel } from "./ExportsPanel";
+import { AdminLogDrawer } from "@/components/admin/AdminLogDrawer";
 import { detectClashes } from "@/lib/clashDetection";
 import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
 import {
@@ -109,6 +111,7 @@ import {
   Pencil,
   Trash2,
   MessageSquareQuote,
+  History,
 } from "lucide-react";
 import { cn, formatCandidateNameWithPlace, formatSyncTimestamp } from "@/lib/utils";
 
@@ -247,10 +250,9 @@ function RenderLiveJudgeStatusBadges({
 
 function getEventJudgeRemarks(evt: any): Array<{ panel: number; remarks: string }> {
   if (!evt) return [];
-  const maxJ = Math.max(1, Math.min(3, Number(evt.max_judges) || 1));
   const remarksList: Array<{ panel: number; remarks: string }> = [];
 
-  for (let p = 1; p <= maxJ; p++) {
+  for (let p = 1; p <= 3; p++) {
     const rawRemark =
       evt.judge_status?.[String(p)]?.remarks ??
       evt.judge_status?.[p]?.remarks ??
@@ -448,6 +450,7 @@ export function AdminConsoleClient({
   type TabType = "dashboard" | "stages" | "teams" | "competitions" | "schedule" | "publish" | "topscorers" | "zonedesk" | "exports";
   const [activeTab, setActiveTab] = useState<TabType>("dashboard");
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState<boolean>(false);
+  const [isLogDrawerOpen, setIsLogDrawerOpen] = useState<boolean>(false);
 
   // Automated Real-Time Event Clash Detection
   const scheduleClashSummary = useMemo(() => {
@@ -566,6 +569,12 @@ export function AdminConsoleClient({
     );
     showToast(`Result approved internally and moved to Publish Center.`);
 
+    logAdminAction(
+      "RESULT_APPROVED",
+      `Approved official results for "${evt.name}" (${evt.category || "General"})`,
+      { eventId, eventName: evt.name, category: evt.category }
+    );
+
     // Persist approval to Supabase in background
     approveEvent(eventId).catch((e) =>
       console.warn("[handleApproveResultInternal] approveEvent persistence warning:", e)
@@ -610,6 +619,12 @@ export function AdminConsoleClient({
     );
 
     showToast(`Approval undone for "${evt.name}". Moved back to Pending Approvals.`);
+
+    logAdminAction(
+      "APPROVAL_REVERTED",
+      `Reverted internal approval for "${evt.name}"`,
+      { eventId, eventName: evt.name }
+    );
 
     // Persist to Supabase in background
     try {
@@ -666,6 +681,11 @@ export function AdminConsoleClient({
               ? { ...e, status: "PUBLISHED", publication_status: "published" }
               : e
           )
+        );
+        logAdminAction(
+          "RESULT_PUBLISHED",
+          `Published official results for "${evt.name}" (${evt.category || "General"}) to live boards`,
+          { eventId, eventName: evt.name }
         );
         // Refresh only events and registrations so Live Preview Math calculates real-time points.
         // Strictly DO NOT touch teams table or published_score!
@@ -837,6 +857,11 @@ export function AdminConsoleClient({
           if (!json.success) throw new Error(json.error || "Failed to delete stage");
         }
         showToast(`Stage #${stage.number} (${stage.name}) deleted.`);
+        logAdminAction(
+          "STAGE_DELETED",
+          `Deleted Stage #${stage.number} (${stage.name})`,
+          { stageNumber: stage.number, stageName: stage.name }
+        );
       } catch (err: any) {
         showToast(`Error deleting stage: ${err?.message || "Failed"}`);
       }
@@ -846,33 +871,33 @@ export function AdminConsoleClient({
   const [isClearingStages, setIsClearingStages] = useState(false);
 
   const handleClearAllStages = async () => {
-    if (!confirm("Are you sure you want to completely clear all stages? This will remove all stage venues from events and clear the stages database table.")) {
-      return;
-    }
-    try {
+    if (confirm("Are you sure you want to delete ALL custom stages?\n\nThis cannot be undone!")) {
       setIsClearingStages(true);
-      let success = false;
       try {
-        const res = await clearAllStagesAction();
-        if (res?.success) success = true;
-      } catch (actionErr) {
-        console.warn("clearAllStagesAction fallback to API:", actionErr);
+        setCustomStages([]);
+        let success = false;
+        try {
+          const res = await clearAllStagesAction();
+          if (res?.success) success = true;
+        } catch (actionErr) {
+          console.warn("clearAllStagesAction fallback to API:", actionErr);
+        }
+        if (!success) {
+          const res = await fetch("/api/admin/stages?clearAll=true", {
+            method: "DELETE",
+          });
+          const json = await res.json();
+          if (!json.success) throw new Error(json.error || "Failed to clear stages");
+        }
+        showToast("All custom stages have been cleared.");
+        logAdminAction(
+          "STAGES_CLEARED",
+          "Cleared all custom stages configuration",
+          {}
+        );
+      } catch (err: any) {
+        showToast(`Error clearing stages: ${err?.message || "Failed"}`);
       }
-      if (!success) {
-        const res = await fetch("/api/admin/stages", {
-          method: "DELETE",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ clearAll: true }),
-        });
-        const json = await res.json();
-        if (!json.success) throw new Error(json.error || "Failed to clear stages");
-      }
-      setCustomStages([]);
-      setEvents((prev) => prev.map((e) => ({ ...e, venue: "" })));
-      showToast("All stage data cleared successfully.");
-    } catch (err: any) {
-      showToast(`Error clearing stages: ${err?.message || "Failed"}`);
-    } finally {
       setIsClearingStages(false);
     }
   };
@@ -948,6 +973,13 @@ export function AdminConsoleClient({
 
         setIsAddStageModalOpen(false);
         showToast(`Stage "${newStage.name}" ${editingStage ? "updated" : "saved"} successfully!`);
+        logAdminAction(
+          "STAGE_SAVED",
+          editingStage
+            ? `Updated stage: "${newStage.name}" (${newStage.capacity})`
+            : `Created new stage: "${newStage.name}" (#${newStage.number}, ${newStage.capacity})`,
+          { stage: newStage }
+        );
       } else {
         showToast(`Failed to save stage: ${errorMsg || "Unknown error"}`);
       }
@@ -1482,6 +1514,11 @@ export function AdminConsoleClient({
           ? "Team Leader Portal is now LOCKED."
           : "Team Leader Portal is now UNLOCKED."
       );
+      logAdminAction(
+        "PORTAL_LOCK_TOGGLED",
+        `Team Leader Portal registration was ${nextStatus ? "LOCKED" : "UNLOCKED"}`,
+        { locked: nextStatus }
+      );
       router.refresh();
     } else {
       setIsTlPortalLocked(!nextStatus);
@@ -1544,7 +1581,12 @@ export function AdminConsoleClient({
       })
     );
     await updateEventStatus(eventId, nextStatus);
-    showToast("Event status updated!");
+    showToast(`Event status updated to ${nextStatus.toUpperCase()}!`);
+    logAdminAction(
+      "STATUS_CHANGE",
+      `Changed status of "${targetEvt.name}" to ${nextStatus.toUpperCase()}`,
+      { eventId, eventName: targetEvt.name, newStatus: nextStatus }
+    );
   };
 
   const handleManualTeamPointAdjust = async (team: Team, delta: number) => {
@@ -1579,6 +1621,11 @@ export function AdminConsoleClient({
 
     if (success) {
       showToast(`${delta > 0 ? `+${delta}` : delta} points applied to ${team.name} (Total: ${newPoints} Pts)`);
+      logAdminAction(
+        "TEAM_POINTS_ADJUSTED",
+        `Adjusted points for team "${team.name}" by ${delta > 0 ? `+${delta}` : delta} (New: ${newPoints} Pts)`,
+        { teamId: team.id, teamName: team.name, delta, previousPoints: currentPoints, newPoints }
+      );
     } else {
       showToast(`Failed to update points for ${team.name}`);
       await reloadData();
@@ -1683,6 +1730,11 @@ export function AdminConsoleClient({
         await reloadData();
         router.refresh();
         showToast(`Published Results and Points for ${selectedEvent?.name || "Event"}. Leaderboard updated.`);
+        logAdminAction(
+          "RESULT_PUBLISHED",
+          `Published Results and Points for "${selectedEvent?.name || activeEvtId}"`,
+          { eventId: activeEvtId, eventName: selectedEvent?.name }
+        );
       } else {
         showToast(`Database publish failed. Check Supabase logs and schema cache.`);
       }
@@ -1740,6 +1792,11 @@ export function AdminConsoleClient({
         router.refresh();
         showToast(
           `Revoked "${evtToRevoke.name}". Points automatically deducted from public leaderboard.`
+        );
+        logAdminAction(
+          "RESULT_REVOKED",
+          `Revoked published result for "${evtToRevoke.name}"`,
+          { eventId: activeEvtId, eventName: evtToRevoke.name }
         );
       } else {
         showToast(`Database revoke failed: ${res.error || "Check logs"}`);
@@ -1830,6 +1887,11 @@ export function AdminConsoleClient({
         await reloadData();
         router.refresh();
         showToast("Event unlocked. Judges can now edit their marks.");
+        logAdminAction(
+          "EVENT_UNLOCKED",
+          `Unlocked event "${targetEvt?.name || activeEvtId}" for live judging`,
+          { eventId: activeEvtId, eventName: targetEvt?.name }
+        );
       } else {
         showToast(`Database unlock failed: ${res.error || "Check logs"}`);
         await reloadData();
@@ -1876,6 +1938,13 @@ export function AdminConsoleClient({
           panelNumber
             ? `Judge ${panelNumber} slot reset to READY.`
             : `All judge slots for "${targetEvt?.name || "Event"}" reset to READY.`
+        );
+        logAdminAction(
+          "SLOTS_RESET",
+          panelNumber
+            ? `Reset Judge ${panelNumber} slot for "${targetEvt?.name || targetEvtId}" to READY`
+            : `Reset all judge slots for "${targetEvt?.name || targetEvtId}" to READY`,
+          { eventId: targetEvtId, eventName: targetEvt?.name, panelNumber }
         );
         await reloadData();
       } else {
@@ -1924,6 +1993,13 @@ export function AdminConsoleClient({
           targetState === "evaluating"
             ? `Judge ${panelNumber} slot set to In Use.`
             : `Judge ${panelNumber} slot unlocked & set to Available.`
+        );
+        logAdminAction(
+          "SLOT_STATUS_TOGGLED",
+          targetState === "evaluating"
+            ? `Set Judge ${panelNumber} slot for "${events.find((e) => e.id === targetEvtId)?.name || targetEvtId}" to IN USE`
+            : `Unlocked Judge ${panelNumber} slot for "${events.find((e) => e.id === targetEvtId)?.name || targetEvtId}"`,
+          { eventId: targetEvtId, panelNumber, targetState }
         );
         await reloadData();
       } else {
@@ -1979,6 +2055,13 @@ export function AdminConsoleClient({
             ? `Judge ${panelNumber} is now OPEN for evaluation.`
             : `Judge ${panelNumber} is now CLOSED.`
         );
+        logAdminAction(
+          "PANEL_OPEN_TOGGLED",
+          isOpen
+            ? `Opened Judge ${panelNumber} evaluation panel for "${events.find((e) => e.id === targetEvtId)?.name || targetEvtId}"`
+            : `Closed Judge ${panelNumber} evaluation panel for "${events.find((e) => e.id === targetEvtId)?.name || targetEvtId}"`,
+          { eventId: targetEvtId, panelNumber, isOpen }
+        );
         await reloadData();
       } else {
         showToast(`Failed to update panel: ${res.error || "Unknown error"}`);
@@ -2027,6 +2110,11 @@ export function AdminConsoleClient({
       }
 
       showToast(`Event judge panels set to ${clamped}.`);
+      logAdminAction(
+        "MAX_JUDGES_UPDATED",
+        `Updated judge panel count to ${clamped} for "${events.find((e) => e.id === targetEvtId)?.name || targetEvtId}"`,
+        { eventId: targetEvtId, maxJudges: clamped }
+      );
       await reloadData();
     } catch (err: any) {
       console.error("Failed to update max judges:", err);
@@ -2043,20 +2131,35 @@ export function AdminConsoleClient({
 
   const handleRecalculateRanks = () => {
     showToast("Recalculated ranks & updated live team points!");
+    logAdminAction(
+      "RANKS_RECALCULATED",
+      "Recalculated global festival team leaderboard, ranks, and point totals",
+      {}
+    );
   };
 
-  // Reusable Relocated Global Utility Buttons (Recalculate Ranks + Refresh)
+  // Reusable Relocated Global Utility Buttons (Activity Logs + Recalculate Ranks + Refresh)
   const renderGlobalUtilityActions = () => (
     <div className="flex items-center gap-2">
       <button
+        type="button"
+        onClick={() => setIsLogDrawerOpen(true)}
+        className="inline-flex items-center gap-1.5 text-xs font-mono font-bold px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-300 hover:text-amber-300 hover:border-amber-500/40 transition-all shadow-sm cursor-pointer"
+        title="View Admin Activity Audit Trail"
+      >
+        <History className="w-3.5 h-3.5 text-amber-400" />
+        <span className="hidden sm:inline">Activity Logs</span>
+        <span className="sm:hidden">Logs</span>
+      </button>
+      <button
         onClick={handleRecalculateRanks}
-        className="inline-flex items-center gap-1.5 text-xs font-mono font-bold px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-300 hover:text-white hover:border-[#86f5f6]/40 transition-all shadow-sm"
+        className="inline-flex items-center gap-1.5 text-xs font-mono font-bold px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-300 hover:text-white hover:border-[#86f5f6]/40 transition-all shadow-sm cursor-pointer"
       >
         <RotateCcw className="w-3.5 h-3.5 text-[#86f5f6]" /> Recalculate Ranks
       </button>
       <button
         onClick={reloadData}
-        className="p-2 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-400 hover:text-[#86f5f6] hover:border-[#86f5f6]/40 transition-all shadow-sm"
+        className="p-2 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-400 hover:text-[#86f5f6] hover:border-[#86f5f6]/40 transition-all shadow-sm cursor-pointer"
         title="Refresh Live Data"
       >
         <RefreshCw className="w-4 h-4" />
@@ -2135,6 +2238,18 @@ export function AdminConsoleClient({
         roleBadge="Admin Console ERP"
         badgeColor="indigo"
         icon={Settings}
+        actions={
+          <button
+            type="button"
+            onClick={() => setIsLogDrawerOpen(true)}
+            className="flex items-center gap-1.5 text-xs text-amber-300 bg-amber-500/10 hover:bg-amber-500/20 px-3 py-1.5 rounded-xl border border-amber-500/30 transition-all font-mono font-bold cursor-pointer shadow-sm active:scale-95"
+            title="View Admin Activity Audit Trail"
+          >
+            <History className="w-3.5 h-3.5 text-amber-400" />
+            <span className="hidden sm:inline">Activity Logs</span>
+            <span className="sm:hidden">Logs</span>
+          </button>
+        }
       />
 
       {/* Admin Dark Toast */}
@@ -3185,26 +3300,9 @@ export function AdminConsoleClient({
                                   </td>
                                   <td className="py-2.5 px-4 text-right">
                                     <div className="flex items-center justify-end gap-2" onClick={(e) => e.stopPropagation()}>
-                                      {canApprove ? (
-                                        <button
-                                          onClick={() => handleApproveResultInternal(evt.id)}
-                                          className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold text-xs hover:scale-105 transition-all shadow-sm flex items-center gap-1.5 cursor-pointer"
-                                          title="Approve results internally"
-                                        >
-                                          <CheckCircle2 className="w-3.5 h-3.5 text-black" /> Approve
-                                        </button>
-                                      ) : (
-                                        <button
-                                          disabled
-                                          className="px-3 py-1.5 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-500 font-bold text-xs cursor-not-allowed opacity-60 flex items-center gap-1.5"
-                                          title={`Judging in progress (${submittedJudgesCount}/${maxJ} judges submitted)`}
-                                        >
-                                          <Clock className="w-3.5 h-3.5 text-amber-400/70" /> In Progress
-                                        </button>
-                                      )}
                                       <button
                                         onClick={() => toggleResultsRowExpansion(evt.id)}
-                                        className="p-1.5 rounded-lg bg-zinc-900 text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors"
+                                        className="p-1.5 rounded-lg bg-zinc-900 text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors cursor-pointer"
                                         title={isExpanded ? "Collapse breakdown" : "Expand breakdown"}
                                       >
                                         {isExpanded ? <ChevronUp className="w-4 h-4 text-[#86f5f6]" /> : <ChevronDown className="w-4 h-4 text-zinc-400" />}
@@ -3454,16 +3552,6 @@ export function AdminConsoleClient({
                                                   );
                                                 })}
                                               </div>
-
-                                              {/* Reset All Slots Button */}
-                                              <button
-                                                type="button"
-                                                onClick={() => handleResetJudgeSlots(evt.id)}
-                                                className="px-2.5 py-1 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-400 hover:text-amber-300 text-xs font-mono inline-flex items-center gap-1.5 transition-all cursor-pointer"
-                                                title="Reset all judge slots for this event back to Available"
-                                              >
-                                                <RotateCcw className="w-3.5 h-3.5 text-amber-400" /> Reset Slots
-                                              </button>
                                             </div>
 
                                             {/* Approval & Unlock Actions */}
@@ -4160,6 +4248,12 @@ export function AdminConsoleClient({
           )}
         </main>
       </div>
+
+      {/* Admin Activity Audit Trail Slide-out Drawer */}
+      <AdminLogDrawer
+        isOpen={isLogDrawerOpen}
+        onClose={() => setIsLogDrawerOpen(false)}
+      />
     </div>
   );
 }

@@ -243,32 +243,7 @@ export function EventScoringClient({
     // 1. If local isSubmitted is true, strictly enforce Read-Only
     if (isSubmitted) return true;
 
-    // 2. Active evaluation state takes precedence: if slot is evaluating, it is NOT read-only
-    const curPanelStatus = (event?.judge_status?.[String(activeJudgePanel)]?.status || "").toLowerCase().trim();
-    const initPanelStatus = (initialEvent?.judge_status?.[String(activeJudgePanel)]?.status || "").toLowerCase().trim();
-    const effectivePanelStatus = curPanelStatus || initPanelStatus;
-
-    if (effectivePanelStatus === "evaluating" || effectivePanelStatus === "ready" || effectivePanelStatus === "available") {
-      return false;
-    }
-
-    // 3. Terminal event status checks (using live event state when present)
-    const effectiveEvtStatus = (event?.status ?? initialEvent?.status ?? "").toLowerCase().trim();
-    const effectivePubStatus = (event?.publication_status ?? initialEvent?.publication_status ?? "").toLowerCase().trim();
-
-    if (
-      effectiveEvtStatus === "completed" ||
-      effectiveEvtStatus === "published" ||
-      effectiveEvtStatus === "submitted" ||
-      effectiveEvtStatus === "pending_admin_approval" ||
-      effectivePubStatus === "submitted" ||
-      effectivePubStatus === "published" ||
-      effectivePubStatus === "under_review"
-    ) {
-      return true;
-    }
-
-    // 4. Explicit specific judge flag check (e.g. j1_status === 'SUBMITTED' or judge_1_status)
+    // 2. Explicit specific judge flag check (e.g. j1_status === 'SUBMITTED' or judge_1_status)
     const specificFlag = (
       (event as any)?.[`j${activeJudgePanel}_status`] ??
       (event as any)?.[`judge_${activeJudgePanel}_status`] ??
@@ -280,8 +255,29 @@ export function EventScoringClient({
       return true;
     }
 
-    // 5. Panel status in judge_status dictionary
+    // 3. Panel status in judge_status dictionary
+    const curPanelStatus = (event?.judge_status?.[String(activeJudgePanel)]?.status || "").toLowerCase().trim();
+    const initPanelStatus = (initialEvent?.judge_status?.[String(activeJudgePanel)]?.status || "").toLowerCase().trim();
+    const effectivePanelStatus = curPanelStatus || initPanelStatus;
+
     if (effectivePanelStatus === "submitted" || effectivePanelStatus === "closed" || effectivePanelStatus === "completed") {
+      return true;
+    }
+
+    // 4. Active evaluation state: if slot is evaluating, ready, or available, it is NOT read-only
+    if (effectivePanelStatus === "evaluating" || effectivePanelStatus === "ready" || effectivePanelStatus === "available") {
+      return false;
+    }
+
+    // 5. Terminal event status checks (using live event state when present)
+    const effectiveEvtStatus = (event?.status ?? initialEvent?.status ?? "").toLowerCase().trim();
+    const effectivePubStatus = (event?.publication_status ?? initialEvent?.publication_status ?? "").toLowerCase().trim();
+
+    if (
+      effectiveEvtStatus === "completed" ||
+      effectiveEvtStatus === "published" ||
+      effectivePubStatus === "published"
+    ) {
       return true;
     }
 

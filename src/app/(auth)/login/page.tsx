@@ -12,6 +12,7 @@ import {
   User,
   Users,
   Sparkles,
+  Camera,
 } from "lucide-react";
 
 export default function LoginPage() {
@@ -49,6 +50,15 @@ export default function LoginPage() {
       icon: Gift,
       description: "Physical medal claims, candidate logistics & award handovers",
       badge: "Prize Logistics",
+      color: "from-[#86f5f6]/15 to-transparent",
+      accent: "text-[#86f5f6]",
+    },
+    {
+      title: "Official Media Crew",
+      href: "/login/media",
+      icon: Camera,
+      description: "Event photo uploads, cloud media storage & festival photography coverage",
+      badge: "Media Team",
       color: "from-[#86f5f6]/15 to-transparent",
       accent: "text-[#86f5f6]",
     },

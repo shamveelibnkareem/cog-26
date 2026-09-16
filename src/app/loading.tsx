@@ -11,7 +11,7 @@ export default function GlobalLoading() {
           COGNIZIUM 26 • ARENA SYSTEM
         </h3>
         <p className="text-[11px] text-zinc-500 font-mono">
-          Synchronizing Live Event Feeds & Standings...
+          Synchronizing Live Event Feeds & Leaderboard...
         </p>
       </div>
     </div>

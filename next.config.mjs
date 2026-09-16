@@ -8,6 +8,14 @@ const nextConfig = {
       },
     ],
   },
+  async rewrites() {
+    return [
+      {
+        source: "/leaderboard",
+        destination: "/standings",
+      },
+    ];
+  },
 };
 
 export default nextConfig;

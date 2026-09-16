@@ -14,7 +14,6 @@ import {
   Layers,
   Activity,
   FileText,
-  ChevronRight,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -25,7 +24,7 @@ export function Navbar() {
   // Authoritative Navigation Links
   const navItems = [
     { href: "/", label: "Home", icon: Home },
-    { href: "/standings", label: "Standings", icon: Trophy },
+    { href: "/standings", label: "Leaderboard", icon: Trophy },
     { href: "/results", label: "Results", icon: Activity },
     { href: "/#zones", label: "Zones", icon: Layers },
     { href: "/concept", label: "Concept", icon: BookOpen },
@@ -132,16 +131,16 @@ export function Navbar() {
         </div>
       </div>
 
-      {/* Mobile Menu (Solid, Simple, Opaque Fullscreen Overlay) */}
+      {/* Mobile Menu (Standard clean text design with 75% dark blurred backdrop) */}
       {isMobileMenuOpen && (
         <div
-          className="fixed inset-0 w-full h-full min-h-[100dvh] bg-black z-[99999] flex flex-col md:hidden overflow-y-auto"
+          className="fixed inset-0 w-full h-full min-h-[100dvh] bg-black/75 backdrop-blur-md z-[99999] flex flex-col md:hidden overflow-y-auto animate-in fade-in duration-200"
           role="dialog"
           aria-modal="true"
           aria-label="Navigation Menu"
         >
           {/* Top Bar inside Mobile Menu */}
-          <div className="flex items-center justify-between px-6 py-4 border-b border-zinc-800 bg-black shrink-0">
+          <div className="flex items-center justify-between px-6 py-4 border-b border-white/[0.08] shrink-0">
             <Link
               href="/"
               onClick={() => setIsMobileMenuOpen(false)}
@@ -159,21 +158,17 @@ export function Navbar() {
             </Link>
             <button
               onClick={() => setIsMobileMenuOpen(false)}
-              className="min-w-[44px] min-h-[44px] p-2 text-zinc-400 hover:text-white rounded-xl bg-zinc-900 border border-zinc-800 flex items-center justify-center transition-colors"
+              className="p-2 text-zinc-400 hover:text-white rounded-lg transition-colors cursor-pointer"
               aria-label="Close Menu"
             >
-              <X className="w-5 h-5" />
+              <X className="w-6 h-6" />
             </button>
           </div>
 
-          {/* Simple Clean Navigation Vertical List */}
-          <div className="flex-1 flex flex-col justify-between px-6 py-6 bg-black">
-            <nav className="flex flex-col gap-2">
-              <div className="text-[10px] font-mono uppercase tracking-widest text-zinc-500 mb-2 px-3">
-                Navigation
-              </div>
+          {/* Standard Text-Based Navigation List */}
+          <div className="flex-1 flex flex-col justify-between px-6 py-6">
+            <nav className="flex flex-col">
               {navItems.map((item) => {
-                const Icon = item.icon;
                 const isActive =
                   item.href === "/"
                     ? pathname === "/"
@@ -185,43 +180,33 @@ export function Navbar() {
                     href={item.href}
                     onClick={() => setIsMobileMenuOpen(false)}
                     className={cn(
-                      "flex items-center justify-between px-4 py-3 rounded-xl text-base font-medium transition-colors",
+                      "py-3.5 text-lg font-medium transition-colors border-b border-white/[0.06]",
                       isActive
-                        ? "bg-zinc-900 text-[#86f5f6] border border-[#86f5f6]/30 font-semibold"
-                        : "text-zinc-200 hover:text-white hover:bg-zinc-900 border border-transparent"
+                        ? "text-[#86f5f6] font-semibold"
+                        : "text-zinc-200 hover:text-white"
                     )}
                   >
-                    <div className="flex items-center gap-3.5">
-                      <Icon
-                        className={cn(
-                          "w-5 h-5",
-                          isActive ? "text-[#86f5f6]" : "text-zinc-400"
-                        )}
-                      />
-                      <span>{item.label}</span>
-                    </div>
-                    {isActive && (
-                      <span className="w-2 h-2 rounded-full bg-[#86f5f6]" />
-                    )}
+                    {item.label}
                   </Link>
                 );
               })}
-            </nav>
 
-            {/* Bottom Actions inside Mobile Drawer */}
-            <div className="space-y-4 pt-6 border-t border-zinc-900 mt-6 shrink-0">
               <Link
                 href="/student"
                 onClick={() => setIsMobileMenuOpen(false)}
-                className="w-full flex items-center justify-center gap-2 py-3.5 px-4 rounded-xl font-extrabold text-sm bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black shadow-lg min-h-[48px]"
+                className={cn(
+                  "py-3.5 text-lg font-medium transition-colors border-b border-white/[0.06]",
+                  pathname?.startsWith("/student")
+                    ? "text-[#86f5f6] font-semibold"
+                    : "text-zinc-200 hover:text-white"
+                )}
               >
-                <User className="w-4 h-4 text-black" />
-                <span>Student Candidate Portal</span>
-                <ChevronRight className="w-4 h-4 text-black" />
+                Student Portal
               </Link>
-              <div className="text-center font-mono text-[11px] text-zinc-500">
-                COGNIZIUM 2026 • THE NEXT DECIMAL
-              </div>
+            </nav>
+
+            <div className="pt-6 text-center font-mono text-[11px] text-zinc-500">
+              COGNIZIUM 2026 • THE NEXT DECIMAL
             </div>
           </div>
         </div>

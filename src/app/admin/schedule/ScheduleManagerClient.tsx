@@ -22,6 +22,7 @@ import {
   fetchScheduleLockStatusAction,
   toggleScheduleLockAction,
 } from "@/app/actions/adminActions";
+import { logAdminAction } from "@/lib/supabaseData";
 import {
   Calendar,
   Clock,
@@ -278,6 +279,12 @@ export function ScheduleManagerClient({
 
       if (!res.success) {
         showToast(res.error || "Failed to persist time shift in database", "error");
+      } else {
+        logAdminAction(
+          "SCHEDULE_SHIFTED",
+          `Shifted schedule for "${event.name}" by +${minutes < 60 ? `${minutes}m` : "1h"}`,
+          { eventId: event.id, eventName: event.name, shiftMinutes: minutes, newStart: shifted.start_time }
+        ).catch(() => {});
       }
     } catch (err: any) {
       showToast(err?.message || "Error shifting time", "error");
@@ -313,6 +320,12 @@ export function ScheduleManagerClient({
 
       if (!res.success) {
         showToast(res.error || "Failed to persist venue change in database", "error");
+      } else {
+        logAdminAction(
+          "SCHEDULE_VENUE_CHANGED",
+          `Changed venue for "${event.name}" to "${newVenue.trim()}"`,
+          { eventId: event.id, eventName: event.name, venue: newVenue.trim() }
+        ).catch(() => {});
       }
     } catch (err: any) {
       showToast(err?.message || "Error changing venue", "error");
@@ -348,6 +361,13 @@ export function ScheduleManagerClient({
             : "Timetable unlocked for modifications.",
           res.isLocked ? "success" : "info"
         );
+        logAdminAction(
+          "SCHEDULE_LOCK_TOGGLED",
+          res.isLocked
+            ? "Locked timetable schedule after verifying 0 conflicts"
+            : "Unlocked timetable schedule for editing",
+          { isLocked: res.isLocked, lockedAt: res.lockedAt }
+        ).catch(() => {});
       } else {
         showToast(res.error || "Failed to update timetable lock status", "error");
       }
@@ -493,6 +513,17 @@ export function ScheduleManagerClient({
       onEventsUpdated(updatedList);
       setIsManualModalOpen(false);
       showToast(`Schedule saved for "${editingEvent.name}"`, "success");
+      logAdminAction(
+        "SCHEDULE_UPDATED",
+        `Updated schedule for "${editingEvent.name}" (${manualForm.venue_name.trim()} at ${manualForm.start_time})`,
+        {
+          eventId: editingEvent.id,
+          eventName: editingEvent.name,
+          start: startIso,
+          end: endIso,
+          venue: manualForm.venue_name.trim(),
+        }
+      ).catch(() => {});
     } catch (err: any) {
       showToast(err?.message || "Error saving schedule", "error");
     } finally {
@@ -571,6 +602,12 @@ export function ScheduleManagerClient({
       setIsBulkModalOpen(false);
       setCsvFile(null);
       setParsedResult(null);
+
+      logAdminAction(
+        "SCHEDULE_BULK_UPLOAD",
+        `Bulk imported timetable schedule for ${parsedResult.validRowsToApply.length} events`,
+        { count: parsedResult.validRowsToApply.length }
+      );
 
       // Run clash detection check immediately
       const postClashes = detectClashes(updatedList, registrations);

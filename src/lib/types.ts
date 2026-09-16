@@ -153,8 +153,25 @@ export interface PrizeClaim {
   updated_at?: string;
 }
 
+export interface MediaAsset {
+  id: string;
+  file_url: string;
+  caption?: string | null;
+  uploaded_by?: string | null;
+  created_at: string;
+}
+
+export interface AdminLogItem {
+  id: string;
+  action_type: string;
+  description: string;
+  details?: Record<string, any> | null;
+  admin_user_id?: string | null;
+  created_at: string;
+}
+
 export interface MockUserCredential {
-  role: 'admin' | 'judge' | 'invigilator' | 'prize-team';
+  role: 'admin' | 'judge' | 'invigilator' | 'prize-team' | 'media';
   roleName: string;
   password: string;
   portalPath: string;
@@ -189,6 +206,13 @@ export const MOCK_USER_CREDENTIALS: Record<string, MockUserCredential> = {
     password: "prize123",
     portalPath: "/prize-team",
     description: "Medal claims & winner logistics",
+  },
+  media: {
+    role: "media",
+    roleName: "Media Team",
+    password: "media123",
+    portalPath: "/media-console",
+    description: "Event photography & festival media management",
   },
 };
 

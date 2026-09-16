@@ -59,7 +59,12 @@ export default function JudgePortalPage() {
     init();
 
     // Background real-time updates for events dashboard
-    const unsub = subscribeToAllEventsUpdates(() => {
+    const unsub = subscribeToAllEventsUpdates((payload: any) => {
+      if (payload?.id) {
+        setEvents((prev) =>
+          prev.map((e) => (e.id === payload.id ? { ...e, ...payload } : e))
+        );
+      }
       loadData();
     });
     return () => {
@@ -529,9 +534,14 @@ export default function JudgePortalPage() {
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
               {filteredEvents.map((evt) => {
-                const isLive = evt.status === "live";
-                const isCompleted = evt.status === "completed" || evt.status === "PUBLISHED" || evt.publication_status === "published";
-                const isPending = evt.status === "pending" || (!isLive && !isCompleted);
+                const statusLower = (evt.status || "").toLowerCase().trim();
+                const pubStatusLower = (evt.publication_status || "").toLowerCase().trim();
+                const isLive = statusLower === "live" || statusLower === "ongoing";
+                const isCompleted =
+                  statusLower === "completed" ||
+                  statusLower === "published" ||
+                  pubStatusLower === "published";
+                const isPending = !isLive && !isCompleted;
                 const assignedJudgesCount = Math.max(1, Math.min(3, Number(evt.max_judges) || 1));
 
                 return (
@@ -563,7 +573,7 @@ export default function JudgePortalPage() {
                           )}
                         >
                           {isLive && <span className="w-2 h-2 rounded-lg bg-[#86f5f6] animate-pulse" />}
-                          {isPending ? "Pending" : evt.status}
+                          {isLive ? "LIVE" : isCompleted ? "COMPLETED" : "PENDING"}
                         </span>
                       </div>
 

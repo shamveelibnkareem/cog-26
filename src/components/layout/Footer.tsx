@@ -56,13 +56,10 @@ export function Footer() {
                 Home
               </Link>
               <Link href="/standings" className="hover:text-white transition-colors">
-                Live Championship Standings
+                Live Championship Leaderboard
               </Link>
               <Link href="/results" className="hover:text-white transition-colors">
-                Event Results & Posters
-              </Link>
-              <Link href="/student" className="hover:text-white transition-colors">
-                Student Candidate Portal
+                Event Results
               </Link>
               <Link href="/concept" className="hover:text-white transition-colors">
                 The Next Decimal Concept
@@ -79,7 +76,7 @@ export function Footer() {
               Venue & Connect
             </h3>
             <div className="text-xs text-zinc-400 space-y-1.5 font-light">
-              <span className="text-white font-medium block">Sirajul Huda Grand Auditorium</span>
+              <span className="text-white font-medium block">Sirajul Huda Auditorium</span>
               <span>Kuttiady, Calicut</span>
             </div>
 
@@ -129,7 +126,7 @@ export function Footer() {
           <span className="text-zinc-700 hidden sm:inline">•</span>
           <div className="inline-flex items-center gap-1.5">
             <span className="text-zinc-500 font-semibold tracking-wider uppercase">
-              CRAFTED BY
+              DEVELOPED BY
             </span>
             <Link
               href="https://loopdesign.vercel.app/"

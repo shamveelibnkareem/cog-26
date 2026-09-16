@@ -19,6 +19,7 @@ import {
   getSecretCodeLetter,
   isSupabaseConfigured,
   subscribeToRegistrations,
+  subscribeToAllEventsUpdates,
 } from "@/lib/supabaseData";
 import { createClient } from "@/lib/supabase/client";
 import {
@@ -169,13 +170,26 @@ export default function InvigilatorPortalPage() {
         const initEvt = evts[0];
         setSelectedEventId(initEvt.id);
         const st = (initEvt.status || "").toLowerCase();
-        if (st === "live" || st === "ongoing" || st === "completed" || Boolean((initEvt as any)?.attendance_finalized)) {
+        if (st === "completed" || Boolean((initEvt as any)?.attendance_finalized)) {
           setIsAttendanceFinalized(true);
         }
       }
       setIsLoading(false);
     }
     loadData();
+  }, []);
+
+  // Real-time synchronization for all events (e.g. status changes from Admin or Judge portals)
+  useEffect(() => {
+    if (!isSupabaseConfigured()) return;
+    const unsubscribeEvents = subscribeToAllEventsUpdates((updatedEvent) => {
+      setEvents((prev) =>
+        prev.map((evt) => (evt.id === updatedEvent.id ? { ...evt, ...updatedEvent } : evt))
+      );
+    });
+    return () => {
+      unsubscribeEvents();
+    };
   }, []);
 
   // Close ComboBox when clicking outside
@@ -254,11 +268,9 @@ export default function InvigilatorPortalPage() {
     return generateCodeLetters(dedupedList, currentEvent);
   }, [candidateList, selectedEventId, currentEvent]);
 
-  // Immediate synchronous lock status derived from event status (ONGOING, LIVE, COMPLETED)
+  // Immediate synchronous lock status derived from event status (COMPLETED or attendance_finalized)
   const currentEventStatus = (currentEvent?.status || "").toLowerCase();
   const isEventStatusFinalized =
-    currentEventStatus === "live" ||
-    currentEventStatus === "ongoing" ||
     currentEventStatus === "completed" ||
     Boolean((currentEvent as any)?.attendance_finalized);
 
@@ -407,9 +419,9 @@ export default function InvigilatorPortalPage() {
 
     if (nextStatus === "pending") {
       setIsAttendanceFinalized(false);
-    } else {
+    } else if (nextStatus === "completed") {
       setIsAttendanceFinalized(true);
-      // Automatically transition unverified candidates to absent if setting event to live or completed
+      // Automatically transition unverified candidates to absent if completing event
       const unverified = enrolledForEvent.filter((c) => c.checkin_status !== "checked_in");
       if (unverified.length > 0) {
         const unverifiedIds = unverified.map((c) => c.candidate_id).filter(Boolean);
@@ -447,18 +459,15 @@ export default function InvigilatorPortalPage() {
 
     const evt = events.find((e) => e.id === selectedEventId);
     const st = (evt?.status || "").toLowerCase();
-    const isStatusLocked = st === "live" || st === "ongoing" || st === "completed" || Boolean((evt as any)?.attendance_finalized);
+    const isStatusLocked = st === "completed" || Boolean((evt as any)?.attendance_finalized);
 
-    const eventRegs = candidateList.filter((c) => c.event_id === selectedEventId);
-    const hasAbsentInRegs = eventRegs.some((c) => c.checkin_status === "absent" || c.status === "ABSENT");
-
-    if (isStatusLocked || hasAbsentInRegs) {
+    if (isStatusLocked) {
       setIsAttendanceFinalized(true);
     }
 
     async function loadLockStatus() {
       const lock = await fetchEventAttendanceLock(selectedEventId);
-      const isFinal = lock.finalized || isStatusLocked || hasAbsentInRegs;
+      const isFinal = Boolean(lock.finalized || isStatusLocked);
       setIsAttendanceFinalized(isFinal);
       setAttendanceFinalizedAt(lock.finalized_at || (isStatusLocked ? (evt as any)?.attendance_finalized_at || null : null));
 
@@ -492,7 +501,7 @@ export default function InvigilatorPortalPage() {
       }
     }
     loadLockStatus();
-  }, [selectedEventId, events, candidateList]);
+  }, [selectedEventId, events]);
 
   // Real-time synchronization for attendance finalization, registrations, & check-ins
   useEffect(() => {
@@ -1040,8 +1049,35 @@ export default function InvigilatorPortalPage() {
     }
   };
 
+  const verifiedCount = enrolledForEvent.filter((c) => c.checkin_status === "checked_in").length;
+  const absentCount = enrolledForEvent.filter(
+    (c) =>
+      c.checkin_status === "absent" ||
+      c.status === "ABSENT" ||
+      (isRosterEffectivelyFinalized && c.checkin_status !== "checked_in")
+  ).length;
+  const pendingCandidates = isRosterEffectivelyFinalized
+    ? []
+    : enrolledForEvent.filter(
+        (c) => c.checkin_status !== "checked_in" && c.checkin_status !== "absent" && c.status !== "ABSENT"
+      );
+  const pendingCount = pendingCandidates.length;
+
+  const hasCandidates = enrolledForEvent.length > 0;
+  const isAllMarkedAbsent =
+    hasCandidates &&
+    enrolledForEvent.every((c) => c.checkin_status === "absent" || c.status === "ABSENT");
+  const canFinalizeAttendance =
+    hasCandidates && (verifiedCount > 0 || isAllMarkedAbsent);
+
   const handleConfirmFinalizeAttendance = async () => {
     if (!selectedEventId || isFinalizing) return;
+
+    if (!canFinalizeAttendance) {
+      showToast("Cannot finalize attendance: At least 1 candidate must be verified, or all candidates marked absent.");
+      return;
+    }
+
     setIsFinalizing(true);
 
     const unverifiedCandidates = enrolledForEvent.filter((c) => c.checkin_status !== "checked_in");
@@ -1086,20 +1122,6 @@ export default function InvigilatorPortalPage() {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(""), 3000);
   };
-
-  const verifiedCount = enrolledForEvent.filter((c) => c.checkin_status === "checked_in").length;
-  const absentCount = enrolledForEvent.filter(
-    (c) =>
-      c.checkin_status === "absent" ||
-      c.status === "ABSENT" ||
-      (isRosterEffectivelyFinalized && c.checkin_status !== "checked_in")
-  ).length;
-  const pendingCandidates = isRosterEffectivelyFinalized
-    ? []
-    : enrolledForEvent.filter(
-        (c) => c.checkin_status !== "checked_in" && c.checkin_status !== "absent" && c.status !== "ABSENT"
-      );
-  const pendingCount = pendingCandidates.length;
 
   const filteredRoster = useMemo(() => {
     if (!rosterSearchQuery.trim()) return enrolledForEvent;
@@ -1541,9 +1563,9 @@ export default function InvigilatorPortalPage() {
               </button>
               <button
                 type="button"
-                disabled={isFinalizing}
+                disabled={isFinalizing || !canFinalizeAttendance}
                 onClick={handleConfirmFinalizeAttendance}
-                className="w-full py-3 rounded-xl bg-rose-600 hover:bg-rose-500 active:scale-98 text-white font-bold text-xs uppercase tracking-wider transition-all cursor-pointer font-mono flex items-center justify-center gap-2 shadow-lg disabled:opacity-50"
+                className="w-full py-3 rounded-xl bg-rose-600 hover:bg-rose-500 active:scale-98 text-white font-bold text-xs uppercase tracking-wider transition-all cursor-pointer font-mono flex items-center justify-center gap-2 shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {isFinalizing ? (
                   <span>Finalizing...</span>
@@ -1836,10 +1858,26 @@ export default function InvigilatorPortalPage() {
                   </div>
                 ) : (
                   <button
-                    onClick={() => setIsFinalizeModalOpen(true)}
-                    className="px-3.5 py-2 rounded-xl text-xs font-black font-mono transition-all cursor-pointer bg-gradient-to-r from-amber-500 to-rose-500 hover:from-amber-400 hover:to-rose-400 text-black shadow-md flex items-center gap-1.5 active:scale-95"
+                    onClick={() => {
+                      if (!canFinalizeAttendance) {
+                        showToast("Cannot finalize: At least 1 candidate must be verified, or all candidates marked absent.");
+                        return;
+                      }
+                      setIsFinalizeModalOpen(true);
+                    }}
+                    className={cn(
+                      "px-3.5 py-2 rounded-xl text-xs font-black font-mono transition-all flex items-center gap-1.5 active:scale-95",
+                      canFinalizeAttendance
+                        ? "cursor-pointer bg-gradient-to-r from-amber-500 to-rose-500 hover:from-amber-400 hover:to-rose-400 text-black shadow-md"
+                        : "cursor-not-allowed bg-zinc-800 text-zinc-500 border border-zinc-700/50"
+                    )}
+                    title={
+                      canFinalizeAttendance
+                        ? "Finalize Attendance"
+                        : "Verify at least 1 candidate (or mark all absent) to finalize attendance"
+                    }
                   >
-                    <ShieldCheck className="w-4 h-4 text-black" />
+                    <ShieldCheck className="w-4 h-4" />
                     Finalize Attendance
                   </button>
                 )}
@@ -2091,10 +2129,26 @@ export default function InvigilatorPortalPage() {
                     : `${pendingCount} candidate${pendingCount === 1 ? "" : "s"} awaiting verification.`}
                 </span>
                 <button
-                  onClick={() => setIsFinalizeModalOpen(true)}
-                  className="w-full sm:w-auto px-4 py-2 rounded-xl text-xs font-extrabold font-mono transition-all cursor-pointer bg-gradient-to-r from-amber-500 to-rose-500 hover:from-amber-400 hover:to-rose-400 text-black shadow-md flex items-center justify-center gap-2 active:scale-95"
+                  onClick={() => {
+                    if (!canFinalizeAttendance) {
+                      showToast("Cannot finalize: At least 1 candidate must be verified, or all candidates marked absent.");
+                      return;
+                    }
+                    setIsFinalizeModalOpen(true);
+                  }}
+                  className={cn(
+                    "w-full sm:w-auto px-4 py-2 rounded-xl text-xs font-extrabold font-mono transition-all flex items-center justify-center gap-2 active:scale-95",
+                    canFinalizeAttendance
+                      ? "cursor-pointer bg-gradient-to-r from-amber-500 to-rose-500 hover:from-amber-400 hover:to-rose-400 text-black shadow-md"
+                      : "cursor-not-allowed bg-zinc-800 text-zinc-500 border border-zinc-700/50"
+                  )}
+                  title={
+                    canFinalizeAttendance
+                      ? "Finalize Attendance"
+                      : "Verify at least 1 candidate (or mark all absent) to finalize attendance"
+                  }
                 >
-                  <ShieldCheck className="w-4 h-4 text-black" />
+                  <ShieldCheck className="w-4 h-4" />
                   Finalize Attendance ({isGroupEvent ? `${groupPendingCount} Teams / ${pendingCount} Absent` : `${pendingCount} Absent`})
                 </button>
               </div>

@@ -1062,7 +1062,7 @@ export function PrizePanel({
               <div className="space-y-2 max-w-md mx-auto">
                 <h4 className="font-bold text-white text-lg">Awaiting final scores</h4>
                 <p className="text-xs text-zinc-400 leading-relaxed font-sans">
-                  Individual candidate standings and major fest honors (&ldquo;Star of the Fest&rdquo;, &ldquo;Pen of the Fest&rdquo;) will be computed dynamically as individual event scorecards are published.
+                  Individual candidate leaderboard and major fest honors (&ldquo;Star of the Fest&rdquo;, &ldquo;Pen of the Fest&rdquo;) will be computed dynamically as individual event scorecards are published.
                 </p>
               </div>
               <div className="pt-2 flex items-center justify-center gap-3">

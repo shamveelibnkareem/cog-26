@@ -369,7 +369,7 @@ export default function ParticleGalaxyHero({
                 className="group relative overflow-hidden inline-flex items-center justify-center gap-2 px-5 sm:px-6 py-2.5 sm:py-3 rounded-xl font-extrabold text-xs sm:text-sm bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black shadow-lg shadow-[#86f5f6]/20 hover:shadow-[#86f5f6]/35 transition-all duration-300 hover:scale-[1.03] active:scale-[0.98] min-h-[42px]"
               >
                 <Trophy className="w-4 h-4 text-black shrink-0" />
-                <span>View Live Standings</span>
+                <span>View Live Leaderboard</span>
                 <ArrowRight className="w-4 h-4 text-black group-hover:translate-x-1 transition-transform" />
               </Link>
 

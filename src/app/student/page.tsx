@@ -809,7 +809,7 @@ export default function StudentPortalPage() {
                 <div className="space-y-4 font-mono">
                   <div className="flex items-center justify-between border-b border-zinc-900 pb-3">
                     <h4 className="text-sm font-bold text-white">Current Championship Team Points</h4>
-                    <span className="text-xs text-zinc-500">Live Team Standings</span>
+                    <span className="text-xs text-zinc-500">Live Team Leaderboard</span>
                   </div>
                   <div className="space-y-3">
                     {allTeams.map((t, idx) => (

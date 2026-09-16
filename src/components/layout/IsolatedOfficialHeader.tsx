@@ -8,12 +8,14 @@ interface IsolatedOfficialHeaderProps {
   roleBadge: string;
   badgeColor?: "amber" | "indigo" | "emerald" | "purple";
   icon: React.ComponentType<{ className?: string }>;
+  actions?: React.ReactNode;
 }
 
 export function IsolatedOfficialHeader({
   portalTitle,
   roleBadge,
   icon: Icon,
+  actions,
 }: IsolatedOfficialHeaderProps) {
   const handleSignOut = async () => {
     try {
@@ -53,13 +55,14 @@ export function IsolatedOfficialHeader({
 
         {/* Isolated Session Controls */}
         <div className="flex items-center space-x-3">
+          {actions}
           <span className="text-[11px] text-zinc-300 font-mono hidden sm:flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full bg-[#86f5f6] animate-pulse" />
             Session: Active
           </span>
           <button
             onClick={handleSignOut}
-            className="flex items-center gap-1.5 text-xs text-rose-400 bg-rose-500/10 hover:bg-rose-500/20 hover:text-rose-300 px-3 py-1.5 rounded-xl border border-rose-500/30 transition-all font-semibold"
+            className="flex items-center gap-1.5 text-xs text-rose-400 bg-rose-500/10 hover:bg-rose-500/20 hover:text-rose-300 px-3 py-1.5 rounded-xl border border-rose-500/30 transition-all font-semibold cursor-pointer"
             title="Sign out of official portal"
           >
             <LogOut className="w-3.5 h-3.5" />

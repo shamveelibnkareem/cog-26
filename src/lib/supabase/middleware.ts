@@ -21,24 +21,26 @@ export async function updateSession(request: NextRequest) {
       return NextResponse.redirect(loginUrl)
     }
 
-    const roleRouteMap: Record<string, string> = {
-      '/judge': '/login/judge',
-      '/prize-team': '/login/prize-team',
-      '/invigilator': '/login/invigilator',
-      '/checkin': '/login/invigilator',
+    const roleRouteConfig: Record<string, { loginRoute: string; allowedRoles: string[] }> = {
+      '/judge': { loginRoute: '/login/judge', allowedRoles: ['judge', 'admin'] },
+      '/prize-team': { loginRoute: '/login/prize-team', allowedRoles: ['prize-team', 'admin'] },
+      '/invigilator': { loginRoute: '/login/invigilator', allowedRoles: ['invigilator', 'admin'] },
+      '/checkin': { loginRoute: '/login/invigilator', allowedRoles: ['invigilator', 'admin'] },
+      '/media': { loginRoute: '/login/media', allowedRoles: ['media', 'admin'] },
+      '/media-console': { loginRoute: '/login/media', allowedRoles: ['media', 'admin'] },
     }
 
-    const matchedPrefix = Object.keys(roleRouteMap).find(
+    const matchedPrefix = Object.keys(roleRouteConfig).find(
       (route) => pathname === route || pathname.startsWith(`${route}/`)
     )
 
     if (matchedPrefix) {
       const authRole = request.cookies.get('mock_auth_role')?.value
       const isAuthenticated = request.cookies.get('mock_auth_authenticated')?.value === 'true'
+      const { loginRoute, allowedRoles } = roleRouteConfig[matchedPrefix]
 
-      if (!isAuthenticated || !authRole) {
-        const targetLoginRoute = roleRouteMap[matchedPrefix]
-        const loginUrl = new URL(targetLoginRoute, request.url)
+      if (!isAuthenticated || !authRole || !allowedRoles.includes(authRole)) {
+        const loginUrl = new URL(loginRoute, request.url)
         loginUrl.searchParams.set('redirectTo', pathname)
         return NextResponse.redirect(loginUrl)
       }
@@ -89,24 +91,26 @@ export async function updateSession(request: NextRequest) {
   }
 
   // 2. Protection for other official portal routes (/judge, /prize-team, /invigilator, /checkin)
-  const roleRouteMap: Record<string, string> = {
-    '/judge': '/login/judge',
-    '/prize-team': '/login/prize-team',
-    '/invigilator': '/login/invigilator',
-    '/checkin': '/login/invigilator',
+  const roleRouteConfig: Record<string, { loginRoute: string; allowedRoles: string[] }> = {
+    '/judge': { loginRoute: '/login/judge', allowedRoles: ['judge', 'admin'] },
+    '/prize-team': { loginRoute: '/login/prize-team', allowedRoles: ['prize-team', 'admin'] },
+    '/invigilator': { loginRoute: '/login/invigilator', allowedRoles: ['invigilator', 'admin'] },
+    '/checkin': { loginRoute: '/login/invigilator', allowedRoles: ['invigilator', 'admin'] },
+    '/media': { loginRoute: '/login/media', allowedRoles: ['media', 'admin'] },
+    '/media-console': { loginRoute: '/login/media', allowedRoles: ['media', 'admin'] },
   }
 
-  const matchedPrefix = Object.keys(roleRouteMap).find(
+  const matchedPrefix = Object.keys(roleRouteConfig).find(
     (route) => pathname === route || pathname.startsWith(`${route}/`)
   )
 
   if (matchedPrefix) {
     const authRole = request.cookies.get('mock_auth_role')?.value
     const isAuthenticated = request.cookies.get('mock_auth_authenticated')?.value === 'true'
+    const { loginRoute, allowedRoles } = roleRouteConfig[matchedPrefix]
 
-    if (!isAuthenticated || !authRole) {
-      const targetLoginRoute = roleRouteMap[matchedPrefix]
-      const loginUrl = new URL(targetLoginRoute, request.url)
+    if (!isAuthenticated || !authRole || !allowedRoles.includes(authRole)) {
+      const loginUrl = new URL(loginRoute, request.url)
       loginUrl.searchParams.set('redirectTo', pathname)
       return NextResponse.redirect(loginUrl)
     }

@@ -541,7 +541,7 @@ export default function Home() {
                     Results will be published soon
                   </h3>
                   <p className="text-xs sm:text-sm text-zinc-400 font-light leading-relaxed">
-                    Official championship standings and medal counts are awaiting final evaluation from event judges. Live scores will appear here in real-time as competition scorecards are approved.
+                    Official championship leaderboard and medal counts are awaiting final evaluation from event judges. Live scores will appear here in real-time as competition scorecards are approved.
                   </p>
                 </div>
                 <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
@@ -636,7 +636,7 @@ export default function Home() {
 
                     <p className="text-xs text-zinc-400 font-light leading-relaxed">
                       {rankNum === 1
-                        ? "Leading overall championship standings across all competition zones."
+                        ? "Leading overall championship leaderboard across all competition zones."
                         : rankNum === 2
                         ? "Chasing 1st place in fine arts, off-stage, and stage categories."
                         : "Strong performance on the overall Cognizium 26 leaderboard."}
