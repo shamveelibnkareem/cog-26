@@ -98,7 +98,7 @@ function MediaLoginForm() {
           </label>
           <input
             type="password"
-            placeholder="Enter media PIN (e.g. media123)"
+            placeholder="Enter PIN"
             value={passcode}
             onChange={(e) => setPasscode(e.target.value)}
             className="w-full bg-black border border-zinc-800 text-white rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-[#86f5f6]/50 font-mono"
