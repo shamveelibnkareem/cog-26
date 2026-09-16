@@ -218,7 +218,7 @@ export function LoadingSpinner({
               {label}
             </p>
             <p className="text-[11px] text-zinc-500 font-mono">
-              Synchronizing with Cognizium 26 Arena...
+              Synchronizing with Cognizium 26 Inter-Campus Fest...
             </p>
           </div>
         )}

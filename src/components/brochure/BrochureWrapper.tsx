@@ -10,7 +10,7 @@ const BrochureViewer = dynamic(() => import("./BrochureViewer"), {
       <LoadingSpinner size="xl" color="#86f5f6" trackColor="#27272a" />
       <div className="text-center space-y-1 animate-pulse">
         <h3 className="text-xs font-bold font-mono tracking-widest uppercase text-white">
-          COGNIZIUM 26 • ARENA SYSTEM
+          COGNIZIUM 26 • INTER-CAMPUS FEST
         </h3>
         <p className="text-[11px] text-zinc-500 font-mono">
           Loading Official Festival Brochure...

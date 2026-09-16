@@ -41,16 +41,9 @@ const AstrolabeRadar = dynamic(
   { ssr: false }
 );
 
-const ParticleGalaxyHero = dynamic(
-  () => import("@/components/home/ParticleGalaxyHero"),
-  {
-    ssr: false,
-    loading: () => <div className="fixed inset-0 bg-black z-[-1]" />,
-  }
-);
+import ParticleGalaxyHero from "@/components/home/ParticleGalaxyHero";
 
 export default function Home() {
-  const [is3DLoaded, setIs3DLoaded] = useState(false);
   const [showHeroText, setShowHeroText] = useState(false);
   const [showChrome, setShowChrome] = useState(false);
   const [showFloatingButton, setShowFloatingButton] = useState(false);
@@ -68,31 +61,23 @@ export default function Home() {
     }
   }, []);
 
-  // Orchestrated Sequential Loading Sequence
-  const handle3DLoaded = useCallback(() => {
-    setIs3DLoaded((prev) => {
-      if (prev) return prev;
-      return true;
-    });
-
-    // Step 2: Fade in large 'ZARRAH HORIZON' text smoothly (duration ~700ms)
-    setTimeout(() => {
+  // Orchestrated Sequential Loading Sequence (runs smoothly on mount without waiting for galaxy)
+  useEffect(() => {
+    // Step 1: Fade in large 'ZARRAH HORIZON' text smoothly (duration ~700ms)
+    const t1 = setTimeout(() => {
       setShowHeroText(true);
     }, 150);
 
-    // Step 3: Delay until text finishes entrance (~700ms), then slide up and fade in Navbar and Bottom Hero Division
-    setTimeout(() => {
+    // Step 2: Delay until text finishes entrance (~700ms), then slide up and fade in Navbar and Bottom Hero Division
+    const t2 = setTimeout(() => {
       setShowChrome(true);
     }, 850);
-  }, []);
 
-  // Safety fallback timer to prevent infinite black screen if WebGL fails
-  useEffect(() => {
-    const fallbackTimer = setTimeout(() => {
-      handle3DLoaded();
-    }, 3000);
-    return () => clearTimeout(fallbackTimer);
-  }, [handle3DLoaded]);
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+    };
+  }, []);
 
   // Floating button scroll listener (> window.innerHeight)
   useEffect(() => {
@@ -226,15 +211,11 @@ export default function Home() {
       {/* 1. HERO SECTION (Interactive 3D Particle Galaxy Hero - Astra Inspired) */}
       {/* ========================================================================= */}
       <ParticleGalaxyHero
-        onLoaded={handle3DLoaded}
-        is3DLoaded={is3DLoaded}
         showHeroText={showHeroText}
         showChrome={showChrome}
       />
 
-      {/* Delay rendering of all content below the Hero section until is3DLoaded is true */}
-      {is3DLoaded && (
-        <div className="transition-opacity duration-700 ease-out">
+      <div className="transition-opacity duration-700 ease-out">
           {/* ========================================================================= */}
           {/* 2. THEME SECTION */}
           {/* ========================================================================= */}
@@ -243,7 +224,7 @@ export default function Home() {
         whileInView={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.7, ease: "easeOut" }}
         viewport={{ once: true, margin: "0px" }}
-        className="relative z-10 py-24 px-4 sm:px-6 max-w-7xl mx-auto border-b border-[#86f5f6]/20 transform-gpu will-change-transform bg-transparent"
+        className="relative z-10 py-24 px-4 sm:px-6 max-w-7xl mx-auto border-b border-[#86f5f6]/20 transform-gpu will-change-transform bg-black/60"
       >
         <div className="flex flex-col lg:grid lg:grid-cols-12 gap-8 lg:gap-12 items-center">
           <div className="lg:col-span-7 space-y-6 w-full">
@@ -319,13 +300,7 @@ export default function Home() {
       {/* ========================================================================= */}
       {/* 3. BROCHURE CTA SECTION */}
       {/* ========================================================================= */}
-      <motion.section
-        initial={{ opacity: 0, y: 50 }}
-        whileInView={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.7, ease: "easeOut" }}
-        viewport={{ once: true, margin: "0px" }}
-        className="relative z-10 w-full transform-gpu will-change-transform"
-      >
+      <section className="relative z-10 w-full bg-black/60">
         {/* Full-bleed gradient banner — mirrors the reference layout */}
         <div className="w-full bg-gradient-to-r from-[#86f5f6] via-[#a8f5d0] to-[#f5f8a9] px-6 sm:px-12 lg:px-24 py-24 sm:py-28 lg:py-32 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-8 sm:gap-10">
 
@@ -353,7 +328,7 @@ export default function Home() {
             </Link>
           </div>
         </div>
-      </motion.section>
+      </section>
 
       {/* ========================================================================= */}
       {/* 4. ZONES / STAGES GRID */}
@@ -364,14 +339,9 @@ export default function Home() {
         whileInView={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.6, ease: "easeOut" }}
         viewport={{ once: true, margin: "0px" }}
-        className="relative z-10 py-20 sm:py-24 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto border-b border-white/[0.08] bg-transparent"
+        className="relative z-10 py-20 sm:py-24 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto border-b border-white/[0.08] bg-black/60"
       >
         <div className="text-left space-y-3 max-w-3xl mb-12 sm:mb-14">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-zinc-900 border border-white/[0.08] text-xs font-mono text-[#86f5f6]">
-            <span>3 CONCURRENT ARENAS</span>
-            <span>•</span>
-            <span className="text-zinc-400">LIVE SCORING DESKS</span>
-          </div>
           <h2 className="text-3xl sm:text-5xl font-black uppercase text-white tracking-tight">
             Festival <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9]">Zones & Stages</span>
           </h2>
@@ -515,7 +485,7 @@ export default function Home() {
         whileInView={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.6, ease: "easeOut" }}
         viewport={{ once: true, margin: "0px" }}
-        className="relative z-10 py-20 sm:py-24 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto border-b border-white/[0.08] bg-transparent"
+        className="relative z-10 py-20 sm:py-24 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto border-b border-white/[0.08] bg-black/60"
       >
         <div className="mb-10 text-left flex flex-col items-start space-y-2">
           <h2 className="text-3xl sm:text-5xl font-black uppercase text-white tracking-tight">
@@ -535,7 +505,7 @@ export default function Home() {
                 </div>
                 <div className="space-y-2 max-w-lg mx-auto">
                   <span className="text-xs font-mono font-bold uppercase tracking-widest text-[#86f5f6] block">
-                    Competition Arena Active
+                    Inter-Campus Fest Active
                   </span>
                   <h3 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
                     Results will be published soon
@@ -672,7 +642,7 @@ export default function Home() {
         whileInView={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.7, ease: "easeOut" }}
         viewport={{ once: true, margin: "0px" }}
-        className="relative z-10 py-24 px-4 sm:px-6 max-w-7xl mx-auto transform-gpu will-change-transform bg-transparent"
+        className="relative z-10 py-24 px-4 sm:px-6 max-w-7xl mx-auto transform-gpu will-change-transform bg-black/60"
       >
         <div className="text-left space-y-4 max-w-3xl mb-16">
           <h2 className="text-4xl sm:text-5xl font-black uppercase text-white tracking-tight">
@@ -686,8 +656,7 @@ export default function Home() {
         {/* Interactive Photo Showcase Lightbox Gallery */}
         <GalleryLightbox />
       </motion.section>
-        </div>
-      )}
+    </div>
 
       {/* Floating Action Button (FAB) for Public Results Checking (Hidden in Hero, Shows after 100vh, slides behind footer z-50) */}
       <button

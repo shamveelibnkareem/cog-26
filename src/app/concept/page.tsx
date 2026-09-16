@@ -14,7 +14,7 @@ export default function ConceptPage() {
             href="/"
             className="inline-flex items-center gap-2 text-xs font-mono text-zinc-400 hover:text-[#86f5f6] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#86f5f6] rounded-lg p-1 -ml-1"
           >
-            <ArrowLeft className="w-3.5 h-3.5" /> Back to Main Arena
+            <ArrowLeft className="w-3.5 h-3.5" /> Back to Inter-Campus Fest
           </Link>
         </div>
 

@@ -7,7 +7,7 @@ export function TelemetryTicker() {
     "[SYS.ACTIVE]",
     "GPS: 11.667° N, 75.753° E",
     "CALIBRATION: 10⁻⁹",
-    "ALL ARENAS SYNCED",
+    "INTER-CAMPUS FEST SYNCED",
     "DECIMAL_VOICES_2026",
     "FREQ: 1420.405 MHz",
     "LATENCY: < 1.2ms",

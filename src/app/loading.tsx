@@ -8,7 +8,7 @@ export default function GlobalLoading() {
       </div>
       <div className="text-center space-y-1.5 animate-pulse">
         <h3 className="text-xs font-bold font-mono tracking-widest uppercase text-white">
-          COGNIZIUM 26 • ARENA SYSTEM
+          COGNIZIUM 26 • INTER-CAMPUS FEST
         </h3>
         <p className="text-[11px] text-zinc-500 font-mono">
           Synchronizing Live Event Feeds & Leaderboard...

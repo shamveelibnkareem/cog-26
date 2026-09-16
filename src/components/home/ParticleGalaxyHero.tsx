@@ -263,7 +263,7 @@ export default function ParticleGalaxyHero({
       <div
         className={cn(
           "fixed inset-0 z-0 pointer-events-none w-full h-full overflow-hidden transition-opacity duration-700 ease-out",
-          is3DLoaded ? "opacity-100" : "opacity-0"
+          mounted ? "opacity-100" : "opacity-0"
         )}
       >
         {mounted ? (

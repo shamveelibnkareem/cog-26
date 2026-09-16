@@ -28,7 +28,7 @@ export function Footer() {
               quality={75}
             />
             <p className="text-sm text-zinc-400 max-w-md leading-relaxed font-light">
-              The official digital platform for Cognizium 2026 — The Next Decimal. An inter-team cultural and intellectual arena uniting 700+ candidates across 3 competition zones with live digital judging.
+              The official digital platform for Cognizium 2026 — The Next Decimal. An inter-campus cultural and intellectual fest uniting 700+ candidates across 3 competition zones.
             </p>
             <div className="pt-2 flex items-center justify-center md:justify-start gap-3">
               <span className="text-[11px] font-mono uppercase tracking-wider text-zinc-500">
