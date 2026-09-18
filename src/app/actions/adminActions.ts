@@ -982,6 +982,25 @@ export async function updateCheckinStatusServerAction(
       return { success: false, error: updateErr.message || "Failed to update registration record" };
     }
 
+    // Clear this secretCode from any other pending candidate in this event to avoid collisions
+    if (status === "checked_in" && secretCode) {
+      try {
+        const myRowId = currentReg?.id || registrationId;
+        let clearQuery = adminSupabase
+          .from("event_candidates")
+          .update({ secret_code: null })
+          .eq("event_id", eventId)
+          .eq("secret_code", secretCode)
+          .neq("checkin_status", "checked_in");
+        if (myRowId) {
+          clearQuery = clearQuery.neq("id", myRowId);
+        }
+        await clearQuery;
+      } catch (clearErr) {
+        console.warn("[updateCheckinStatusServerAction] Non-blocking pending collision clear warning:", clearErr);
+      }
+    }
+
     // 2. For Group events, sync secret_code to teammates in the same sub-group chunk
     if (status === "checked_in" && currentReg?.team_name && secretCode) {
       try {
@@ -1305,6 +1324,83 @@ export async function batchUpdateGroupCheckinStatusServerAction(
     return { success: true, count: data?.length || 0 };
   } catch (err: any) {
     console.error("[batchUpdateGroupCheckinStatusServerAction] Unexpected failure:", err);
+    return { success: false, error: err?.message || String(err) };
+  }
+}
+
+/**
+ * Server Action: Explicitly assign or reassign unique code letters for an event.
+ * Guarantees absolute uniqueness by shuffling an exact array of required letters
+ * based on candidate/group count (e.g. ['A', 'B', 'C', ...]) and mapping 1-to-1 sequentially.
+ */
+export async function assignCodeLettersServerAction(
+  eventId: string,
+  forceReassignAll: boolean = false
+): Promise<{ success: boolean; count?: number; error?: string }> {
+  try {
+    const serviceRoleKey =
+      process.env.SUPABASE_SERVICE_ROLE_KEY ||
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
+
+    const adminSupabase = createClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      serviceRoleKey,
+      {
+        auth: {
+          persistSession: false,
+          autoRefreshToken: false,
+        },
+      }
+    );
+
+    // 1. Fetch event metadata
+    const { data: evt } = await adminSupabase
+      .from("events")
+      .select("id, event_type, is_group_event, group_size")
+      .eq("id", eventId)
+      .maybeSingle();
+
+    // 2. Fetch all candidates for the event
+    const { data: candidates, error: fetchErr } = await adminSupabase
+      .from("event_candidates")
+      .select("id, candidate_id, event_id, candidate_name, team_name, chest_number, created_at, secret_code")
+      .eq("event_id", eventId)
+      .order("created_at", { ascending: true });
+
+    if (fetchErr || !candidates) {
+      return { success: false, error: fetchErr?.message || "Failed to fetch event candidates" };
+    }
+
+    if (candidates.length === 0) {
+      return { success: true, count: 0 };
+    }
+
+    const { generateCodeLetters } = await import("@/lib/supabaseData");
+
+    // If forceReassignAll, clear existing codes so a fresh permutation is assigned
+    const inputCandidates = forceReassignAll
+      ? candidates.map((c: any) => ({ ...c, secret_code: null }))
+      : candidates;
+
+    // Use generateCodeLetters which guarantees 100% uniqueness
+    const withCodes = generateCodeLetters(inputCandidates, evt || { id: eventId });
+
+    // Update in batches of 25
+    for (let i = 0; i < withCodes.length; i += 25) {
+      const batch = withCodes.slice(i, i + 25);
+      await Promise.all(
+        batch.map((item) =>
+          adminSupabase
+            .from("event_candidates")
+            .update({ secret_code: item.secret_code })
+            .eq("id", item.id)
+        )
+      );
+    }
+
+    return { success: true, count: withCodes.length };
+  } catch (err: any) {
+    console.error("[assignCodeLettersServerAction] Error:", err);
     return { success: false, error: err?.message || String(err) };
   }
 }

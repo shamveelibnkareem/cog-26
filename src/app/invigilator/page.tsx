@@ -170,8 +170,9 @@ export default function InvigilatorPortalPage() {
         const initEvt = evts[0];
         setSelectedEventId(initEvt.id);
         const st = (initEvt.status || "").toLowerCase();
-        if (st === "completed" || Boolean((initEvt as any)?.attendance_finalized)) {
-          setIsAttendanceFinalized(true);
+        setIsAttendanceFinalized(st === "completed" || Boolean((initEvt as any)?.attendance_finalized));
+        if ((initEvt as any)?.attendance_finalized_at) {
+          setAttendanceFinalizedAt((initEvt as any).attendance_finalized_at);
         }
       }
       setIsLoading(false);
@@ -473,20 +474,17 @@ export default function InvigilatorPortalPage() {
     const st = (evt?.status || "").toLowerCase();
     const isStatusLocked = st === "completed" || Boolean((evt as any)?.attendance_finalized);
 
-    if (isStatusLocked) {
-      setIsAttendanceFinalized(true);
-      if ((evt as any)?.attendance_finalized_at) {
-        setAttendanceFinalizedAt((evt as any).attendance_finalized_at);
-      }
-    }
+    // Explicitly sync lock state for the selected event (never leak from previous event)
+    setIsAttendanceFinalized(isStatusLocked);
+    setAttendanceFinalizedAt((evt as any)?.attendance_finalized_at || null);
 
     async function loadLockStatus() {
       const lock = await fetchEventAttendanceLock(selectedEventId);
       const isFinal = Boolean(lock.finalized || isStatusLocked);
-      setIsAttendanceFinalized((prev) => (isFinal ? true : prev));
-      if (lock.finalized_at || (evt as any)?.attendance_finalized_at) {
-        setAttendanceFinalizedAt(lock.finalized_at || (evt as any)?.attendance_finalized_at || null);
-      }
+      setIsAttendanceFinalized(isFinal);
+      setAttendanceFinalizedAt(
+        isFinal ? (lock.finalized_at || (evt as any)?.attendance_finalized_at || null) : null
+      );
 
       // Auto-sync unverified candidates to absent if event is finalized
       if (isFinal) {
@@ -510,6 +508,24 @@ export default function InvigilatorPortalPage() {
                 grade_points: 0,
                 position_points: 0,
                 total_calculated_points: 0,
+              };
+            }
+            return item;
+          })
+        );
+      } else {
+        // If event is NOT finalized, revert any stale absent state for this event back to pending
+        setCandidateList((prev) =>
+          prev.map((item) => {
+            if (
+              item.event_id === selectedEventId &&
+              item.checkin_status === "absent" &&
+              item.status === "ABSENT"
+            ) {
+              return {
+                ...item,
+                checkin_status: "pending",
+                status: "pending",
               };
             }
             return item;
@@ -672,6 +688,7 @@ export default function InvigilatorPortalPage() {
   };
 
   const handleStartGroupBlindDraw = (group: {
+    key?: string;
     teamName: string;
     displayName?: string;
     teamColor?: string;
@@ -705,10 +722,26 @@ export default function InvigilatorPortalPage() {
     const totalTeams = Math.max(allGroupedRoster.length, 1);
     const basePool = Array.from({ length: totalTeams }, (_, i) => getSecretCodeLetter(i));
 
-    // Filter out letters already assigned to verified teams
+    // Filter out letters already assigned to any verified / checked-in teams
     const usedLetters = new Set<string>();
+    // 1. From allGroupedRoster: any group with an assigned secretCode that is ALREADY CHECKED IN
+    allGroupedRoster.forEach((g) => {
+      if (g.key !== group.key && g.isCheckedIn && g.secretCode) {
+        const clean = String(g.secretCode).replace(/^Code\s*/i, "").trim().toUpperCase();
+        if (clean) usedLetters.add(clean);
+      }
+    });
+    // 2. From candidateList: any candidate in this event that is ALREADY CHECKED IN (outside current group)
     candidateList.forEach((c) => {
-      if (c.event_id === selectedEventId && c.checkin_status === "checked_in" && c.secret_code) {
+      const isMemberOfCurrentGroup = group.members.some(
+        (m) => m.registration.id === c.id || m.registration.candidate_id === c.candidate_id
+      );
+      if (
+        c.event_id === selectedEventId &&
+        !isMemberOfCurrentGroup &&
+        c.checkin_status === "checked_in" &&
+        c.secret_code
+      ) {
         const clean = String(c.secret_code).replace(/^Code\s*/i, "").trim().toUpperCase();
         if (clean) usedLetters.add(clean);
       }
@@ -724,6 +757,9 @@ export default function InvigilatorPortalPage() {
       }
       availableLetters = [getSecretCodeLetter(idx)];
     }
+
+    // Strictly deduplicate available letters
+    availableLetters = Array.from(new Set(availableLetters));
 
     // Fisher-Yates shuffle
     const shuffled = [...availableLetters];
@@ -761,6 +797,13 @@ export default function InvigilatorPortalPage() {
     if (!blindDrawState || blindDrawState.isRevealing || blindDrawState.isCompleted) return;
 
     const chosenLetter = blindDrawState.cards[idx];
+    const matched = blindDrawState.candidate;
+    const reg = blindDrawState.registration;
+    const isGroup = blindDrawState.isGroup;
+    const teamMembers = blindDrawState.teamMembers;
+    const teamName = blindDrawState.teamName;
+    const groupDisplayName = blindDrawState.groupDisplayName;
+
     setBlindDrawState((prev) =>
       prev
         ? {
@@ -775,14 +818,12 @@ export default function InvigilatorPortalPage() {
     // Suspense delay (~1100ms) for competitor reveal animation before finalizing
     setTimeout(async () => {
       const checkinTime = new Date().toISOString();
-      const matched = blindDrawState.candidate;
-      const reg = blindDrawState.registration;
 
-      if (blindDrawState.isGroup && blindDrawState.teamMembers && blindDrawState.teamMembers.length > 0) {
-        const teamName = blindDrawState.teamName || matched.team_name || "Team";
-        const groupDisplayName = blindDrawState.groupDisplayName || `Team ${teamName}`;
-        const registrationIds = blindDrawState.teamMembers.map((m) => m.id).filter(Boolean);
-        const candidateIds = blindDrawState.teamMembers.map((m) => m.candidate_id).filter(Boolean);
+      if (isGroup && teamMembers && teamMembers.length > 0) {
+        const effectiveTeamName = teamName || matched.team_name || "Team";
+        const effectiveGroupDisplayName = groupDisplayName || `Team ${effectiveTeamName}`;
+        const registrationIds = teamMembers.map((m) => m.id).filter(Boolean);
+        const candidateIds = teamMembers.map((m) => m.candidate_id).filter(Boolean);
 
         // 1. Batch update in Supabase database - strictly for candidates in this specific sub-group!
         await batchUpdateGroupCheckinStatus(
@@ -795,15 +836,20 @@ export default function InvigilatorPortalPage() {
         // 2. Update local candidateList state for all group members simultaneously
         setCandidateList((prev) =>
           prev.map((item) => {
-            if (
-              item.event_id === selectedEventId &&
-              (registrationIds.includes(item.id) || candidateIds.includes(item.candidate_id))
-            ) {
+            if (item.event_id !== selectedEventId) return item;
+            if (registrationIds.includes(item.id) || candidateIds.includes(item.candidate_id)) {
               return {
                 ...item,
                 checkin_status: "checked_in",
                 checked_in_at: checkinTime,
                 secret_code: chosenLetter,
+              };
+            }
+            // Clear collision on any pending candidate who had this letter prematurely
+            if (item.checkin_status !== "checked_in" && item.secret_code === chosenLetter) {
+              return {
+                ...item,
+                secret_code: undefined,
               };
             }
             return item;
@@ -814,20 +860,20 @@ export default function InvigilatorPortalPage() {
         setBlindDrawState(null);
 
         // 4. Trigger prominent success popup modal for the Team
-        const memberNames = blindDrawState.teamMembers
+        const memberNames = teamMembers
           .map((m) => m.candidate_name)
           .filter(Boolean)
           .join(" & ");
-        const chestNumbers = blindDrawState.teamMembers
+        const chestNumbers = teamMembers
           .map((m) => m.chest_number)
           .filter(Boolean)
           .join(", ");
 
         setScannedSuccessData({
           candidateId: matched.id,
-          name: memberNames || groupDisplayName,
+          name: memberNames || effectiveGroupDisplayName,
           chestNumber: chestNumbers || "N/A",
-          teamName: groupDisplayName,
+          teamName: effectiveGroupDisplayName,
           teamColor: matched.team_color,
           eventName: currentEvent?.name,
           venue: currentEvent?.venue,
@@ -835,25 +881,35 @@ export default function InvigilatorPortalPage() {
           timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
         });
 
-        showToast(`Verified & Checked In ${groupDisplayName} with Code Letter "${chosenLetter}"!`);
+        showToast(`Verified & Checked In ${effectiveGroupDisplayName} with Code Letter "${chosenLetter}"!`);
         return;
       }
 
       // 1. Write immediately to Supabase database (real-time safe storage)
       await updateCheckinStatus(matched.id, selectedEventId, "checked_in", reg.id, chosenLetter);
 
-      // 2. Update local state
+      // 2. Update local state with exact chosenLetter
       setCandidateList((prev) =>
-        prev.map((item) =>
-          item.candidate_id === matched.id && item.event_id === selectedEventId
-            ? {
-                ...item,
-                checkin_status: "checked_in",
-                checked_in_at: checkinTime,
-                secret_code: chosenLetter,
-              }
-            : item
-        )
+        prev.map((item) => {
+          if (item.event_id !== selectedEventId) return item;
+          const isTarget = (item.candidate_id === matched.id) || (reg.id && item.id === reg.id);
+          if (isTarget) {
+            return {
+              ...item,
+              checkin_status: "checked_in",
+              checked_in_at: checkinTime,
+              secret_code: chosenLetter,
+            };
+          }
+          // Clear collision on any pending candidate who had this letter prematurely
+          if (item.checkin_status !== "checked_in" && item.secret_code === chosenLetter) {
+            return {
+              ...item,
+              secret_code: undefined,
+            };
+          }
+          return item;
+        })
       );
 
       // 3. Close Blind Draw modal
@@ -1020,13 +1076,31 @@ export default function InvigilatorPortalPage() {
         totalPoolCount = Math.max(subGroups, 1);
       }
 
-      // Base sequential pool of letters (e.g. 10 candidates = A to J)
+      // Base sequential pool of letters (e.g. 9 candidates = A to I)
       const basePool = Array.from({ length: totalPoolCount }, (_, i) => getSecretCodeLetter(i));
 
-      // Filter out letters already assigned to verified candidates for this event
+      // Filter out letters already assigned to candidates who have ALREADY CHECKED IN for this event
       const usedLetters = new Set<string>();
       candidateList.forEach((c) => {
-        if (c.event_id === selectedEventId && c.checkin_status === "checked_in" && c.secret_code) {
+        const isCurrentCand = c.id === reg.id || (c.event_id === selectedEventId && c.candidate_id === matched.id);
+        if (
+          c.event_id === selectedEventId &&
+          !isCurrentCand &&
+          c.checkin_status === "checked_in" &&
+          c.secret_code
+        ) {
+          const clean = String(c.secret_code).replace(/^Code\s*/i, "").trim().toUpperCase();
+          if (clean) usedLetters.add(clean);
+        }
+      });
+      enrolledForEvent.forEach((c) => {
+        const isCurrentCand = c.id === reg.id || (c.event_id === selectedEventId && c.candidate_id === matched.id);
+        if (
+          c.event_id === selectedEventId &&
+          !isCurrentCand &&
+          c.checkin_status === "checked_in" &&
+          c.secret_code
+        ) {
           const clean = String(c.secret_code).replace(/^Code\s*/i, "").trim().toUpperCase();
           if (clean) usedLetters.add(clean);
         }
@@ -1042,6 +1116,9 @@ export default function InvigilatorPortalPage() {
         }
         availableLetters = [getSecretCodeLetter(idx)];
       }
+
+      // Strictly deduplicate available letters
+      availableLetters = Array.from(new Set(availableLetters));
 
       // Unbiased Fisher-Yates shuffle behind mystery cards
       const shuffled = [...availableLetters];

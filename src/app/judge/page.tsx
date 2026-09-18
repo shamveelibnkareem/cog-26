@@ -11,6 +11,8 @@ import {
   subscribeToEventJudgeUpdates,
   subscribeToAllEventsUpdates,
 } from "@/lib/supabaseData";
+import { createClient } from "@/lib/supabase/client";
+import { updateEventConfigAction } from "@/app/actions/adminActions";
 import { setJudgeSlotStatusAction } from "@/app/actions/judgeActions";
 import {
   ClipboardCheck,
@@ -27,6 +29,8 @@ import {
   Lock,
   Unlock,
   Eye,
+  Plus,
+  Minus,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
@@ -41,6 +45,7 @@ export default function JudgePortalPage() {
   const [selectedEventModal, setSelectedEventModal] = useState<CompetitionEvent | null>(null);
   const [isReviewSelectionMode, setIsReviewSelectionMode] = useState<boolean>(false);
   const [isUpdatingSlot, setIsUpdatingSlot] = useState<boolean>(false);
+  const [isUpdatingMaxJudges, setIsUpdatingMaxJudges] = useState<boolean>(false);
 
   // Strictly derived from real-time event.max_judges (clamped 1-3)
   const modalMaxJudges = Math.max(1, Math.min(3, Number(selectedEventModal?.max_judges) || 1));
@@ -118,7 +123,43 @@ export default function JudgePortalPage() {
     router.push(`/judge/${eventId}?panel=${panel}`);
   };
 
+  // Quick-action handler to increment/decrement judge panels directly in the modal (strictly 1 to 3)
+  const handleUpdateModalMaxJudges = async (newCount: number) => {
+    if (!selectedEventModal || isUpdatingMaxJudges) return;
+    const clamped = Math.max(1, Math.min(3, Math.round(newCount) || 1));
+    if (clamped === modalMaxJudges) return;
 
+    const targetEventId = selectedEventModal.id;
+    setIsUpdatingMaxJudges(true);
+
+    // Optimistic local state updates: immediately reflects new count and adds/removes slot rows
+    setSelectedEventModal((prev) => (prev ? { ...prev, max_judges: clamped } : null));
+    setEvents((prev) =>
+      prev.map((e) => (e.id === targetEventId ? { ...e, max_judges: clamped } : e))
+    );
+
+    try {
+      const supabase = createClient();
+      const { error } = await supabase
+        .from("events")
+        .update({ max_judges: clamped })
+        .eq("id", targetEventId);
+
+      if (error) {
+        console.warn("Direct update failed, falling back to server action:", error);
+        const res = await updateEventConfigAction(targetEventId, { max_judges: clamped });
+        if (!res.success) {
+          throw new Error(res.error || "Failed to update max judges");
+        }
+      } else {
+        updateEventConfigAction(targetEventId, { max_judges: clamped }).catch(console.error);
+      }
+    } catch (err) {
+      console.error("Failed to update max judges:", err);
+    } finally {
+      setIsUpdatingMaxJudges(false);
+    }
+  };
 
   const handleSelectJudgePanel = async (panel: number) => {
     if (!selectedEventModal) return;
@@ -319,11 +360,46 @@ export default function JudgePortalPage() {
               </div>
             ) : (
               <div className="flex items-center justify-between bg-black/60 border border-zinc-800/80 p-3 rounded-2xl font-mono text-xs flex-wrap gap-2">
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   <span className="text-zinc-400">Assigned Panels:</span>
                   <span className="font-extrabold text-[#86f5f6] bg-zinc-900 px-2.5 py-1 rounded-lg border border-zinc-800">
-                    {modalMaxJudges} Active
+                    {isUpdatingMaxJudges ? <LoadingSpinner size="xs" color="#86f5f6" /> : `${modalMaxJudges} Active`}
                   </span>
+
+                  {/* Quick-action buttons to increase or decrease judge panels (1 to 3) */}
+                  <div className="inline-flex items-center gap-1 bg-zinc-900/90 border border-zinc-800 rounded-lg p-0.5 ml-1">
+                    <button
+                      type="button"
+                      disabled={modalMaxJudges <= 1 || isUpdatingMaxJudges}
+                      onClick={() => handleUpdateModalMaxJudges(modalMaxJudges - 1)}
+                      className={cn(
+                        "w-6 h-6 rounded-md flex items-center justify-center font-bold text-xs transition-all",
+                        modalMaxJudges <= 1 || isUpdatingMaxJudges
+                          ? "text-zinc-600 bg-zinc-950/40 border border-zinc-900 cursor-not-allowed opacity-40 select-none"
+                          : "text-zinc-300 hover:text-white hover:bg-zinc-800 active:scale-95 border border-zinc-700/60 bg-zinc-900 cursor-pointer"
+                      )}
+                      title={modalMaxJudges <= 1 ? "Minimum 1 Judge Panel required" : "Remove Judge Panel (-1)"}
+                      aria-label="Remove Judge Panel"
+                    >
+                      <Minus className="w-3.5 h-3.5" />
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={modalMaxJudges >= 3 || isUpdatingMaxJudges}
+                      onClick={() => handleUpdateModalMaxJudges(modalMaxJudges + 1)}
+                      className={cn(
+                        "w-6 h-6 rounded-md flex items-center justify-center font-bold text-xs transition-all",
+                        modalMaxJudges >= 3 || isUpdatingMaxJudges
+                          ? "text-zinc-600 bg-zinc-950/40 border border-zinc-900 cursor-not-allowed opacity-40 select-none"
+                          : "text-zinc-300 hover:text-white hover:bg-zinc-800 active:scale-95 border border-zinc-700/60 bg-zinc-900 cursor-pointer"
+                      )}
+                      title={modalMaxJudges >= 3 ? "Maximum 3 Judge Panels allowed" : "Add Judge Panel (+1)"}
+                      aria-label="Add Judge Panel"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
 
                 <div className="flex items-center gap-2">

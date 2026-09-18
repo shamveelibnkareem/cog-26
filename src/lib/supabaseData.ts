@@ -261,34 +261,62 @@ export function generateCodeLetters<T extends Partial<EventCandidate>>(
     // 1. Generate exact pool of sequential Code Letters for candidate count
     const pool = Array.from({ length: sorted.length }, (_, i) => getSecretCodeLetter(i));
 
-    // 2. Stable seeded random shuffle using eventId
-    const shuffledPool = shuffleArrayWithSeed(pool, eventSeed);
-
-    // 3. Map sorted candidates to shuffled code letters
-    // First, identify any candidates who already have a secret_code (e.g. from blind draw check-in)
+    // 2. Identify candidates who already have a valid secret_code while deduplicating:
+    // CRITICAL PRIORITY: Candidates who are ALREADY CHECKED IN have 100% absolute priority to keep their code!
     const assignedCodes = new Set<string>();
+    const candidateKeepsCode = new Map<string, string>();
+
+    // Pass 1: Verified/checked-in candidates first
     sorted.forEach((cand) => {
-      if (cand.secret_code) {
-        const clean = String(cand.secret_code).replace(/^Code\s*/i, "").trim();
-        if (clean) assignedCodes.add(clean);
+      const key = cand.id || cand.candidate_id || (cand.chest_number ? `${cand.chest_number}_${cand.event_id}` : "");
+      if (cand.checkin_status === "checked_in" && cand.secret_code) {
+        const clean = String(cand.secret_code).replace(/^Code\s*/i, "").trim().toUpperCase();
+        if (clean && !assignedCodes.has(clean)) {
+          assignedCodes.add(clean);
+          if (key) candidateKeepsCode.set(key, clean);
+        }
       }
     });
 
-    // Determine unassigned letters from the shuffled pool
-    const remainingPool = shuffledPool.filter((code) => !assignedCodes.has(code));
+    // Pass 2: Remaining (pending/unverified) candidates only if not already claimed by a verified candidate
+    sorted.forEach((cand) => {
+      const key = cand.id || cand.candidate_id || (cand.chest_number ? `${cand.chest_number}_${cand.event_id}` : "");
+      if (cand.checkin_status !== "checked_in" && cand.secret_code) {
+        const clean = String(cand.secret_code).replace(/^Code\s*/i, "").trim().toUpperCase();
+        if (clean && !assignedCodes.has(clean)) {
+          assignedCodes.add(clean);
+          if (key) candidateKeepsCode.set(key, clean);
+        }
+      }
+    });
+
+    // 3. Determine remaining unassigned letters from the base pool
+    const remainingPool = pool.filter((code) => !assignedCodes.has(code));
+
+    // 4. Stable seeded random shuffle for remaining pool
+    const shuffledRemaining = shuffleArrayWithSeed(remainingPool, eventSeed);
     let poolIdx = 0;
 
     const resultMap = new Map<string, T>();
-    sorted.forEach((cand, idx) => {
+    sorted.forEach((cand) => {
       const key = cand.id || cand.candidate_id || (cand.chest_number ? `${cand.chest_number}_${cand.event_id}` : Math.random().toString());
-      let finalCode = cand.secret_code ? String(cand.secret_code).replace(/^Code\s*/i, "").trim() : undefined;
+      let finalCode = candidateKeepsCode.get(key);
+
       if (!finalCode) {
-        if (poolIdx < remainingPool.length) {
-          finalCode = remainingPool[poolIdx++];
+        if (poolIdx < shuffledRemaining.length) {
+          finalCode = shuffledRemaining[poolIdx++];
+          assignedCodes.add(finalCode);
         } else {
-          finalCode = shuffledPool[idx];
+          // Dynamic sequential fallback guaranteeing absolute uniqueness
+          let nextIdx = 0;
+          while (assignedCodes.has(getSecretCodeLetter(nextIdx))) {
+            nextIdx++;
+          }
+          finalCode = getSecretCodeLetter(nextIdx);
+          assignedCodes.add(finalCode);
         }
       }
+
       resultMap.set(key, {
         ...cand,
         secret_code: finalCode,
@@ -324,7 +352,6 @@ export function generateCodeLetters<T extends Partial<EventCandidate>>(
   const allSubGroups: SubGroup[] = [];
 
   teamMap.forEach((teamCands, teamKey) => {
-    // Sort chronologically (to maintain the order in which the Team Leader submitted them)
     teamCands.sort((a, b) => {
       const tA = (a as any).created_at ? new Date((a as any).created_at).getTime() : 0;
       const tB = (b as any).created_at ? new Date((b as any).created_at).getTime() : 0;
@@ -332,7 +359,6 @@ export function generateCodeLetters<T extends Partial<EventCandidate>>(
       return (a.chest_number || a.id || "").localeCompare(b.chest_number || b.id || "");
     });
 
-    // Chunk into sub-groups of size `groupSize`
     for (let i = 0; i < teamCands.length; i += groupSize) {
       const chunk = teamCands.slice(i, i + groupSize);
       let earliest = Infinity;
@@ -367,33 +393,61 @@ export function generateCodeLetters<T extends Partial<EventCandidate>>(
   // 4. Generate exact pool of sequential Code Letters for the total sub-group count
   const pool = Array.from({ length: allSubGroups.length }, (_, i) => getSecretCodeLetter(i));
 
-  // 5. Stable random shuffle using seeded PRNG with eventId
-  const shuffledPool = shuffleArrayWithSeed(pool, eventSeed);
-
-  // 6. Assign shuffled Code Letter to each sub-group (all members of the sub-group share the same code)
-  // First, identify any sub-groups that already have an assigned code letter
+  // 5. Identify existing secret_codes across sub-groups while deduplicating
+  // CRITICAL PRIORITY: Sub-groups with verified/checked-in candidates have 100% absolute priority!
   const assignedGroupCodes = new Set<string>();
-  allSubGroups.forEach((subGroup) => {
-    const existing = subGroup.candidates.find((c) => c.secret_code)?.secret_code;
-    if (existing) {
-      const clean = String(existing).replace(/^Code\s*/i, "").trim();
-      if (clean) assignedGroupCodes.add(clean);
+  const subGroupKeepsCode = new Map<number, string>();
+
+  // Pass 1: Sub-groups with checked-in members first
+  allSubGroups.forEach((subGroup, idx) => {
+    const isCheckedIn = subGroup.candidates.some((c) => c.checkin_status === "checked_in");
+    if (isCheckedIn) {
+      const existing = subGroup.candidates.find((c) => c.checkin_status === "checked_in" && c.secret_code)?.secret_code ||
+                       subGroup.candidates.find((c) => c.secret_code)?.secret_code;
+      if (existing) {
+        const clean = String(existing).replace(/^Code\s*/i, "").trim().toUpperCase();
+        if (clean && !assignedGroupCodes.has(clean)) {
+          assignedGroupCodes.add(clean);
+          subGroupKeepsCode.set(idx, clean);
+        }
+      }
     }
   });
 
-  const remainingGroupPool = shuffledPool.filter((code) => !assignedGroupCodes.has(code));
+  // Pass 2: Remaining (pending) sub-groups
+  allSubGroups.forEach((subGroup, idx) => {
+    if (!subGroupKeepsCode.has(idx)) {
+      const existing = subGroup.candidates.find((c) => c.secret_code)?.secret_code;
+      if (existing) {
+        const clean = String(existing).replace(/^Code\s*/i, "").trim().toUpperCase();
+        if (clean && !assignedGroupCodes.has(clean)) {
+          assignedGroupCodes.add(clean);
+          subGroupKeepsCode.set(idx, clean);
+        }
+      }
+    }
+  });
+
+  const remainingGroupPool = pool.filter((code) => !assignedGroupCodes.has(code));
+  const shuffledRemainingGroup = shuffleArrayWithSeed(remainingGroupPool, eventSeed);
   let groupPoolIdx = 0;
 
   const resultMap = new Map<string, T>();
 
   allSubGroups.forEach((subGroup, subGroupIdx) => {
-    const existing = subGroup.candidates.find((c) => c.secret_code)?.secret_code;
-    let assignedCode = existing ? String(existing).replace(/^Code\s*/i, "").trim() : undefined;
+    let assignedCode = subGroupKeepsCode.get(subGroupIdx);
+
     if (!assignedCode) {
-      if (groupPoolIdx < remainingGroupPool.length) {
-        assignedCode = remainingGroupPool[groupPoolIdx++];
+      if (groupPoolIdx < shuffledRemainingGroup.length) {
+        assignedCode = shuffledRemainingGroup[groupPoolIdx++];
+        assignedGroupCodes.add(assignedCode);
       } else {
-        assignedCode = shuffledPool[subGroupIdx];
+        let nextIdx = 0;
+        while (assignedGroupCodes.has(getSecretCodeLetter(nextIdx))) {
+          nextIdx++;
+        }
+        assignedCode = getSecretCodeLetter(nextIdx);
+        assignedGroupCodes.add(assignedCode);
       }
     }
 
@@ -406,7 +460,6 @@ export function generateCodeLetters<T extends Partial<EventCandidate>>(
     });
   });
 
-  // Return candidates in original order with assigned secret_code
   return candidates.map((c) => {
     const key = c.id || c.candidate_id || (c.chest_number ? `${c.chest_number}_${c.event_id}` : "");
     return resultMap.get(key) || c;
@@ -425,7 +478,7 @@ export async function getOrAssignSecretCode(
   existingSecretCode?: string
 ): Promise<string> {
   if (existingSecretCode && existingSecretCode.trim()) {
-    return existingSecretCode.replace(/^Code\s*/i, "").trim();
+    return existingSecretCode.replace(/^Code\s*/i, "").trim().toUpperCase();
   }
 
   try {
@@ -455,47 +508,41 @@ export async function getOrAssignSecretCode(
       if (teamTeammates && count > firstMemberInSubGroupIndex) {
         const leaderOfSubGroup = teamTeammates[firstMemberInSubGroupIndex];
         if (leaderOfSubGroup?.secret_code) {
-          return leaderOfSubGroup.secret_code.replace(/^Code\s*/i, "").trim();
+          return leaderOfSubGroup.secret_code.replace(/^Code\s*/i, "").trim().toUpperCase();
         }
       }
-
-      // Otherwise, this is the first candidate of a new sub-group.
-      // Fetch all current candidates for this event to derive the deterministic shuffled code
-      const { data: allRegs } = await supabase
-        .from("event_candidates")
-        .select("id, candidate_id, event_id, candidate_name, team_name, chest_number, created_at, secret_code")
-        .eq("event_id", eventId)
-        .order("created_at", { ascending: true });
-
-      const tempCandidate = {
-        id: "temp_new_candidate",
-        event_id: eventId,
-        team_name: teamName,
-        created_at: new Date().toISOString(),
-      };
-      const candsList = [...(allRegs || []), tempCandidate];
-      const generated = generateCodeLetters(candsList, evt || { id: eventId });
-      const assigned = generated.find((c) => c.id === "temp_new_candidate")?.secret_code;
-      return assigned ? assigned.replace(/^Code\s*/i, "").trim() : getSecretCodeLetter(0);
     }
 
-    // Individual Event: Derive from shuffled pool using generateCodeLetters
+    // Fetch all current candidates to accurately gather used codes
     const { data: allRegs } = await supabase
       .from("event_candidates")
-      .select("id, candidate_id, event_id, candidate_name, team_name, chest_number, created_at, secret_code")
-      .eq("event_id", eventId)
-      .order("created_at", { ascending: true });
+      .select("id, secret_code")
+      .eq("event_id", eventId);
 
-    const tempCandidate = {
-      id: "temp_new_candidate",
-      event_id: eventId,
-      team_name: teamName,
-      created_at: new Date().toISOString(),
-    };
-    const candsList = [...(allRegs || []), tempCandidate];
-    const generated = generateCodeLetters(candsList, evt || { id: eventId });
-    const assigned = generated.find((c) => c.id === "temp_new_candidate")?.secret_code;
-    return assigned ? assigned.replace(/^Code\s*/i, "").trim() : getSecretCodeLetter(0);
+    const usedCodes = new Set<string>();
+    (allRegs || []).forEach((r: any) => {
+      if (r.secret_code) {
+        const clean = String(r.secret_code).replace(/^Code\s*/i, "").trim().toUpperCase();
+        if (clean) usedCodes.add(clean);
+      }
+    });
+
+    const poolSize = Math.max((allRegs?.length || 0) + 1, 1);
+    const pool = Array.from({ length: poolSize }, (_, i) => getSecretCodeLetter(i));
+    const available = pool.filter((code) => !usedCodes.has(code));
+
+    if (available.length > 0) {
+      // Unbiased random choice from available letters
+      const chosenIdx = Math.floor(Math.random() * available.length);
+      return available[chosenIdx];
+    }
+
+    // Fallback: strictly next sequential unused letter
+    let nextIdx = 0;
+    while (usedCodes.has(getSecretCodeLetter(nextIdx))) {
+      nextIdx++;
+    }
+    return getSecretCodeLetter(nextIdx);
   } catch (err) {
     console.error("Error in getOrAssignSecretCode:", err);
     return getSecretCodeLetter(0);
@@ -777,10 +824,19 @@ export async function fetchRegistrations(): Promise<EventCandidate[]> {
         processedRegs.push(wc);
       });
 
-      // Collect candidates whose persistent DB secret_code is unassigned or differs from shuffled code
+      // Collect candidates whose persistent DB secret_code is unassigned or was a duplicate that got resolved
       withCodes.forEach((wc) => {
         const original = eventCands.find((c) => c.id === wc.id);
-        if (wc.id && wc.secret_code && (!original?.secret_code || original.secret_code !== wc.secret_code)) {
+        // CRITICAL: NEVER overwrite an already checked-in candidate's persistent secret_code!
+        if (original?.checkin_status === "checked_in") return;
+
+        const origCode = original?.secret_code ? String(original.secret_code).replace(/^Code\s*/i, "").trim().toUpperCase() : "";
+        const isDuplicateOrig = origCode && eventCands.filter((c) => {
+          const cCode = c.secret_code ? String(c.secret_code).replace(/^Code\s*/i, "").trim().toUpperCase() : "";
+          return cCode === origCode;
+        }).length > 1;
+
+        if (wc.id && wc.secret_code && (!origCode || (isDuplicateOrig && origCode !== wc.secret_code))) {
           updatesToPersist.push({ id: wc.id, secret_code: wc.secret_code });
         }
       });
