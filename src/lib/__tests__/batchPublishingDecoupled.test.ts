@@ -454,7 +454,7 @@ async function runBatchPublishingTests() {
   console.log("✓ Test 8 Passed: Unstaging event correctly removes it from basket and live preview math");
 
   // =========================================================================
-  // TEST 9: Master Publish Basket - Batch Publish & Public Standings Commit
+  // TEST 9: Master Publish Basket - Strict Decoupling (Basket publish DOES NOT mutate teams)
   // =========================================================================
   // Stage both events into the basket
   basketTestEvents[0].status = "staged";
@@ -471,7 +471,14 @@ async function runBatchPublishingTests() {
     throw new Error(`Test 9 Failed: Expected 2 staged events in basket, got ${twoStagedPreview.stagedEventsCount}`);
   }
 
-  // Simulate Master Publish Basket (Batch Update to PUBLISHED)
+  // Verify that before publishing, public mockTeams points are strictly 0
+  for (const t of mockTeams) {
+    if (t.total_points !== 0 || t.published_score !== 0) {
+      throw new Error(`Test 9 Failed: Team ${t.name} points leaked during staging! Expected 0, got ${t.total_points}`);
+    }
+  }
+
+  // Step 9A: Simulate Master Publish Basket (Batch Update events & candidates to PUBLISHED)
   basketTestEvents.forEach((e) => {
     e.status = "PUBLISHED";
     e.publication_status = "published";
@@ -481,7 +488,14 @@ async function runBatchPublishingTests() {
     r.publication_status = "published";
   });
 
-  // Calculate final points to commit
+  // Verify that publishing the basket ALONE does NOT commit points to mockTeams!
+  for (const t of mockTeams) {
+    if (t.total_points !== 0 || t.published_score !== 0) {
+      throw new Error(`Test 9 Failed: Basket publish leaked points to teams table without clicking Publish Team Points! Expected 0, got ${t.total_points}`);
+    }
+  }
+
+  // Calculate live preview math across all published events
   const finalPreview = calculateLivePreviewPointsMap(basketTestEvents, basketTestRegs, mockTeams, "overall");
   if (finalPreview.publishedEventsCount !== 2) {
     throw new Error(`Test 9 Failed: Expected 2 published events, got ${finalPreview.publishedEventsCount}`);
@@ -490,7 +504,7 @@ async function runBatchPublishingTests() {
     throw new Error(`Test 9 Failed: Expected 0 staged events after publish, got ${finalPreview.stagedEventsCount}`);
   }
 
-  // Commit points to teams
+  // Step 9B: ONLY when "Publish Team Points" is explicitly clicked, commit points to teams
   const masterCommittedTeams: Team[] = mockTeams.map((t) => {
     const key = t.name.toLowerCase();
     const idKey = t.id.toLowerCase();
@@ -516,7 +530,7 @@ async function runBatchPublishingTests() {
     throw new Error(`Test 9 Failed: Expected NOMOPHY points 10, got ${nomophyMaster.total_points}`);
   }
 
-  console.log("✓ Test 9 Passed: Master publishing basket successfully promotes all staged events and commits points");
+  console.log("✓ Test 9 Passed: Strict Decoupling verified - Basket publishing promotes events without leaking points; only Publish Team Points commits standings");
 
   // =========================================================================
   // TEST 10: Event Revocation - Automatic Points Subtraction from Leaderboard
@@ -644,6 +658,53 @@ async function runBatchPublishingTests() {
   });
 
   console.log("✓ Test 11 Passed: Zero-sync successfully resets all team points and public leaderboard to 0");
+
+  // =========================================================================
+  // TEST 12: Zone Tab Score Isolation - 0 Zone Points Does NOT Fall Back to Overall
+  // =========================================================================
+  const testTeamWithZeroZone: Team = {
+    id: "team-test",
+    name: "TEST_TEAM",
+    code: "TST",
+    houseCode: "TST",
+    passcode: "123",
+    team_index: 10,
+    color_hex: "#ffffff",
+    logo_symbol: "T",
+    zone: "Hi Zone Campus",
+    participating_zones: ["OVERALL", "HI_ZONE_CAMPUS", "D_ZONE", "P_ZONE"],
+    total_points: 75,
+    published_score: 75,
+    gold_count: 3,
+    silver_count: 2,
+    bronze_count: 1,
+    zone_points: {
+      HI_ZONE_CAMPUS: 40,
+      HI_ZONE_INTER: 0,
+      D_ZONE: 0,
+      P_ZONE: 35,
+    },
+  };
+
+  const overallScore = getTeamScoreForTab(testTeamWithZeroZone, "OVERALL");
+  const hiCampusScore = getTeamScoreForTab(testTeamWithZeroZone, "HI_ZONE_CAMPUS");
+  const dZoneScore = getTeamScoreForTab(testTeamWithZeroZone, "D_ZONE");
+  const pZoneScore = getTeamScoreForTab(testTeamWithZeroZone, "P_ZONE");
+
+  if (overallScore !== 75) {
+    throw new Error(`Test 12 Failed: Expected overall score 75, got ${overallScore}`);
+  }
+  if (hiCampusScore !== 40) {
+    throw new Error(`Test 12 Failed: Expected HI_ZONE_CAMPUS score 40, got ${hiCampusScore}`);
+  }
+  if (dZoneScore !== 0) {
+    throw new Error(`Test 12 Failed: Expected D_ZONE score 0 (NOT overall 75), got ${dZoneScore}`);
+  }
+  if (pZoneScore !== 35) {
+    throw new Error(`Test 12 Failed: Expected P_ZONE score 35, got ${pZoneScore}`);
+  }
+
+  console.log("✓ Test 12 Passed: Zone Tab Score Isolation verified - 0 zone points strictly returns 0, never leaking overall score");
 
   console.log("All Decoupled Event Publishing, Staging Basket & Revocation Tests Passed Successfully!");
 }

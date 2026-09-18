@@ -351,16 +351,13 @@ export function getTeamScoreForTab(team: Team, tab: ZoneTab): number {
 
   if (team.zone_points) {
     const zp = team.zone_points;
-    let val = 0;
-    if (tab === 'HI_ZONE_CAMPUS') val = zp.HI_ZONE_CAMPUS ?? 0;
-    else if (tab === 'HI_ZONE_INTER') val = zp.HI_ZONE_INTER ?? 0;
-    else if (tab === 'D_ZONE') val = zp.D_ZONE ?? 0;
-    else if (tab === 'P_ZONE') val = zp.P_ZONE ?? 0;
-
-    if (val > 0) return val;
+    if (tab === 'HI_ZONE_CAMPUS') return zp.HI_ZONE_CAMPUS ?? 0;
+    if (tab === 'HI_ZONE_INTER') return zp.HI_ZONE_INTER ?? 0;
+    if (tab === 'D_ZONE') return zp.D_ZONE ?? 0;
+    if (tab === 'P_ZONE') return zp.P_ZONE ?? 0;
   }
 
-  return score;
+  return 0;
 }
 
 export function getZoneCode(zone: string): string {

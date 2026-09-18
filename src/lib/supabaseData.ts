@@ -3866,14 +3866,25 @@ export async function stageEventResult(
         .eq("candidate_id", cand.candidate_id);
     }
 
-    // 2. Set event publication_status to staged
-    await supabase
+    // 2. Set event status and publication_status to staged
+    const { error: errEvt1 } = await supabase
       .from("events")
       .update({
+        status: "staged",
         publication_status: "staged",
       })
       .eq("id", eventId);
 
+    if (errEvt1) {
+      await supabase
+        .from("events")
+        .update({
+          publication_status: "staged",
+        })
+        .eq("id", eventId);
+    }
+
+    // STRICT DECOUPLING: Staging strictly does NOT mutate the teams table.
     return true;
   } catch (err: any) {
     console.error("Error staging event results:", err?.message || err);
@@ -3899,14 +3910,25 @@ export async function unstageEventResult(eventId: string): Promise<boolean> {
       })
       .eq("event_id", eventId);
 
-    // Revert event publication_status back to approved
-    await supabase
+    // Revert event publication_status and status back to approved
+    const { error: errEvtRev } = await supabase
       .from("events")
       .update({
+        status: "completed",
         publication_status: "approved",
       })
       .eq("id", eventId);
 
+    if (errEvtRev) {
+      await supabase
+        .from("events")
+        .update({
+          publication_status: "approved",
+        })
+        .eq("id", eventId);
+    }
+
+    // STRICT DECOUPLING: Unstaging strictly does NOT mutate the teams table.
     return true;
   } catch (err: any) {
     console.error("Error unstaging event result:", err?.message || err);
@@ -4083,11 +4105,11 @@ export async function recalculateAndSyncTeamPoints(): Promise<{
     const allTeams = teams || [];
     const allCandidates = registrations || [];
 
-    // Filter strictly for published events
+    // Filter strictly for published events (staged events in the basket are strictly excluded)
     const publishedEvents = (events || []).filter((e: any) => {
       const s = (e.status || "").toLowerCase();
       const ps = (e.publication_status || "").toLowerCase();
-      return s === "published" || ps === "published";
+      return (s === "published" || ps === "published") && s !== "staged" && ps !== "staged";
     });
 
     const pubCount = publishedEvents.length;
@@ -4145,6 +4167,8 @@ export async function recalculateAndSyncTeamPoints(): Promise<{
     };
   }
 }
+
+export const publishTeamPoints = recalculateAndSyncTeamPoints;
 
 /**
  * Admin revokes published event results in Supabase.

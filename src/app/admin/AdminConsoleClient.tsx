@@ -24,6 +24,10 @@ import {
   revertEventApprovalServerAction,
   approveEventServerAction,
   recalculateAndSyncTeamPointsAction,
+  publishTeamPointsServerAction,
+  stageEventResultServerAction,
+  unstageEventResultServerAction,
+  publishBasketResultsServerAction,
 } from "@/app/actions/adminActions";
 import {
   fetchStagesAction,
@@ -832,7 +836,7 @@ export function AdminConsoleClient({
 
     if (
       !confirm(
-        `Are you sure you want to publish ${stagedEventsList.length} staged event(s) to the public leaderboard and student portal?\n\nThis will make results visible to all candidates and commit updated team points.`
+        `Are you sure you want to publish ${stagedEventsList.length} staged event(s) to the student portal?\n\nThis will make verified results and certificates visible to all candidates. Team leaderboard standings will update only when you click "Publish Team Points".`
       )
     ) {
       return;
@@ -848,7 +852,7 @@ export function AdminConsoleClient({
         showToast("Warning: Some events in the basket could not be published.");
       }
 
-      // 2. Fetch fresh events and regs
+      // 2. Fetch fresh events and regs (STRICT DECOUPLING: DO NOT mutate teams table!)
       const [freshEvents, freshRegs] = await Promise.all([
         fetchEvents(),
         fetchRegistrations(),
@@ -856,62 +860,22 @@ export function AdminConsoleClient({
       setEvents(freshEvents);
       setRegistrations(freshRegs);
 
-      // 3. Dynamically calculate preview points across all published events
-      const previewOverall = calculateLivePreviewPointsMap(freshEvents, freshRegs, teams, "overall").pointMap;
-      const previewHiZone = calculateLivePreviewPointsMap(freshEvents, freshRegs, teams, "Hi zone").pointMap;
-      const previewDZone = calculateLivePreviewPointsMap(freshEvents, freshRegs, teams, "D zone").pointMap;
-      const previewPZone = calculateLivePreviewPointsMap(freshEvents, freshRegs, teams, "P zone").pointMap;
-
-      for (const t of teams) {
-        const key = t.name.toLowerCase();
-        const idKey = t.id?.toLowerCase() || "";
-        const committedTotal = previewOverall[key] ?? previewOverall[idKey] ?? 0;
-        const hiZonePoints = previewHiZone[key] ?? previewHiZone[idKey] ?? 0;
-        const dZonePoints = previewDZone[key] ?? previewDZone[idKey] ?? 0;
-        const pZonePoints = previewPZone[key] ?? previewPZone[idKey] ?? 0;
-
-        const updatedZp = {
-          HI_ZONE_CAMPUS: hiZonePoints,
-          HI_ZONE_INTER: (t.zone_points as any)?.HI_ZONE_INTER || hiZonePoints,
-          D_ZONE: dZonePoints,
-          P_ZONE: pZonePoints,
-        };
-
-        await updateTeamPoints(
-          t.id || t.name,
-          committedTotal,
-          undefined,
-          undefined,
-          undefined,
-          updatedZp,
-          committedTotal
-        );
-      }
-
-      // 4. Save telemetry
+      // 3. Log audit action
       const allPubEventsCount = freshEvents.filter(
-        (e) => (e.status || "").toLowerCase() === "published" || (e.publication_status || "").toLowerCase() === "published"
+        (e) =>
+          ((e.status || "").toLowerCase() === "published" || (e.publication_status || "").toLowerCase() === "published") &&
+          (e.status || "").toLowerCase() !== "staged" &&
+          (e.publication_status || "").toLowerCase() !== "staged"
       ).length;
-      const nowIso = new Date().toISOString();
-      await saveLastPublishedTelemetry(allPubEventsCount, nowIso);
-      setLastSyncData({
-        timestamp: nowIso,
-        eventCount: allPubEventsCount,
-      });
 
-      // 5. Log audit action
       logAdminAction(
         "BASKET_PUBLISHED",
-        `Master published ${stagedIds.length} event(s) to public leaderboard & updated team points. Total published: ${allPubEventsCount}.`,
+        `Master published ${stagedIds.length} event(s) to student portal. Total published events: ${allPubEventsCount}. Click 'Publish Team Points' to update public standings.`,
         { publishedCount: stagedIds.length, totalPublishedEvents: allPubEventsCount, eventNames: stagedEventsList.map((e) => e.name) }
       );
 
-      // 6. Reload fresh teams
-      const freshTeams = await fetchTeams();
-      setTeams(freshTeams);
-
       router.refresh();
-      showToast(`Successfully published ${stagedIds.length} event(s)! Public leaderboard updated.`);
+      showToast(`Successfully published ${stagedIds.length} event(s) to student portal! Click 'Publish Team Points' to commit to public leaderboard.`);
     } catch (err: any) {
       console.error("Error master publishing basket:", err);
       showToast(`Error publishing basket: ${err?.message || "Failed"}`);
@@ -923,7 +887,7 @@ export function AdminConsoleClient({
   const handlePublishTeamPoints = async () => {
     setIsSubmitting(true);
     try {
-      const res = await recalculateAndSyncTeamPointsAction();
+      const res = await publishTeamPointsServerAction();
       if (!res.success) {
         throw new Error(res.error || "Failed to commit team points");
       }

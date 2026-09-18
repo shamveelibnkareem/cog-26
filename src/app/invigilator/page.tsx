@@ -98,6 +98,9 @@ export default function InvigilatorPortalPage() {
   // Prominent scan success modal state & scanner pause controls
   const [scannedSuccessData, setScannedSuccessData] = useState<ScannedSuccessData | null>(null);
   const isScanningPausedRef = useRef(false);
+  const isScanProcessingRef = useRef(false);
+  const lastScanTimeRef = useRef(0);
+  const html5QrCodeRef = useRef<Html5Qrcode | null>(null);
   const autoDismissTimerRef = useRef<NodeJS.Timeout | null>(null);
   const cooldownTimerRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -108,13 +111,19 @@ export default function InvigilatorPortalPage() {
     }
     setScannedSuccessData(null);
 
-    // Keep scanning paused for a 500ms cooldown so the scanner doesn't immediately re-scan the same physical badge/QR
+    // Keep scanning paused for a cooldown so the scanner doesn't immediately re-scan the same physical badge/QR
     if (cooldownTimerRef.current) {
       clearTimeout(cooldownTimerRef.current);
     }
     cooldownTimerRef.current = setTimeout(() => {
       isScanningPausedRef.current = false;
-    }, 500);
+      isScanProcessingRef.current = false;
+      try {
+        if (html5QrCodeRef.current && html5QrCodeRef.current.getState() === 3) {
+          html5QrCodeRef.current.resume();
+        }
+      } catch (_) {}
+    }, 1000);
   };
 
   // Auto-dismiss after 2.5s and listen for keyboard shortcuts (Space, Enter, Escape)
@@ -228,14 +237,39 @@ export default function InvigilatorPortalPage() {
 
         try {
           html5QrCode = new Html5Qrcode("invigilator-qr-reader");
+          html5QrCodeRef.current = html5QrCode;
           html5QrCode
             .start(
               { facingMode: "environment" },
               { fps: 10, qrbox: { width: 220, height: 220 } },
               (decodedText) => {
-                if (!isStopped && !isScanningPausedRef.current) {
-                  handleSimulateScan(decodedText);
+                const now = Date.now();
+                // 1. Instant synchronous lock & debounce check
+                if (
+                  isStopped ||
+                  isScanningPausedRef.current ||
+                  isScanProcessingRef.current ||
+                  blindDrawState ||
+                  scannedSuccessData ||
+                  now - lastScanTimeRef.current < 2000
+                ) {
+                  return;
                 }
+
+                // 2. Lock immediately before any async frame dispatch
+                isScanningPausedRef.current = true;
+                isScanProcessingRef.current = true;
+                lastScanTimeRef.current = now;
+
+                // 3. Pause video feed parsing in Html5Qrcode to avoid queueing further frames
+                try {
+                  if (html5QrCode && html5QrCode.getState() === 2) {
+                    html5QrCode.pause(true);
+                  }
+                } catch (_) {}
+
+                // 4. Trigger candidate identification & draw modal
+                handleSimulateScan(decodedText);
               },
               () => {}
             )
@@ -250,6 +284,7 @@ export default function InvigilatorPortalPage() {
       return () => {
         isStopped = true;
         clearTimeout(timer);
+        html5QrCodeRef.current = null;
         if (html5QrCode) {
           if (html5QrCode.isScanning) {
             html5QrCode.stop().then(() => html5QrCode?.clear()).catch(() => {});
@@ -259,7 +294,7 @@ export default function InvigilatorPortalPage() {
         }
       };
     }
-  }, [scannerActive, activeTab, selectedEventId]);
+  }, [scannerActive, activeTab, selectedEventId, blindDrawState, scannedSuccessData]);
 
   const currentEvent = events.find((e) => e.id === selectedEventId) || events[0];
   const enrolledForEvent = useMemo(() => {
@@ -685,10 +720,18 @@ export default function InvigilatorPortalPage() {
   const handleCancelBlindDraw = () => {
     if (blindDrawState?.isRevealing) return;
     setBlindDrawState(null);
-    isScanningPausedRef.current = false;
+    setTimeout(() => {
+      isScanningPausedRef.current = false;
+      isScanProcessingRef.current = false;
+      try {
+        if (html5QrCodeRef.current && html5QrCodeRef.current.getState() === 3) {
+          html5QrCodeRef.current.resume();
+        }
+      } catch (_) {}
+    }, 600);
   };
 
-  const handleStartGroupBlindDraw = (group: {
+  const handleStartGroupBlindDraw = async (group: {
     key?: string;
     teamName: string;
     displayName?: string;
@@ -747,6 +790,34 @@ export default function InvigilatorPortalPage() {
         if (clean) usedLetters.add(clean);
       }
     });
+
+    // 3. Query fresh database state directly to guarantee 100% up-to-date uniqueness
+    if (isSupabaseConfigured()) {
+      try {
+        const supabase = createClient();
+        const { data: dbVerified } = await supabase
+          .from("event_candidates")
+          .select("id, candidate_id, secret_code, checkin_status")
+          .eq("event_id", selectedEventId)
+          .eq("checkin_status", "checked_in")
+          .not("secret_code", "is", null);
+
+        if (dbVerified && dbVerified.length > 0) {
+          const currentGroupCandIds = new Set(
+            group.members.map((m) => m.registration.id || m.registration.candidate_id).filter(Boolean)
+          );
+          dbVerified.forEach((row) => {
+            const isMember = currentGroupCandIds.has(row.id) || currentGroupCandIds.has(row.candidate_id);
+            if (!isMember && row.secret_code) {
+              const clean = String(row.secret_code).replace(/^Code\s*/i, "").trim().toUpperCase();
+              if (clean) usedLetters.add(clean);
+            }
+          });
+        }
+      } catch (dbErr) {
+        console.warn("[handleStartGroupBlindDraw] Fresh DB verification query warning:", dbErr);
+      }
+    }
 
     let availableLetters = basePool.filter((letter) => !usedLetters.has(letter.toUpperCase()));
 
@@ -934,13 +1005,34 @@ export default function InvigilatorPortalPage() {
   };
 
   const handleSimulateScan = async (hash: string) => {
+    const unlockScanner = (delayMs = 1200) => {
+      setTimeout(() => {
+        isScanningPausedRef.current = false;
+        isScanProcessingRef.current = false;
+        try {
+          if (html5QrCodeRef.current && html5QrCodeRef.current.getState() === 3) {
+            html5QrCodeRef.current.resume();
+          }
+        } catch (_) {}
+      }, delayMs);
+    };
+
     if (isRosterEffectivelyFinalized) {
       showToast("Attendance for this competition is finalized & locked.");
+      unlockScanner(800);
       return;
     }
-    if (isScanningPausedRef.current || blindDrawState?.isRevealing) return;
+    if (blindDrawState?.isRevealing) return;
+
     const trimmed = hash.trim();
-    if (!trimmed) return;
+    if (!trimmed) {
+      unlockScanner(400);
+      return;
+    }
+
+    // Instantly lock scanner synchronously to eliminate any rapid-fire frame re-entry
+    isScanningPausedRef.current = true;
+    isScanProcessingRef.current = true;
 
     const lower = trimmed.toLowerCase();
     const matched = allCandidates.find(
@@ -957,16 +1049,19 @@ export default function InvigilatorPortalPage() {
 
       if (!reg) {
         showToast(`Candidate ${matched.name} [${matched.chest_number}] is NOT enrolled in this competition!`);
+        unlockScanner(1500);
         return;
       }
 
       if (reg.checkin_status === "checked_in") {
         showToast(`${matched.name} [${matched.chest_number}] is ALREADY verified!`);
+        unlockScanner(1500);
         return;
       }
 
       if (reg.checkin_status === "absent" || reg.status === "ABSENT") {
         showToast(`${matched.name} was marked ABSENT for this competition.`);
+        unlockScanner(1500);
         return;
       }
 
@@ -984,84 +1079,24 @@ export default function InvigilatorPortalPage() {
           const groupTitle = targetGroup.displayName || `Team ${targetGroup.teamName}`;
           if (targetGroup.isCheckedIn) {
             showToast(`${groupTitle} is ALREADY verified with Code "${targetGroup.secretCode || ""}"!`);
+            unlockScanner(1500);
             return;
           }
           if (targetGroup.isAbsent) {
             showToast(`${groupTitle} was marked ABSENT for this competition.`);
+            unlockScanner(1500);
             return;
           }
           setScannedHash("");
-          handleStartGroupBlindDraw(targetGroup);
+          await handleStartGroupBlindDraw(targetGroup);
           return;
         }
       }
 
-      // Pause scanner immediately to prevent duplicate frame scans
-      isScanningPausedRef.current = true;
-
-      // Check if Group Event and teammate in same sub-group already has a code letter
-      const isGroup = currentEvent?.event_type === "Group" || currentEvent?.is_group_event === true;
-      const groupSize = currentEvent?.group_size != null ? Math.max(1, Number(currentEvent.group_size)) : (isGroup ? 2 : 1);
-
-      let existingGroupCode: string | null = null;
-      if (isGroup && (matched.team_name || reg.team_name)) {
-        const teamName = (matched.team_name || reg.team_name || "").trim().toLowerCase();
-        const teamRegs = candidateList
-          .filter((c) => c.event_id === selectedEventId && (c.team_name || "").toLowerCase().trim() === teamName)
-          .sort((a, b) => {
-            const tA = (a as any).created_at ? new Date((a as any).created_at).getTime() : 0;
-            const tB = (b as any).created_at ? new Date((b as any).created_at).getTime() : 0;
-            if (tA !== tB) return tA - tB;
-            return (a.chest_number || a.id || "").localeCompare(b.chest_number || b.id || "");
-          });
-
-        const currentIdx = teamRegs.findIndex((r) => r.candidate_id === matched.id || r.id === reg.id);
-        if (currentIdx !== -1) {
-          const subGroupIdx = Math.floor(currentIdx / groupSize);
-          const subGroupMembers = teamRegs.slice(subGroupIdx * groupSize, (subGroupIdx + 1) * groupSize);
-          const memberWithCode = subGroupMembers.find((m) => m.secret_code && m.checkin_status === "checked_in");
-          if (memberWithCode?.secret_code) {
-            existingGroupCode = String(memberWithCode.secret_code).replace(/^Code\s*/i, "").trim();
-          }
-        }
-      }
-
-      // If teammate in the same group already drew a code letter, automatically assign that shared code
-      if (existingGroupCode) {
-        const checkinTime = new Date().toISOString();
-        setCandidateList((prev) =>
-          prev.map((item) =>
-            item.candidate_id === matched.id && item.event_id === selectedEventId
-              ? {
-                  ...item,
-                  checkin_status: "checked_in",
-                  checked_in_at: checkinTime,
-                  secret_code: existingGroupCode!,
-                }
-              : item
-          )
-        );
-
-        await updateCheckinStatus(matched.id, selectedEventId, "checked_in", reg.id, existingGroupCode);
-        setScannedHash("");
-        showToast(`Verified & Checked In ${matched.name} with Team Code "${existingGroupCode}"!`);
-
-        setScannedSuccessData({
-          candidateId: matched.id,
-          name: matched.name,
-          chestNumber: matched.chest_number || "N/A",
-          teamName: matched.team_name || "N/A",
-          teamColor: matched.team_color,
-          eventName: currentEvent?.name,
-          venue: currentEvent?.venue,
-          secretCode: existingGroupCode,
-          timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
-        });
-        return;
-      }
-
       // Dynamic Available Letters Pool:
       // Calculate total sub-groups / competitors count N
+      const isGroup = currentEvent?.event_type === "Group" || currentEvent?.is_group_event === true;
+      const groupSize = currentEvent?.group_size != null ? Math.max(1, Number(currentEvent.group_size)) : (isGroup ? 2 : 1);
       let totalPoolCount = enrolledForEvent.length;
       if (isGroup && groupSize > 1) {
         const teamMap = new Map<string, typeof enrolledForEvent>();
@@ -1078,10 +1113,12 @@ export default function InvigilatorPortalPage() {
       }
 
       // Base sequential pool of letters (e.g. 9 candidates = A to I)
-      const basePool = Array.from({ length: totalPoolCount }, (_, i) => getSecretCodeLetter(i));
+      const basePool = Array.from({ length: Math.max(totalPoolCount, 1) }, (_, i) => getSecretCodeLetter(i));
 
-      // Filter out letters already assigned to candidates who have ALREADY CHECKED IN for this event
+      // Filter out letters already assigned to candidates who have ALREADY CHECKED IN
       const usedLetters = new Set<string>();
+
+      // 1. From local candidateList & enrolledForEvent
       candidateList.forEach((c) => {
         const isCurrentCand = c.id === reg.id || (c.event_id === selectedEventId && c.candidate_id === matched.id);
         if (
@@ -1107,6 +1144,31 @@ export default function InvigilatorPortalPage() {
         }
       });
 
+      // 2. Query fresh database state directly to guarantee 100% up-to-date uniqueness and eliminate race conditions
+      if (isSupabaseConfigured()) {
+        try {
+          const supabase = createClient();
+          const { data: dbVerified } = await supabase
+            .from("event_candidates")
+            .select("id, candidate_id, secret_code, checkin_status")
+            .eq("event_id", selectedEventId)
+            .eq("checkin_status", "checked_in")
+            .not("secret_code", "is", null);
+
+          if (dbVerified && dbVerified.length > 0) {
+            dbVerified.forEach((row) => {
+              const isCurrentCand = row.id === reg.id || row.candidate_id === matched.id;
+              if (!isCurrentCand && row.secret_code) {
+                const clean = String(row.secret_code).replace(/^Code\s*/i, "").trim().toUpperCase();
+                if (clean) usedLetters.add(clean);
+              }
+            });
+          }
+        } catch (dbErr) {
+          console.warn("[handleSimulateScan] Fresh DB verification query warning:", dbErr);
+        }
+      }
+
       let availableLetters = basePool.filter((letter) => !usedLetters.has(letter.toUpperCase()));
 
       // Fallback: If pool exhausted, dynamically generate next sequential letter not yet used
@@ -1128,7 +1190,7 @@ export default function InvigilatorPortalPage() {
         [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
       }
 
-      // Open interactive Blind Draw modal
+      // Open interactive Blind Draw modal (strictly identical to manual chest number flow)
       setBlindDrawState({
         candidate: matched,
         registration: reg,
@@ -1141,6 +1203,7 @@ export default function InvigilatorPortalPage() {
       setScannedHash("");
     } else {
       showToast(`Invalid QR Pass or no candidate found matching "${trimmed}"!`);
+      unlockScanner(1500);
     }
   };
 

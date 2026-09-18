@@ -588,6 +588,103 @@ export async function recalculateAndSyncTeamPointsAction(): Promise<{
 }
 
 /**
+ * Server Action: Publish Team Points
+ * Takes the calculated Live Preview Math across all published events and commits them to the teams table and telemetry.
+ * Strictly decoupled from event publishing: only triggered when the admin explicitly clicks "Publish Team Points".
+ */
+export async function publishTeamPointsServerAction(): Promise<{
+  success: boolean;
+  publishedEventsCount: number;
+  teamsUpdated: number;
+  error?: string;
+}> {
+  return await recalculateAndSyncTeamPointsAction();
+}
+
+/**
+ * Server Action: Stage an event result into the Publication Basket.
+ * Pre-calculates and persists marks/ranks with status='staged', publication_status='staged'.
+ * STRICT DECOUPLING: Guarantees NO writes or sync to the teams table.
+ */
+export async function stageEventResultServerAction(
+  eventId: string,
+  candidateCalculatedResults: Array<{
+    candidate_id: string;
+    rank: 1 | 2 | 3 | null;
+    grade: 'A+' | 'A' | 'B' | 'C' | null;
+    grade_points: number;
+    position_points: number;
+    points_awarded: number;
+    marks_out_of_100: number;
+  }>
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    const { stageEventResult } = await import("@/lib/supabaseData");
+    const ok = await stageEventResult(eventId, candidateCalculatedResults);
+    if (!ok) return { success: false, error: "Failed to stage event result" };
+
+    try {
+      revalidatePath("/admin");
+    } catch {}
+
+    return { success: true };
+  } catch (err: any) {
+    console.error("[stageEventResultServerAction Error]:", err);
+    return { success: false, error: err?.message || "Unexpected server error" };
+  }
+}
+
+/**
+ * Server Action: Unstage an event from the Publication Basket.
+ * Reverts event status back to approved / completed and candidates to pending approval.
+ * STRICT DECOUPLING: Guarantees NO writes or sync to the teams table.
+ */
+export async function unstageEventResultServerAction(
+  eventId: string
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    const { unstageEventResult } = await import("@/lib/supabaseData");
+    const ok = await unstageEventResult(eventId);
+    if (!ok) return { success: false, error: "Failed to unstage event result" };
+
+    try {
+      revalidatePath("/admin");
+    } catch {}
+
+    return { success: true };
+  } catch (err: any) {
+    console.error("[unstageEventResultServerAction Error]:", err);
+    return { success: false, error: err?.message || "Unexpected server error" };
+  }
+}
+
+/**
+ * Server Action: Batch publish all staged events in basket to PUBLISHED state.
+ * STRICT DECOUPLING: Promotes events & candidates to published and upserts prize claims.
+ * STRICTLY DOES NOT touch or auto-sync the teams table.
+ */
+export async function publishBasketResultsServerAction(
+  eventIds: string[]
+): Promise<{ success: boolean; count?: number; error?: string }> {
+  try {
+    const { publishBasketResults } = await import("@/lib/supabaseData");
+    const ok = await publishBasketResults(eventIds);
+    if (!ok) return { success: false, error: "Failed to publish basket results" };
+
+    try {
+      revalidatePath("/admin");
+      revalidatePath("/results");
+      revalidatePath("/student");
+    } catch {}
+
+    return { success: true, count: eventIds.length };
+  } catch (err: any) {
+    console.error("[publishBasketResultsServerAction Error]:", err);
+    return { success: false, error: err?.message || "Unexpected server error" };
+  }
+}
+
+/**
  * Server Action: Fetch telemetry timestamp & event count for the last Team Points publish.
  */
 export async function fetchLastPublishedTelemetryAction(): Promise<{
