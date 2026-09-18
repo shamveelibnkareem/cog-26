@@ -37,3 +37,46 @@ export function formatSyncTimestamp(dateInput: Date | string | number | null | u
 
   return `${day}-${month}-${year} @ ${formattedHours}:${minutes} ${ampm}`;
 }
+
+export function extractChestNumberFromQr(decodedText: string): string {
+  if (!decodedText) return "";
+  let text = decodedText.trim();
+  if ((text.startsWith('"') && text.endsWith('"')) || (text.startsWith("'") && text.endsWith("'"))) {
+    text = text.slice(1, -1).trim();
+  }
+
+  // JSON payload check
+  if (text.startsWith("{") && text.endsWith("}")) {
+    try {
+      const parsed = JSON.parse(text);
+      if (parsed.chest_number) return String(parsed.chest_number).trim();
+      if (parsed.chestNumber) return String(parsed.chestNumber).trim();
+      if (parsed.id) return String(parsed.id).trim();
+    } catch (_) {}
+  }
+
+  // URL query or pathname check
+  if (text.includes("://") || text.includes("/") || text.includes("?")) {
+    try {
+      const url = new URL(text);
+      const param =
+        url.searchParams.get("chest") ||
+        url.searchParams.get("chest_number") ||
+        url.searchParams.get("chestNumber") ||
+        url.searchParams.get("id") ||
+        url.searchParams.get("code");
+      if (param) return param.trim();
+      const segments = url.pathname.split("/").filter(Boolean);
+      if (segments.length > 0) return segments[segments.length - 1].trim();
+    } catch (_) {
+      const segments = text.split("/").filter(Boolean);
+      if (segments.length > 0) {
+        const last = segments[segments.length - 1];
+        if (last.includes("?")) return last.split("?")[0].trim();
+        return last.trim();
+      }
+    }
+  }
+
+  return text;
+}

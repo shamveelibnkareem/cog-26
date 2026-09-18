@@ -5,47 +5,33 @@ import { Navbar } from "@/components/layout/Navbar";
 import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
 import {
   Candidate,
-  Certificate,
   CompetitionEvent,
-  Team,
   EventCandidate,
 } from "@/lib/types";
 import {
   fetchCandidates,
-  fetchCertificates,
   fetchEvents,
-  fetchTeams,
   fetchRegistrations,
 } from "@/lib/supabaseData";
 import {
   User,
-  Award,
   QrCode,
-  Search,
   Calendar,
   Printer,
-  Trophy,
-  Image as ImageIcon,
   LogOut,
   Lock,
   KeyRound,
   AlertCircle,
   ArrowRight,
   Camera,
-  CheckCircle2,
-  Sparkles,
   MapPin,
   Clock,
-  ExternalLink,
-  Coins,
+  X,
 } from "lucide-react";
-import { cn, formatCandidateNameWithPlace } from "@/lib/utils";
+import { formatCandidateNameWithPlace, extractChestNumberFromQr } from "@/lib/utils";
 import { Html5Qrcode } from "html5-qrcode";
 import { QRCodeSVG } from "qrcode.react";
-import {
-  calculateCandidatePrizes,
-  calculateCandidateTotalPrize,
-} from "@/lib/prizeLogic";
+import { calculateCandidatePrizes } from "@/lib/prizeLogic";
 
 export default function StudentPortalPage() {
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
@@ -53,44 +39,34 @@ export default function StudentPortalPage() {
 
   // Supabase live states
   const [allCandidates, setAllCandidates] = useState<Candidate[]>([]);
-  const [allCertificates, setAllCertificates] = useState<Certificate[]>([]);
   const [allEvents, setAllEvents] = useState<CompetitionEvent[]>([]);
-  const [allTeams, setAllTeams] = useState<Team[]>([]);
   const [allEventCandidates, setAllEventCandidates] = useState<EventCandidate[]>([]);
 
   // Form states for login
   const [inputRegNo, setInputRegNo] = useState<string>("");
   const [loginError, setLoginError] = useState<string>("");
 
-  // Dashboard states
-  const [activeStudent, setActiveStudent] = useState<Candidate | null>(null);
-  const [searchRegNo, setSearchRegNo] = useState<string>("");
-  const [activeTab, setActiveTab] = useState<"certificates" | "posters" | "standings">("certificates");
-  const [selectedCert, setSelectedCert] = useState<Certificate | null>(null);
-  const [selectedPosterEvent, setSelectedPosterEvent] = useState<CompetitionEvent | null>(null);
+  // QR Scanner Modal State for Login
+  const [isScanModalOpen, setIsScanModalOpen] = useState<boolean>(false);
+  const [scannerLoading, setScannerLoading] = useState<boolean>(false);
+  const [scanModalError, setScanModalError] = useState<string>("");
 
-  // QR Scanner state inside student portal
-  const [scannerActive, setScannerActive] = useState(false);
-  const [scannedResult, setScannedResult] = useState("");
+  // Dashboard state
+  const [activeStudent, setActiveStudent] = useState<Candidate | null>(null);
 
   // Read authentication state & fetch Supabase data on mount
   useEffect(() => {
     async function loadData() {
       setIsLoading(true);
       try {
-        const [cands, certs, evts, tms, eCands] = await Promise.all([
+        const [cands, evts, eCands] = await Promise.all([
           fetchCandidates(),
-          fetchCertificates(),
           fetchEvents(),
-          fetchTeams(),
           fetchRegistrations(),
         ]);
         setAllCandidates(cands);
-        setAllCertificates(certs);
         setAllEvents(evts);
-        setAllTeams(tms);
         setAllEventCandidates(eCands);
-        if (evts.length > 0) setSelectedPosterEvent(evts[0]);
 
         const savedSession = sessionStorage.getItem("student_auth_session");
         if (savedSession) {
@@ -102,10 +78,7 @@ export default function StudentPortalPage() {
           );
           if (found) {
             setActiveStudent(found);
-            setSearchRegNo(found.chest_number);
             setIsAuthenticated(true);
-            const firstCert = certs.find((c) => c.candidate_id === found.id) || null;
-            setSelectedCert(firstCert);
           } else {
             sessionStorage.removeItem("student_auth_session");
           }
@@ -119,35 +92,52 @@ export default function StudentPortalPage() {
     loadData();
   }, []);
 
-  // HTML5 Camera Scanner Lifecycle Management
+  // HTML5 Camera Scanner Lifecycle Management for Login Modal
   useEffect(() => {
     let html5QrCode: Html5Qrcode | null = null;
     let isStopped = false;
 
-    if (scannerActive) {
+    if (isScanModalOpen) {
+      setScannerLoading(true);
+      setScanModalError("");
+
       const timer = setTimeout(() => {
-        const element = document.getElementById("student-qr-reader");
+        const element = document.getElementById("student-dashboard-login-qr-reader");
         if (!element) return;
 
         try {
-          html5QrCode = new Html5Qrcode("student-qr-reader");
+          html5QrCode = new Html5Qrcode("student-dashboard-login-qr-reader");
           html5QrCode
             .start(
               { facingMode: "environment" },
               { fps: 10, qrbox: { width: 220, height: 220 } },
               (decodedText) => {
                 if (!isStopped) {
-                  setScannedResult(decodedText);
-                  setScannerActive(false);
+                  isStopped = true;
+                  const extracted = extractChestNumberFromQr(decodedText);
+                  setIsScanModalOpen(false);
+                  setInputRegNo(extracted);
+                  executeLogin(extracted);
                 }
               },
               () => {}
             )
+            .then(() => {
+              if (!isStopped) setScannerLoading(false);
+            })
             .catch((err) => {
-              console.warn("Student camera scanner start error:", err);
+              if (!isStopped) {
+                console.warn("Camera start error:", err);
+                setScannerLoading(false);
+                setScanModalError("Camera access denied or unavailable. Please check browser permissions.");
+              }
             });
         } catch (err) {
-          console.warn("Student Html5Qrcode init error:", err);
+          if (!isStopped) {
+            console.warn("Html5Qrcode init error:", err);
+            setScannerLoading(false);
+            setScanModalError("Failed to initialize camera scanner.");
+          }
         }
       }, 300);
 
@@ -158,28 +148,29 @@ export default function StudentPortalPage() {
           if (html5QrCode.isScanning) {
             html5QrCode.stop().then(() => html5QrCode?.clear()).catch(() => {});
           } else {
-            try { html5QrCode.clear(); } catch (_) {}
+            try {
+              html5QrCode.clear();
+            } catch (_) {}
           }
         }
       };
     }
-  }, [scannerActive]);
-
-  const handleLoginSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    executeLogin(inputRegNo);
-  };
+  }, [isScanModalOpen, allCandidates]);
 
   const executeLogin = (regNo: string) => {
     setLoginError("");
-    const trimmed = regNo.trim();
-    if (!trimmed) {
+    const cleaned = extractChestNumberFromQr(regNo);
+    if (!cleaned) {
       setLoginError("Please enter a valid Student Chest Number.");
       return;
     }
 
+    const lower = cleaned.toLowerCase();
     const found = allCandidates.find(
-      (c) => c.chest_number && c.chest_number.toLowerCase() === trimmed.toLowerCase()
+      (c) =>
+        (c.chest_number && c.chest_number.trim().toLowerCase() === lower) ||
+        (c.id && c.id.trim().toLowerCase() === lower) ||
+        (c.qr_hash && c.qr_hash.trim().toLowerCase() === lower)
     );
 
     if (found) {
@@ -191,13 +182,16 @@ export default function StudentPortalPage() {
       };
       sessionStorage.setItem("student_auth_session", JSON.stringify(sessionData));
       setActiveStudent(found);
-      setSearchRegNo(found.chest_number);
       setIsAuthenticated(true);
-      const firstCert = allCertificates.find((c) => c.candidate_id === found.id) || null;
-      setSelectedCert(firstCert);
+      setInputRegNo(found.chest_number || found.id);
     } else {
-      setLoginError(`No student found matching "${trimmed}". Please use a valid Chest No (e.g. COG4011).`);
+      setLoginError(`No student found matching "${cleaned}". Please use a valid Chest No (e.g. COG4011).`);
     }
+  };
+
+  const handleLoginSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    executeLogin(inputRegNo);
   };
 
   const handleSignOut = () => {
@@ -208,29 +202,10 @@ export default function StudentPortalPage() {
     setLoginError("");
   };
 
-  const handleSearch = () => {
-    if (!activeStudent) return;
-    const found = allCandidates.find(
-      (c) => c.chest_number && c.chest_number.toLowerCase() === searchRegNo.trim().toLowerCase()
-    );
-    if (found) {
-      setActiveStudent(found);
-      const firstCert = allCertificates.find((c) => c.candidate_id === found.id) || null;
-      setSelectedCert(firstCert);
-    }
-  };
-
-  const handlePrintDocument = () => {
-    window.print();
-  };
-
-  const studentCertificates = activeStudent
-    ? allCertificates.filter((c) => c.candidate_id === activeStudent.id)
-    : [];
-
-  const studentEvents = activeStudent
-    ? allEventCandidates.filter((ec) => ec.candidate_id === activeStudent.id)
-    : [];
+  const studentEvents = useMemo(() => {
+    if (!activeStudent) return [];
+    return allEventCandidates.filter((ec) => ec.candidate_id === activeStudent.id);
+  }, [activeStudent, allEventCandidates]);
 
   // Accumulated points strictly from published Individual competitions (Rulebook: Group points go to Team only)
   const studentAccumulatedPoints = useMemo(() => {
@@ -302,12 +277,14 @@ export default function StudentPortalPage() {
 
   return (
     <div className="min-h-screen bg-black text-white flex flex-col selection:bg-[#86f5f6] selection:text-black">
-      <Navbar />
+      <div className="print:hidden">
+        <Navbar />
+      </div>
 
       {!isAuthenticated || !activeStudent ? (
         /* ==================== LOGIN SCREEN ==================== */
-        <main className="max-w-4xl mx-auto px-4 sm:px-6 py-16 md:py-24 flex-1 w-full flex flex-col justify-center items-center">
-          <div className="w-full max-w-md bg-zinc-950 border border-zinc-800 rounded-3xl p-8 sm:p-10 space-y-6 shadow-2xl relative overflow-hidden">
+        <main className="min-h-[calc(100vh-80px)] flex items-center justify-center p-4 sm:p-6 md:p-8 w-full">
+          <div className="w-full max-w-md bg-zinc-950 border border-zinc-800 rounded-3xl p-6 sm:p-8 md:p-10 space-y-6 shadow-2xl relative overflow-hidden my-auto">
             {/* Ambient subtle light */}
             <div className="absolute top-0 right-0 w-48 h-48 bg-gradient-to-bl from-[#86f5f6]/10 to-transparent rounded-bl-full pointer-events-none" />
 
@@ -316,16 +293,16 @@ export default function StudentPortalPage() {
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-[#86f5f6] text-xs font-mono uppercase tracking-wider">
                 <Lock className="w-3.5 h-3.5 text-[#86f5f6]" /> Student Portal Login
               </div>
-              <h1 className="text-3xl font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9]">
+              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9]">
                 Candidate Access
               </h1>
               <p className="text-xs text-zinc-400 font-mono leading-relaxed">
-                Enter your official chest number to unlock your digital QR gate pass, verified scorecards, and certificates.
+                Enter your official chest number or scan your ID card to unlock your digital QR gate pass and profile.
               </p>
             </div>
 
             {/* Login Form */}
-            <form onSubmit={handleLoginSubmit} className="space-y-4 relative z-10">
+            <form onSubmit={handleLoginSubmit} className="space-y-5 relative z-10">
               <div className="space-y-2">
                 <label
                   htmlFor="chest-no-input"
@@ -333,17 +310,27 @@ export default function StudentPortalPage() {
                 >
                   Candidate Chest No / ID
                 </label>
-                <div className="relative">
-                  <KeyRound className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <div className="relative flex items-center">
+                  <KeyRound className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     id="chest-no-input"
                     type="text"
                     required
-                    placeholder="e.g. COG4011"
+                    placeholder="Enter chest no (e.g. COG4011)"
                     value={inputRegNo}
                     onChange={(e) => setInputRegNo(e.target.value)}
-                    className="w-full min-h-[48px] bg-black border border-zinc-800 focus:border-[#86f5f6]/60 focus:ring-1 focus:ring-[#86f5f6]/40 text-white text-sm rounded-xl pl-10 pr-4 py-3 focus:outline-none transition-colors font-mono"
+                    className="w-full min-h-[48px] bg-black border border-zinc-800 focus:border-[#86f5f6]/60 focus:ring-1 focus:ring-[#86f5f6]/40 text-white text-sm rounded-xl pl-10 pr-28 py-3 focus:outline-none transition-colors font-mono uppercase"
                   />
+                  {/* Scan QR Button Inside Input */}
+                  <button
+                    type="button"
+                    onClick={() => setIsScanModalOpen(true)}
+                    className="absolute right-1.5 top-1/2 -translate-y-1/2 px-3 py-1.5 rounded-lg bg-[#86f5f6]/10 hover:bg-[#86f5f6]/20 border border-[#86f5f6]/30 text-[#86f5f6] text-xs font-mono font-bold flex items-center gap-1.5 transition-all active:scale-95 shadow-sm"
+                    title="Scan QR Code from ID Card"
+                  >
+                    <Camera className="w-3.5 h-3.5 text-[#86f5f6]" />
+                    <span>Scan QR</span>
+                  </button>
                 </div>
               </div>
 
@@ -366,506 +353,263 @@ export default function StudentPortalPage() {
         </main>
       ) : (
         /* ==================== PROTECTED DASHBOARD ==================== */
-        <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8 md:py-12 flex-1 w-full space-y-8">
+        <main className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 md:py-12 flex-1 w-full space-y-8 md:space-y-10">
           {/* Header & Sign Out Bar */}
-          <div className="bg-zinc-950 p-6 md:p-8 rounded-2xl border border-zinc-800 flex flex-col md:flex-row justify-between items-start md:items-center gap-6 relative overflow-hidden">
-            <div className="absolute top-0 right-0 w-80 h-80 bg-gradient-to-bl from-[#86f5f6]/5 to-transparent rounded-bl-full pointer-events-none" />
-            <div className="space-y-2 relative z-10">
+          <div className="bg-zinc-950 p-6 md:p-8 rounded-3xl border border-zinc-800 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 relative overflow-hidden print:hidden shadow-lg">
+            <div className="space-y-1 relative z-10">
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-[#86f5f6] text-xs font-mono uppercase tracking-wider">
-                <User className="w-3.5 h-3.5 text-[#86f5f6]" /> Student Candidate Dashboard
+                <User className="w-3.5 h-3.5 text-[#86f5f6]" /> Student Portal
               </div>
-              <h1 className="text-3xl md:text-4xl font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9]">
-                My Festival Portal
+              <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9]">
+                Candidate Dashboard
               </h1>
-              <p className="text-sm text-zinc-400 font-mono">
-                Candidate entry credentials, live event timetable, digital certificates, and overall team points.
-              </p>
             </div>
 
-            {/* Student Actions, Prize Badge & Sign Out */}
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full md:w-auto relative z-10">
-              {/* Dynamic Visually Distinct Prize Money Badge at Top Right Corner */}
-              <div
-                className="inline-flex items-center gap-3 px-4 py-2 rounded-2xl bg-gradient-to-r from-amber-500/15 via-yellow-500/10 to-amber-500/20 border border-amber-400/40 shadow-lg shadow-amber-500/5 backdrop-blur-sm shrink-0"
-                title="Official Accumulated Prize Money"
+            <div className="flex items-center gap-3 relative z-10 w-full sm:w-auto justify-end">
+              <button
+                onClick={() => window.print()}
+                className="min-h-[42px] px-4 py-2 bg-zinc-900 hover:bg-zinc-800 text-zinc-200 border border-zinc-700 font-bold text-xs rounded-xl transition-all flex items-center justify-center gap-2 active:scale-95 font-mono"
+                title="Print Digital Gate Pass"
               >
-                <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-amber-400 to-yellow-500 flex items-center justify-center text-black font-black text-sm shadow-md shrink-0">
-                  <Coins className="w-4 h-4 text-black" />
-                </div>
-                <div className="text-left font-mono">
-                  <span className="text-[10px] uppercase font-bold text-amber-300 block tracking-wider leading-none">
-                    Total Prize
-                  </span>
-                  <span className="text-lg sm:text-xl font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-200 via-yellow-100 to-white leading-tight">
-                    ₹ {studentTotalPrize.toLocaleString()}
-                  </span>
-                </div>
-              </div>
+                <Printer className="w-4 h-4 text-[#86f5f6]" />
+                <span>Print Pass</span>
+              </button>
 
-              <div className="flex gap-2 w-full sm:w-auto">
-                <div className="relative flex-1 sm:w-56">
-                  <Search className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    placeholder="Lookup candidate..."
-                    value={searchRegNo}
-                    onChange={(e) => setSearchRegNo(e.target.value)}
-                    className="w-full min-h-[44px] bg-black border border-zinc-800 text-white text-xs rounded-xl pl-9 pr-4 py-2.5 focus:outline-none focus:border-[#86f5f6]/60 font-mono transition-colors"
-                  />
-                </div>
-                <button
-                  onClick={handleSearch}
-                  className="min-h-[44px] px-4 py-2.5 bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold text-xs rounded-xl transition-all hover:scale-105 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#86f5f6]"
-                >
-                  Lookup
-                </button>
-              </div>
-
-              {/* Sign Out Button */}
               <button
                 onClick={handleSignOut}
-                className="min-h-[44px] px-4 py-2.5 bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 font-bold text-xs rounded-xl transition-all flex items-center justify-center gap-2 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 font-mono"
-                title="Sign out of student portal session"
+                className="min-h-[42px] px-4 py-2 bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 font-bold text-xs rounded-xl transition-all flex items-center justify-center gap-2 active:scale-95 font-mono"
+                title="Sign out"
               >
-                <LogOut className="w-4 h-4 text-rose-400" />
+                <LogOut className="w-4 h-4" />
                 <span>Sign Out</span>
               </button>
             </div>
           </div>
 
-          {/* Candidate Info Profile Card */}
-          <div className="bg-zinc-950 p-6 rounded-2xl border border-zinc-800 flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
-            <div className="flex items-center space-x-4">
-              <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-[#86f5f6] to-[#f5f8a9] flex items-center justify-center text-2xl font-black text-black shrink-0 shadow-lg">
-                {activeStudent.name.charAt(0)}
+          {/* Grid Layout for Desktop: Side-by-Side Candidate Info (with points summary) & Digital Gate Pass */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-8 items-stretch">
+            {/* Left Column: Candidate Info Profile Card + Stats Summary */}
+            <div className="bg-zinc-950 p-6 md:p-8 rounded-3xl border border-zinc-800 relative overflow-hidden shadow-xl flex flex-col justify-between space-y-6 text-center">
+              <div className="relative z-10 flex flex-col items-center space-y-4">
+                <div className="w-20 h-20 md:w-24 md:h-24 rounded-3xl bg-gradient-to-tr from-[#86f5f6] to-[#f5f8a9] flex items-center justify-center text-3xl md:text-4xl font-black text-black shadow-lg shadow-[#86f5f6]/10">
+                  {activeStudent.name.charAt(0)}
+                </div>
+
+                <div className="space-y-2">
+                  <h2 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
+                    {formatCandidateNameWithPlace(activeStudent.name, activeStudent.place)}
+                  </h2>
+
+                  <div className="flex flex-wrap items-center justify-center gap-2 pt-1 font-mono">
+                    <span
+                      className="px-3 py-1 rounded-xl text-xs font-bold text-white shadow-sm"
+                      style={{ backgroundColor: activeStudent.team_color || "#3b82f6" }}
+                    >
+                      {activeStudent.team_name}
+                    </span>
+                    <span className="px-3 py-1 rounded-xl text-xs font-bold bg-zinc-900 border border-zinc-800 text-zinc-300">
+                      {activeStudent.section || "General"}
+                    </span>
+                    <span className="px-3 py-1 rounded-xl text-xs font-black bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-[#86f5f6] tracking-wider">
+                      {activeStudent.chest_number}
+                    </span>
+                  </div>
+                </div>
               </div>
-              <div className="space-y-1">
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <h2 className="text-2xl font-bold text-white tracking-tight">{activeStudent.name}</h2>
-                  <span
-                    className="px-2.5 py-0.5 rounded-lg text-xs font-bold text-white font-mono"
-                    style={{ backgroundColor: activeStudent.team_color || "#3b82f6" }}
-                  >
-                    {activeStudent.team_name}
+
+              {/* Points & Prize Summary Row */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 font-mono w-full">
+                <div className="bg-black/70 p-4 rounded-2xl border border-zinc-800/80 text-center flex flex-col justify-center">
+                  <span className="text-[10px] text-zinc-400 uppercase font-bold tracking-wider block">
+                    Points
+                  </span>
+                  <span className="text-2xl sm:text-3xl font-black text-[#86f5f6] leading-tight block mt-1">
+                    {studentAccumulatedPoints}{" "}
+                    <span className="text-xs text-zinc-500 font-sans font-normal">pts</span>
                   </span>
                 </div>
-                <p className="text-xs text-zinc-400 font-mono">
-                  CHEST NO: <strong className="text-[#86f5f6] font-bold">{activeStudent.chest_number}</strong> • ZONE: <strong className="text-zinc-200">{activeStudent.section || "General"}</strong>
+
+                <div className="bg-black/70 p-4 rounded-2xl border border-amber-500/20 text-center flex flex-col justify-center">
+                  <span className="text-[10px] text-amber-400 uppercase font-bold tracking-wider block">
+                    Prize Money
+                  </span>
+                  <span className="text-2xl sm:text-3xl font-black text-amber-300 leading-tight block mt-1">
+                    ₹ {studentTotalPrize.toLocaleString()}
+                  </span>
+                </div>
+
+                <div className="bg-black/70 p-4 rounded-2xl border border-zinc-800/80 text-center flex flex-col justify-center">
+                  <span className="text-[10px] text-zinc-400 uppercase font-bold tracking-wider block">
+                    Events
+                  </span>
+                  <span className="text-2xl sm:text-3xl font-black text-[#f5f8a9] leading-tight block mt-1">
+                    {studentEvents.length}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Right Column: Digital Gate Pass QR Code Card */}
+            <div
+              id="student-gate-pass"
+              className="bg-zinc-950 p-6 md:p-8 rounded-3xl border-2 border-[#86f5f6]/30 text-center space-y-6 shadow-2xl shadow-[#86f5f6]/5 relative overflow-hidden flex flex-col justify-between items-center"
+            >
+              {/* Ambient subtle glow */}
+              <div className="absolute top-0 right-0 w-48 h-48 bg-gradient-to-bl from-[#86f5f6]/10 to-transparent rounded-bl-full pointer-events-none" />
+
+              <div className="space-y-1 w-full">
+                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-[#86f5f6] text-[11px] font-mono uppercase tracking-widest font-bold">
+                  <QrCode className="w-3.5 h-3.5 text-[#86f5f6]" /> Official QR Gate Pass
+                </div>
+                <h3 className="text-xl font-black text-white tracking-tight pt-1">
+                  COGNIZIUM 2026
+                </h3>
+              </div>
+
+              {/* QR Code Container */}
+              <div className="bg-white p-5 rounded-2xl mx-auto w-52 h-52 sm:w-56 sm:h-56 flex items-center justify-center border-4 border-black shadow-xl shrink-0">
+                <QRCodeSVG
+                  value={activeStudent.chest_number || activeStudent.qr_hash || activeStudent.id}
+                  size={184}
+                  level="H"
+                  includeMargin={false}
+                />
+              </div>
+
+              <div className="space-y-2 font-mono w-full">
+                <div className="inline-block px-4 py-1.5 rounded-xl bg-black border border-zinc-800">
+                  <span className="text-xs text-zinc-400">CHEST NO: </span>
+                  <span className="text-base font-black text-[#86f5f6] tracking-wider">
+                    {activeStudent.chest_number}
+                  </span>
+                </div>
+                <p className="text-xs text-zinc-400 font-sans max-w-xs mx-auto leading-relaxed">
+                  Scan at venue entrance desk for instant invigilator check-in & competition verification.
                 </p>
               </div>
             </div>
-
-            <div className="flex items-center gap-4 bg-black p-4 rounded-xl border border-zinc-800 w-full md:w-auto justify-around font-mono">
-              <div className="text-center px-3">
-                <span className="text-[10px] text-zinc-500 uppercase font-bold block">Accumulated Points</span>
-                <span className="text-2xl sm:text-3xl font-black text-[#86f5f6]">
-                  {studentAccumulatedPoints}{" "}
-                  <span className="text-xs text-zinc-500 font-sans">pts</span>
-                </span>
-              </div>
-              <div className="w-px h-8 bg-zinc-800" />
-              <div className="text-center px-3">
-                <span className="text-[10px] text-amber-400 uppercase font-bold block">Prize Money</span>
-                <span className="text-2xl sm:text-3xl font-black text-amber-300">
-                  ₹ {studentTotalPrize.toLocaleString()}
-                </span>
-              </div>
-              <div className="w-px h-8 bg-zinc-800" />
-              <div className="text-center px-3">
-                <span className="text-[10px] text-zinc-500 uppercase font-bold block">Certificates</span>
-                <span className="text-2xl sm:text-3xl font-black text-[#f5f8a9]">
-                  {studentCertificates.length}
-                </span>
-              </div>
-            </div>
           </div>
 
-          {/* Dashboard Grid */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-            {/* Enrolled Events Schedule, QR Pass & Camera Scanner (Left Column) */}
-            <div className="lg:col-span-5 space-y-6">
-              {/* Digital Candidate QR Entry Pass Card */}
-              <div className="bg-zinc-950 p-6 rounded-2xl border border-zinc-800 text-center space-y-4 shadow-xl relative overflow-hidden">
-                {/* Precision Border Watermark */}
-                <div className="flex items-center justify-between border-b border-zinc-900 pb-3">
-                  <div className="flex items-center gap-2">
-                    <QrCode className="w-4 h-4 text-[#86f5f6]" />
-                    <span className="text-xs font-bold text-white uppercase tracking-wider font-mono">
-                      Digital Candidate Gate Pass
-                    </span>
-                  </div>
-                  <span className="px-2.5 py-0.5 rounded-lg text-[10px] font-mono font-bold bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/30">
-                    {activeStudent.chest_number || "COG4011"}
-                  </span>
-                </div>
-
-                <div className="bg-white p-4 rounded-2xl mx-auto w-48 h-48 flex items-center justify-center border-2 border-zinc-700 shadow-inner">
-                  <QRCodeSVG
-                    value={activeStudent.chest_number || activeStudent.qr_hash}
-                    size={160}
-                    level="H"
-                    includeMargin={false}
-                  />
-                </div>
-
-                <div className="space-y-1 font-mono">
-                  <span className="text-xs text-zinc-400 block">
-                    CHEST NO: <strong className="text-white font-bold">{activeStudent.chest_number}</strong>
-                  </span>
-                  <p className="text-[11px] text-zinc-400 pt-1 font-sans">
-                    Present this auto-generated pass at entry hall gates for fast check-in.
-                  </p>
-                </div>
+          {/* Enrolled Events Schedule (Full width below the side-by-side grid) */}
+          {studentEvents.length > 0 && (
+            <div className="bg-zinc-950 p-6 md:p-8 rounded-3xl border border-zinc-800 space-y-4 w-full print:hidden shadow-lg">
+              <div className="flex items-center justify-between border-b border-zinc-900 pb-3">
+                <h3 className="text-sm md:text-base font-bold text-white flex items-center gap-2 font-mono">
+                  <Calendar className="w-4 h-4 text-[#86f5f6]" /> Enrolled Event Schedule
+                </h3>
+                <span className="text-xs font-mono text-zinc-400">
+                  {studentEvents.length} Competitions
+                </span>
               </div>
 
-              {/* Interactive QR Code Scanner Section */}
-              <div className="bg-zinc-950 p-6 rounded-2xl border border-zinc-800 space-y-4">
-                <div className="flex items-center justify-between border-b border-zinc-900 pb-3">
-                  <h3 className="text-sm font-bold text-white flex items-center gap-2 font-mono">
-                    <Camera className="w-4 h-4 text-[#86f5f6]" /> QR Code Scanner
-                  </h3>
-                  <button
-                    onClick={() => setScannerActive((prev) => !prev)}
-                    className={cn(
-                      "min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-bold font-mono transition-all border flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#86f5f6]",
-                      scannerActive
-                        ? "bg-rose-500/10 text-rose-400 border-rose-500/30 hover:bg-rose-500/20"
-                        : "bg-[#86f5f6]/10 text-[#86f5f6] border-[#86f5f6]/30 hover:bg-[#86f5f6]/20"
-                    )}
-                  >
-                    <Camera className="w-3.5 h-3.5" />
-                    <span>{scannerActive ? "Stop Camera" : "Start Camera Scanner"}</span>
-                  </button>
-                </div>
+              <div className="space-y-3">
+                {studentEvents.map((se) => {
+                  const eventInfo = allEvents.find((e) => e.id === se.event_id) || {
+                    name: "Competition Event",
+                    venue: "Main Hall",
+                    scheduled_time: new Date().toISOString(),
+                  };
+                  const isEvtPublished =
+                    ((eventInfo as any).status || "").toLowerCase() === "published" ||
+                    ((eventInfo as any).publication_status || "").toLowerCase() === "published";
+                  const isCandPublished =
+                    (se.status || "").toLowerCase() === "published" ||
+                    (se.publication_status || "").toLowerCase() === "published";
+                  const isOfficiallyPublished = isEvtPublished && isCandPublished;
+                  const prizeItem = studentPrizeBreakdown.find((p) => p.eventId === se.event_id);
 
-                {scannerActive ? (
-                  <div className="w-full aspect-square max-w-[260px] mx-auto relative rounded-xl overflow-hidden border-2 border-dashed border-[#86f5f6]/50 bg-black flex items-center justify-center">
-                    <div id="student-qr-reader" className="w-full h-full" />
-                  </div>
-                ) : (
-                  <div className="p-6 bg-black rounded-xl border border-zinc-900 text-center space-y-2">
-                    <QrCode className="w-10 h-10 text-zinc-600 mx-auto" />
-                    <p className="text-xs text-zinc-400 font-mono">
-                      Click <strong className="text-[#86f5f6]">Start Camera Scanner</strong> to scan candidate passes or venue tokens.
-                    </p>
-                  </div>
-                )}
-
-                {scannedResult && (
-                  <div className="p-3 rounded-xl bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-xs text-[#86f5f6] font-mono flex items-center gap-2 animate-fade-in">
-                    <CheckCircle2 className="w-4 h-4 text-[#86f5f6] shrink-0" />
-                    <span>Scanned Code: <strong className="text-white">{scannedResult}</strong></span>
-                  </div>
-                )}
-              </div>
-
-              {/* My Schedule & Personal Results */}
-              <div className="bg-zinc-950 p-6 rounded-2xl border border-zinc-800 space-y-4">
-                <div className="flex items-center justify-between border-b border-zinc-900 pb-3">
-                  <h3 className="text-base font-bold text-white flex items-center gap-2">
-                    <Calendar className="w-4 h-4 text-[#86f5f6]" /> Enrolled Event Schedule
-                  </h3>
-                  <span className="text-[10px] font-mono text-zinc-500 uppercase">
-                    {studentEvents.length} Enrolled
-                  </span>
-                </div>
-
-                <div className="space-y-3">
-                  {studentEvents.length === 0 ? (
-                    <p className="text-xs text-zinc-500 font-mono italic p-4 text-center">
-                      No events enrolled for this candidate.
-                    </p>
-                  ) : (
-                    studentEvents.map((se) => {
-                      const eventInfo = allEvents.find((e) => e.id === se.event_id) || {
-                        name: "Competition Event",
-                        venue: "Main Hall",
-                        scheduled_time: new Date().toISOString(),
-                      };
-                      const isEvtPublished =
-                        ((eventInfo as any).status || "").toLowerCase() === "published" ||
-                        ((eventInfo as any).publication_status || "").toLowerCase() === "published";
-                      const isCandPublished =
-                        (se.status || "").toLowerCase() === "published" ||
-                        (se.publication_status || "").toLowerCase() === "published";
-                      const isOfficiallyPublished = isEvtPublished && isCandPublished;
-                      const prizeItem = studentPrizeBreakdown.find((p) => p.eventId === se.event_id);
-
-                      return (
-                        <div key={se.id} className="p-4 bg-black rounded-xl border border-zinc-800 space-y-2 font-mono">
-                          <div className="flex justify-between items-start gap-2">
-                            <h4 className="font-bold text-white text-sm font-sans">{eventInfo.name}</h4>
-                            <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/30 shrink-0">
-                              {se.checkin_status || "PENDING"}
-                            </span>
-                          </div>
-                          <div className="text-xs text-zinc-400 flex justify-between items-center pt-1">
-                            <span className="flex items-center gap-1">
-                              <MapPin className="w-3 h-3 text-zinc-600" />
-                              {eventInfo.venue}
-                            </span>
-                            {isOfficiallyPublished && se.rank ? (
-                              <div className="flex items-center gap-2">
-                                <span className="font-bold text-[#f5f8a9]">
-                                  Placed #{se.rank} ({se.avg_score || 0} pts)
-                                </span>
-                                {prizeItem && (
-                                  <span className="px-2 py-0.5 rounded-md bg-amber-400/15 text-amber-300 border border-amber-400/30 text-[10px] font-bold">
-                                    ₹ {prizeItem.prizeAmount} Won
-                                  </span>
-                                )}
-                              </div>
-                            ) : (
-                              <span className="text-zinc-500">
-                                {eventInfo.scheduled_time
-                                  ? new Date(eventInfo.scheduled_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-                                  : "TBD"}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
-              </div>
-            </div>
-
-            {/* Tabbed Generator Console (Right Column) */}
-            <div className="lg:col-span-7 bg-zinc-950 p-6 md:p-8 rounded-2xl border border-zinc-800 space-y-6">
-              {/* Nav Tabs */}
-              <div className="flex justify-between items-center pb-4 border-b border-zinc-900 gap-3 flex-wrap" role="tablist">
-                <div className="flex gap-2">
-                  <button
-                    role="tab"
-                    aria-selected={activeTab === "certificates"}
-                    onClick={() => setActiveTab("certificates")}
-                    className={cn(
-                      "min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold font-mono transition-all flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#86f5f6]",
-                      activeTab === "certificates"
-                        ? "bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black shadow-md"
-                        : "bg-black text-zinc-400 hover:text-white border border-zinc-800"
-                    )}
-                  >
-                    <Award className="w-4 h-4" />
-                    <span>Certificates</span>
-                  </button>
-                  <button
-                    role="tab"
-                    aria-selected={activeTab === "posters"}
-                    onClick={() => setActiveTab("posters")}
-                    className={cn(
-                      "min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold font-mono transition-all flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#86f5f6]",
-                      activeTab === "posters"
-                        ? "bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black shadow-md"
-                        : "bg-black text-zinc-400 hover:text-white border border-zinc-800"
-                    )}
-                  >
-                    <ImageIcon className="w-4 h-4" />
-                    <span>Result Posters</span>
-                  </button>
-                  <button
-                    role="tab"
-                    aria-selected={activeTab === "standings"}
-                    onClick={() => setActiveTab("standings")}
-                    className={cn(
-                      "min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold font-mono transition-all flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#86f5f6]",
-                      activeTab === "standings"
-                        ? "bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black shadow-md"
-                        : "bg-black text-zinc-400 hover:text-white border border-zinc-800"
-                    )}
-                  >
-                    <Trophy className="w-4 h-4" />
-                    <span>Team Points</span>
-                  </button>
-                </div>
-
-                {(activeTab === "certificates" || activeTab === "posters") && (
-                  <button
-                    onClick={handlePrintDocument}
-                    className="min-h-[44px] inline-flex items-center gap-2 text-xs font-extrabold px-4 py-2 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black transition-all hover:scale-105 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#86f5f6]"
-                  >
-                    <Printer className="w-4 h-4 text-black" />
-                    <span>Print / Save PDF</span>
-                  </button>
-                )}
-              </div>
-
-              {/* TAB 1: CERTIFICATES */}
-              {activeTab === "certificates" && (
-                <div>
-                  {selectedCert ? (
+                  return (
                     <div
-                      id="certificate-print-area"
-                      className="p-8 sm:p-10 rounded-2xl border border-zinc-800 bg-black text-center space-y-6 relative overflow-hidden shadow-2xl"
+                      key={se.id}
+                      className="p-4 bg-black rounded-2xl border border-zinc-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3 font-mono text-xs hover:border-zinc-700 transition-colors"
                     >
-                      <div className="flex items-center justify-between text-[10px] font-mono text-zinc-500 border-b border-zinc-900 pb-3">
-                        <span className="text-[#86f5f6] font-bold">COGNIZIUM 2026</span>
-                        <span>DOC_ID: {selectedCert.certificate_number}</span>
-                        <span>OFFICIAL VERIFIED ACCREDITATION</span>
-                      </div>
-
-                      <div className="space-y-2">
-                        <span className="text-xs font-mono font-bold uppercase tracking-widest text-[#86f5f6] block">
-                          Annual Inter-School Art Festival 2026
-                        </span>
-                        <h2 className="text-3xl sm:text-4xl font-black font-serif text-white tracking-wide uppercase">
-                          Certificate of Excellence
-                        </h2>
-                        <span className="w-24 h-0.5 bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] mx-auto block" />
-                      </div>
-
-                      <p className="text-sm text-zinc-300 italic font-serif">
-                        This is proudly presented to
-                      </p>
-
-                      <div className="py-2">
-                        <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9]">
-                          {selectedCert.candidate_name}
-                        </h1>
-                        <p className="text-xs font-semibold text-zinc-400 mt-2 font-mono">
-                          representing <strong className="text-white">{selectedCert.team_name}</strong> (CHEST NO: {selectedCert.chest_number})
-                        </p>
-                      </div>
-
-                      <div className="py-3 px-6 bg-zinc-950 border border-zinc-800 rounded-xl max-w-md mx-auto space-y-1">
-                        <p className="text-xs text-zinc-400 font-mono">
-                          for securing <strong className="text-[#86f5f6] font-bold uppercase">{selectedCert.certificate_type.replace('_', ' ')}</strong> in
-                        </p>
-                        <h3 className="text-lg sm:text-xl font-bold text-white font-sans">
-                          {selectedCert.event_name}
-                        </h3>
-                      </div>
-
-                      <div className="pt-6 border-t border-zinc-900 flex flex-col sm:flex-row justify-between items-center gap-4 text-xs text-zinc-400 font-mono">
-                        <div className="text-left">
-                          <span className="block text-[10px] uppercase font-bold text-zinc-500">Verification ID</span>
-                          <span className="font-bold text-white">{selectedCert.certificate_number}</span>
-                        </div>
-                        <div className="w-14 h-14 rounded-xl border border-[#86f5f6]/40 bg-[#86f5f6]/10 flex items-center justify-center text-[#86f5f6] font-black text-xs">
-                          SEAL
-                        </div>
-                        <div className="text-right">
-                          <span className="block text-[10px] uppercase font-bold text-zinc-500">Issue Date</span>
-                          <span className="text-zinc-300">
-                            {selectedCert.issued_at ? new Date(selectedCert.issued_at).toLocaleDateString() : "2026-03-01"}
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2">
+                          <h4 className="font-bold text-white text-sm font-sans">{eventInfo.name}</h4>
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/30">
+                            {se.checkin_status || "PENDING"}
                           </span>
                         </div>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="p-12 text-center text-zinc-500 text-sm font-mono border border-dashed border-zinc-900 rounded-2xl">
-                      No certificate issued yet for this candidate.
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* TAB 2: RESULT POSTERS */}
-              {activeTab === "posters" && selectedPosterEvent && (
-                <div className="p-8 sm:p-10 rounded-2xl border border-zinc-800 bg-black text-center space-y-6 relative overflow-hidden shadow-2xl">
-                  <div className="flex items-center justify-between text-[10px] font-mono text-zinc-500 border-b border-zinc-900 pb-3">
-                    <span className="text-[#86f5f6] font-bold">COGNIZIUM 2026</span>
-                    <span>RESULT POSTER</span>
-                  </div>
-
-                  <div>
-                    <span className="text-xs font-mono font-bold uppercase tracking-widest text-[#86f5f6] block">
-                      FESTIVAL WINNERS RESULT POSTER
-                    </span>
-                    <h1 className="text-3xl sm:text-4xl font-black text-white uppercase mt-1 tracking-tight">
-                      {selectedPosterEvent.name}
-                    </h1>
-                    <span className="text-xs text-zinc-400 mt-1 block font-mono">
-                      Category: {selectedPosterEvent.category}
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
-                    {allEventCandidates
-                      .filter((ec) => ec.event_id === selectedPosterEvent.id && ec.rank !== null)
-                      .sort((a, b) => (a.rank || 0) - (b.rank || 0))
-                      .slice(0, 3)
-                      .map((w) => (
-                        <div
-                          key={w.id}
-                          className={cn(
-                            "p-4 rounded-xl border flex flex-col justify-between items-center text-center space-y-1.5 bg-zinc-950 font-mono",
-                            w.rank === 1
-                              ? "border-[#86f5f6]/60 bg-[#86f5f6]/5"
-                              : w.rank === 2
-                              ? "border-[#f5f8a9]/50 bg-[#f5f8a9]/5"
-                              : "border-zinc-800"
-                          )}
-                        >
-                          <span
-                            className={cn(
-                              "text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded",
-                              w.rank === 1
-                                ? "bg-[#86f5f6] text-black"
-                                : w.rank === 2
-                                ? "bg-[#f5f8a9] text-black"
-                                : "bg-zinc-800 text-zinc-300"
-                            )}
-                          >
-                            #{w.rank} Place
+                        <div className="flex items-center gap-3 text-zinc-400 text-[11px]">
+                          <span className="flex items-center gap-1">
+                            <MapPin className="w-3 h-3 text-zinc-500" />
+                            {eventInfo.venue || "Venue"}
                           </span>
-                          <h4 className="font-bold text-white text-sm font-sans">
-                            {formatCandidateNameWithPlace(w.candidate_name, w.place)}
-                          </h4>
-                          <span
-                            className="text-[10px] font-semibold px-2 py-0.5 rounded text-white"
-                            style={{ backgroundColor: w.team_color }}
-                          >
-                            {w.team_name}
-                          </span>
-                        </div>
-                      ))}
-                  </div>
-                </div>
-              )}
-
-              {/* TAB 3: TEAM POINT TABLE PREVIEW */}
-              {activeTab === "standings" && (
-                <div className="space-y-4 font-mono">
-                  <div className="flex items-center justify-between border-b border-zinc-900 pb-3">
-                    <h4 className="text-sm font-bold text-white">Current Championship Team Points</h4>
-                    <span className="text-xs text-zinc-500">Live Team Leaderboard</span>
-                  </div>
-                  <div className="space-y-3">
-                    {allTeams.map((t, idx) => (
-                      <div
-                        key={t.id}
-                        className="p-4 bg-black rounded-xl border border-zinc-800 flex justify-between items-center gap-4"
-                      >
-                        <div className="flex items-center space-x-3">
-                          <span className="w-8 h-8 rounded-lg bg-zinc-900 border border-zinc-800 flex items-center justify-center text-xs font-bold text-zinc-300">
-                            #{idx + 1}
-                          </span>
-                          <div>
-                            <div className="flex items-center gap-2">
-                              <h5 className="font-bold text-white text-sm font-sans">{t.name}</h5>
-                              <span className="text-xs text-[#86f5f6] font-bold">[{t.houseCode || t.code}]</span>
-                            </div>
-                            <span className="text-[11px] text-zinc-400">
-                              Gold: {t.gold_count || 0} • Silver: {t.silver_count || 0}
+                          {eventInfo.scheduled_time && (
+                            <span className="flex items-center gap-1 text-zinc-500">
+                              <Clock className="w-3 h-3 text-zinc-600" />
+                              {new Date(eventInfo.scheduled_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                             </span>
-                          </div>
+                          )}
                         </div>
-                        <span
-                          className="text-xl font-bold text-[#86f5f6]"
-                          style={{ color: t.color_hex || undefined }}
-                        >
-                          {t.total_points || 0} pts
-                        </span>
                       </div>
-                    ))}
-                  </div>
+
+                      {isOfficiallyPublished && se.rank && (
+                        <div className="flex items-center gap-2 self-start sm:self-auto">
+                          <span className="font-bold text-[#f5f8a9] bg-[#f5f8a9]/10 border border-[#f5f8a9]/30 px-2 py-1 rounded-lg">
+                            #{se.rank} ({se.avg_score || 0} pts)
+                          </span>
+                          {prizeItem && (
+                            <span className="px-2 py-1 rounded-lg bg-amber-400/15 text-amber-300 border border-amber-400/30 font-bold">
+                              ₹ {prizeItem.prizeAmount}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </main>
+      )}
+
+      {/* Lightweight QR Scanner Modal for Login */}
+      {isScanModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
+          <div className="bg-zinc-950 border border-zinc-800 rounded-3xl p-6 max-w-sm w-full space-y-4 shadow-2xl relative overflow-hidden font-mono">
+            <div className="flex items-center justify-between border-b border-zinc-900 pb-3">
+              <div className="flex items-center gap-2">
+                <Camera className="w-4 h-4 text-[#86f5f6]" />
+                <h3 className="text-sm font-bold text-white">Scan Candidate ID Card</h3>
+              </div>
+              <button
+                onClick={() => setIsScanModalOpen(false)}
+                className="w-8 h-8 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-400 hover:text-white flex items-center justify-center transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="w-full aspect-square relative rounded-2xl overflow-hidden border-2 border-dashed border-[#86f5f6]/50 bg-black flex items-center justify-center">
+              <div id="student-dashboard-login-qr-reader" className="w-full h-full" />
+              {scannerLoading && (
+                <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/80 space-y-2">
+                  <LoadingSpinner size="md" label="Accessing camera..." />
                 </div>
               )}
             </div>
+
+            {scanModalError ? (
+              <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+                <span>{scanModalError}</span>
+              </div>
+            ) : (
+              <p className="text-[11px] text-zinc-400 text-center font-sans">
+                Align the QR code from your ID badge within the box. It will automatically detect your chest number and sign you in.
+              </p>
+            )}
+
+            <button
+              onClick={() => setIsScanModalOpen(false)}
+              className="w-full py-2.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 rounded-xl text-xs font-bold transition-all"
+            >
+              Cancel
+            </button>
           </div>
-        </main>
+        </div>
       )}
     </div>
   );
