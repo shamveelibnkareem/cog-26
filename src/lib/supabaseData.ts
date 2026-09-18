@@ -1001,7 +1001,7 @@ export async function fetchEvents(): Promise<CompetitionEvent[]> {
           supabase
             .from("system_settings")
             .select("setting_key, setting_value")
-            .or("setting_key.ilike.judge_status_%,setting_key.ilike.locked_judges_%,setting_key.ilike.event_schedule_%"),
+            .or("setting_key.ilike.judge_status_%,setting_key.ilike.locked_judges_%,setting_key.ilike.event_schedule_%,setting_key.ilike.attendance_%"),
         ]);
 
         if (!eRes.error && eRes.data && eRes.data.length > 0) {
@@ -1059,6 +1059,9 @@ export async function fetchEvents(): Promise<CompetitionEvent[]> {
       const persistedStatus = settingsMap.get(`judge_status_${e.id}`);
       const persistedLocks = settingsMap.get(`locked_judges_${e.id}`);
       const persistedSchedule = settingsMap.get(`event_schedule_${e.id}`);
+      const persistedAttendance =
+        settingsMap.get(`attendance_finalized_${e.id}`) ||
+        settingsMap.get(`attendance_locked_${e.id}`);
 
       const jStatus = {
         ...(e.judge_status && typeof e.judge_status === "object" ? e.judge_status : {}),
@@ -1118,6 +1121,11 @@ export async function fetchEvents(): Promise<CompetitionEvent[]> {
         judge_1_remarks: e.judge_1_remarks || e.j1_remarks || jStatus["1"]?.remarks || null,
         judge_2_remarks: e.judge_2_remarks || e.j2_remarks || jStatus["2"]?.remarks || null,
         judge_3_remarks: e.judge_3_remarks || e.j3_remarks || jStatus["3"]?.remarks || null,
+        attendance_finalized: Boolean(e.attendance_finalized || persistedAttendance?.finalized),
+        attendance_finalized_at:
+          e.attendance_finalized_at ||
+          persistedAttendance?.finalized_at ||
+          null,
       };
     });
 
@@ -2300,35 +2308,59 @@ export async function fetchEventAttendanceLock(
     const supabase = createClient();
 
     // 1. Check event record in events table
-    const { data: eventData } = await supabase
-      .from("events")
-      .select("id, status, attendance_finalized, attendance_finalized_at")
-      .eq("id", eventId)
-      .maybeSingle();
+    let eventData: any = null;
+    try {
+      const { data, error } = await supabase
+        .from("events")
+        .select("id, status, attendance_finalized, attendance_finalized_at")
+        .eq("id", eventId)
+        .maybeSingle();
+
+      if (!error && data) {
+        eventData = data;
+      } else {
+        const { data: fbData } = await supabase
+          .from("events")
+          .select("id, status")
+          .eq("id", eventId)
+          .maybeSingle();
+        eventData = fbData;
+      }
+    } catch {
+      const { data: fbData } = await supabase
+        .from("events")
+        .select("id, status")
+        .eq("id", eventId)
+        .maybeSingle();
+      eventData = fbData;
+    }
 
     const st = (eventData?.status || "").toLowerCase();
-    const isEventStatusFinalized = st === "completed" || Boolean((eventData as any)?.attendance_finalized);
+    const isEventStatusFinalized = Boolean((eventData as any)?.attendance_finalized) || st === "completed";
 
-    // 2. Check setting record in system_settings
-    const settingKey = `attendance_finalized_${eventId}`;
-    const { data: settingData } = await supabase
+    // 2. Check setting record in system_settings (check both finalized and locked keys)
+    const { data: settingDataList } = await supabase
       .from("system_settings")
-      .select("setting_value")
-      .eq("setting_key", settingKey)
-      .maybeSingle();
+      .select("setting_key, setting_value")
+      .or(`setting_key.eq.attendance_finalized_${eventId},setting_key.eq.attendance_locked_${eventId}`);
 
     let isSettingFinalized = false;
     let settingFinalizedAt: string | undefined = undefined;
     let absentCandidateIds: string[] = [];
 
-    if (settingData?.setting_value) {
-      try {
-        const parsed = JSON.parse(settingData.setting_value);
-        isSettingFinalized = Boolean(parsed.finalized);
-        settingFinalizedAt = parsed.finalized_at;
-        absentCandidateIds = parsed.absent_candidate_ids || [];
-      } catch {
-        isSettingFinalized = false;
+    if (settingDataList && settingDataList.length > 0) {
+      for (const row of settingDataList) {
+        if (row.setting_value) {
+          try {
+            const parsed = JSON.parse(row.setting_value);
+            if (parsed.finalized) {
+              isSettingFinalized = true;
+              settingFinalizedAt = parsed.finalized_at || settingFinalizedAt;
+              absentCandidateIds = parsed.absent_candidate_ids || absentCandidateIds;
+              break;
+            }
+          } catch {}
+        }
       }
     }
 
@@ -2375,7 +2407,7 @@ export async function fetchEventAttendanceLock(
         try {
           await supabase.from("system_settings").upsert(
             {
-              setting_key: settingKey,
+              setting_key: `attendance_finalized_${eventId}`,
               setting_value: JSON.stringify({
                 finalized: true,
                 finalized_at: settingFinalizedAt || new Date().toISOString(),
@@ -3752,39 +3784,185 @@ export async function publishEventResults(
       }
     }
 
-    // 4. Auto-recalculate & sync public leaderboard points across all PUBLISHED events
-    try {
-      const { data: allPubCandidates } = await supabase
-        .from("event_candidates")
-        .select("event_id, candidate_id, team_name, points_awarded, section, status, publication_status")
-        .or("publication_status.eq.published,status.eq.PUBLISHED");
-
-      const { data: allPubEvents } = await supabase
-        .from("events")
-        .select("id, event_type, is_group_event, group_size, section, bucket, category")
-        .or("publication_status.eq.published,status.eq.PUBLISHED");
-
-      const teamTotalsMap = calculateTeamTotalsFromCandidates(allPubCandidates || [], allPubEvents || []);
-
-      const { data: allTeams } = await supabase.from("teams").select("id, name, zone_points");
-      if (allTeams) {
-        for (const teamRow of allTeams) {
-          const totals = teamTotalsMap.get(teamRow.name) || { total: 0, hizone: 0, pzone: 0, dzone: 0 };
-          const updatedZp = {
-            HI_ZONE_CAMPUS: totals.hizone,
-            P_ZONE: totals.pzone,
-            D_ZONE: totals.dzone,
-          };
-          await updateTeamPoints(teamRow.id, totals.total, undefined, undefined, undefined, updatedZp, totals.total);
-        }
-      }
-    } catch (recalcErr) {
-      console.warn("Non-blocking warning: Failed to sync team points on event publish:", recalcErr);
-    }
+    // 4. Decoupled Architecture:
+    // Individual event publishing strictly DOES NOT mutate team points in the teams table.
+    // Team leaderboard points are committed explicitly in batch by the Admin via "Publish Team Points".
 
     return true;
   } catch (err: any) {
     console.error("Error publishing event results:", err?.message || err);
+    return false;
+  }
+}
+
+/**
+ * Stage an individual event's results into the Publication Basket.
+ * Pre-calculates and persists marks/ranks with status='staged', publication_status='staged'.
+ * Does not mutate public prize_claims or team points table.
+ */
+export async function stageEventResult(
+  eventId: string,
+  candidateCalculatedResults: Array<{
+    candidate_id: string;
+    rank: 1 | 2 | 3 | null;
+    grade: 'A+' | 'A' | 'B' | 'C' | null;
+    grade_points: number;
+    position_points: number;
+    points_awarded: number;
+    marks_out_of_100: number;
+  }>
+): Promise<boolean> {
+  if (!isSupabaseConfigured()) return true;
+
+  try {
+    const supabase = createClient();
+
+    // 1. Pre-save calculated scores with staged status
+    for (const cand of candidateCalculatedResults) {
+      const updateFields: any = {
+        rank: cand.rank,
+        grade: cand.grade,
+        grade_points: cand.grade_points,
+        position_points: cand.position_points,
+        points_awarded: cand.points_awarded,
+        marks_out_of_100: cand.marks_out_of_100,
+        avg_score: cand.marks_out_of_100,
+        status: "staged",
+        publication_status: "staged",
+      };
+
+      const { error: err1, data } = await supabase
+        .from("event_candidates")
+        .update(updateFields)
+        .eq("id", cand.candidate_id)
+        .select("id");
+
+      if (!err1 && data && data.length > 0) continue;
+
+      await supabase
+        .from("event_candidates")
+        .update(updateFields)
+        .eq("event_id", eventId)
+        .eq("candidate_id", cand.candidate_id);
+    }
+
+    // 2. Set event publication_status to staged
+    await supabase
+      .from("events")
+      .update({
+        publication_status: "staged",
+      })
+      .eq("id", eventId);
+
+    return true;
+  } catch (err: any) {
+    console.error("Error staging event results:", err?.message || err);
+    return false;
+  }
+}
+
+/**
+ * Unstage an event from the Publication Basket, reverting its status back to approved.
+ */
+export async function unstageEventResult(eventId: string): Promise<boolean> {
+  if (!isSupabaseConfigured()) return true;
+
+  try {
+    const supabase = createClient();
+
+    // Revert candidates back to approved/submitted state
+    await supabase
+      .from("event_candidates")
+      .update({
+        status: "PENDING_ADMIN_APPROVAL",
+        publication_status: "submitted",
+      })
+      .eq("event_id", eventId);
+
+    // Revert event publication_status back to approved
+    await supabase
+      .from("events")
+      .update({
+        publication_status: "approved",
+      })
+      .eq("id", eventId);
+
+    return true;
+  } catch (err: any) {
+    console.error("Error unstaging event result:", err?.message || err);
+    return false;
+  }
+}
+
+/**
+ * Master Publish: Batch update all events in the Staging Basket to PUBLISHED state
+ * and upsert top winners into prize_claims.
+ */
+export async function publishBasketResults(eventIds: string[]): Promise<boolean> {
+  if (!isSupabaseConfigured() || eventIds.length === 0) return true;
+
+  try {
+    const supabase = createClient();
+
+    for (const eventId of eventIds) {
+      // 1. Promote event to PUBLISHED
+      const { error: errA } = await supabase
+        .from("events")
+        .update({
+          status: "PUBLISHED",
+          publication_status: "published",
+        })
+        .eq("id", eventId);
+
+      if (errA) {
+        const { error: errB } = await supabase
+          .from("events")
+          .update({ status: "PUBLISHED" })
+          .eq("id", eventId);
+        if (errB) {
+          await supabase
+            .from("events")
+            .update({ publication_status: "published" })
+            .eq("id", eventId);
+        }
+      }
+
+      // 2. Promote candidate entries to PUBLISHED
+      await supabase
+        .from("event_candidates")
+        .update({
+          status: "PUBLISHED",
+          publication_status: "published",
+        })
+        .eq("event_id", eventId);
+
+      // 3. Upsert top 3 winners into prize_claims
+      const { data: topWinners } = await supabase
+        .from("event_candidates")
+        .select("*")
+        .eq("event_id", eventId)
+        .in("rank", [1, 2, 3]);
+
+      if (topWinners && topWinners.length > 0) {
+        for (const reg of topWinners) {
+          await insertPrizeClaim({
+            candidate_id: reg.candidate_id || String(reg.id),
+            candidate_name: reg.candidate_name,
+            chest_number: reg.chest_number || "",
+            team_name: reg.team_name,
+            team_color: reg.team_color,
+            total_points: Number(reg.points_awarded) || 0,
+            prize_tier: reg.rank === 1 ? "Gold Champion Cup (25+ Pts)" : reg.rank === 2 ? "Silver Star (20+ Pts)" : "Bronze Medalist (15+ Pts)",
+            status: "Achieved",
+            updated_at: new Date().toISOString(),
+          });
+        }
+      }
+    }
+
+    return true;
+  } catch (err: any) {
+    console.error("Error batch-publishing basket events:", err?.message || err);
     return false;
   }
 }
@@ -3917,33 +4095,9 @@ export async function revokeEventPublication(
       }
     }
 
-    // 4. Auto-recalculate & sync public leaderboard points from remaining PUBLISHED events
-    const { data: allPubCandidates } = await supabase
-      .from("event_candidates")
-      .select("event_id, candidate_id, team_name, points_awarded, section, status, publication_status")
-      .or("publication_status.eq.published,status.eq.PUBLISHED")
-      .neq("event_id", eventId);
-
-    const { data: allPubEvents } = await supabase
-      .from("events")
-      .select("id, event_type, is_group_event, group_size")
-      .or("publication_status.eq.published,status.eq.PUBLISHED")
-      .neq("id", eventId);
-
-    const teamTotalsMap = calculateTeamTotalsFromCandidates(allPubCandidates || [], allPubEvents || []);
-
-    const { data: allTeams } = await supabase.from("teams").select("id, name, zone_points");
-    if (allTeams) {
-      for (const teamRow of allTeams) {
-        const totals = teamTotalsMap.get(teamRow.name) || { total: 0, hizone: 0, pzone: 0, dzone: 0 };
-        const updatedZp = {
-          HI_ZONE_CAMPUS: totals.hizone,
-          P_ZONE: totals.pzone,
-          D_ZONE: totals.dzone,
-        };
-        await updateTeamPoints(teamRow.id, totals.total, undefined, undefined, undefined, updatedZp, totals.total);
-      }
-    }
+    // 4. Decoupled Architecture:
+    // Revoking event results does not auto-mutate team standings.
+    // Admin updates/commits team points in batch via "Publish Team Points".
 
     return true;
   } catch (err: any) {
@@ -4856,4 +5010,42 @@ export function subscribeToMediaAssetsUpdates(onUpdate: () => void): () => void 
     return () => {};
   }
 }
+
+/**
+ * Subscribe to real-time updates on the teams table (e.g. when Admin publishes team points).
+ */
+export function subscribeToTeamsUpdates(onUpdate: (payload?: any) => void): () => void {
+  try {
+    const supabase = createClient();
+    const rand = Math.random().toString(36).substring(2, 8);
+    const channelName = `teams-standings-realtime-${rand}`;
+
+    const channel = supabase
+      .channel(channelName)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "teams" },
+        () => {
+          onUpdate();
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "system_settings", filter: "setting_key=eq.last_published_telemetry" },
+        () => {
+          onUpdate();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      try {
+        supabase.removeChannel(channel);
+      } catch {}
+    };
+  } catch {
+    return () => {};
+  }
+}
+
 

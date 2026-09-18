@@ -1137,41 +1137,56 @@ export async function finalizeEventAttendanceServerAction(
         .eq("id", eventId)
         .maybeSingle();
 
+      const updatePayload: Record<string, any> = {
+        attendance_finalized: true,
+        attendance_finalized_at: now,
+      };
       if (currentEvt && currentEvt.status === "pending") {
-        await adminSupabase
-          .from("events")
-          .update({
-            status: "live",
-            attendance_finalized: true,
-            attendance_finalized_at: now,
-          })
-          .eq("id", eventId);
-      } else {
-        await adminSupabase
-          .from("events")
-          .update({
-            attendance_finalized: true,
-            attendance_finalized_at: now,
-          })
-          .eq("id", eventId);
+        updatePayload.status = "live";
+      }
+
+      const { error: errEvtUpdate } = await adminSupabase
+        .from("events")
+        .update(updatePayload)
+        .eq("id", eventId);
+
+      if (errEvtUpdate) {
+        // Fallback: If attendance_finalized column does not exist yet in DB schema
+        if (currentEvt && currentEvt.status === "pending") {
+          await adminSupabase
+            .from("events")
+            .update({ status: "live" })
+            .eq("id", eventId);
+        }
       }
     } catch (errEvt) {
       console.warn("[finalizeEventAttendanceServerAction] Could not update event status:", errEvt);
     }
 
-    // 3. Persist attendance lock record in system_settings
+    // 3. Persist attendance lock record in system_settings (dual write for finalized and locked keys)
     try {
+      const settingVal = JSON.stringify({
+        finalized: true,
+        finalized_at: now,
+        absent_candidate_ids: effectiveAbsentIds,
+        total_absent: effectiveAbsentIds.length,
+      });
+
       await adminSupabase
         .from("system_settings")
         .upsert(
-          {
-            setting_key: `attendance_locked_${eventId}`,
-            setting_value: JSON.stringify({
-              finalized: true,
-              finalized_at: now,
-              absent_candidate_ids: effectiveAbsentIds,
-            }),
-          },
+          [
+            {
+              setting_key: `attendance_locked_${eventId}`,
+              setting_value: settingVal,
+              updated_at: now,
+            },
+            {
+              setting_key: `attendance_finalized_${eventId}`,
+              setting_value: settingVal,
+              updated_at: now,
+            },
+          ],
           { onConflict: "setting_key" }
         );
     } catch (errSettings) {

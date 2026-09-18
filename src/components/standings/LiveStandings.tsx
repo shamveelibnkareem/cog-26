@@ -4,13 +4,10 @@ import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import {
   Team,
   ZoneTab,
-  CompetitionEvent,
-  EventCandidate,
   getFilteredTeamsByTab,
   getTeamScoreForTab,
 } from "@/lib/types";
-import { fetchTeams, fetchEvents, fetchRegistrations } from "@/lib/supabaseData";
-import { calculateTeamTotalsFromCandidates } from "@/lib/pointCalculator";
+import { fetchTeams, subscribeToTeamsUpdates } from "@/lib/supabaseData";
 import {
   Trophy,
   RefreshCw,
@@ -78,8 +75,6 @@ export function LiveStandings({
   activeTabDefault = "OVERALL",
 }: LiveStandingsProps) {
   const [teams, setTeams] = useState<Team[]>(initialTeams || []);
-  const [events, setEvents] = useState<CompetitionEvent[]>([]);
-  const [registrations, setRegistrations] = useState<EventCandidate[]>([]);
   const [activeTab, setActiveTab] = useState<ZoneTab>(activeTabDefault);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [isLoading, setIsLoading] = useState<boolean>(!initialTeams);
@@ -93,15 +88,8 @@ export function LiveStandings({
     else setIsRefreshing(true);
 
     try {
-      const [fetchedTeams, fetchedEvents, fetchedRegs] = await Promise.all([
-        fetchTeams(),
-        fetchEvents(),
-        fetchRegistrations(),
-      ]);
-
+      const fetchedTeams = await fetchTeams();
       setTeams(fetchedTeams);
-      setEvents(fetchedEvents);
-      setRegistrations(fetchedRegs);
       setLastUpdated(new Date().toLocaleTimeString());
     } catch (e) {
       console.error("Failed to load live standings from Supabase:", e);
@@ -115,6 +103,16 @@ export function LiveStandings({
     loadData();
   }, [loadData]);
 
+  // Realtime subscription to teams table updates (e.g. when Admin publishes team points)
+  useEffect(() => {
+    const unsubscribe = subscribeToTeamsUpdates(() => {
+      loadData(true);
+    });
+    return () => {
+      unsubscribe();
+    };
+  }, [loadData]);
+
   // Close dropdown on click outside
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -126,44 +124,8 @@ export function LiveStandings({
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  // Compute live team scores using verified published results
-  const liveTeamTotalsMap = useMemo(() => {
-    const publishedCandidates = registrations.filter(
-      (r) =>
-        (r.status === "PUBLISHED" || r.publication_status === "published") &&
-        (Number(r.points_awarded) || 0) > 0
-    );
-    const publishedEvents = events.filter(
-      (e) => e.status === "PUBLISHED" || e.publication_status === "published"
-    );
-    return calculateTeamTotalsFromCandidates(publishedCandidates, publishedEvents);
-  }, [registrations, events]);
-
-  // Merge live calculated scores with team definitions
-  const effectiveTeams = useMemo(() => {
-    return teams.map((team) => {
-      const calculated = liveTeamTotalsMap.get(team.name);
-      if (!calculated) return team;
-
-      const hasCalculatedData = calculated.total > 0;
-      if (!hasCalculatedData) return team;
-
-      return {
-        ...team,
-        total_points: calculated.total,
-        published_score: calculated.total,
-        zone_points: {
-          HI_ZONE_CAMPUS: calculated.hizone,
-          HI_ZONE_INTER: team.zone_points?.HI_ZONE_INTER || 0,
-          P_ZONE: calculated.pzone,
-          D_ZONE: calculated.dzone,
-        },
-      };
-    });
-  }, [teams, liveTeamTotalsMap]);
-
-  // Current tab teams sorted by score descending
-  const categoryTeams = useMemo(() => getFilteredTeamsByTab(effectiveTeams, activeTab), [effectiveTeams, activeTab]);
+  // Public Standings Protection: Strictly read from hard-committed public team points
+  const categoryTeams = useMemo(() => getFilteredTeamsByTab(teams, activeTab), [teams, activeTab]);
   const sortedTeams = useMemo(() => {
     return [...categoryTeams].sort(
       (a, b) => getTeamScoreForTab(b, activeTab) - getTeamScoreForTab(a, activeTab)

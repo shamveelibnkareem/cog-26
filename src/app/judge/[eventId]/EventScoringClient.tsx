@@ -15,6 +15,7 @@ import {
 } from "@/lib/supabaseData";
 import { createClient } from "@/lib/supabase/client";
 import { setJudgeSlotStatusAction, getEventJudgeSubmissionStatusAction } from "@/app/actions/judgeActions";
+import { updateEventConfigAction } from "@/app/actions/adminActions";
 import {
   ArrowLeft,
   CheckCircle2,
@@ -30,6 +31,9 @@ import {
   Unlock,
   Eye,
   MessageSquare,
+  Minus,
+  Plus,
+  Users,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
@@ -152,6 +156,43 @@ export function EventScoringClient({
 
   // Strictly derived from real-time event.max_judges (clamped 1 to 3)
   const maxJudges = Math.max(1, Math.min(3, Number(event?.max_judges) || 1));
+
+  // State for updating panels in gateway modal
+  const [isUpdatingPanels, setIsUpdatingPanels] = useState<boolean>(false);
+
+  // Quick increment/decrement handler for judge panel allocation (strictly bounded 1 to 3)
+  const handleUpdateMaxJudges = async (newCount: number) => {
+    if (!event || isUpdatingPanels) return;
+    const clamped = Math.max(1, Math.min(3, Math.round(newCount) || 1));
+    if (clamped === maxJudges) return;
+
+    setIsUpdatingPanels(true);
+
+    // Optimistic UI update: immediately reflects the new panel count and renders/removes slots
+    setEvent((prev) => (prev ? { ...prev, max_judges: clamped } : prev));
+
+    try {
+      const supabase = createClient();
+      const { error } = await supabase
+        .from("events")
+        .update({ max_judges: clamped })
+        .eq("id", event.id);
+
+      if (error) {
+        console.warn("Direct update failed, falling back to server action:", error);
+        const res = await updateEventConfigAction(event.id, { max_judges: clamped });
+        if (!res.success) {
+          throw new Error(res.error || "Failed to update max judges");
+        }
+      } else {
+        updateEventConfigAction(event.id, { max_judges: clamped }).catch(console.error);
+      }
+    } catch (err) {
+      console.error("Failed to update max judges:", err);
+    } finally {
+      setIsUpdatingPanels(false);
+    }
+  };
 
   // Locked judge slots across tablets for real-time presence isolation
   const [lockedJudges, setLockedJudges] = useState<number[]>(initialEvent?.locked_judges || []);
@@ -1028,12 +1069,49 @@ export function EventScoringClient({
                 </div>
               </div>
 
-              {/* Fixed Assigned Panels Indicator */}
-              <div className="flex items-center gap-2 bg-black/60 border border-zinc-800/80 px-3 py-1.5 rounded-xl font-mono text-xs">
-                <span className="text-zinc-400">Assigned Panels:</span>
-                <span className="font-extrabold text-[#86f5f6] bg-zinc-900 px-2 py-0.5 rounded-lg border border-zinc-800">
-                  {maxJudges} Active
+              {/* Judge Panels Allocation Stepper Controls */}
+              <div className="flex items-center gap-2 bg-black/60 border border-zinc-800/80 px-3 py-1.5 rounded-2xl font-mono text-xs shadow-sm">
+                <span className="text-zinc-400 font-bold flex items-center gap-1.5">
+                  <Users className="w-3.5 h-3.5 text-[#86f5f6]" />
+                  <span className="hidden sm:inline">Assigned Panels:</span>
+                  <span className="font-extrabold text-[#86f5f6] bg-zinc-900 px-2 py-0.5 rounded-lg border border-zinc-800">
+                    {isUpdatingPanels ? <LoadingSpinner size="xs" color="#86f5f6" /> : `${maxJudges} Active`}
+                  </span>
                 </span>
+
+                <div className="flex items-center gap-1 border-l border-zinc-800 pl-2">
+                  <button
+                    type="button"
+                    disabled={maxJudges <= 1 || isUpdatingPanels}
+                    onClick={() => handleUpdateMaxJudges(maxJudges - 1)}
+                    className={cn(
+                      "w-6 h-6 rounded-lg flex items-center justify-center font-bold text-xs transition-all",
+                      maxJudges <= 1 || isUpdatingPanels
+                        ? "text-zinc-600 bg-zinc-950/40 border border-zinc-900 cursor-not-allowed opacity-40 select-none"
+                        : "text-zinc-300 hover:text-white hover:bg-zinc-800 active:scale-95 border border-zinc-700/60 bg-zinc-900 cursor-pointer"
+                    )}
+                    title={maxJudges <= 1 ? "Minimum 1 Judge Panel required" : "Remove Judge Panel (-1)"}
+                    aria-label="Remove Judge"
+                  >
+                    <Minus className="w-3 h-3" />
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={maxJudges >= 3 || isUpdatingPanels}
+                    onClick={() => handleUpdateMaxJudges(maxJudges + 1)}
+                    className={cn(
+                      "w-6 h-6 rounded-lg flex items-center justify-center font-bold text-xs transition-all",
+                      maxJudges >= 3 || isUpdatingPanels
+                        ? "text-zinc-600 bg-zinc-950/40 border border-zinc-900 cursor-not-allowed opacity-40 select-none"
+                        : "text-zinc-300 hover:text-white hover:bg-zinc-800 active:scale-95 border border-zinc-700/60 bg-zinc-900 cursor-pointer"
+                    )}
+                    title={maxJudges >= 3 ? "Maximum 3 Judge Panels allowed" : "Add Judge Panel (+1)"}
+                    aria-label="Add Judge"
+                  >
+                    <Plus className="w-3 h-3" />
+                  </button>
+                </div>
               </div>
             </div>
 

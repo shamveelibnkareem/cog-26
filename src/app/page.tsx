@@ -24,7 +24,6 @@ import {
 import dynamic from "next/dynamic";
 import { cn } from "@/lib/utils";
 import { fetchTeams, fetchRegistrations, fetchEvents } from "@/lib/supabaseData";
-import { calculateTeamTotalsFromCandidates } from "@/lib/pointCalculator";
 
 const CheckResultsModal = dynamic(
   () => import("@/components/ui/CheckResultsModal").then((mod) => mod.CheckResultsModal),
@@ -134,8 +133,6 @@ export default function Home() {
             (e) => e.status === "PUBLISHED" || e.publication_status === "published"
           );
 
-          const teamTotalsMap = calculateTeamTotalsFromCandidates(publishedRegs, publishedEvts);
-
           const processedTeams = teams.map((team) => {
             const teamRegs = publishedRegs.filter(
               (r) =>
@@ -147,11 +144,8 @@ export default function Home() {
             const goldCount = uniqueGoldEvents.size;
             const silverCount = uniqueSilverEvents.size;
 
-            const calculatedTotal = teamTotalsMap.get(team.name)?.total;
             const finalScore =
-              typeof calculatedTotal === "number" && calculatedTotal > 0
-                ? calculatedTotal
-                : typeof team.published_score === "number"
+              typeof team.published_score === "number"
                 ? team.published_score
                 : (team.total_points || 0);
 

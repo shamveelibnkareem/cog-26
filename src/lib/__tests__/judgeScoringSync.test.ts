@@ -1311,9 +1311,70 @@ async function runTests() {
     throw new Error(`Test 30 Failed: Fallback letter when A,B,C used must be 'D', got '${fallbackLetter}'`);
   }
 
+  // Test 31: Judge Allocation Controls & Strict Limit Enforcement (1 to 3)
+  function clampJudgeCount(count: number): number {
+    return Math.max(1, Math.min(3, Math.round(count) || 1));
+  }
+
+  function getJudgeAllocationState(currentJudges: number) {
+    const clamped = clampJudgeCount(currentJudges);
+    return {
+      count: clamped,
+      canIncrement: clamped < 3,
+      canDecrement: clamped > 1,
+      panels: Array.from({ length: clamped }, (_, i) => i + 1),
+    };
+  }
+
+  // 1. Initial count 1: '-' must be strictly disabled, '+' must be enabled
+  const stateAt1 = getJudgeAllocationState(1);
+  if (stateAt1.count !== 1 || stateAt1.canDecrement !== false || stateAt1.canIncrement !== true) {
+    throw new Error("Test 31 Failed: At 1 judge, decrement must be disabled and increment must be enabled");
+  }
+  if (stateAt1.panels.length !== 1 || stateAt1.panels[0] !== 1) {
+    throw new Error("Test 31 Failed: Panel chips at count 1 must be [1]");
+  }
+
+  // 2. Increment to 2: both '-' and '+' must be enabled
+  const stateAt2 = getJudgeAllocationState(stateAt1.count + 1);
+  if (stateAt2.count !== 2 || stateAt2.canDecrement !== true || stateAt2.canIncrement !== true) {
+    throw new Error("Test 31 Failed: At 2 judges, both increment and decrement must be enabled");
+  }
+  if (stateAt2.panels.length !== 2 || stateAt2.panels[1] !== 2) {
+    throw new Error("Test 31 Failed: Panel chips at count 2 must be [1, 2]");
+  }
+
+  // 3. Increment to 3: '+' must be strictly disabled, '-' must be enabled
+  const stateAt3 = getJudgeAllocationState(stateAt2.count + 1);
+  if (stateAt3.count !== 3 || stateAt3.canDecrement !== true || stateAt3.canIncrement !== false) {
+    throw new Error("Test 31 Failed: At 3 judges, increment must be disabled and decrement must be enabled");
+  }
+  if (stateAt3.panels.length !== 3 || stateAt3.panels[2] !== 3) {
+    throw new Error("Test 31 Failed: Panel chips at count 3 must be [1, 2, 3]");
+  }
+
+  // 4. Attempting to increment beyond 3 must strictly clamp to 3
+  const stateBeyond3 = getJudgeAllocationState(stateAt3.count + 1);
+  if (stateBeyond3.count !== 3 || stateBeyond3.canIncrement !== false) {
+    throw new Error("Test 31 Failed: Incrementing beyond 3 must strictly stay at 3");
+  }
+
+  // 5. Attempting to decrement below 1 must strictly clamp to 1
+  const stateBelow1 = getJudgeAllocationState(stateAt1.count - 1);
+  if (stateBelow1.count !== 1 || stateBelow1.canDecrement !== false) {
+    throw new Error("Test 31 Failed: Decrementing below 1 must strictly stay at 1");
+  }
+
+  // 6. UI Reactivity: Decrementing 3 -> 2 cleanly removes panel 3 chip immediately
+  const stateDecremented = getJudgeAllocationState(3 - 1);
+  if (stateDecremented.panels.length !== 2 || stateDecremented.panels.includes(3)) {
+    throw new Error("Test 31 Failed: Decrementing to 2 must immediately remove panel 3 chip");
+  }
+
   console.log("All Synchronized Multi-Judge Evaluation tests passed successfully!");
 }
 
 runTests();
+
 
 

@@ -352,14 +352,15 @@ export function calculateTeamTotalsFromCandidates<
 export interface LivePreviewPointsResult {
   pointMap: Record<string, number>;
   publishedEventsCount: number;
+  stagedEventsCount?: number;
 }
 
 /**
  * Dynamically aggregates team points for live preview in the Admin Publisher UI.
- * - Dynamically computes points from raw candidate results in published events (status === 'PUBLISHED' || publication_status === 'published')
+ * - Dynamically computes points from raw candidate results in published or staged events (status/publication_status === 'published' | 'staged')
  * - Deduplicates Group event scores per team so a team only earns points once per winning group event
  * - Filters by active zone (overall, Hi zone, D zone, P zone)
- * - Returns the point map keyed by lowercased team name (and team ID) along with matching published event count
+ * - Returns the point map keyed by lowercased team name (and team ID) along with matching published and staged event counts
  */
 export function calculateLivePreviewPointsMap<
   T extends {
@@ -411,12 +412,16 @@ export function calculateLivePreviewPointsMap<
     return "hi zone";
   };
 
-  // Filter published events
-  const publishedEvents = events.filter((evt) => {
+  // Filter published and staged events
+  const previewEvents = events.filter((evt) => {
     const status = (evt.status || "").toLowerCase();
     const pubStatus = (evt.publication_status || "").toLowerCase();
-    const isPublished = status === "published" || pubStatus === "published";
-    if (!isPublished) return false;
+    const isPubOrStaged =
+      status === "published" ||
+      pubStatus === "published" ||
+      status === "staged" ||
+      pubStatus === "staged";
+    if (!isPubOrStaged) return false;
 
     if (targetZone === "overall") return true;
 
@@ -427,7 +432,7 @@ export function calculateLivePreviewPointsMap<
     return true;
   });
 
-  const matchingEventIds = new Set(publishedEvents.map((e) => e.id));
+  const matchingEventIds = new Set(previewEvents.map((e) => e.id));
 
   // Map for group events
   const eventGroupMap = new Map<string, boolean>();
@@ -484,9 +489,22 @@ export function calculateLivePreviewPointsMap<
     }
   });
 
+  const pubCount = previewEvents.filter((e) => {
+    const s = (e.status || "").toLowerCase();
+    const ps = (e.publication_status || "").toLowerCase();
+    return s === "published" || ps === "published";
+  }).length;
+
+  const stagedCount = previewEvents.filter((e) => {
+    const s = (e.status || "").toLowerCase();
+    const ps = (e.publication_status || "").toLowerCase();
+    return (s === "staged" || ps === "staged") && s !== "published" && ps !== "published";
+  }).length;
+
   return {
     pointMap,
-    publishedEventsCount: publishedEvents.length,
+    publishedEventsCount: pubCount,
+    stagedEventsCount: stagedCount,
   };
 }
 

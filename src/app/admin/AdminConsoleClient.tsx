@@ -46,6 +46,9 @@ import {
   insertPrizeClaim,
   deletePrizeClaimsByEvent,
   publishEventResults,
+  stageEventResult,
+  unstageEventResult,
+  publishBasketResults,
   revokeEventPublication,
   unlockEventForJudging,
   fetchPortalLockStatus,
@@ -59,7 +62,7 @@ import {
   approveEvent,
   logAdminAction,
 } from "@/lib/supabaseData";
-import { calculateEventCandidatesResults, calculateTeamTotalsFromCandidates, calculateLivePreviewPointsMap, calculateIndividualStandings, formatDisplayGrade } from "@/lib/pointCalculator";
+import { calculateEventCandidatesResults, calculateLivePreviewPointsMap, calculateIndividualStandings, formatDisplayGrade } from "@/lib/pointCalculator";
 import { ZoneDeskClient } from "./zone-desk/ZoneDeskClient";
 import { ScheduleManagerClient } from "./schedule/ScheduleManagerClient";
 import { ExportsPanel } from "./ExportsPanel";
@@ -77,6 +80,7 @@ import {
   ShieldCheck,
   Users,
   UploadCloud,
+  ShoppingBag,
   Radio,
   Layers,
   AlertTriangle,
@@ -505,12 +509,13 @@ export function AdminConsoleClient({
   const [stagedPublishedEvents, setStagedPublishedEvents] = useState<Set<string>>(new Set());
   const [teamPointsZoneFilter, setTeamPointsZoneFilter] = useState<string>("overall");
 
-  // Real-time Live Preview Points Calculation across published events (filtered by active zone filter)
-  const { previewTeamPoints, previewPublishedEventsCount } = useMemo(() => {
+  // Real-time Live Preview Points Calculation across published + staged events (filtered by active zone filter)
+  const { previewTeamPoints, previewPublishedEventsCount, previewStagedEventsCount } = useMemo(() => {
     const res = calculateLivePreviewPointsMap(events, registrations, teams, teamPointsZoneFilter);
     return {
       previewTeamPoints: res.pointMap,
       previewPublishedEventsCount: res.publishedEventsCount,
+      previewStagedEventsCount: res.stagedEventsCount || 0,
     };
   }, [events, registrations, teams, teamPointsZoneFilter]);
 
@@ -684,7 +689,7 @@ export function AdminConsoleClient({
         );
         logAdminAction(
           "RESULT_PUBLISHED",
-          `Published official results for "${evt.name}" (${evt.category || "General"}) to live boards`,
+          `Published official results for "${evt.name}" (${evt.category || "General"}) to candidate portal`,
           { eventId, eventName: evt.name }
         );
         // Refresh only events and registrations so Live Preview Math calculates real-time points.
@@ -696,13 +701,219 @@ export function AdminConsoleClient({
         setEvents(freshEvents);
         setRegistrations(freshRegs);
         router.refresh();
-        showToast(`Published "${evt.name}".`);
+        showToast(`Published "${evt.name}". Live Preview Math updated.`);
       } else {
         showToast(`Publish failed for "${evt.name}".`);
       }
     } catch (err: any) {
       console.error("Error publishing event:", err);
       showToast(`Error publishing event: ${err?.message || "Failed"}`);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleStageSingleEvent = async (eventId: string) => {
+    if (isSubmitting) return;
+    setIsSubmitting(true);
+    try {
+      const evt = events.find((e) => e.id === eventId);
+      if (!evt) return;
+      const evtRegs = registrations.filter((r) => r.event_id === eventId);
+      const isGroupEvt = evt.is_group_event || evt.event_type === "Group";
+      const partCount = evt.participant_count || (isGroupEvt ? 4 : 1);
+      const calculated = calculateEventCandidatesResults(evtRegs, partCount, isGroupEvt);
+
+      const payload: any[] = [];
+      calculated.forEach((c) => {
+        if (c.isGroupEntry && c.member_ids) {
+          c.member_ids.forEach((id: string) => {
+            payload.push({
+              candidate_id: id,
+              rank: c.rank,
+              grade: c.grade,
+              grade_points: c.gradePoints,
+              position_points: c.positionPoints,
+              points_awarded: c.totalPoints,
+              marks_out_of_100: c.marks,
+            });
+          });
+        } else {
+          payload.push({
+            candidate_id: c.candidate_id,
+            rank: c.rank,
+            grade: c.grade,
+            grade_points: c.gradePoints,
+            position_points: c.positionPoints,
+            points_awarded: c.totalPoints,
+            marks_out_of_100: c.marks,
+          });
+        }
+      });
+
+      const success = await stageEventResult(eventId, payload);
+      if (success) {
+        setEvents((prev) =>
+          prev.map((e) =>
+            e.id === eventId
+              ? { ...e, status: "staged", publication_status: "staged" }
+              : e
+          )
+        );
+        logAdminAction(
+          "RESULT_STAGED",
+          `Staged results for "${evt.name}" (${evt.category || "General"}) into Publication Basket`,
+          { eventId, eventName: evt.name }
+        );
+        const [freshEvents, freshRegs] = await Promise.all([
+          fetchEvents(),
+          fetchRegistrations(),
+        ]);
+        setEvents(freshEvents);
+        setRegistrations(freshRegs);
+        router.refresh();
+        showToast(`"${evt.name}" added to Publication Basket.`);
+      } else {
+        showToast(`Failed to stage "${evt.name}".`);
+      }
+    } catch (err: any) {
+      console.error("Error staging event:", err);
+      showToast(`Error staging event: ${err?.message || "Failed"}`);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleUnstageSingleEvent = async (eventId: string) => {
+    if (isSubmitting) return;
+    setIsSubmitting(true);
+    try {
+      const evt = events.find((e) => e.id === eventId);
+      const success = await unstageEventResult(eventId);
+      if (success) {
+        setEvents((prev) =>
+          prev.map((e) =>
+            e.id === eventId
+              ? { ...e, status: "approved", publication_status: "approved" }
+              : e
+          )
+        );
+        logAdminAction(
+          "RESULT_UNSTAGED",
+          `Removed "${evt?.name || eventId}" from Publication Basket back to Approved`,
+          { eventId, eventName: evt?.name }
+        );
+        const [freshEvents, freshRegs] = await Promise.all([
+          fetchEvents(),
+          fetchRegistrations(),
+        ]);
+        setEvents(freshEvents);
+        setRegistrations(freshRegs);
+        router.refresh();
+        showToast(`Reverted "${evt?.name || eventId}" back to Approved list.`);
+      } else {
+        showToast(`Failed to unstage "${evt?.name || eventId}".`);
+      }
+    } catch (err: any) {
+      console.error("Error unstaging event:", err);
+      showToast(`Error unstaging event: ${err?.message || "Failed"}`);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleMasterPublishBasket = async () => {
+    if (stagedEventsList.length === 0) {
+      showToast("No events in the Publication Basket to publish.");
+      return;
+    }
+    if (isSubmitting) return;
+
+    if (
+      !confirm(
+        `Are you sure you want to publish ${stagedEventsList.length} staged event(s) to the public leaderboard and student portal?\n\nThis will make results visible to all candidates and commit updated team points.`
+      )
+    ) {
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      const stagedIds = stagedEventsList.map((e) => e.id);
+
+      // 1. Batch publish all staged events in basket to PUBLISHED
+      const batchSuccess = await publishBasketResults(stagedIds);
+      if (!batchSuccess) {
+        showToast("Warning: Some events in the basket could not be published.");
+      }
+
+      // 2. Fetch fresh events and regs
+      const [freshEvents, freshRegs] = await Promise.all([
+        fetchEvents(),
+        fetchRegistrations(),
+      ]);
+      setEvents(freshEvents);
+      setRegistrations(freshRegs);
+
+      // 3. Dynamically calculate preview points across all published events
+      const previewOverall = calculateLivePreviewPointsMap(freshEvents, freshRegs, teams, "overall").pointMap;
+      const previewHiZone = calculateLivePreviewPointsMap(freshEvents, freshRegs, teams, "Hi zone").pointMap;
+      const previewDZone = calculateLivePreviewPointsMap(freshEvents, freshRegs, teams, "D zone").pointMap;
+      const previewPZone = calculateLivePreviewPointsMap(freshEvents, freshRegs, teams, "P zone").pointMap;
+
+      for (const t of teams) {
+        const key = t.name.toLowerCase();
+        const idKey = t.id?.toLowerCase() || "";
+        const committedTotal = previewOverall[key] ?? previewOverall[idKey] ?? 0;
+        const hiZonePoints = previewHiZone[key] ?? previewHiZone[idKey] ?? 0;
+        const dZonePoints = previewDZone[key] ?? previewDZone[idKey] ?? 0;
+        const pZonePoints = previewPZone[key] ?? previewPZone[idKey] ?? 0;
+
+        const updatedZp = {
+          HI_ZONE_CAMPUS: hiZonePoints,
+          HI_ZONE_INTER: (t.zone_points as any)?.HI_ZONE_INTER || hiZonePoints,
+          D_ZONE: dZonePoints,
+          P_ZONE: pZonePoints,
+        };
+
+        await updateTeamPoints(
+          t.id || t.name,
+          committedTotal,
+          undefined,
+          undefined,
+          undefined,
+          updatedZp,
+          committedTotal
+        );
+      }
+
+      // 4. Save telemetry
+      const allPubEventsCount = freshEvents.filter(
+        (e) => (e.status || "").toLowerCase() === "published" || (e.publication_status || "").toLowerCase() === "published"
+      ).length;
+      const nowIso = new Date().toISOString();
+      await saveLastPublishedTelemetry(allPubEventsCount, nowIso);
+      setLastSyncData({
+        timestamp: nowIso,
+        eventCount: allPubEventsCount,
+      });
+
+      // 5. Log audit action
+      logAdminAction(
+        "BASKET_PUBLISHED",
+        `Master published ${stagedIds.length} event(s) to public leaderboard & updated team points. Total published: ${allPubEventsCount}.`,
+        { publishedCount: stagedIds.length, totalPublishedEvents: allPubEventsCount, eventNames: stagedEventsList.map((e) => e.name) }
+      );
+
+      // 6. Reload fresh teams
+      const freshTeams = await fetchTeams();
+      setTeams(freshTeams);
+
+      router.refresh();
+      showToast(`Successfully published ${stagedIds.length} event(s)! Public leaderboard updated.`);
+    } catch (err: any) {
+      console.error("Error master publishing basket:", err);
+      showToast(`Error publishing basket: ${err?.message || "Failed"}`);
     } finally {
       setIsSubmitting(false);
     }
@@ -716,41 +927,35 @@ export function AdminConsoleClient({
 
     setIsSubmitting(true);
     try {
-      const pubEvents = events.filter(
-        (e) => e.status === "PUBLISHED" || e.publication_status === "published"
-      );
-      const pubEventIds = new Set(pubEvents.map((e) => e.id));
-      const pubRegs = registrations.filter((r) => r.event_id && pubEventIds.has(r.event_id));
-
-      const teamTotalsMap = calculateTeamTotalsFromCandidates(pubRegs, events);
+      // Dynamically calculate preview points matching Live Preview Math across all published events
+      const previewOverall = calculateLivePreviewPointsMap(events, registrations, teams, "overall").pointMap;
+      const previewHiZone = calculateLivePreviewPointsMap(events, registrations, teams, "Hi zone").pointMap;
+      const previewDZone = calculateLivePreviewPointsMap(events, registrations, teams, "D zone").pointMap;
+      const previewPZone = calculateLivePreviewPointsMap(events, registrations, teams, "P zone").pointMap;
 
       for (const t of teams) {
         const key = t.name.toLowerCase();
-        const rawTotals = teamTotalsMap.get(t.name) || teamTotalsMap.get(t.id);
-        // Directly take the calculated total from the Overall Live Preview Math
-        const livePreviewScore = previewTeamPointsOverall[key] ?? previewTeamPointsOverall[t.id.toLowerCase()] ?? rawTotals?.total ?? 0;
-
-        const totals = rawTotals || {
-          total: livePreviewScore,
-          hizone: 0,
-          pzone: 0,
-          dzone: 0,
-        };
+        const idKey = t.id?.toLowerCase() || "";
+        const committedTotal = previewOverall[key] ?? previewOverall[idKey] ?? 0;
+        const hiZonePoints = previewHiZone[key] ?? previewHiZone[idKey] ?? 0;
+        const dZonePoints = previewDZone[key] ?? previewDZone[idKey] ?? 0;
+        const pZonePoints = previewPZone[key] ?? previewPZone[idKey] ?? 0;
 
         const updatedZp = {
-          HI_ZONE_CAMPUS: totals.hizone,
-          P_ZONE: totals.pzone,
-          D_ZONE: totals.dzone,
+          HI_ZONE_CAMPUS: hiZonePoints,
+          HI_ZONE_INTER: (t.zone_points as any)?.HI_ZONE_INTER || hiZonePoints,
+          D_ZONE: dZonePoints,
+          P_ZONE: pZonePoints,
         };
 
         await updateTeamPoints(
           t.id || t.name,
-          livePreviewScore,
+          committedTotal,
           undefined,
           undefined,
           undefined,
           updatedZp,
-          livePreviewScore
+          committedTotal
         );
       }
 
@@ -763,9 +968,39 @@ export function AdminConsoleClient({
       setLastSyncData(newTelemetry);
       await saveLastPublishedTelemetry(publishedEventsCount, nowIso);
 
+      // Audit log the batch team points commit
+      logAdminAction(
+        "TEAM_POINTS_PUBLISHED",
+        `Hard-committed public team points from Live Preview Math across ${publishedEventsCount} published events`,
+        {
+          eventCount: publishedEventsCount,
+          timestamp: nowIso,
+        }
+      ).catch(() => {});
+
+      // Optimistically update local teams state
+      setTeams((prev) =>
+        prev.map((t) => {
+          const key = t.name.toLowerCase();
+          const idKey = t.id?.toLowerCase() || "";
+          const committedTotal = previewOverall[key] ?? previewOverall[idKey] ?? 0;
+          return {
+            ...t,
+            total_points: committedTotal,
+            published_score: committedTotal,
+            zone_points: {
+              HI_ZONE_CAMPUS: previewHiZone[key] ?? previewHiZone[idKey] ?? 0,
+              HI_ZONE_INTER: (t.zone_points as any)?.HI_ZONE_INTER || (previewHiZone[key] ?? 0),
+              D_ZONE: previewDZone[key] ?? previewDZone[idKey] ?? 0,
+              P_ZONE: previewPZone[key] ?? previewPZone[idKey] ?? 0,
+            },
+          };
+        })
+      );
+
       await reloadData();
       router.refresh();
-      showToast(`Published Team Points across ${publishedEventsCount} published events.`);
+      showToast(`Committed & published Team Points across ${publishedEventsCount} published events.`);
     } catch (err: any) {
       console.error("Error committing team points:", err);
       showToast("Error committing team points.");
@@ -1044,6 +1279,8 @@ export function AdminConsoleClient({
         statusLower === "approved" ||
         pubStatusLower === "approved" ||
         approvedEventIds.has(evt.id) ||
+        statusLower === "staged" ||
+        pubStatusLower === "staged" ||
         statusLower === "published" ||
         pubStatusLower === "published";
 
@@ -1077,11 +1314,28 @@ export function AdminConsoleClient({
       const pubStatusLower = (evt.publication_status || "").toLowerCase();
 
       const isApproved = statusLower === "approved" || pubStatusLower === "approved" || approvedEventIds.has(evt.id);
+      const isStaged = statusLower === "staged" || pubStatusLower === "staged";
       const isPublished = statusLower === "published" || pubStatusLower === "published";
 
-      return isApproved || isPublished;
+      return isApproved && !isStaged && !isPublished;
     });
   }, [events, approvedEventIds]);
+
+  const stagedEventsList = useMemo(() => {
+    return events.filter((evt) => {
+      const statusLower = (evt.status || "").toLowerCase();
+      const pubStatusLower = (evt.publication_status || "").toLowerCase();
+      return statusLower === "staged" || pubStatusLower === "staged";
+    });
+  }, [events]);
+
+  const publishedEventsList = useMemo(() => {
+    return events.filter((evt) => {
+      const statusLower = (evt.status || "").toLowerCase();
+      const pubStatusLower = (evt.publication_status || "").toLowerCase();
+      return statusLower === "published" || pubStatusLower === "published";
+    });
+  }, [events]);
 
   // Leaderboard Sorted Teams (Highest Points First)
   const sortedTeams = useMemo(() => {
@@ -1753,7 +2007,7 @@ export function AdminConsoleClient({
 
     if (
       !confirm(
-        `Are you sure you want to revoke published results for "${evtToRevoke.name}"?\n\nPublic leaderboard results will be removed, and event status set back to SUBMITTED.`
+        `Are you sure you want to revoke published results for "${evtToRevoke.name}"?\n\nEvent status will be set back to SUBMITTED and removed from Live Preview Math.`
       )
     )
       return;
@@ -1791,7 +2045,7 @@ export function AdminConsoleClient({
         await reloadData();
         router.refresh();
         showToast(
-          `Revoked "${evtToRevoke.name}". Points automatically deducted from public leaderboard.`
+          `Revoked "${evtToRevoke.name}". Removed from published results and Live Preview Math.`
         );
         logAdminAction(
           "RESULT_REVOKED",
@@ -3095,8 +3349,9 @@ export function AdminConsoleClient({
                             <td className="py-2.5 px-4 text-left text-zinc-300">{evt.venue || "Stage 1"}</td>
                             <td className="py-2.5 px-4 text-left text-zinc-400">{evt.event_type || "Individual"}</td>
                             <td className="py-2.5 px-4 text-center">
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-zinc-900 border border-zinc-800 text-[11px] font-mono text-zinc-300">
-                                <Users className="w-3 h-3 text-[#86f5f6]" /> {evt.max_judges || 1}
+                              <span className="inline-flex items-center gap-1 font-mono text-zinc-300">
+                                <Users className="w-3 h-3 text-[#86f5f6]" />
+                                {evt.max_judges || 1}
                               </span>
                             </td>
                             <td className="py-2.5 px-4 text-right font-bold text-[#86f5f6]">{count}</td>
@@ -3175,8 +3430,11 @@ export function AdminConsoleClient({
                   >
                     <UploadCloud className={cn("w-4 h-4", resultsSubTab === "publish" ? "text-black" : "text-[#86f5f6]")} />
                     <span>2. Publish Center</span>
-                    <span className={cn("px-2 py-0.5 rounded-md text-[10px] font-extrabold font-mono", resultsSubTab === "publish" ? "bg-black/20 text-black" : "bg-zinc-800 text-zinc-300")}>
-                      {approvedEventsList.length}
+                    <span className={cn("px-2 py-0.5 rounded-md text-[10px] font-extrabold font-mono flex items-center gap-1", resultsSubTab === "publish" ? "bg-black/20 text-black" : "bg-zinc-800 text-zinc-300")}>
+                      <span>{approvedEventsList.length}</span>
+                      {stagedEventsList.length > 0 && (
+                        <span className="text-amber-400 font-black">+{stagedEventsList.length}</span>
+                      )}
                     </span>
                   </button>
                 </div>
@@ -3428,40 +3686,37 @@ export function AdminConsoleClient({
                                         <div className="flex items-center justify-between gap-4 pt-3.5 border-t border-zinc-800/50 flex-wrap">
                                             {/* Administrative Slot Management Controls */}
                                             <div className="flex items-center gap-2.5 flex-wrap">
-                                              {/* Quick Max Judges Selector */}
-                                              <div className="inline-flex items-center gap-1.5 bg-zinc-950 border border-zinc-800/90 rounded-xl px-2.5 py-1 text-xs font-mono">
-                                                <span className="text-zinc-400 font-bold flex items-center gap-1">
-                                                  <Users className="w-3.5 h-3.5 text-[#86f5f6]" /> Panels:
-                                                </span>
-                                                <div className="inline-flex items-center rounded-lg border border-zinc-800 bg-zinc-900 p-0.5">
-                                                  {[1, 2, 3].map((num) => {
-                                                    const isUpdating = !!updatingMaxJudgesMap[evt.id];
-                                                    const isSelected = maxJ === num;
-                                                    return (
-                                                      <button
-                                                        key={num}
-                                                        type="button"
-                                                        disabled={isUpdating}
-                                                        onClick={() => handleQuickUpdateMaxJudges(evt.id, num)}
-                                                        className={cn(
-                                                          "px-2 py-0.5 rounded text-[10px] font-bold font-mono transition-all flex items-center justify-center min-w-[22px]",
-                                                          isUpdating ? "cursor-not-allowed opacity-60" : "cursor-pointer",
-                                                          isSelected
-                                                            ? "bg-[#86f5f6] text-black shadow"
-                                                            : "text-zinc-400 hover:text-white hover:bg-zinc-800"
-                                                        )}
-                                                        title={`Set ${num} Active Judge ${num === 1 ? "Panel" : "Panels"}`}
-                                                      >
-                                                        {isUpdating && isSelected ? (
-                                                          <LoadingSpinner size="xs" color="black" />
-                                                        ) : (
-                                                          num
-                                                        )}
-                                                      </button>
-                                                    );
-                                                  })}
-                                                </div>
-                                              </div>
+                                               {/* Direct Selection Pills [1, 2, 3] */}
+                                               <div className="inline-flex items-center gap-1.5 bg-zinc-950 border border-zinc-800/90 rounded-xl px-2.5 py-1 text-xs font-mono shadow-sm">
+                                                 <span className="text-zinc-400 font-bold flex items-center gap-1">
+                                                   <Users className="w-3.5 h-3.5 text-[#86f5f6]" />
+                                                   <span>Panels:</span>
+                                                 </span>
+                                                 <div className="inline-flex items-center rounded-lg border border-zinc-800/80 bg-zinc-900/60 p-0.5">
+                                                   {[1, 2, 3].map((num) => {
+                                                     const isSelected = maxJ === num;
+                                                     const isUpdating = !!updatingMaxJudgesMap[evt.id];
+                                                     return (
+                                                       <button
+                                                         key={num}
+                                                         type="button"
+                                                         disabled={isUpdating}
+                                                         onClick={() => handleQuickUpdateMaxJudges(evt.id, num)}
+                                                         className={cn(
+                                                           "px-2 py-0.5 rounded text-[10px] font-bold font-mono transition-all flex items-center justify-center min-w-[20px]",
+                                                           isUpdating ? "cursor-not-allowed opacity-60" : "cursor-pointer",
+                                                           isSelected
+                                                             ? "bg-[#86f5f6] text-black shadow font-extrabold"
+                                                             : "text-zinc-400 hover:text-white hover:bg-zinc-800"
+                                                         )}
+                                                         title={`Set ${num} Active Judge ${num === 1 ? "Panel" : "Panels"}`}
+                                                       >
+                                                         {isUpdating && isSelected ? <LoadingSpinner size="xs" color="#000" /> : num}
+                                                       </button>
+                                                     );
+                                                   })}
+                                                 </div>
+                                               </div>
 
                                               {/* Individual Slot Chips with Explicit Open/Close Toggle */}
                                               <div className="flex items-center gap-1.5 flex-wrap">
@@ -3603,14 +3858,153 @@ export function AdminConsoleClient({
               {/* SUB-PANEL 2: PUBLISH CENTER */}
               {resultsSubTab === "publish" && (
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 font-mono">
-                  {/* Left Side: Approved Results Data Grid */}
-                  <div className="lg:col-span-7 space-y-4">
-                    <div className="flex items-center justify-between">
+                  {/* Left Side: Staging Basket & Approved Results Data Grid */}
+                  <div className="lg:col-span-7 space-y-5">
+                    {/* PUBLICATION BASKET CONTAINER */}
+                    <div className="rounded-2xl border border-[#86f5f6]/30 bg-gradient-to-b from-[#86f5f6]/5 via-zinc-950 to-zinc-950 p-4 sm:p-5 shadow-2xl space-y-4 relative overflow-hidden">
+                      <div className="absolute top-0 right-0 w-48 h-48 bg-gradient-to-bl from-[#86f5f6]/10 via-transparent to-transparent pointer-events-none" />
+
+                      {/* Basket Header */}
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 relative z-10 border-b border-zinc-800/80 pb-3">
+                        <div className="flex items-center gap-3">
+                          <div className="w-10 h-10 rounded-xl bg-[#86f5f6]/15 border border-[#86f5f6]/30 flex items-center justify-center text-[#86f5f6] shadow-sm shrink-0">
+                            <ShoppingBag className="w-5 h-5" />
+                          </div>
+                          <div>
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <h3 className="font-extrabold text-white text-sm sm:text-base tracking-wide font-mono">
+                                Publication Basket
+                              </h3>
+                              <span
+                                className={cn(
+                                  "px-2 py-0.5 rounded-full text-[10px] font-extrabold font-mono border",
+                                  stagedEventsList.length > 0
+                                    ? "bg-[#86f5f6]/15 text-[#86f5f6] border-[#86f5f6]/40"
+                                    : "bg-zinc-900 text-zinc-400 border-zinc-800"
+                                )}
+                              >
+                                {stagedEventsList.length} {stagedEventsList.length === 1 ? "Event" : "Events"} ready for publication
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-zinc-400 mt-0.5">
+                              Staged results are held here and kept hidden from the public until master published.
+                            </p>
+                          </div>
+                        </div>
+
+                        {stagedEventsList.length > 0 && (
+                          <button
+                            onClick={handleMasterPublishBasket}
+                            disabled={isSubmitting}
+                            className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold text-xs shadow-lg hover:scale-105 transition-all flex items-center justify-center gap-1.5 cursor-pointer shrink-0 disabled:opacity-50"
+                          >
+                            {isSubmitting ? (
+                              <LoadingSpinner size="xs" color="black" />
+                            ) : (
+                              <UploadCloud className="w-4 h-4 text-black" />
+                            )}
+                            <span>Publish Basket to Public</span>
+                          </button>
+                        )}
+                      </div>
+
+                      {/* Staged Items List */}
+                      {stagedEventsList.length === 0 ? (
+                        <div className="py-5 px-4 text-center rounded-xl bg-black/40 border border-dashed border-zinc-800 text-zinc-500 text-xs flex flex-col items-center justify-center gap-1">
+                          <ShoppingBag className="w-5 h-5 text-zinc-600 mb-0.5" />
+                          <span className="font-semibold text-zinc-300">Publication Basket is empty</span>
+                          <span className="text-[11px] text-zinc-500">
+                            Click &quot;Stage Result&quot; on any approved event below to queue it for release.
+                          </span>
+                        </div>
+                      ) : (
+                        <div className="space-y-2 max-h-[320px] overflow-y-auto pr-1">
+                          {stagedEventsList.map((stagedEvt) => {
+                            const stagedRegs = registrations.filter((r) => r.event_id === stagedEvt.id);
+                            const isGroupEvt = stagedEvt.is_group_event || stagedEvt.event_type === "Group";
+                            const partCount = stagedEvt.participant_count || (isGroupEvt ? 4 : 1);
+                            const calculated = calculateEventCandidatesResults(stagedRegs, partCount, isGroupEvt);
+                            const topRankers = calculated.filter((c) => c.rank && c.rank <= 3);
+
+                            return (
+                              <div
+                                key={stagedEvt.id}
+                                className="p-2.5 sm:p-3 bg-zinc-950 rounded-xl border border-zinc-800/90 hover:border-zinc-700/80 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                              >
+                                <div className="space-y-1 min-w-0">
+                                  <div className="flex items-center gap-2 flex-wrap">
+                                    <span className="font-bold text-white text-xs sm:text-sm truncate">
+                                      {stagedEvt.name}
+                                    </span>
+                                    <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-400 border border-amber-500/30 text-[9px] font-extrabold tracking-wider">
+                                      STAGED
+                                    </span>
+                                    <span className="px-1.5 py-0.5 rounded bg-zinc-900 text-zinc-400 border border-zinc-800 text-[10px]">
+                                      {getZoneFromCandidateOrEvent(stagedEvt)}
+                                    </span>
+                                  </div>
+
+                                  {topRankers.length > 0 && (
+                                    <div className="flex items-center gap-2 text-[10px] text-zinc-400 flex-wrap">
+                                      {topRankers.map((tr) => (
+                                        <span key={tr.candidate_id || tr.team_name} className="flex items-center gap-1 font-mono">
+                                          <span className="text-[#f5f8a9] font-bold">
+                                            {tr.rank === 1 ? "1st" : tr.rank === 2 ? "2nd" : "3rd"}:
+                                          </span>
+                                          <span className="text-zinc-300">
+                                            {tr.candidate_name || tr.team_name}
+                                          </span>
+                                        </span>
+                                      ))}
+                                    </div>
+                                  )}
+                                </div>
+
+                                <div className="flex items-center gap-2 self-end sm:self-center shrink-0">
+                                  <button
+                                    onClick={() => handleUnstageSingleEvent(stagedEvt.id)}
+                                    disabled={isSubmitting}
+                                    className="px-2.5 py-1.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700/80 hover:border-amber-500/50 text-zinc-300 hover:text-amber-200 font-bold text-xs transition-all flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                                    title="Undo staging and return event to Approved list"
+                                  >
+                                    <RotateCcw className="w-3.5 h-3.5 text-zinc-400 group-hover:text-amber-300" />
+                                    <span>Undo</span>
+                                  </button>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      {stagedEventsList.length > 0 && (
+                        <div className="pt-2.5 border-t border-zinc-800/80 flex flex-col sm:flex-row items-center justify-between gap-2.5">
+                          <span className="text-[10px] text-zinc-400 font-mono">
+                            Master publishing commits {stagedEventsList.length} staged event(s) to public leaderboard.
+                          </span>
+                          <button
+                            onClick={handleMasterPublishBasket}
+                            disabled={isSubmitting}
+                            className="w-full sm:w-auto px-4 py-2 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold text-xs shadow-lg hover:scale-105 transition-all flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                          >
+                            {isSubmitting ? (
+                              <LoadingSpinner size="xs" color="black" />
+                            ) : (
+                              <UploadCloud className="w-4 h-4 text-black" />
+                            )}
+                            <span>Publish Basket to Public ({stagedEventsList.length})</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Approved Results Ready to Stage Header */}
+                    <div className="flex items-center justify-between pt-2">
                       <h4 className="text-xs font-bold text-zinc-300 uppercase tracking-wider">
-                        Approved Results Ready for Release ({approvedEventsList.length})
+                        Approved Results Ready to Stage ({approvedEventsList.length})
                       </h4>
                       <span className="text-[10px] text-zinc-400">
-                        Step 2: Release individual results to public directory
+                        Step 2: Stage approved results into the basket
                       </span>
                     </div>
 
@@ -3629,7 +4023,7 @@ export function AdminConsoleClient({
                           {approvedEventsList.length === 0 ? (
                             <tr>
                               <td colSpan={5} className="py-8 text-center text-zinc-500 text-xs">
-                                No approved results available. Approve events in Step 1 to make them ready for publication.
+                                No approved results awaiting staging. Approve events in Step 1 to prepare them for the basket.
                               </td>
                             </tr>
                           ) : (
@@ -3664,45 +4058,38 @@ export function AdminConsoleClient({
                                     </td>
                                     <td className="py-2.5 px-4 text-left text-zinc-300">{evtZone}</td>
                                     <td className="py-2.5 px-4 text-left">
-                                      <span className={cn("text-xs font-bold font-mono", isPub ? "text-emerald-400" : "text-[#86f5f6]")}>
-                                        {isPub ? "Published (Live Public)" : "Approved (Ready)"}
+                                      <span className="text-xs font-bold font-mono text-[#86f5f6]">
+                                        Approved (Ready)
                                       </span>
                                     </td>
                                     <td className="py-2.5 px-4 text-right">
                                       <div className="flex items-center justify-end gap-2" onClick={(e) => e.stopPropagation()}>
-                                        {!isPub ? (
-                                          <>
-                                            <button
-                                              onClick={(e) => {
-                                                e.stopPropagation();
-                                                handleRevertApproval(evt.id);
-                                              }}
-                                              disabled={isSubmitting}
-                                              className="px-2.5 py-1.5 rounded-xl bg-zinc-900/90 hover:bg-zinc-800 border border-zinc-700/80 hover:border-rose-500/50 text-zinc-300 hover:text-rose-200 font-bold text-xs transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                                              title="Undo approval and send back to Pending Approvals"
-                                            >
-                                              <RotateCcw className="w-3.5 h-3.5 text-zinc-400 group-hover:text-rose-300" />
-                                              <span className="hidden sm:inline">Undo Approval</span>
-                                              <span className="sm:hidden">Undo</span>
-                                            </button>
-                                            <button
-                                              onClick={() => handlePublishSingleEvent(evt.id)}
-                                              disabled={isSubmitting}
-                                              className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold text-xs hover:scale-105 transition-all shadow-sm flex items-center gap-1 cursor-pointer disabled:opacity-50"
-                                            >
-                                              {isSubmitting ? (
-                                                <LoadingSpinner size="xs" color="black" />
-                                              ) : (
-                                                <UploadCloud className="w-3.5 h-3.5 text-black" />
-                                              )}
-                                              <span>Publish</span>
-                                            </button>
-                                          </>
-                                        ) : (
-                                          <span className="text-emerald-400 font-extrabold text-xs px-2.5 py-1 bg-emerald-500/10 rounded-lg border border-emerald-500/30 font-mono">
-                                            Live Public
-                                          </span>
-                                        )}
+                                        <button
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            handleRevertApproval(evt.id);
+                                          }}
+                                          disabled={isSubmitting}
+                                          className="px-2.5 py-1.5 rounded-xl bg-zinc-900/90 hover:bg-zinc-800 border border-zinc-700/80 hover:border-rose-500/50 text-zinc-300 hover:text-rose-200 font-bold text-xs transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                                          title="Undo approval and send back to Pending Approvals"
+                                        >
+                                          <RotateCcw className="w-3.5 h-3.5 text-zinc-400 group-hover:text-rose-300" />
+                                          <span className="hidden sm:inline">Undo Approval</span>
+                                          <span className="sm:hidden">Undo</span>
+                                        </button>
+                                        <button
+                                          onClick={() => handleStageSingleEvent(evt.id)}
+                                          disabled={isSubmitting}
+                                          className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold text-xs hover:scale-105 transition-all shadow-sm flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                                          title="Stage this result into the Publication Basket"
+                                        >
+                                          {isSubmitting ? (
+                                            <LoadingSpinner size="xs" color="black" />
+                                          ) : (
+                                            <ShoppingBag className="w-3.5 h-3.5 text-black" />
+                                          )}
+                                          <span>Stage Result</span>
+                                        </button>
                                         <button
                                           onClick={() => toggleResultsRowExpansion(evt.id)}
                                           className="p-1.5 rounded-lg bg-zinc-900 text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors"
@@ -3814,102 +4201,143 @@ export function AdminConsoleClient({
                                                 <span>{isSubmitting ? "Revoking Result..." : "Revoke Published Result"}</span>
                                               </button>
                                             ) : (
-                                              <div className="flex items-center gap-2.5 flex-wrap justify-end">
-                                                <button
-                                                  onClick={() => handleRevertApproval(evt.id)}
-                                                  disabled={isSubmitting}
-                                                  className="px-3.5 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700/80 hover:border-rose-500/50 text-zinc-300 hover:text-rose-200 font-bold text-xs transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                                                  title="Undo approval and return event to Pending Approvals"
-                                                >
-                                                  <RotateCcw className="w-4 h-4 text-zinc-400" />
-                                                  <span>Undo Approval / Revert to Pending</span>
-                                                </button>
-                                                <button
-                                                  onClick={() => handlePublishSingleEvent(evt.id)}
-                                                  disabled={isSubmitting}
-                                                  className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold text-xs shadow-md hover:scale-105 transition-all flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
-                                                >
-                                                  {isSubmitting ? (
-                                                    <LoadingSpinner size="xs" color="black" />
-                                                  ) : (
-                                                    <UploadCloud className="w-4 h-4 text-black" />
-                                                  )}
-                                                  <span>{isSubmitting ? "Publishing..." : "Publish Event Result Immediately"}</span>
-                                                </button>
-                                              </div>
-                                            )}
+                                                <div className="flex items-center gap-2.5 flex-wrap justify-end">
+                                                  <button
+                                                    onClick={() => handleRevertApproval(evt.id)}
+                                                    disabled={isSubmitting}
+                                                    className="px-3.5 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700/80 hover:border-rose-500/50 text-zinc-300 hover:text-rose-200 font-bold text-xs transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                                                    title="Undo approval and return event to Pending Approvals"
+                                                  >
+                                                    <RotateCcw className="w-4 h-4 text-zinc-400" />
+                                                    <span>Undo Approval / Revert to Pending</span>
+                                                  </button>
+                                                  <button
+                                                    onClick={() => handleStageSingleEvent(evt.id)}
+                                                    disabled={isSubmitting}
+                                                    className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold text-xs shadow-md hover:scale-105 transition-all flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                                                    title="Stage this event's results into the Publication Basket"
+                                                  >
+                                                    {isSubmitting ? (
+                                                      <LoadingSpinner size="xs" color="black" />
+                                                    ) : (
+                                                      <ShoppingBag className="w-4 h-4 text-black" />
+                                                    )}
+                                                    <span>{isSubmitting ? "Staging..." : "Stage Result in Basket"}</span>
+                                                  </button>
+                                                </div>
+                                              )}
+                                            </div>
                                           </div>
-                                        </div>
-                                      </td>
-                                    </tr>
-                                  )}
-                                </Fragment>
-                              );
-                            })
-                          )}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
+                                        </td>
+                                      </tr>
+                                    )}
+                                  </Fragment>
+                                );
+                              })
+                            )}
+                          </tbody>
+                        </table>
+                      </div>
 
-                  {/* Right Side: Points Table / Live Preview Team Leaderboard */}
-                  <div className="lg:col-span-5 space-y-4">
-                    {/* Header: After [Count] Published Results + Publish Team Points Button */}
-                    <div className="bg-black border border-zinc-800 rounded-xl p-3.5 space-y-3">
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                        <div className="space-y-1">
-                          <div className="text-xs font-bold text-zinc-300 font-mono">
-                            After <span className="text-[#86f5f6] font-extrabold text-sm">{publishedEventsCount}</span> Published Results
+                      {/* Published Events (Collapsible Historical Record) */}
+                      {publishedEventsList.length > 0 && (
+                        <div className="rounded-xl border border-zinc-800/80 bg-zinc-950 p-3.5 space-y-2.5">
+                          <div className="flex items-center justify-between text-xs font-mono">
+                            <span className="font-bold text-emerald-400 flex items-center gap-1.5">
+                              <CheckCircle2 className="w-3.5 h-3.5" /> Published Events ({publishedEventsList.length})
+                            </span>
+                            <span className="text-[10px] text-zinc-500">Live in Public Directory & Student Portal</span>
                           </div>
-                          <div className="text-[10px] font-mono text-zinc-500 uppercase tracking-widest">
-                            [LAST SYNC: {effectiveLastSync.eventCount} PUBLISHED EVENTS • {formatSyncTimestamp(effectiveLastSync.timestamp) || "05-SEP-2026 @ 07:18 AM"}]
+                          <div className="divide-y divide-zinc-800/60 max-h-48 overflow-y-auto pr-1">
+                            {publishedEventsList.map((pubEvt) => (
+                              <div key={pubEvt.id} className="py-2 flex items-center justify-between gap-2 text-xs">
+                                <div className="flex items-center gap-2 truncate">
+                                  <span className="font-semibold text-zinc-200 truncate">{pubEvt.name}</span>
+                                  <span className="text-[10px] text-zinc-500 px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-800">
+                                    {getZoneFromCandidateOrEvent(pubEvt)}
+                                  </span>
+                                </div>
+                                <button
+                                  onClick={() => handleRevokeResults(pubEvt.id)}
+                                  disabled={isSubmitting}
+                                  className="px-2.5 py-1 rounded-lg bg-rose-500/10 text-rose-300 border border-rose-500/30 font-bold text-[10px] hover:bg-rose-500/20 transition-all flex items-center gap-1 shrink-0 cursor-pointer"
+                                  title="Revoke this published result and return event to submitted status"
+                                >
+                                  <RotateCcw className="w-3 h-3 text-rose-400" />
+                                  <span>Revoke</span>
+                                </button>
+                              </div>
+                            ))}
                           </div>
                         </div>
-
-                        <button
-                          onClick={handlePublishTeamPoints}
-                          disabled={isSubmitting}
-                          className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold text-xs hover:scale-105 transition-all shadow-md flex items-center justify-center gap-1.5 shrink-0"
-                        >
-                          {isSubmitting ? (
-                            <LoadingSpinner size="xs" color="black" />
-                          ) : (
-                            <UploadCloud className="w-3.5 h-3.5 text-black" />
-                          )}
-                          <span>Publish Team Points</span>
-                        </button>
-                      </div>
-
-                      {/* Zone & Overall Point Table Filter Bar */}
-                      <div className="flex flex-wrap items-center gap-1.5 font-mono text-[11px] pt-2 border-t border-zinc-900">
-                        <span className="text-zinc-500 font-bold uppercase text-[9px] mr-1">Filter:</span>
-                        {["overall", "Hi zone", "D zone", "P zone"].map((zOpt) => (
-                          <button
-                            key={zOpt}
-                            onClick={() => setTeamPointsZoneFilter(zOpt)}
-                            className={cn(
-                              "px-2.5 py-1 rounded-lg font-bold capitalize transition-all border cursor-pointer",
-                              teamPointsZoneFilter === zOpt
-                                ? "bg-[#86f5f6]/10 text-[#86f5f6] border-[#86f5f6]/40"
-                                : "bg-zinc-900 text-zinc-400 border-zinc-800 hover:text-white"
-                            )}
-                          >
-                            {zOpt === "overall" ? "Overall" : zOpt}
-                          </button>
-                        ))}
-                      </div>
+                      )}
                     </div>
 
-                    {/* Admin Live Preview Points Grid */}
-                    <div className="overflow-x-auto rounded-xl border border-zinc-800 bg-zinc-950">
-                      <div className="bg-zinc-900/60 px-4 py-2 border-b border-zinc-800 flex items-center justify-between text-[11px] text-zinc-400 font-mono">
-                        <span className="font-bold uppercase tracking-wider text-zinc-300">Live Preview Math</span>
-                        <span>
-                          Sum of {previewPublishedEventsCount} published{" "}
-                          {teamPointsZoneFilter === "overall" ? "events" : `${teamPointsZoneFilter} events`}
-                        </span>
+                    {/* Right Side: Points Table / Live Preview Team Leaderboard */}
+                    <div className="lg:col-span-5 space-y-4">
+                      {/* Header: After [Count] Published Results + Publish Team Points Button */}
+                      <div className="bg-black border border-zinc-800 rounded-xl p-3.5 space-y-3">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                          <div className="space-y-1">
+                            <div className="text-xs font-bold text-zinc-300 font-mono">
+                              After <span className="text-[#86f5f6] font-extrabold text-sm">{publishedEventsCount}</span> Published Results
+                              {stagedEventsList.length > 0 && (
+                                <span className="text-amber-400 text-xs font-bold ml-1.5">
+                                  (+{stagedEventsList.length} Staged in Basket)
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[10px] font-mono text-zinc-500 uppercase tracking-widest">
+                              [LAST SYNC: {effectiveLastSync.eventCount} PUBLISHED EVENTS • {formatSyncTimestamp(effectiveLastSync.timestamp) || "05-SEP-2026 @ 07:18 AM"}]
+                            </div>
+                          </div>
+
+                          <button
+                            onClick={handlePublishTeamPoints}
+                            disabled={isSubmitting}
+                            className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold text-xs hover:scale-105 transition-all shadow-md flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
+                            title="Commit current preview points to public team standings"
+                          >
+                            {isSubmitting ? (
+                              <LoadingSpinner size="xs" color="black" />
+                            ) : (
+                              <UploadCloud className="w-3.5 h-3.5 text-black" />
+                            )}
+                            <span>Publish Team Points</span>
+                          </button>
+                        </div>
+
+                        {/* Zone & Overall Point Table Filter Bar */}
+                        <div className="flex flex-wrap items-center gap-1.5 font-mono text-[11px] pt-2 border-t border-zinc-900">
+                          <span className="text-zinc-500 font-bold uppercase text-[9px] mr-1">Filter:</span>
+                          {["overall", "Hi zone", "D zone", "P zone"].map((zOpt) => (
+                            <button
+                              key={zOpt}
+                              onClick={() => setTeamPointsZoneFilter(zOpt)}
+                              className={cn(
+                                "px-2.5 py-1 rounded-lg font-bold capitalize transition-all border cursor-pointer",
+                                teamPointsZoneFilter === zOpt
+                                  ? "bg-[#86f5f6]/10 text-[#86f5f6] border-[#86f5f6]/40"
+                                  : "bg-zinc-900 text-zinc-400 border-zinc-800 hover:text-white"
+                              )}
+                            >
+                              {zOpt === "overall" ? "Overall" : zOpt}
+                            </button>
+                          ))}
+                        </div>
                       </div>
-                      <table className="w-full text-left border-collapse font-mono text-sm">
+
+                      {/* Admin Live Preview Points Grid */}
+                      <div className="overflow-x-auto rounded-xl border border-zinc-800 bg-zinc-950">
+                        <div className="bg-zinc-900/60 px-4 py-2 border-b border-zinc-800 flex items-center justify-between text-[11px] text-zinc-400 font-mono">
+                          <span className="font-bold uppercase tracking-wider text-zinc-300">Live Preview Math</span>
+                          <span>
+                            Sum of {previewPublishedEventsCount} published{" "}
+                            {teamPointsZoneFilter === "overall" ? "events" : `${teamPointsZoneFilter} events`}
+                            {previewStagedEventsCount > 0 && ` (incl. ${previewStagedEventsCount} staged)`}
+                          </span>
+                        </div>
+                        <table className="w-full text-left border-collapse font-mono text-sm">
                         <thead>
                           <tr className="bg-zinc-900/80 border-b border-zinc-800 text-zinc-400 font-semibold text-xs uppercase tracking-wider">
                             <th className="py-2.5 px-4 text-center">Rank</th>

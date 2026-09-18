@@ -184,7 +184,19 @@ export default function InvigilatorPortalPage() {
     if (!isSupabaseConfigured()) return;
     const unsubscribeEvents = subscribeToAllEventsUpdates((updatedEvent) => {
       setEvents((prev) =>
-        prev.map((evt) => (evt.id === updatedEvent.id ? { ...evt, ...updatedEvent } : evt))
+        prev.map((evt) => {
+          if (evt.id !== updatedEvent.id) return evt;
+          // CRITICAL: Ensure an update to status or other column does NOT wipe out attendance_finalized
+          const preservedAttendanceFinalized =
+            updatedEvent.attendance_finalized !== undefined
+              ? Boolean(updatedEvent.attendance_finalized)
+              : Boolean((evt as any)?.attendance_finalized);
+          return {
+            ...evt,
+            ...updatedEvent,
+            attendance_finalized: preservedAttendanceFinalized,
+          };
+        })
       );
     });
     return () => {
@@ -417,9 +429,9 @@ export default function InvigilatorPortalPage() {
       })
     );
 
-    if (nextStatus === "pending") {
-      setIsAttendanceFinalized(false);
-    } else if (nextStatus === "completed") {
+    // CRITICAL: The finalized state must persist regardless of status toggles.
+    // Do NOT reset isAttendanceFinalized to false when changing status to pending or live.
+    if (nextStatus === "completed") {
       setIsAttendanceFinalized(true);
       // Automatically transition unverified candidates to absent if completing event
       const unverified = enrolledForEvent.filter((c) => c.checkin_status !== "checked_in");
@@ -453,7 +465,7 @@ export default function InvigilatorPortalPage() {
     showToast(`Competition status updated to ${nextStatus.toUpperCase()}`);
   };
 
-  // Sync attendance lock status whenever selected competition or events change
+  // Sync attendance lock status whenever selected competition changes
   useEffect(() => {
     if (!selectedEventId) return;
 
@@ -463,13 +475,18 @@ export default function InvigilatorPortalPage() {
 
     if (isStatusLocked) {
       setIsAttendanceFinalized(true);
+      if ((evt as any)?.attendance_finalized_at) {
+        setAttendanceFinalizedAt((evt as any).attendance_finalized_at);
+      }
     }
 
     async function loadLockStatus() {
       const lock = await fetchEventAttendanceLock(selectedEventId);
       const isFinal = Boolean(lock.finalized || isStatusLocked);
-      setIsAttendanceFinalized(isFinal);
-      setAttendanceFinalizedAt(lock.finalized_at || (isStatusLocked ? (evt as any)?.attendance_finalized_at || null : null));
+      setIsAttendanceFinalized((prev) => (isFinal ? true : prev));
+      if (lock.finalized_at || (evt as any)?.attendance_finalized_at) {
+        setAttendanceFinalizedAt(lock.finalized_at || (evt as any)?.attendance_finalized_at || null);
+      }
 
       // Auto-sync unverified candidates to absent if event is finalized
       if (isFinal) {
@@ -501,7 +518,7 @@ export default function InvigilatorPortalPage() {
       }
     }
     loadLockStatus();
-  }, [selectedEventId, events]);
+  }, [selectedEventId]);
 
   // Real-time synchronization for attendance finalization, registrations, & check-ins
   useEffect(() => {

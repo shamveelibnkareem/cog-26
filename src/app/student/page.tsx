@@ -235,15 +235,29 @@ export default function StudentPortalPage() {
   // Accumulated points strictly from published Individual competitions (Rulebook: Group points go to Team only)
   const studentAccumulatedPoints = useMemo(() => {
     if (!activeStudent) return 0;
-    const candRegs = allEventCandidates.filter(
-      (r) =>
-        (r.candidate_id === activeStudent.id ||
-          (r.chest_number && activeStudent.chest_number && r.chest_number.trim().toLowerCase() === activeStudent.chest_number.trim().toLowerCase())) &&
-        (r.status === "PUBLISHED" || r.publication_status === "published" || (r.points_awarded || 0) > 0)
-    );
+    const eventMap = new Map(allEvents.map((e) => [e.id, e]));
+
+    const candRegs = allEventCandidates.filter((r) => {
+      const matchesStudent =
+        r.candidate_id === activeStudent.id ||
+        (r.chest_number &&
+          activeStudent.chest_number &&
+          r.chest_number.trim().toLowerCase() === activeStudent.chest_number.trim().toLowerCase());
+      if (!matchesStudent) return false;
+
+      const evt = eventMap.get(r.event_id);
+      const isCandPub =
+        (r.status || "").toLowerCase() === "published" ||
+        (r.publication_status || "").toLowerCase() === "published";
+      const isEvtPub =
+        !evt ||
+        (evt.status || "").toLowerCase() === "published" ||
+        (evt.publication_status || "").toLowerCase() === "published";
+
+      return isCandPub && isEvtPub;
+    });
 
     if (candRegs.length > 0) {
-      const eventMap = new Map(allEvents.map((e) => [e.id, e]));
       return candRegs.reduce((sum, r) => {
         const evt = eventMap.get(r.event_id);
         const isGroup =
@@ -568,6 +582,13 @@ export default function StudentPortalPage() {
                         venue: "Main Hall",
                         scheduled_time: new Date().toISOString(),
                       };
+                      const isEvtPublished =
+                        ((eventInfo as any).status || "").toLowerCase() === "published" ||
+                        ((eventInfo as any).publication_status || "").toLowerCase() === "published";
+                      const isCandPublished =
+                        (se.status || "").toLowerCase() === "published" ||
+                        (se.publication_status || "").toLowerCase() === "published";
+                      const isOfficiallyPublished = isEvtPublished && isCandPublished;
                       const prizeItem = studentPrizeBreakdown.find((p) => p.eventId === se.event_id);
 
                       return (
@@ -583,7 +604,7 @@ export default function StudentPortalPage() {
                               <MapPin className="w-3 h-3 text-zinc-600" />
                               {eventInfo.venue}
                             </span>
-                            {se.rank ? (
+                            {isOfficiallyPublished && se.rank ? (
                               <div className="flex items-center gap-2">
                                 <span className="font-bold text-[#f5f8a9]">
                                   Placed #{se.rank} ({se.avg_score || 0} pts)
