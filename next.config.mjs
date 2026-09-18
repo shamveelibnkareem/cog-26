@@ -16,6 +16,14 @@ const nextConfig = {
         source: "/leaderboard",
         destination: "/standings",
       },
+      {
+        source: "/prize",
+        destination: "/prize-team",
+      },
+      {
+        source: "/login/prize",
+        destination: "/login/prize-team",
+      },
     ];
   },
 };

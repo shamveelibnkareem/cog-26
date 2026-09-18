@@ -1059,7 +1059,7 @@ export async function fetchEvents(): Promise<CompetitionEvent[]> {
           supabase
             .from("system_settings")
             .select("setting_key, setting_value")
-            .or("setting_key.ilike.judge_status_%,setting_key.ilike.locked_judges_%,setting_key.ilike.event_schedule_%,setting_key.ilike.attendance_%"),
+            .or("setting_key.ilike.judge_status_%,setting_key.ilike.locked_judges_%,setting_key.ilike.event_schedule_%,setting_key.ilike.attendance_%,setting_key.ilike.event_announced_%"),
         ]);
 
         if (!eRes.error && eRes.data && eRes.data.length > 0) {
@@ -1120,6 +1120,7 @@ export async function fetchEvents(): Promise<CompetitionEvent[]> {
       const persistedAttendance =
         settingsMap.get(`attendance_finalized_${e.id}`) ||
         settingsMap.get(`attendance_locked_${e.id}`);
+      const persistedAnnounced = settingsMap.get(`event_announced_${e.id}`);
 
       const jStatus = {
         ...(e.judge_status && typeof e.judge_status === "object" ? e.judge_status : {}),
@@ -1183,6 +1184,11 @@ export async function fetchEvents(): Promise<CompetitionEvent[]> {
         attendance_finalized_at:
           e.attendance_finalized_at ||
           persistedAttendance?.finalized_at ||
+          null,
+        is_announced: Boolean(e.is_announced || persistedAnnounced?.is_announced),
+        announced_at:
+          e.announced_at ||
+          persistedAnnounced?.announced_at ||
           null,
       };
     });
@@ -5197,6 +5203,43 @@ export function subscribeToTeamsUpdates(onUpdate: (payload?: any) => void): () =
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "system_settings", filter: "setting_key=eq.last_published_telemetry" },
+        () => {
+          onUpdate();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      try {
+        supabase.removeChannel(channel);
+      } catch {}
+    };
+  } catch {
+    return () => {};
+  }
+}
+
+/**
+ * Subscribe to real-time updates for stage announcer console (events & announcements).
+ */
+export function subscribeToAnnounceEventsUpdates(onUpdate: (payload?: any) => void): () => void {
+  try {
+    const supabase = createClient();
+    const rand = Math.random().toString(36).substring(2, 8);
+    const channelName = `announce-events-realtime-${rand}`;
+
+    const channel = supabase
+      .channel(channelName)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "events" },
+        () => {
+          onUpdate();
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "system_settings" },
         () => {
           onUpdate();
         }

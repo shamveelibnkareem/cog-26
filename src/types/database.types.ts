@@ -151,6 +151,8 @@ export interface Database {
           max_judges: number
           status: EventStatus
           enrolled_count: number
+          is_announced?: boolean
+          announced_at?: string | null
           created_at: string
         }
         Insert: {
@@ -163,6 +165,8 @@ export interface Database {
           max_judges?: number
           status?: EventStatus
           enrolled_count?: number
+          is_announced?: boolean
+          announced_at?: string | null
           created_at?: string
         }
         Update: {
@@ -175,6 +179,8 @@ export interface Database {
           max_judges?: number
           status?: EventStatus
           enrolled_count?: number
+          is_announced?: boolean
+          announced_at?: string | null
           created_at?: string
         }
       }

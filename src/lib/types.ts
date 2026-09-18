@@ -77,6 +77,8 @@ export interface CompetitionEvent {
   start_time?: string;
   end_time?: string;
   venue_name?: string;
+  is_announced?: boolean;
+  announced_at?: string | null;
 }
 
 export interface EventCandidate {
@@ -182,35 +184,35 @@ export const MOCK_USER_CREDENTIALS: Record<string, MockUserCredential> = {
   admin: {
     role: "admin",
     roleName: "Festival Admin",
-    password: "admin123",
+    password: process.env.ADMIN_PASSWORD || "admin123",
     portalPath: "/admin",
     description: "Director controls & manual publishing",
   },
   judge: {
     role: "judge",
     roleName: "Digital Judge",
-    password: "judge123",
+    password: process.env.NEXT_PUBLIC_JUDGE_PASSWORD || "judge126",
     portalPath: "/judge",
     description: "Tablet score entry & evaluation",
   },
   invigilator: {
     role: "invigilator",
     roleName: "Venue Invigilator",
-    password: "invigilator123",
+    password: process.env.NEXT_PUBLIC_INVIGILATOR_PASSWORD || "invigilator126",
     portalPath: "/invigilator",
     description: "Desk check-in & QR pass scanner",
   },
   "prize-team": {
     role: "prize-team",
     roleName: "Prize & Ceremonies Team",
-    password: "prize123",
+    password: process.env.NEXT_PUBLIC_PRIZE_PASSWORD || "prize126",
     portalPath: "/prize-team",
     description: "Medal claims & winner logistics",
   },
   media: {
     role: "media",
     roleName: "Media Team",
-    password: "media123",
+    password: process.env.NEXT_PUBLIC_MEDIA_PASSWORD || "cog/media56",
     portalPath: "/media-console",
     description: "Event photography & festival media management",
   },
