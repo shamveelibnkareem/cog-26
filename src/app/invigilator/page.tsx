@@ -278,8 +278,9 @@ export default function InvigilatorPortalPage() {
       dedupedList.push(ec);
     }
 
-    return generateCodeLetters(dedupedList, currentEvent);
-  }, [candidateList, selectedEventId, currentEvent]);
+    // Return dedupedList directly to preserve exact database state without synthetic code override
+    return dedupedList;
+  }, [candidateList, selectedEventId]);
 
   // Immediate synchronous lock status derived from event status (COMPLETED or attendance_finalized)
   const currentEventStatus = (currentEvent?.status || "").toLowerCase();

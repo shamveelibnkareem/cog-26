@@ -51,21 +51,17 @@ export function AnnounceAuthScreen({ onSuccess }: AnnounceAuthScreenProps) {
   };
 
   return (
-    <div className="min-h-screen bg-black text-white flex flex-col items-center justify-center p-4 selection:bg-[#86f5f6] selection:text-black font-sans">
-      <div className="w-full max-w-md bg-zinc-950 border-2 border-zinc-800 hover:border-[#86f5f6]/40 transition-colors p-6 sm:p-8 rounded-3xl space-y-6 shadow-2xl relative overflow-hidden">
-        {/* Glow effect */}
-        <div className="absolute -top-24 -right-24 w-48 h-48 bg-[#86f5f6]/10 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute -bottom-24 -left-24 w-48 h-48 bg-[#f5f8a9]/10 rounded-full blur-3xl pointer-events-none" />
-
+    <div className="min-h-screen bg-black text-white flex flex-col items-center justify-center p-4 selection:bg-zinc-800 selection:text-white font-sans">
+      <div className="w-full max-w-md bg-zinc-950 border border-zinc-800 p-6 sm:p-8 rounded-2xl space-y-6 shadow-2xl relative">
         {/* Header Icon & Title */}
         <div className="space-y-3 text-center">
-          <div className="w-16 h-16 rounded-2xl bg-zinc-900 border-2 border-[#86f5f6]/40 flex items-center justify-center mx-auto text-[#86f5f6] shadow-lg shadow-[#86f5f6]/5">
-            <Mic className="w-8 h-8 animate-pulse" />
+          <div className="w-14 h-14 rounded-2xl bg-zinc-900 border border-zinc-800 flex items-center justify-center mx-auto text-white shadow-md">
+            <Mic className="w-6 h-6 text-zinc-200" />
           </div>
 
           <div className="space-y-1">
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-[#86f5f6] text-[11px] font-mono font-black tracking-widest uppercase">
-              <Volume2 className="w-3.5 h-3.5" />
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-zinc-900 border border-zinc-800 text-zinc-300 text-[11px] font-mono font-bold tracking-widest uppercase">
+              <Volume2 className="w-3.5 h-3.5 text-zinc-400" />
               <span>Stage Announcer Desk</span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white mt-2">
@@ -81,10 +77,10 @@ export function AnnounceAuthScreen({ onSuccess }: AnnounceAuthScreenProps) {
         {errorMessage && (
           <div
             role="alert"
-            className="p-3.5 bg-rose-950/40 border border-rose-600/50 rounded-2xl text-xs text-rose-300 flex items-start gap-3 animate-slide-up"
+            className="p-3.5 bg-zinc-900 border border-rose-800/80 rounded-xl text-xs text-rose-300 flex items-start gap-3 animate-slide-up font-mono"
           >
             <AlertCircle className="w-4 h-4 shrink-0 text-rose-400 mt-0.5" />
-            <span className="font-mono">{errorMessage}</span>
+            <span>{errorMessage}</span>
           </div>
         )}
 
@@ -92,10 +88,10 @@ export function AnnounceAuthScreen({ onSuccess }: AnnounceAuthScreenProps) {
         {successMessage && (
           <div
             role="status"
-            className="p-3.5 bg-emerald-950/40 border border-emerald-600/50 rounded-2xl text-xs text-emerald-300 flex items-start gap-3 animate-slide-up"
+            className="p-3.5 bg-zinc-900 border border-zinc-700 rounded-xl text-xs text-zinc-200 flex items-start gap-3 animate-slide-up font-mono"
           >
             <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400 mt-0.5" />
-            <span className="font-mono">{successMessage}</span>
+            <span>{successMessage}</span>
           </div>
         )}
 
@@ -117,7 +113,7 @@ export function AnnounceAuthScreen({ onSuccess }: AnnounceAuthScreenProps) {
                 autoComplete="current-password"
                 autoFocus
                 required
-                className="w-full bg-black border-2 border-zinc-800 text-white rounded-xl pl-10 pr-12 py-3 text-sm font-mono placeholder:text-zinc-600 focus:outline-none focus:border-[#86f5f6] transition-colors"
+                className="w-full bg-black border border-zinc-800 text-white rounded-xl pl-10 pr-12 py-3 text-sm font-mono placeholder:text-zinc-600 focus:outline-none focus:border-zinc-500 transition-colors"
               />
               <button
                 type="button"
@@ -134,7 +130,7 @@ export function AnnounceAuthScreen({ onSuccess }: AnnounceAuthScreenProps) {
           <button
             type="submit"
             disabled={isSubmitting || !password}
-            className="w-full py-3.5 px-4 rounded-xl font-black text-sm uppercase tracking-wider bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black transition-all hover:scale-[1.01] active:scale-[0.99] flex items-center justify-center gap-2 shadow-lg shadow-[#86f5f6]/10 disabled:opacity-50 disabled:pointer-events-none"
+            className="w-full py-3.5 px-4 rounded-xl font-bold text-xs uppercase tracking-wider bg-white text-black transition-all hover:bg-zinc-200 active:scale-[0.99] flex items-center justify-center gap-2 shadow-md disabled:opacity-50 disabled:pointer-events-none"
           >
             {isSubmitting ? (
               <>
@@ -152,7 +148,7 @@ export function AnnounceAuthScreen({ onSuccess }: AnnounceAuthScreenProps) {
 
         {/* Footer Navigation */}
         <div className="pt-4 border-t border-zinc-900 flex items-center justify-between text-xs font-mono text-zinc-500">
-          <Link href="/results" className="hover:text-[#86f5f6] transition-colors flex items-center gap-1">
+          <Link href="/results" className="hover:text-white transition-colors flex items-center gap-1">
             <Trophy className="w-3.5 h-3.5" />
             <span>Public Results</span>
           </Link>

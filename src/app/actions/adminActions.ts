@@ -998,17 +998,21 @@ export async function updateCheckinStatusServerAction(
     }
 
     let secretCode = assignedCodeLetter && assignedCodeLetter.trim()
-      ? assignedCodeLetter.replace(/^Code\s*/i, "").trim()
+      ? assignedCodeLetter.replace(/^Code\s*/i, "").trim().toUpperCase()
       : currentReg?.secret_code
-      ? String(currentReg.secret_code).replace(/^Code\s*/i, "").trim()
+      ? String(currentReg.secret_code).replace(/^Code\s*/i, "").trim().toUpperCase()
       : undefined;
 
     const updatePayload: Record<string, any> = {
       checkin_status: status,
       checked_in_at: status === "checked_in" ? checkinTime : null,
     };
-    if (secretCode) {
-      updatePayload.secret_code = secretCode;
+    if (status === "checked_in") {
+      if (secretCode) {
+        updatePayload.secret_code = secretCode;
+      }
+    } else {
+      updatePayload.secret_code = null;
     }
 
     let updateQuery = adminSupabase

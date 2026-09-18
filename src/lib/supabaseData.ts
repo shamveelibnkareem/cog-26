@@ -802,66 +802,17 @@ export async function fetchRegistrations(): Promise<EventCandidate[]> {
       }
     } catch {}
 
-    // Group candidates per event and assign distinct sub-group code letters
-    const regsByEvent = new Map<string, EventCandidate[]>();
-    finalRegs.forEach((reg) => {
-      if (!regsByEvent.has(reg.event_id)) {
-        regsByEvent.set(reg.event_id, []);
+    // Pending candidates must have a NULL/undefined secret code until they draw.
+    // Completely avoid synthetic code generation and background persistence updates.
+    const processedRegs: EventCandidate[] = finalRegs.map((reg) => {
+      if (reg.checkin_status !== "checked_in") {
+        return {
+          ...reg,
+          secret_code: undefined,
+        };
       }
-      regsByEvent.get(reg.event_id)!.push(reg);
+      return reg;
     });
-
-    const processedRegs: EventCandidate[] = [];
-    const seenRegIds = new Set<string>();
-    const updatesToPersist: { id: string; secret_code: string }[] = [];
-
-    regsByEvent.forEach((eventCands, evtId) => {
-      const evt = eventMap.get(evtId) || { id: evtId };
-      const withCodes = generateCodeLetters(eventCands, evt);
-      withCodes.forEach((wc) => {
-        if (wc.id) {
-          if (seenRegIds.has(wc.id)) return;
-          seenRegIds.add(wc.id);
-        }
-        processedRegs.push(wc);
-      });
-
-      // Collect candidates whose persistent DB secret_code is unassigned or was a duplicate that got resolved
-      withCodes.forEach((wc) => {
-        const original = eventCands.find((c) => c.id === wc.id);
-        // CRITICAL: NEVER overwrite an already checked-in candidate's persistent secret_code!
-        if (original?.checkin_status === "checked_in") return;
-
-        const origCode = original?.secret_code ? String(original.secret_code).replace(/^Code\s*/i, "").trim().toUpperCase() : "";
-        const isDuplicateOrig = origCode && eventCands.filter((c) => {
-          const cCode = c.secret_code ? String(c.secret_code).replace(/^Code\s*/i, "").trim().toUpperCase() : "";
-          return cCode === origCode;
-        }).length > 1;
-
-        if (wc.id && wc.secret_code && (!origCode || (isDuplicateOrig && origCode !== wc.secret_code))) {
-          updatesToPersist.push({ id: wc.id, secret_code: wc.secret_code });
-        }
-      });
-    });
-
-    // Background asynchronous persistence to event_candidates table (Option B)
-    if (updatesToPersist.length > 0 && isSupabaseConfigured()) {
-      (async () => {
-        try {
-          // Batch in small groups of 25 to avoid rate limits
-          for (let i = 0; i < updatesToPersist.length; i += 25) {
-            const batch = updatesToPersist.slice(i, i + 25);
-            await Promise.all(
-              batch.map((item) =>
-                supabase.from("event_candidates").update({ secret_code: item.secret_code }).eq("id", item.id)
-              )
-            );
-          }
-        } catch (syncErr) {
-          console.warn("[fetchRegistrations] Persistent code letter sync warning:", syncErr);
-        }
-      })();
-    }
 
     if (processedRegs.length > 0) {
       cachedRegistrations = processedRegs;
@@ -1969,16 +1920,17 @@ export async function updateCheckinStatus(
     }
 
     let secretCode = assignedCodeLetter && assignedCodeLetter.trim()
-      ? assignedCodeLetter.replace(/^Code\s*/i, "").trim()
+      ? assignedCodeLetter.replace(/^Code\s*/i, "").trim().toUpperCase()
       : currentReg?.secret_code
-      ? String(currentReg.secret_code).replace(/^Code\s*/i, "").trim()
+      ? String(currentReg.secret_code).replace(/^Code\s*/i, "").trim().toUpperCase()
       : undefined;
 
+    // Only fallback to getOrAssignSecretCode if no letter was provided from client or record
     if (status === "checked_in" && currentReg && !secretCode) {
       secretCode = await getOrAssignSecretCode(supabase, eventId, currentReg.team_name, currentReg.secret_code);
     }
     if (secretCode) {
-      secretCode = secretCode.replace(/^Code\s*/i, "").trim();
+      secretCode = secretCode.replace(/^Code\s*/i, "").trim().toUpperCase();
     }
 
     const checkinTime = new Date().toISOString();
@@ -1986,8 +1938,12 @@ export async function updateCheckinStatus(
       checkin_status: status,
       checked_in_at: status === "checked_in" ? checkinTime : null,
     };
-    if (secretCode) {
-      updatePayload.secret_code = secretCode;
+    if (status === "checked_in") {
+      if (secretCode) {
+        updatePayload.secret_code = secretCode;
+      }
+    } else {
+      updatePayload.secret_code = null;
     }
 
     let updateQuery = supabase

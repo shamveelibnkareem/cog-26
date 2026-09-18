@@ -248,21 +248,21 @@ export function AnnounceClient({ initialEvents, initialCandidates }: AnnounceCli
   }, [publishedEvents, candidates, activeTab, searchQuery]);
 
   return (
-    <div className="min-h-screen bg-black text-white selection:bg-[#86f5f6] selection:text-black font-sans flex flex-col">
+    <div className="min-h-screen bg-black text-white selection:bg-zinc-800 selection:text-white font-sans flex flex-col">
       {/* Top Stage Announcer Navigation Bar */}
-      <header className="sticky top-0 z-40 bg-zinc-950/95 backdrop-blur-md border-b-2 border-zinc-800 px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-4 shadow-xl">
+      <header className="sticky top-0 z-40 bg-black/95 backdrop-blur-md border-b border-zinc-800 px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-4 shadow-xl">
         {/* Left: Branding & Live Indicator */}
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-[#86f5f6]/10 border-2 border-[#86f5f6]/50 flex items-center justify-center text-[#86f5f6] shrink-0 shadow-lg shadow-[#86f5f6]/10">
-            <Mic className="w-5 h-5 animate-pulse" />
+          <div className="w-9 h-9 rounded-xl bg-zinc-900 border border-zinc-800 flex items-center justify-center text-white shrink-0 shadow-sm">
+            <Mic className="w-4 h-4 text-zinc-300" />
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <span className="font-extrabold text-base sm:text-lg text-white tracking-tight">
+              <span className="font-extrabold text-sm sm:text-base text-white tracking-wider uppercase font-mono">
                 STAGE ANNOUNCER CONSOLE
               </span>
-              <span className="flex items-center gap-1 text-[11px] font-mono font-bold px-2 py-0.5 rounded-md bg-emerald-950 border border-emerald-500/40 text-emerald-400 uppercase">
-                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
+              <span className="flex items-center gap-1.5 text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-zinc-900 border border-zinc-800 text-zinc-300 uppercase">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
                 Live Sync
               </span>
             </div>
@@ -286,7 +286,7 @@ export function AnnounceClient({ initialEvents, initialCandidates }: AnnounceCli
               className={cn(
                 "px-2.5 py-1 rounded-lg transition-colors",
                 textScale === "normal"
-                  ? "bg-[#86f5f6] text-black font-black"
+                  ? "bg-white text-black font-black"
                   : "text-zinc-400 hover:text-white"
               )}
             >
@@ -298,7 +298,7 @@ export function AnnounceClient({ initialEvents, initialCandidates }: AnnounceCli
               className={cn(
                 "px-2.5 py-1 rounded-lg transition-colors",
                 textScale === "large"
-                  ? "bg-[#86f5f6] text-black font-black"
+                  ? "bg-white text-black font-black"
                   : "text-zinc-400 hover:text-white"
               )}
             >
@@ -310,7 +310,7 @@ export function AnnounceClient({ initialEvents, initialCandidates }: AnnounceCli
               className={cn(
                 "px-2.5 py-1 rounded-lg transition-colors",
                 textScale === "xl"
-                  ? "bg-[#86f5f6] text-black font-black"
+                  ? "bg-white text-black font-black"
                   : "text-zinc-400 hover:text-white"
               )}
             >
@@ -330,9 +330,9 @@ export function AnnounceClient({ initialEvents, initialCandidates }: AnnounceCli
             }
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-900 border border-zinc-800 hover:border-zinc-700 text-xs font-mono font-bold text-zinc-300 transition-colors"
           >
-            <ArrowDownUp className="w-3.5 h-3.5 text-[#f5f8a9]" />
-            <span className="hidden sm:inline">Order:</span>
-            <span className="text-[#f5f8a9]">
+            <ArrowDownUp className="w-3.5 h-3.5 text-zinc-400" />
+            <span className="hidden sm:inline text-zinc-400">Order:</span>
+            <span className="text-white font-semibold">
               {readoutOrder === "desc" ? "3rd → 1st (Suspense)" : "1st → 3rd"}
             </span>
           </button>
@@ -354,9 +354,9 @@ export function AnnounceClient({ initialEvents, initialCandidates }: AnnounceCli
           <button
             onClick={handleLockScreen}
             aria-label="Lock Stage Console"
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-950/40 border border-rose-800/60 hover:bg-rose-900/60 text-rose-300 text-xs font-mono font-bold transition-colors"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-900 border border-zinc-800 hover:border-zinc-700 text-zinc-400 hover:text-white text-xs font-mono font-bold transition-colors"
           >
-            <Lock className="w-3.5 h-3.5 text-rose-400" />
+            <Lock className="w-3.5 h-3.5 text-zinc-400" />
             <span className="hidden sm:inline">Lock Screen</span>
           </button>
         </div>
@@ -365,7 +365,7 @@ export function AnnounceClient({ initialEvents, initialCandidates }: AnnounceCli
       {/* Main Console Body */}
       <main className="flex-1 max-w-7xl mx-auto w-full p-4 sm:p-6 space-y-6">
         {/* Search & Filter Controls Bar */}
-        <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between bg-zinc-950 p-4 rounded-2xl border-2 border-zinc-800 shadow-md">
+        <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between bg-zinc-950 p-3 sm:p-4 rounded-xl border border-zinc-800 shadow-sm">
           {/* Filter Tabs */}
           <div className="flex items-center gap-1 bg-black p-1 rounded-xl border border-zinc-800 shrink-0">
             <button
@@ -373,7 +373,7 @@ export function AnnounceClient({ initialEvents, initialCandidates }: AnnounceCli
               className={cn(
                 "flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-mono font-bold transition-colors",
                 activeTab === "to_announce"
-                  ? "bg-[#f5f8a9] text-black shadow"
+                  ? "bg-white text-black shadow-sm"
                   : "text-zinc-400 hover:text-white"
               )}
             >
@@ -382,8 +382,8 @@ export function AnnounceClient({ initialEvents, initialCandidates }: AnnounceCli
                 className={cn(
                   "px-1.5 py-0.5 rounded-full text-[10px]",
                   activeTab === "to_announce"
-                    ? "bg-black text-[#f5f8a9]"
-                    : "bg-zinc-800 text-zinc-300"
+                    ? "bg-black text-white font-black"
+                    : "bg-zinc-800 text-zinc-400"
                 )}
               >
                 {toAnnounceCount}
@@ -395,7 +395,7 @@ export function AnnounceClient({ initialEvents, initialCandidates }: AnnounceCli
               className={cn(
                 "flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-mono font-bold transition-colors",
                 activeTab === "all"
-                  ? "bg-[#86f5f6] text-black shadow"
+                  ? "bg-white text-black shadow-sm"
                   : "text-zinc-400 hover:text-white"
               )}
             >
@@ -404,8 +404,8 @@ export function AnnounceClient({ initialEvents, initialCandidates }: AnnounceCli
                 className={cn(
                   "px-1.5 py-0.5 rounded-full text-[10px]",
                   activeTab === "all"
-                    ? "bg-black text-[#86f5f6]"
-                    : "bg-zinc-800 text-zinc-300"
+                    ? "bg-black text-white font-black"
+                    : "bg-zinc-800 text-zinc-400"
                 )}
               >
                 {publishedEvents.length}
@@ -417,7 +417,7 @@ export function AnnounceClient({ initialEvents, initialCandidates }: AnnounceCli
               className={cn(
                 "flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-mono font-bold transition-colors",
                 activeTab === "announced"
-                  ? "bg-emerald-400 text-black shadow"
+                  ? "bg-white text-black shadow-sm"
                   : "text-zinc-400 hover:text-white"
               )}
             >
@@ -426,8 +426,8 @@ export function AnnounceClient({ initialEvents, initialCandidates }: AnnounceCli
                 className={cn(
                   "px-1.5 py-0.5 rounded-full text-[10px]",
                   activeTab === "announced"
-                    ? "bg-black text-emerald-400"
-                    : "bg-zinc-800 text-zinc-300"
+                    ? "bg-black text-white font-black"
+                    : "bg-zinc-800 text-zinc-400"
                 )}
               >
                 {announcedCount}
@@ -443,7 +443,7 @@ export function AnnounceClient({ initialEvents, initialCandidates }: AnnounceCli
               placeholder="Search competition, secret code, candidate, or team..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full bg-black border-2 border-zinc-800 rounded-xl pl-10 pr-4 py-2 text-xs sm:text-sm text-white placeholder:text-zinc-600 font-mono focus:outline-none focus:border-[#86f5f6] transition-colors"
+              className="w-full bg-black border border-zinc-800 rounded-xl pl-10 pr-4 py-2 text-xs sm:text-sm text-white placeholder:text-zinc-600 font-mono focus:outline-none focus:border-zinc-500 transition-colors"
             />
             {searchQuery && (
               <button
@@ -557,18 +557,18 @@ export function AnnounceClient({ initialEvents, initialCandidates }: AnnounceCli
               <section
                 key={event.id}
                 className={cn(
-                  "rounded-3xl border-2 transition-all p-5 sm:p-7 space-y-6 shadow-2xl relative",
+                  "rounded-2xl border transition-all p-5 sm:p-7 space-y-6 shadow-xl relative",
                   isAnnounced
-                    ? "bg-zinc-950/70 border-zinc-800/80 opacity-85"
-                    : "bg-zinc-950 border-zinc-800 hover:border-[#86f5f6]/50"
+                    ? "bg-black border-zinc-800/80 opacity-80"
+                    : "bg-black border-zinc-800 hover:border-zinc-700"
                 )}
               >
                 {/* Competition Card Header */}
-                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b-2 border-zinc-900">
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-zinc-800">
                   {/* Event Details */}
                   <div className="space-y-2">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-[11px] font-mono font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-md bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/30">
+                      <span className="text-[11px] font-mono font-bold uppercase tracking-wider px-2.5 py-1 rounded-md bg-zinc-900 text-zinc-300 border border-zinc-800">
                         {event.category || "Stage Event"}
                       </span>
                       {event.venue && (
@@ -580,11 +580,11 @@ export function AnnounceClient({ initialEvents, initialCandidates }: AnnounceCli
                         👥 {event.event_type || (isGroup ? "Group" : "Individual")}
                       </span>
                       {isAnnounced ? (
-                        <span className="text-[11px] font-mono font-bold px-2.5 py-1 rounded-md bg-emerald-950 text-emerald-300 border border-emerald-600/40 flex items-center gap-1.5">
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                        <span className="text-[11px] font-mono font-bold px-2.5 py-1 rounded-md bg-zinc-900 text-zinc-300 border border-zinc-700 flex items-center gap-1.5">
+                          <CheckCircle2 className="w-3.5 h-3.5 text-zinc-400" />
                           ANNOUNCED
                           {event.announced_at && (
-                            <span className="text-emerald-500/80">
+                            <span className="text-zinc-500">
                               (
                               {new Date(event.announced_at).toLocaleTimeString([], {
                                 hour: "2-digit",
@@ -595,8 +595,8 @@ export function AnnounceClient({ initialEvents, initialCandidates }: AnnounceCli
                           )}
                         </span>
                       ) : (
-                        <span className="text-[11px] font-mono font-bold px-2.5 py-1 rounded-md bg-amber-950/60 text-amber-300 border border-amber-500/40 flex items-center gap-1.5">
-                          <Radio className="w-3.5 h-3.5 text-amber-400 animate-pulse" />
+                        <span className="text-[11px] font-mono font-bold px-2.5 py-1 rounded-md bg-zinc-900 text-zinc-300 border border-zinc-800 flex items-center gap-1.5">
+                          <Radio className="w-3.5 h-3.5 text-zinc-400 animate-pulse" />
                           PENDING ANNOUNCEMENT
                         </span>
                       )}
@@ -620,20 +620,20 @@ export function AnnounceClient({ initialEvents, initialCandidates }: AnnounceCli
                       aria-checked={isAnnounced}
                       aria-label={`Mark ${event.name} as announced`}
                       className={cn(
-                        "w-full sm:w-auto px-5 py-3.5 rounded-2xl font-mono font-extrabold text-sm sm:text-base uppercase tracking-wider flex items-center justify-center gap-3 border-2 transition-all shadow-xl active:scale-[0.98]",
+                        "w-full sm:w-auto px-5 py-3 rounded-xl font-mono font-bold text-xs sm:text-sm uppercase tracking-wider flex items-center justify-center gap-2.5 border transition-all active:scale-[0.98]",
                         isAnnounced
-                          ? "bg-emerald-950/80 border-emerald-500 text-emerald-300 hover:bg-emerald-900"
-                          : "bg-zinc-900 border-[#f5f8a9] text-[#f5f8a9] hover:bg-[#f5f8a9] hover:text-black shadow-[#f5f8a9]/10"
+                          ? "bg-zinc-900 border-zinc-700 text-zinc-300 hover:bg-zinc-800"
+                          : "bg-zinc-900 border-zinc-600 text-white hover:bg-white hover:text-black hover:border-white"
                       )}
                     >
                       {isAnnounced ? (
                         <>
-                          <CheckCircle2 className="w-6 h-6 text-emerald-400 shrink-0" />
-                          <span>Marked Announced</span>
+                          <CheckCircle2 className="w-4 h-4 text-zinc-300 shrink-0" />
+                          <span>Announced</span>
                         </>
                       ) : (
                         <>
-                          <Circle className="w-6 h-6 text-[#f5f8a9] shrink-0" />
+                          <Circle className="w-4 h-4 text-zinc-400 shrink-0" />
                           <span>Mark as Announced</span>
                         </>
                       )}
@@ -649,15 +649,17 @@ export function AnnounceClient({ initialEvents, initialCandidates }: AnnounceCli
                         Official Podium Results ({orderedWinners.length} Winner
                         {orderedWinners.length > 1 ? "s" : ""})
                       </span>
-                      <span className="text-[#f5f8a9] font-bold">
+                      <span className="text-zinc-400 font-mono">
                         Readout Sequence:{" "}
-                        {readoutOrder === "desc"
-                          ? "3rd ➔ 2nd ➔ 1st (Stage Suspense)"
-                          : "1st ➔ 2nd ➔ 3rd"}
+                        <strong className="text-white font-semibold">
+                          {readoutOrder === "desc"
+                            ? "3rd ➔ 2nd ➔ 1st (Stage Suspense)"
+                            : "1st ➔ 2nd ➔ 3rd"}
+                        </strong>
                       </span>
                     </div>
 
-                    <div className="grid grid-cols-1 gap-4">
+                    <div className="grid grid-cols-1 gap-3">
                       {orderedWinners.map((winner) => {
                         const isFirst = winner.rank === 1;
                         const isSecond = winner.rank === 2;
@@ -671,35 +673,23 @@ export function AnnounceClient({ initialEvents, initialCandidates }: AnnounceCli
                         return (
                           <div
                             key={winner.id}
-                            className={cn(
-                              "flex flex-col md:flex-row items-start md:items-center justify-between p-4 sm:p-6 rounded-2xl border-2 transition-all gap-4 shadow-xl",
-                              isFirst
-                                ? "bg-zinc-950 border-[#f5f8a9] shadow-[#f5f8a9]/5 ring-1 ring-[#f5f8a9]/20"
-                                : isSecond
-                                ? "bg-zinc-950 border-[#86f5f6] shadow-[#86f5f6]/5 ring-1 ring-[#86f5f6]/20"
-                                : "bg-zinc-950 border-amber-600/80 ring-1 ring-amber-600/20"
-                            )}
+                            className="flex flex-col md:flex-row items-start md:items-center justify-between p-4 sm:p-5 rounded-xl border border-zinc-800 bg-zinc-950/90 hover:border-zinc-700 hover:bg-zinc-900/30 transition-all gap-4 shadow-sm"
                           >
                             {/* Left: Rank Badge + Secret Code Letter */}
                             <div className="flex items-center gap-3 sm:gap-4 shrink-0">
-                              {/* Rank Badge */}
+                              {/* Clean Monochrome Rank Badge */}
                               <div
                                 className={cn(
-                                  "font-black font-mono uppercase tracking-wider rounded-xl flex items-center gap-2 shadow-md shrink-0",
-                                  typography.rankBadge,
-                                  isFirst
-                                    ? "bg-[#f5f8a9] text-black"
-                                    : isSecond
-                                    ? "bg-[#86f5f6] text-black"
-                                    : "bg-amber-500 text-black"
+                                  "font-bold font-mono uppercase tracking-wider rounded-lg flex items-center gap-2 shrink-0 border border-zinc-700 bg-zinc-900 text-white shadow-sm",
+                                  typography.rankBadge
                                 )}
                               >
                                 {isFirst ? (
-                                  <Trophy className="w-4 h-4 shrink-0 text-black" />
+                                  <Trophy className="w-4 h-4 shrink-0 text-zinc-400" />
                                 ) : isSecond ? (
-                                  <Medal className="w-4 h-4 shrink-0 text-black" />
+                                  <Medal className="w-4 h-4 shrink-0 text-zinc-400" />
                                 ) : (
-                                  <Award className="w-4 h-4 shrink-0 text-black" />
+                                  <Award className="w-4 h-4 shrink-0 text-zinc-400" />
                                 )}
                                 <span>
                                   {isFirst
@@ -711,13 +701,13 @@ export function AnnounceClient({ initialEvents, initialCandidates }: AnnounceCli
                               </div>
 
                               {/* CANDIDATE'S SECRET CODE LETTER */}
-                              <div className="flex items-center gap-1.5 bg-black border-2 border-zinc-700 px-3 py-1.5 rounded-xl">
-                                <span className="text-[10px] sm:text-xs font-mono font-bold text-zinc-400 uppercase">
+                              <div className="flex items-center gap-1.5 bg-black border border-zinc-800 px-3 py-1.5 rounded-lg">
+                                <span className="text-[10px] sm:text-xs font-mono font-bold text-zinc-500 uppercase">
                                   CODE
                                 </span>
                                 <span
                                   className={cn(
-                                    "font-black font-mono text-[#86f5f6]",
+                                    "font-black font-mono text-white",
                                     typography.secretCode
                                   )}
                                 >
@@ -745,7 +735,7 @@ export function AnnounceClient({ initialEvents, initialCandidates }: AnnounceCli
                               <div className="flex items-center gap-2">
                                 {winner.team_color && (
                                   <span
-                                    className="w-3.5 h-3.5 rounded-full shrink-0 shadow-sm"
+                                    className="w-2.5 h-2.5 rounded-full shrink-0 shadow-sm"
                                     style={{ backgroundColor: winner.team_color }}
                                   />
                                 )}
@@ -774,7 +764,7 @@ export function AnnounceClient({ initialEvents, initialCandidates }: AnnounceCli
                               )}
                               <div
                                 className={cn(
-                                  "px-3.5 py-1.5 rounded-xl bg-black border-2 border-zinc-800 font-black text-[#86f5f6] whitespace-nowrap shadow-inner",
+                                  "px-3.5 py-1.5 rounded-lg bg-black border border-zinc-800 font-black font-mono text-white whitespace-nowrap shadow-inner",
                                   typography.pointsText
                                 )}
                               >
@@ -803,10 +793,10 @@ export function AnnounceClient({ initialEvents, initialCandidates }: AnnounceCli
                       <span>
                         Other Evaluated Participants ({otherParticipants.length})
                       </span>
-                      <span className="text-[11px] text-[#86f5f6] group-open:hidden">
+                      <span className="text-[11px] text-zinc-400 group-open:hidden">
                         View participants ▼
                       </span>
-                      <span className="text-[11px] text-[#86f5f6] hidden group-open:inline">
+                      <span className="text-[11px] text-zinc-400 hidden group-open:inline">
                         Hide ▲
                       </span>
                     </summary>
@@ -847,16 +837,16 @@ export function AnnounceClient({ initialEvents, initialCandidates }: AnnounceCli
       </main>
 
       {/* Footer */}
-      <footer className="border-t-2 border-zinc-900 bg-zinc-950 px-6 py-4 mt-12 text-center text-xs font-mono text-zinc-500 flex flex-wrap items-center justify-between gap-4">
+      <footer className="border-t border-zinc-800 bg-black px-6 py-4 mt-12 text-center text-xs font-mono text-zinc-500 flex flex-wrap items-center justify-between gap-4">
         <div>
           <span>Cognizium &apos;26 Stage Operations • Announcer Console</span>
         </div>
         <div className="flex items-center gap-4">
-          <Link href="/results" className="hover:text-[#86f5f6] transition-colors flex items-center gap-1">
+          <Link href="/results" className="hover:text-white transition-colors flex items-center gap-1">
             <ExternalLink className="w-3 h-3" />
             <span>Public Scorecards</span>
           </Link>
-          <Link href="/admin" className="hover:text-[#f5f8a9] transition-colors">
+          <Link href="/admin" className="hover:text-white transition-colors">
             Admin Console
           </Link>
         </div>
