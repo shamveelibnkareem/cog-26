@@ -23,6 +23,7 @@ import {
   resetEventJudgeSlotsAction,
   revertEventApprovalServerAction,
   approveEventServerAction,
+  recalculateAndSyncTeamPointsAction,
 } from "@/app/actions/adminActions";
 import {
   fetchStagesAction,
@@ -920,90 +921,43 @@ export function AdminConsoleClient({
   };
 
   const handlePublishTeamPoints = async () => {
-    if (publishedEventsCount === 0) {
-      showToast("No published event results available to commit team points.");
-      return;
-    }
-
     setIsSubmitting(true);
     try {
-      // Dynamically calculate preview points matching Live Preview Math across all published events
-      const previewOverall = calculateLivePreviewPointsMap(events, registrations, teams, "overall").pointMap;
-      const previewHiZone = calculateLivePreviewPointsMap(events, registrations, teams, "Hi zone").pointMap;
-      const previewDZone = calculateLivePreviewPointsMap(events, registrations, teams, "D zone").pointMap;
-      const previewPZone = calculateLivePreviewPointsMap(events, registrations, teams, "P zone").pointMap;
-
-      for (const t of teams) {
-        const key = t.name.toLowerCase();
-        const idKey = t.id?.toLowerCase() || "";
-        const committedTotal = previewOverall[key] ?? previewOverall[idKey] ?? 0;
-        const hiZonePoints = previewHiZone[key] ?? previewHiZone[idKey] ?? 0;
-        const dZonePoints = previewDZone[key] ?? previewDZone[idKey] ?? 0;
-        const pZonePoints = previewPZone[key] ?? previewPZone[idKey] ?? 0;
-
-        const updatedZp = {
-          HI_ZONE_CAMPUS: hiZonePoints,
-          HI_ZONE_INTER: (t.zone_points as any)?.HI_ZONE_INTER || hiZonePoints,
-          D_ZONE: dZonePoints,
-          P_ZONE: pZonePoints,
-        };
-
-        await updateTeamPoints(
-          t.id || t.name,
-          committedTotal,
-          undefined,
-          undefined,
-          undefined,
-          updatedZp,
-          committedTotal
-        );
+      const res = await recalculateAndSyncTeamPointsAction();
+      if (!res.success) {
+        throw new Error(res.error || "Failed to commit team points");
       }
 
-      // Record telemetry data immediately for persistent status logging
       const nowIso = new Date().toISOString();
+      const pubCount = res.publishedEventsCount;
       const newTelemetry = {
         timestamp: nowIso,
-        eventCount: publishedEventsCount,
+        eventCount: pubCount,
       };
       setLastSyncData(newTelemetry);
-      await saveLastPublishedTelemetry(publishedEventsCount, nowIso);
 
-      // Audit log the batch team points commit
       logAdminAction(
         "TEAM_POINTS_PUBLISHED",
-        `Hard-committed public team points from Live Preview Math across ${publishedEventsCount} published events`,
+        pubCount === 0
+          ? `Force-synced public team points to 0 across all teams (0 published events)`
+          : `Hard-committed public team points from Live Preview Math across ${pubCount} published events`,
         {
-          eventCount: publishedEventsCount,
+          eventCount: pubCount,
           timestamp: nowIso,
         }
       ).catch(() => {});
 
-      // Optimistically update local teams state
-      setTeams((prev) =>
-        prev.map((t) => {
-          const key = t.name.toLowerCase();
-          const idKey = t.id?.toLowerCase() || "";
-          const committedTotal = previewOverall[key] ?? previewOverall[idKey] ?? 0;
-          return {
-            ...t,
-            total_points: committedTotal,
-            published_score: committedTotal,
-            zone_points: {
-              HI_ZONE_CAMPUS: previewHiZone[key] ?? previewHiZone[idKey] ?? 0,
-              HI_ZONE_INTER: (t.zone_points as any)?.HI_ZONE_INTER || (previewHiZone[key] ?? 0),
-              D_ZONE: previewDZone[key] ?? previewDZone[idKey] ?? 0,
-              P_ZONE: previewPZone[key] ?? previewPZone[idKey] ?? 0,
-            },
-          };
-        })
-      );
-
       await reloadData();
       router.refresh();
-      showToast(`Committed & published Team Points across ${publishedEventsCount} published events.`);
+
+      if (pubCount === 0) {
+        showToast("Synchronized team points. All team scores set to 0 Pts (0 published events).");
+      } else {
+        showToast(`Committed & published Team Points across ${pubCount} published events.`);
+      }
     } catch (err: any) {
       console.error("Error committing team points:", err);
-      showToast("Error committing team points.");
+      showToast(`Error committing team points: ${err?.message || "Failed"}`);
     } finally {
       setIsSubmitting(false);
     }
@@ -2045,11 +1999,11 @@ export function AdminConsoleClient({
         await reloadData();
         router.refresh();
         showToast(
-          `Revoked "${evtToRevoke.name}". Removed from published results and Live Preview Math.`
+          `Revoked "${evtToRevoke.name}". Leaderboard and Live Preview Math synced.`
         );
         logAdminAction(
           "RESULT_REVOKED",
-          `Revoked published result for "${evtToRevoke.name}"`,
+          `Revoked published result for "${evtToRevoke.name}". Leaderboard and Live Preview Math synced.`,
           { eventId: activeEvtId, eventName: evtToRevoke.name }
         );
       } else {

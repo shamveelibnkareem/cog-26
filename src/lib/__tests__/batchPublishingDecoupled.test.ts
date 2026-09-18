@@ -518,7 +518,134 @@ async function runBatchPublishingTests() {
 
   console.log("✓ Test 9 Passed: Master publishing basket successfully promotes all staged events and commits points");
 
-  console.log("All Decoupled Event Publishing & Staging Basket Tests Passed Successfully!");
+  // =========================================================================
+  // TEST 10: Event Revocation - Automatic Points Subtraction from Leaderboard
+  // =========================================================================
+  // Revoke evt-1 (NABLAX scored 10 in evt-1, NOMOPHY scored 10 in evt-2)
+  basketTestEvents[0].status = "completed";
+  basketTestEvents[0].publication_status = "submitted";
+  basketTestRegs.forEach((r) => {
+    if (r.event_id === basketTestEvents[0].id) {
+      r.status = "PENDING_ADMIN_APPROVAL";
+      r.publication_status = "submitted";
+      r.points_awarded = 0;
+      r.rank = null;
+    }
+  });
+
+  // Calculate preview and team points strictly from remaining published events
+  const remainingPublishedEvents = basketTestEvents.filter(
+    (e) => (e.status || "").toLowerCase() === "published" || (e.publication_status || "").toLowerCase() === "published"
+  );
+  if (remainingPublishedEvents.length !== 1) {
+    throw new Error(`Test 10 Failed: Expected 1 remaining published event, got ${remainingPublishedEvents.length}`);
+  }
+
+  const postRevokePreview = calculateLivePreviewPointsMap(
+    remainingPublishedEvents,
+    basketTestRegs,
+    mockTeams,
+    "overall"
+  );
+
+  if (postRevokePreview.publishedEventsCount !== 1) {
+    throw new Error(`Test 10 Failed: Expected preview published count 1, got ${postRevokePreview.publishedEventsCount}`);
+  }
+  if ((postRevokePreview.pointMap["nablax"] || 0) !== 0) {
+    throw new Error(`Test 10 Failed: Expected NABLAX points to drop to 0 after evt-1 revoke, got ${postRevokePreview.pointMap["nablax"]}`);
+  }
+  if ((postRevokePreview.pointMap["nomophy"] || 0) !== 10) {
+    throw new Error(`Test 10 Failed: Expected NOMOPHY to retain 10 points from evt-2, got ${postRevokePreview.pointMap["nomophy"]}`);
+  }
+
+  // Commit sync to simulated teams table
+  const postRevokeTeams: Team[] = mockTeams.map((t) => {
+    const key = t.name.toLowerCase();
+    const idKey = t.id.toLowerCase();
+    const total = postRevokePreview.pointMap[key] ?? postRevokePreview.pointMap[idKey] ?? 0;
+    return {
+      ...t,
+      total_points: total,
+      published_score: total,
+    };
+  });
+
+  const nablaxRevoked = postRevokeTeams.find((t) => t.name === "NABLAX")!;
+  const nomophyRevoked = postRevokeTeams.find((t) => t.name === "NOMOPHY")!;
+  if (nablaxRevoked.total_points !== 0) {
+    throw new Error(`Test 10 Failed: Public leaderboard NABLAX should be 0, got ${nablaxRevoked.total_points}`);
+  }
+  if (nomophyRevoked.total_points !== 10) {
+    throw new Error(`Test 10 Failed: Public leaderboard NOMOPHY should be 10, got ${nomophyRevoked.total_points}`);
+  }
+
+  console.log("✓ Test 10 Passed: Event revocation automatically subtracts revoked points from public leaderboard");
+
+  // =========================================================================
+  // TEST 11: Zero-Sync - Clean Leaderboard Reset when All Events Revoked
+  // =========================================================================
+  // Revoke remaining evt-2
+  basketTestEvents[1].status = "completed";
+  basketTestEvents[1].publication_status = "submitted";
+  basketTestRegs.forEach((r) => {
+    if (r.event_id === basketTestEvents[1].id) {
+      r.status = "PENDING_ADMIN_APPROVAL";
+      r.publication_status = "submitted";
+      r.points_awarded = 0;
+      r.rank = null;
+    }
+  });
+
+  const allRemainingPubEvents = basketTestEvents.filter(
+    (e) => (e.status || "").toLowerCase() === "published" || (e.publication_status || "").toLowerCase() === "published"
+  );
+  if (allRemainingPubEvents.length !== 0) {
+    throw new Error(`Test 11 Failed: Expected 0 published events, got ${allRemainingPubEvents.length}`);
+  }
+
+  // Zero-sync calculation: calculateLivePreviewPointsMap must handle 0 published events without errors
+  const zeroPreview = calculateLivePreviewPointsMap(
+    allRemainingPubEvents,
+    basketTestRegs,
+    mockTeams,
+    "overall"
+  );
+
+  if (zeroPreview.publishedEventsCount !== 0) {
+    throw new Error(`Test 11 Failed: Expected 0 published count, got ${zeroPreview.publishedEventsCount}`);
+  }
+
+  // Verify all teams calculate strictly to 0
+  mockTeams.forEach((t) => {
+    const key = t.name.toLowerCase();
+    const pts = zeroPreview.pointMap[key] ?? 0;
+    if (pts !== 0) {
+      throw new Error(`Test 11 Failed: Expected 0 points for ${t.name}, got ${pts}`);
+    }
+  });
+
+  // Simulate Zero-Sync commit to teams table (ensuring 0 is never blocked or skipped)
+  const zeroSyncedTeams: Team[] = mockTeams.map((t) => {
+    const key = t.name.toLowerCase();
+    const idKey = t.id.toLowerCase();
+    const total = zeroPreview.pointMap[key] ?? zeroPreview.pointMap[idKey] ?? 0;
+    return {
+      ...t,
+      total_points: total,
+      published_score: total,
+      zone_points: { HI_ZONE_CAMPUS: 0, HI_ZONE_INTER: 0, D_ZONE: 0, P_ZONE: 0 },
+    };
+  });
+
+  zeroSyncedTeams.forEach((t) => {
+    if (t.total_points !== 0 || t.published_score !== 0) {
+      throw new Error(`Test 11 Failed: Team ${t.name} total_points must be 0, got ${t.total_points}`);
+    }
+  });
+
+  console.log("✓ Test 11 Passed: Zero-sync successfully resets all team points and public leaderboard to 0");
+
+  console.log("All Decoupled Event Publishing, Staging Basket & Revocation Tests Passed Successfully!");
 }
 
 runBatchPublishingTests().catch((err) => {

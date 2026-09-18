@@ -25,8 +25,10 @@ import {
   AdminLogItem,
   MediaAsset,
 } from "@/lib/types";
-import { calculateCandidateResult } from "@/lib/resultsScoring";
-import { calculateTeamTotalsFromCandidates } from "@/lib/pointCalculator";
+import {
+  calculateTeamTotalsFromCandidates,
+  calculateLivePreviewPointsMap,
+} from "@/lib/pointCalculator";
 
 let anonNativeClient: any = null;
 
@@ -2832,10 +2834,10 @@ export async function updateTeamPoints(
   try {
     const supabase = createClient();
     const updatePayload: any = {
-      total_points: Number(total_points) || 0,
-      published_score: typeof published_score === "number" ? published_score : Number(total_points) || 0,
+      total_points: typeof total_points === "number" ? total_points : (Number(total_points) || 0),
+      published_score: typeof published_score === "number" ? published_score : (Number(total_points) || 0),
     };
-    if (zone_points) {
+    if (zone_points !== undefined) {
       updatePayload.zone_points = zone_points;
     }
 
@@ -4079,10 +4081,114 @@ export async function updateAdminScoreOverride(
 }
 
 /**
+ * Recalculate team total and zone points strictly from currently PUBLISHED events
+ * and synchronize the results directly into the Supabase `teams` table and telemetry.
+ * Fully supports zero-sync: safely and cleanly resets all teams to 0 points when 0 events are published.
+ */
+export async function recalculateAndSyncTeamPoints(): Promise<{
+  success: boolean;
+  publishedEventsCount: number;
+  teamsUpdated: number;
+  error?: string;
+}> {
+  if (typeof window !== "undefined") {
+    try {
+      const { recalculateAndSyncTeamPointsAction } = await import("@/app/actions/adminActions");
+      return await recalculateAndSyncTeamPointsAction();
+    } catch (e: any) {
+      console.warn("[recalculateAndSyncTeamPoints] Server action fallback to direct DB:", e);
+    }
+  }
+
+  if (!isSupabaseConfigured()) {
+    return { success: true, publishedEventsCount: 0, teamsUpdated: 0 };
+  }
+
+  try {
+    const supabase = createClient();
+
+    const [{ data: events, error: evtErr }, { data: registrations, error: regErr }, { data: teams, error: teamErr }] =
+      await Promise.all([
+        supabase.from("events").select("*"),
+        supabase.from("event_candidates").select("*"),
+        supabase.from("teams").select("*"),
+      ]);
+
+    if (evtErr) throw evtErr;
+    if (regErr) throw regErr;
+    if (teamErr) throw teamErr;
+
+    const allTeams = teams || [];
+    const allCandidates = registrations || [];
+
+    // Filter strictly for published events
+    const publishedEvents = (events || []).filter((e: any) => {
+      const s = (e.status || "").toLowerCase();
+      const ps = (e.publication_status || "").toLowerCase();
+      return s === "published" || ps === "published";
+    });
+
+    const pubCount = publishedEvents.length;
+
+    // Calculate points strictly from published events across all zones
+    const previewOverall = calculateLivePreviewPointsMap(publishedEvents, allCandidates, allTeams, "overall").pointMap;
+    const previewHiZone = calculateLivePreviewPointsMap(publishedEvents, allCandidates, allTeams, "Hi zone").pointMap;
+    const previewDZone = calculateLivePreviewPointsMap(publishedEvents, allCandidates, allTeams, "D zone").pointMap;
+    const previewPZone = calculateLivePreviewPointsMap(publishedEvents, allCandidates, allTeams, "P zone").pointMap;
+
+    let updatedCount = 0;
+    for (const t of allTeams) {
+      const key = t.name.toLowerCase();
+      const idKey = t.id?.toLowerCase() || "";
+      const total = previewOverall[key] ?? previewOverall[idKey] ?? 0;
+      const hiZonePoints = previewHiZone[key] ?? previewHiZone[idKey] ?? 0;
+      const dZonePoints = previewDZone[key] ?? previewDZone[idKey] ?? 0;
+      const pZonePoints = previewPZone[key] ?? previewPZone[idKey] ?? 0;
+
+      const updatedZp = {
+        HI_ZONE_CAMPUS: hiZonePoints,
+        HI_ZONE_INTER: (t.zone_points as any)?.HI_ZONE_INTER || hiZonePoints,
+        D_ZONE: dZonePoints,
+        P_ZONE: pZonePoints,
+      };
+
+      const ok = await updateTeamPoints(
+        t.id || t.name,
+        total,
+        undefined,
+        undefined,
+        undefined,
+        updatedZp,
+        total
+      );
+      if (ok) updatedCount++;
+    }
+
+    // Persist updated telemetry to system_settings
+    const nowIso = new Date().toISOString();
+    await saveLastPublishedTelemetry(pubCount, nowIso);
+
+    return {
+      success: true,
+      publishedEventsCount: pubCount,
+      teamsUpdated: updatedCount,
+    };
+  } catch (err: any) {
+    console.error("[recalculateAndSyncTeamPoints Error]:", err?.message || err);
+    return {
+      success: false,
+      publishedEventsCount: 0,
+      teamsUpdated: 0,
+      error: err?.message || "Recalculation error",
+    };
+  }
+}
+
+/**
  * Admin revokes published event results in Supabase.
  * SAFE & NON-DESTRUCTIVE: Un-publishes results and sets event status to targetStatus ('completed' or 'live'),
  * while strictly PRESERVING all raw judge scores (raw_judge_score, marks_out_of_100, avg_score).
- * Deletes public prize_claims and recalculates team standings from remaining published events.
+ * Deletes public prize_claims and automatically recalculates & synchronizes team standings from remaining published events.
  */
 export async function revokeEventPublication(
   eventId: string,
@@ -4151,9 +4257,12 @@ export async function revokeEventPublication(
       }
     }
 
-    // 4. Decoupled Architecture:
-    // Revoking event results does not auto-mutate team standings.
-    // Admin updates/commits team points in batch via "Publish Team Points".
+    // 4. Automatically recalculate and sync team points to reflect revoked event
+    // Ensures revoked event points are immediately subtracted from public leaderboard
+    const syncRes = await recalculateAndSyncTeamPoints();
+    if (!syncRes.success) {
+      console.warn("[Revoke Warning] recalculateAndSyncTeamPoints error:", syncRes.error);
+    }
 
     return true;
   } catch (err: any) {

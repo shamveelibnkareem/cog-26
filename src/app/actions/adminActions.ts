@@ -169,6 +169,9 @@ export async function revokeResultsServerAction(
       revalidatePath("/admin/zone-desk");
       revalidatePath("/results");
       revalidatePath("/standings");
+      revalidatePath("/leaderboard");
+      revalidatePath("/teams");
+      revalidatePath("/");
       revalidatePath("/judge");
       revalidatePath(`/judge/${eventId}`);
     } catch {}
@@ -536,6 +539,51 @@ export async function saveLastPublishedTelemetryAction(
   } catch (err: any) {
     console.error("[Server Action Exception] Error saving last published telemetry:", err);
     return { success: false, error: err?.message || "Unexpected server error" };
+  }
+}
+
+/**
+ * Server Action: Recalculate team points dynamically from currently published events
+ * and sync them directly to the Supabase teams table and system_settings telemetry.
+ * Completely handles zero-sync: safely resets all teams to 0 points when 0 events are published.
+ */
+export async function recalculateAndSyncTeamPointsAction(): Promise<{
+  success: boolean;
+  publishedEventsCount: number;
+  teamsUpdated: number;
+  error?: string;
+}> {
+  try {
+    const { recalculateAndSyncTeamPoints } = await import("@/lib/supabaseData");
+    const result = await recalculateAndSyncTeamPoints();
+    if (!result.success) {
+      return {
+        success: false,
+        publishedEventsCount: 0,
+        teamsUpdated: 0,
+        error: result.error || "Failed to recalculate and sync team points",
+      };
+    }
+
+    try {
+      revalidatePath("/admin");
+      revalidatePath("/admin/zone-desk");
+      revalidatePath("/results");
+      revalidatePath("/standings");
+      revalidatePath("/leaderboard");
+      revalidatePath("/teams");
+      revalidatePath("/");
+    } catch {}
+
+    return result;
+  } catch (err: any) {
+    console.error("[Server Action Error] Recalculate and sync team points failed:", err);
+    return {
+      success: false,
+      publishedEventsCount: 0,
+      teamsUpdated: 0,
+      error: err?.message || "Unexpected server error",
+    };
   }
 }
 
