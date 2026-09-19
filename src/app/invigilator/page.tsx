@@ -348,65 +348,91 @@ export default function InvigilatorPortalPage() {
       ? Math.max(1, Number(currentEvent.group_size))
       : 2;
 
-    // Sort chronologically by created_at so earlier registration batches come first
-    const sortedEnrolled = [...enrolledForEvent].sort((a, b) => {
-      const tA = (a as any).created_at ? new Date((a as any).created_at).getTime() : 0;
-      const tB = (b as any).created_at ? new Date((b as any).created_at).getTime() : 0;
-      if (tA !== tB) return tA - tB;
-      return (a.chest_number || a.id || "").localeCompare(b.chest_number || b.id || "");
-    });
-
-    const teamMemberCounters: Record<string, number> = {};
-
-    const groupsMap = sortedEnrolled.reduce((acc, ec) => {
+    // Group candidates by team first
+    const teamMap = new Map<string, typeof enrolledForEvent>();
+    enrolledForEvent.forEach((ec) => {
       const cand = allCandidates.find((c) => c.id === ec.candidate_id);
       const team = (cand?.team_name || ec.team_name || "Independent").trim();
+      if (!teamMap.has(team)) {
+        teamMap.set(team, []);
+      }
+      teamMap.get(team)!.push(ec);
+    });
 
-      const currentCount = teamMemberCounters[team] || 0;
-      const subGroupIndex = Math.floor(currentCount / groupSize) + 1;
-      teamMemberCounters[team] = currentCount + 1;
+    const allGroups: {
+      key: string;
+      teamName: string;
+      subGroupIndex: number;
+      teamColor?: string;
+      members: {
+        registration: (typeof enrolledForEvent)[0];
+        candidate: (typeof allCandidates)[0] | undefined;
+        name: string;
+        chestNumber: string;
+        isCheckedIn: boolean;
+        isAbsent: boolean;
+        secretCode?: string;
+        checkedInAt?: string;
+      }[];
+    }[] = [];
 
-      const createdBy = (ec as any).created_by || (cand as any)?.created_by;
-      const compositeKey = createdBy
-        ? `${team}_${createdBy}_group_${subGroupIndex}`
-        : `${team}_group_${subGroupIndex}`;
+    teamMap.forEach((teamCandidates, team) => {
+      // Sort candidates chronologically by created_at in ascending order (earlier registrations first)
+      const sortedTeamCands = [...teamCandidates].sort((a, b) => {
+        const candA = allCandidates.find((c) => c.id === a.candidate_id);
+        const candB = allCandidates.find((c) => c.id === b.candidate_id);
+        const tA = (a as any).created_at ? new Date((a as any).created_at).getTime() : (candA as any)?.created_at ? new Date((candA as any).created_at).getTime() : 0;
+        const tB = (b as any).created_at ? new Date((b as any).created_at).getTime() : (candB as any)?.created_at ? new Date((candB as any).created_at).getTime() : 0;
+        if (tA !== tB) return tA - tB;
+        return (a.chest_number || a.id || "").localeCompare(b.chest_number || b.id || "");
+      });
 
-      if (!acc[compositeKey]) {
-        acc[compositeKey] = {
+      // Chunk sorted team candidates by groupSize
+      for (let i = 0; i < sortedTeamCands.length; i += groupSize) {
+        const subGroupIndex = Math.floor(i / groupSize) + 1;
+        const chunk = sortedTeamCands.slice(i, i + groupSize);
+        const compositeKey = `${team}_group_${subGroupIndex}`;
+
+        const firstCand = allCandidates.find((c) => c.id === chunk[0]?.candidate_id);
+        const teamColor = firstCand?.team_color || chunk[0]?.team_color;
+
+        const members = chunk.map((ec) => {
+          const cand = allCandidates.find((c) => c.id === ec.candidate_id);
+          const isCheckedIn = ec.checkin_status === "checked_in";
+          const isAbsent =
+            ec.checkin_status === "absent" ||
+            ec.status === "ABSENT" ||
+            (isRosterEffectivelyFinalized && !isCheckedIn);
+
+          return {
+            registration: ec,
+            candidate: cand,
+            name: cand?.name || ec.candidate_name || "Unknown",
+            chestNumber: cand?.chest_number || ec.chest_number || "N/A",
+            isCheckedIn,
+            isAbsent,
+            secretCode: ec.secret_code,
+            checkedInAt: ec.checked_in_at,
+          };
+        });
+
+        allGroups.push({
           key: compositeKey,
           teamName: team,
           subGroupIndex,
-          teamColor: cand?.team_color,
-          members: [],
-        };
+          teamColor,
+          members,
+        });
       }
-
-      const isCheckedIn = ec.checkin_status === "checked_in";
-      const isAbsent =
-        ec.checkin_status === "absent" ||
-        ec.status === "ABSENT" ||
-        (isRosterEffectivelyFinalized && !isCheckedIn);
-
-      acc[compositeKey].members.push({
-        registration: ec,
-        candidate: cand,
-        name: cand?.name || ec.candidate_name || "Unknown",
-        chestNumber: cand?.chest_number || ec.chest_number || "N/A",
-        isCheckedIn,
-        isAbsent,
-        secretCode: ec.secret_code,
-        checkedInAt: ec.checked_in_at,
-      });
-      return acc;
-    }, {} as Record<string, { key: string; teamName: string; subGroupIndex: number; teamColor?: string; members: any[] }>);
+    });
 
     // Count how many sub-groups each team fields in this competition
     const teamGroupCounts: Record<string, number> = {};
-    Object.values(groupsMap).forEach((grp) => {
+    allGroups.forEach((grp) => {
       teamGroupCounts[grp.teamName] = (teamGroupCounts[grp.teamName] || 0) + 1;
     });
 
-    return Object.values(groupsMap).map((grp) => {
+    return allGroups.map((grp) => {
       const checkedInMember = grp.members.find((m) => m.isCheckedIn && m.secretCode);
       const isCheckedIn = grp.members.some((m) => m.isCheckedIn);
       const allAbsent = grp.members.length > 0 && grp.members.every((m) => m.isAbsent);

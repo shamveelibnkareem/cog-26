@@ -751,6 +751,7 @@ export async function fetchRegistrations(): Promise<EventCandidate[]> {
         mark_judge_2: j2,
         mark_judge_3: j3,
         final_mark: finalMark,
+        created_at: item.created_at || undefined,
       };
 
       const chest = (reg.chest_number || "").trim().toUpperCase();
