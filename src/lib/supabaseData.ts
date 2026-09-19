@@ -24,6 +24,7 @@ import {
   ZonePoints,
   AdminLogItem,
   MediaAsset,
+  getTeamThemeColor,
 } from "@/lib/types";
 import {
   calculateTeamTotalsFromCandidates,
@@ -100,9 +101,9 @@ export function toUUID(id?: string): string {
 
 // Initial fallback seeds used solely for initial Supabase Postgres table seeding
 const INITIAL_SEED_TEAMS: Team[] = [
-  { id: "team-nablax", name: "NABLAX", code: "NBL", houseCode: "NBL", passcode: "nablax@245", team_index: 1, color_hex: "#3B82F6", logo_symbol: "NBL", zone: "HI_ZONE", participating_zones: ["HI_ZONE_CAMPUS", "D_ZONE", "P_ZONE"], zone_points: { HI_ZONE_CAMPUS: 0, HI_ZONE_INTER: 0, D_ZONE: 0, P_ZONE: 0 }, total_points: 0, gold_count: 0, silver_count: 0, bronze_count: 0 },
-  { id: "team-matrix", name: "MATRIX", code: "MTX", houseCode: "MTX", passcode: "matrix@134", team_index: 2, color_hex: "#10B981", logo_symbol: "MTX", zone: "HI_ZONE", participating_zones: ["HI_ZONE_CAMPUS", "D_ZONE", "P_ZONE"], zone_points: { HI_ZONE_CAMPUS: 0, HI_ZONE_INTER: 0, D_ZONE: 0, P_ZONE: 0 }, total_points: 0, gold_count: 0, silver_count: 0, bronze_count: 0 },
-  { id: "team-scalarx", name: "SCALARX", code: "SCL", houseCode: "SCL", passcode: "scalarx@173", team_index: 3, color_hex: "#EF4444", logo_symbol: "SCL", zone: "HI_ZONE", participating_zones: ["HI_ZONE_CAMPUS", "D_ZONE", "P_ZONE"], zone_points: { HI_ZONE_CAMPUS: 0, HI_ZONE_INTER: 0, D_ZONE: 0, P_ZONE: 0 }, total_points: 0, gold_count: 0, silver_count: 0, bronze_count: 0 },
+  { id: "team-nablax", name: "NABLAX", code: "NBL", houseCode: "NBL", passcode: "nablax@245", team_index: 1, color_hex: "#004900", logo_symbol: "NBL", zone: "HI_ZONE", participating_zones: ["HI_ZONE_CAMPUS", "D_ZONE", "P_ZONE"], zone_points: { HI_ZONE_CAMPUS: 0, HI_ZONE_INTER: 0, D_ZONE: 0, P_ZONE: 0 }, total_points: 0, gold_count: 0, silver_count: 0, bronze_count: 0 },
+  { id: "team-matrix", name: "MATRIX", code: "MTX", houseCode: "MTX", passcode: "matrix@134", team_index: 2, color_hex: "#630031", logo_symbol: "MTX", zone: "HI_ZONE", participating_zones: ["HI_ZONE_CAMPUS", "D_ZONE", "P_ZONE"], zone_points: { HI_ZONE_CAMPUS: 0, HI_ZONE_INTER: 0, D_ZONE: 0, P_ZONE: 0 }, total_points: 0, gold_count: 0, silver_count: 0, bronze_count: 0 },
+  { id: "team-scalarx", name: "SCALARX", code: "SCL", houseCode: "SCL", passcode: "scalarx@173", team_index: 3, color_hex: "#330055", logo_symbol: "SCL", zone: "HI_ZONE", participating_zones: ["HI_ZONE_CAMPUS", "D_ZONE", "P_ZONE"], zone_points: { HI_ZONE_CAMPUS: 0, HI_ZONE_INTER: 0, D_ZONE: 0, P_ZONE: 0 }, total_points: 0, gold_count: 0, silver_count: 0, bronze_count: 0 },
   { id: "team-deciphy", name: "DECIPHY", code: "DEC", houseCode: "DEC", passcode: "deciphy@156", team_index: 4, color_hex: "#EC4899", logo_symbol: "DEC", zone: "HI_ZONE", participating_zones: ["HI_ZONE_INTER"], zone_points: { HI_ZONE_CAMPUS: 0, HI_ZONE_INTER: 0, D_ZONE: 0, P_ZONE: 0 }, total_points: 0, gold_count: 0, silver_count: 0, bronze_count: 0 },
   { id: "team-axiophy", name: "AXIOPHY", code: "AXI", houseCode: "AXI", passcode: "axiophy@194", team_index: 5, color_hex: "#F59E0B", logo_symbol: "AXI", zone: "HI_ZONE", participating_zones: ["HI_ZONE_INTER"], zone_points: { HI_ZONE_CAMPUS: 0, HI_ZONE_INTER: 0, D_ZONE: 0, P_ZONE: 0 }, total_points: 0, gold_count: 0, silver_count: 0, bronze_count: 0 },
   { id: "team-radiphy", name: "RADIPHY", code: "RAD", houseCode: "RAD", passcode: "radiphy@209", team_index: 6, color_hex: "#06B6D4", logo_symbol: "RAD", zone: "HI_ZONE", participating_zones: ["HI_ZONE_INTER"], zone_points: { HI_ZONE_CAMPUS: 0, HI_ZONE_INTER: 0, D_ZONE: 0, P_ZONE: 0 }, total_points: 0, gold_count: 0, silver_count: 0, bronze_count: 0 },
@@ -158,9 +159,9 @@ const INITIAL_SEED_EVENTS: CompetitionEvent[] = [
 ];
 
 const INITIAL_SEED_REGISTRATIONS: EventCandidate[] = [
-  { id: "ec-101", event_id: "evt-01", candidate_id: "cand-1", candidate_name: "Student 1", chest_number: "COG4011", team_name: "NABLAX", team_color: "#3B82F6", checkin_status: "checked_in", points_awarded: 0, section: "Hizone" },
-  { id: "ec-102", event_id: "evt-01", candidate_id: "cand-41", candidate_name: "Student 41", chest_number: "COG4021", team_name: "MATRIX", team_color: "#10B981", checkin_status: "checked_in", points_awarded: 0, section: "Hizone" },
-  { id: "ec-103", event_id: "evt-01", candidate_id: "cand-81", candidate_name: "Student 81", chest_number: "COG4031", team_name: "SCALARX", team_color: "#EF4444", checkin_status: "checked_in", points_awarded: 0, section: "Hizone" },
+  { id: "ec-101", event_id: "evt-01", candidate_id: "cand-1", candidate_name: "Student 1", chest_number: "COG4011", team_name: "NABLAX", team_color: "#004900", checkin_status: "checked_in", points_awarded: 0, section: "Hizone" },
+  { id: "ec-102", event_id: "evt-01", candidate_id: "cand-41", candidate_name: "Student 41", chest_number: "COG4021", team_name: "MATRIX", team_color: "#630031", checkin_status: "checked_in", points_awarded: 0, section: "Hizone" },
+  { id: "ec-103", event_id: "evt-01", candidate_id: "cand-81", candidate_name: "Student 81", chest_number: "COG4031", team_name: "SCALARX", team_color: "#330055", checkin_status: "checked_in", points_awarded: 0, section: "Hizone" },
   { id: "ec-104", event_id: "evt-02", candidate_id: "cand-121", candidate_name: "Student 121", chest_number: "COG4041", team_name: "DECIPHY", team_color: "#EC4899", checkin_status: "checked_in", points_awarded: 0, section: "Hizone" },
   { id: "ec-105", event_id: "evt-03", candidate_id: "cand-296", candidate_name: "Student 296", chest_number: "COG5011", team_name: "NOMOPHY", team_color: "#34D399", checkin_status: "pending", points_awarded: 0, section: "Dzone" }
 ];
@@ -367,6 +368,13 @@ export function generateCodeLetters<T extends Partial<EventCandidate>>(
         codeMap.get(cleanCode)!.push(cand);
       } else {
         unassignedCands.push(cand);
+      }
+    });
+
+    // Fill incomplete coded groups from unassigned team candidates up to groupSize
+    codeMap.forEach((cands) => {
+      while (cands.length < groupSize && unassignedCands.length > 0) {
+        cands.push(unassignedCands.shift()!);
       }
     });
 
@@ -906,6 +914,59 @@ export async function fetchPublishedRegistrations(): Promise<EventCandidate[]> {
 }
 
 /**
+ * Fetch all enrolled events for a specific candidate from Supabase `event_candidates` table,
+ * explicitly retrieving both Individual and Group event registrations linked by candidate_id, chest_number, or row id.
+ */
+export async function fetchCandidateEnrolledEvents(
+  candidateId: string,
+  chestNumber?: string
+): Promise<EventCandidate[]> {
+  const cleanChest = (chestNumber || "").trim();
+  const cleanId = (candidateId || "").trim();
+
+  if (isSupabaseConfigured()) {
+    try {
+      const supabase = createClient();
+      let query = supabase.from("event_candidates").select("*");
+
+      if (cleanId && cleanChest) {
+        query = query.or(`candidate_id.eq.${cleanId},chest_number.eq.${cleanChest},id.eq.${cleanId},candidate_id.eq.${cleanChest}`);
+      } else if (cleanId) {
+        query = query.or(`candidate_id.eq.${cleanId},chest_number.eq.${cleanId},id.eq.${cleanId}`);
+      } else if (cleanChest) {
+        query = query.or(`chest_number.eq.${cleanChest},candidate_id.eq.${cleanChest}`);
+      }
+
+      const { data, error } = await query.order("created_at", { ascending: false });
+      if (!error && data && data.length > 0) {
+        return data as EventCandidate[];
+      }
+      if (error) {
+        console.warn("[fetchCandidateEnrolledEvents] Query error:", error.message);
+      }
+    } catch (err) {
+      console.warn("[fetchCandidateEnrolledEvents] Error fetching candidate events:", err);
+    }
+  }
+
+  // Fallback to in-memory filter across registrations
+  const allRegs = await fetchRegistrations();
+  const lowerChest = cleanChest.toLowerCase();
+  const lowerId = cleanId.toLowerCase();
+
+  return allRegs.filter((ec) => {
+    const ecCandId = (ec.candidate_id || "").trim().toLowerCase();
+    const ecChest = (ec.chest_number || "").trim().toLowerCase();
+    const ecRowId = (ec.id || "").trim().toLowerCase();
+
+    return (
+      (lowerId && (ecCandId === lowerId || ecRowId === lowerId || ecChest === lowerId)) ||
+      (lowerChest && (ecChest === lowerChest || ecCandId === lowerChest))
+    );
+  });
+}
+
+/**
  * Fetch events that are strictly PUBLISHED for public view.
  * Excludes LIVE, PENDING, and COMPLETED (unapproved) events from public payloads.
  */
@@ -1004,7 +1065,7 @@ export async function fetchTeams(): Promise<Team[]> {
         houseCode: t.house_code || t.code || "",
         passcode: t.passcode || "",
         team_index: Number(t.team_index) || 1,
-        color_hex: t.color_hex || "#3B82F6",
+        color_hex: t.color_hex || getTeamThemeColor(t.name),
         logo_symbol: t.logo_symbol || t.code || "TEAM",
         zone: t.zone || "",
         participating_zones: pZones,
@@ -1225,7 +1286,7 @@ export async function fetchCandidates(): Promise<Candidate[]> {
           name: c.name,
           team_id: c.team_id || `team-${(c.team_name || "").toLowerCase()}`,
           team_name: c.team_name || "House",
-          team_color: c.team_color || "#3B82F6",
+          team_color: c.team_color || getTeamThemeColor(c.team_name),
           class_grade: c.class_grade || undefined,
           qr_hash: c.qr_hash || `qr_hash_${c.id}`,
           total_points: c.total_points || 0,
@@ -1315,7 +1376,7 @@ export async function insertCandidate(cand: {
     name: formattedName,
     team_id: `team-${cand.team_name.toLowerCase()}`,
     team_name: cand.team_name,
-    team_color: cand.team_color || "#3B82F6",
+    team_color: cand.team_color || getTeamThemeColor(cand.team_name),
     class_grade: cand.class_grade || undefined,
     qr_hash: `qr_hash_${generatedId}`,
     total_points: 0,
@@ -1330,7 +1391,7 @@ export async function insertCandidate(cand: {
         name: formattedName,
         chest_no: cand.chest_number,
         team_name: cand.team_name,
-        team_color: cand.team_color || "#3B82F6",
+        team_color: cand.team_color || getTeamThemeColor(cand.team_name),
         class_grade: cand.class_grade || null,
         zone: cand.section || "Hizone",
         place: formattedPlace || null,
@@ -1595,7 +1656,7 @@ export async function fetchPrizeClaims(): Promise<PrizeClaim[]> {
       candidate_name: item.candidate_name || "Candidate",
       chest_number: item.chest_number || "",
       team_name: item.team_name || "Team",
-      team_color: item.team_color || "#3B82F6",
+      team_color: item.team_color || getTeamThemeColor(item.team_name),
       total_points: Number(item.total_points) || 0,
       prize_tier: item.prize_tier || "Bronze Medalist (15+ Pts)",
       status: (item.status as "Pending" | "Achieved" | "Claimed") || "Pending",
@@ -1652,7 +1713,7 @@ export async function insertPrizeClaim(claim: Partial<PrizeClaim>): Promise<bool
       candidate_name: claim.candidate_name || "Candidate",
       chest_number: claim.chest_number || "",
       team_name: claim.team_name || "Team",
-      team_color: claim.team_color || "#3B82F6",
+      team_color: claim.team_color || getTeamThemeColor(claim.team_name),
       total_points: Number(claim.total_points) || 0,
       prize_tier: claim.prize_tier || "Bronze Medalist (15+ Pts)",
       status: claim.status || "Pending",
@@ -1786,7 +1847,7 @@ export async function insertRegistration(reg: EventCandidate): Promise<{ success
       candidate_id: generatedCandId,
       candidate_name: reg.candidate_name,
       team_name: reg.team_name,
-      team_color: reg.team_color || "#3B82F6",
+      team_color: reg.team_color || getTeamThemeColor(reg.team_name),
       checkin_status: reg.checkin_status || "pending",
       checked_in_at: reg.checked_in_at || null,
       rank: reg.rank || null,
@@ -2633,7 +2694,7 @@ export async function verifyAndCheckinCandidate(
         name: candidateData.name || candidateData.candidate_name,
         chest_number: candidateData.chest_number || "COG4011",
         team_name: candidateData.team_name || "House",
-        team_color: candidateData.team_color || "#3B82F6",
+        team_color: candidateData.team_color || getTeamThemeColor(candidateData.team_name),
         qr_hash: candidateData.qr_hash || cleanHash,
       };
 
@@ -3121,7 +3182,7 @@ export function subscribeToCandidates(
           name: c.name,
           team_id: c.team_id || `team-${(c.team_name || "").toLowerCase()}`,
           team_name: c.team_name || "House",
-          team_color: c.team_color || "#3B82F6",
+          team_color: c.team_color || getTeamThemeColor(c.team_name),
           class_grade: c.class_grade || undefined,
           qr_hash: c.qr_hash || `qr_hash_${c.id}`,
           total_points: c.total_points || 0,
@@ -3152,7 +3213,7 @@ export function subscribeToCandidates(
           name: c.name,
           team_id: c.team_id || `team-${(c.team_name || "").toLowerCase()}`,
           team_name: c.team_name || "House",
-          team_color: c.team_color || "#3B82F6",
+          team_color: c.team_color || getTeamThemeColor(c.team_name),
           class_grade: c.class_grade || undefined,
           qr_hash: c.qr_hash || `qr_hash_${c.id}`,
           total_points: c.total_points || 0,

@@ -5,7 +5,7 @@ import { Html5Qrcode } from "html5-qrcode";
 import { IsolatedOfficialHeader } from "@/components/layout/IsolatedOfficialHeader";
 import { DarkToast } from "@/components/ui/DarkToast";
 import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
-import { CompetitionEvent, EventCandidate, Candidate } from "@/lib/types";
+import { CompetitionEvent, EventCandidate, Candidate, getTeamThemeColor } from "@/lib/types";
 import {
   fetchEvents,
   fetchRegistrations,
@@ -762,7 +762,7 @@ export default function QrCheckinPage() {
                           </h4>
                           <span
                             className="px-2 py-0.5 rounded text-[10px] font-bold text-white shadow-sm"
-                            style={{ backgroundColor: cand?.team_color || ec.team_color || "#3B82F6" }}
+                            style={{ backgroundColor: cand?.team_color || ec.team_color || getTeamThemeColor(cand?.team_name || ec.team_name) }}
                           >
                             {cand?.team_name || ec.team_name}
                           </span>

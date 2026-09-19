@@ -592,21 +592,6 @@ export default function Home() {
                           {team.total_points} <span className="text-xs font-sans text-zinc-400">pts</span>
                         </span>
                       </div>
-                      <div className="flex gap-2 text-xs font-bold font-mono">
-                        <span
-                          className="px-2.5 py-1 rounded-lg border"
-                          style={{
-                            backgroundColor: `${accentColor}12`,
-                            color: accentColor,
-                            borderColor: `${accentColor}35`,
-                          }}
-                        >
-                          {team.gold_count} Gold
-                        </span>
-                        <span className="px-2.5 py-1 bg-zinc-900 text-zinc-300 rounded-lg border border-zinc-800">
-                          {team.silver_count} Silver
-                        </span>
-                      </div>
                     </div>
 
                     <p className="text-xs text-zinc-400 font-light leading-relaxed">

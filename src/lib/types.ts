@@ -10,6 +10,24 @@ export interface ZonePoints {
   P_ZONE: number;
 }
 
+export const TEAM_THEME_COLORS: Record<string, string> = {
+  SCALARX: "#330055",
+  NABLAX: "#004900",
+  MATRIX: "#630031",
+  NOMOPHY: "#34D399",
+  LOGIPHY: "#FBBF24",
+  METRIPHY: "#A78BFA",
+  DECIPHY: "#EC4899",
+  AXIOPHY: "#F59E0B",
+  RADIPHY: "#06B6D4",
+};
+
+export function getTeamThemeColor(teamName?: string | null, fallback: string = "#86f5f6"): string {
+  if (!teamName) return fallback;
+  const upper = teamName.trim().toUpperCase();
+  return TEAM_THEME_COLORS[upper] || fallback;
+}
+
 export interface Team {
   id: string;
   name: string;

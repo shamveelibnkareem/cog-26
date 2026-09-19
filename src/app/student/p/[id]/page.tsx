@@ -8,11 +8,13 @@ import {
   Candidate,
   CompetitionEvent,
   EventCandidate,
+  getTeamThemeColor,
 } from "@/lib/types";
 import {
   fetchCandidates,
   fetchEvents,
   fetchRegistrations,
+  fetchCandidateEnrolledEvents,
 } from "@/lib/supabaseData";
 import {
   User,
@@ -39,6 +41,17 @@ import { formatCandidateNameWithPlace } from "@/lib/utils";
 import { QRCodeSVG } from "qrcode.react";
 import { calculateCandidatePrizes } from "@/lib/prizeLogic";
 import { calculateEventCandidatesResults } from "@/lib/pointCalculator";
+
+function formatRankPlacement(rank: number | string) {
+  const r = Number(rank);
+  if (r === 1) return "Placed 1st Prize";
+  if (r === 2) return "Placed 2nd Prize";
+  if (r === 3) return "Placed 3rd Prize";
+  const s = ["th", "st", "nd", "rd"];
+  const v = r % 100;
+  const suffix = s[(v - 20) % 10] || s[v] || s[0] || "th";
+  return `Placed ${r}${suffix}`;
+}
 
 interface PublicProfileProps {
   params: Promise<{ id: string }>;
@@ -78,6 +91,16 @@ export default function PublicCandidateProfilePage({ params }: PublicProfileProp
 
         if (found) {
           setCandidate(found);
+          try {
+            const directRegs = await fetchCandidateEnrolledEvents(found.id, found.chest_number);
+            if (directRegs && directRegs.length > 0) {
+              const existingIds = new Set(eCands.map((r) => r.id));
+              const extra = directRegs.filter((r) => !existingIds.has(r.id));
+              setAllEventCandidates([...eCands, ...extra]);
+            }
+          } catch (err) {
+            console.warn("Direct candidate enrolled events fetch error:", err);
+          }
         } else {
           setCandidate(null);
         }
@@ -93,29 +116,39 @@ export default function PublicCandidateProfilePage({ params }: PublicProfileProp
     }
   }, [candidateIdentifier]);
 
-  // Enrolled events for this candidate
+  // Enrolled events for this candidate (explicitly including both Individual and Group events)
   const candidateEvents = useMemo(() => {
     if (!candidate) return [];
-    return allEventCandidates.filter(
-      (ec) =>
-        ec.candidate_id === candidate.id ||
-        (ec.chest_number &&
-          candidate.chest_number &&
-          ec.chest_number.trim().toLowerCase() === candidate.chest_number.trim().toLowerCase())
-    );
+    const lowerId = (candidate.id || "").trim().toLowerCase();
+    const lowerChest = (candidate.chest_number || "").trim().toLowerCase();
+
+    return allEventCandidates.filter((ec) => {
+      const ecCandId = (ec.candidate_id || "").trim().toLowerCase();
+      const ecChest = (ec.chest_number || "").trim().toLowerCase();
+      const ecRowId = (ec.id || "").trim().toLowerCase();
+
+      return (
+        (lowerId && (ecCandId === lowerId || ecRowId === lowerId || ecChest === lowerId)) ||
+        (lowerChest && (ecChest === lowerChest || ecCandId === lowerChest))
+      );
+    });
   }, [candidate, allEventCandidates]);
 
   // Accumulated points strictly from published Individual competitions
   const candidateAccumulatedPoints = useMemo(() => {
     if (!candidate) return 0;
     const eventMap = new Map(allEvents.map((e) => [e.id, e]));
+    const lowerId = (candidate.id || "").trim().toLowerCase();
+    const lowerChest = (candidate.chest_number || "").trim().toLowerCase();
 
     const candRegs = allEventCandidates.filter((r) => {
+      const ecCandId = (r.candidate_id || "").trim().toLowerCase();
+      const ecChest = (r.chest_number || "").trim().toLowerCase();
+      const ecRowId = (r.id || "").trim().toLowerCase();
+
       const matchesStudent =
-        r.candidate_id === candidate.id ||
-        (r.chest_number &&
-          candidate.chest_number &&
-          r.chest_number.trim().toLowerCase() === candidate.chest_number.trim().toLowerCase());
+        (lowerId && (ecCandId === lowerId || ecRowId === lowerId || ecChest === lowerId)) ||
+        (lowerChest && (ecChest === lowerChest || ecCandId === lowerChest));
       if (!matchesStudent) return false;
 
       const evt = eventMap.get(r.event_id);
@@ -302,7 +335,7 @@ export default function PublicCandidateProfilePage({ params }: PublicProfileProp
                 <div className="flex flex-wrap items-center justify-center gap-2 pt-0.5 font-mono">
                   <span
                     className="px-3 py-1 rounded-xl text-xs font-bold text-white shadow-sm"
-                    style={{ backgroundColor: candidate.team_color || "#3b82f6" }}
+                    style={{ backgroundColor: candidate.team_color || getTeamThemeColor(candidate.team_name) }}
                   >
                     {candidate.team_name}
                   </span>
@@ -492,36 +525,69 @@ export default function PublicCandidateProfilePage({ params }: PublicProfileProp
                   venue: "Main Hall",
                   scheduled_time: new Date().toISOString(),
                 };
+                const isGroup =
+                  (eventInfo as any).event_type === "Group" ||
+                  Boolean((eventInfo as any).is_group_event) ||
+                  ((eventInfo as any).group_size && (eventInfo as any).group_size > 1);
+
                 const isEvtPublished =
                   ((eventInfo as any).status || "").toLowerCase() === "published" ||
                   ((eventInfo as any).publication_status || "").toLowerCase() === "published";
                 const isCandPublished =
                   (se.status || "").toLowerCase() === "published" ||
                   (se.publication_status || "").toLowerCase() === "published";
-                const isOfficiallyPublished = isEvtPublished && isCandPublished;
+                const isOfficiallyPublished = isEvtPublished || isCandPublished;
                 const prizeItem = candidatePrizeBreakdown.find((p) => p.eventId === se.event_id);
 
-                // Calculate earned rulebook points (position + grade points, not raw judge marks)
+                // Team performance lookup for Group / Individual events
+                let effectiveRank = se.rank;
+                let effectiveGrade = se.grade;
                 let earnedPoints = Number(se.points_awarded) || Number(se.total_calculated_points) || 0;
-                if (!earnedPoints && se.rank) {
+                if (!earnedPoints && effectiveRank) {
                   earnedPoints = Number(se.position_points) || 0;
                 }
-                if (!earnedPoints && se.rank) {
+
+                // If Group event, inherit team's standing if missing on this specific row
+                if (isGroup) {
+                  const teamRegs = allEventCandidates.filter(
+                    (c) =>
+                      c.event_id === se.event_id &&
+                      (c.team_name || "").trim().toLowerCase() === (se.team_name || candidate?.team_name || "").trim().toLowerCase()
+                  );
+                  if (!effectiveRank) {
+                    const withRank = teamRegs.find((r) => r.rank);
+                    if (withRank) effectiveRank = withRank.rank;
+                  }
+                  if (!effectiveGrade) {
+                    const withGrade = teamRegs.find((r) => r.grade);
+                    if (withGrade) effectiveGrade = withGrade.grade;
+                  }
+                  if (!earnedPoints && effectiveRank) {
+                    const withPoints = teamRegs.find((r) => Number(r.points_awarded) > 0);
+                    if (withPoints) earnedPoints = Number(withPoints.points_awarded);
+                  }
+                }
+
+                // Fallback: dynamic calculation if results are officially published but points/rank not populated
+                if ((!effectiveRank || !earnedPoints) && isOfficiallyPublished) {
                   const eventCands = allEventCandidates.filter((c) => c.event_id === se.event_id);
                   if (eventCands.length > 0) {
                     const results = calculateEventCandidatesResults(
                       eventCands,
-                      (eventInfo as any).participant_count || 1,
-                      (eventInfo as any).event_type === "Group" || Boolean((eventInfo as any).is_group_event)
+                      (eventInfo as any).participant_count || (isGroup ? 4 : 1),
+                      isGroup
                     );
                     const candResult = results.find(
                       (r) =>
                         r.id === se.id ||
                         r.candidate_id === se.candidate_id ||
+                        (isGroup && (r.team_name || "").trim().toLowerCase() === (se.team_name || candidate?.team_name || "").trim().toLowerCase()) ||
                         (r.chest_number && (se.chest_number || "").trim() && r.chest_number.trim().toLowerCase() === se.chest_number.trim().toLowerCase())
                     );
                     if (candResult) {
-                      earnedPoints = candResult.totalPoints || candResult.positionPoints || 0;
+                      if (!effectiveRank && candResult.rank) effectiveRank = candResult.rank;
+                      if (!effectiveGrade && candResult.grade) effectiveGrade = candResult.grade;
+                      if (!earnedPoints) earnedPoints = candResult.totalPoints || candResult.positionPoints || 0;
                     }
                   }
                 }
@@ -532,15 +598,18 @@ export default function PublicCandidateProfilePage({ params }: PublicProfileProp
                     className="p-4 bg-black rounded-2xl border border-zinc-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3 font-mono text-xs hover:border-zinc-700 transition-colors"
                   >
                     <div className="space-y-1">
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
                         <h4 className="font-bold text-white text-sm font-sans">{eventInfo.name}</h4>
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded border bg-zinc-800/60 text-zinc-300 border-zinc-700/60">
+                          {isGroup ? "Group" : "Individual"}
+                        </span>
                         {se.checkin_status === "absent" ? (
                           <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-rose-500/10 text-rose-400 border border-rose-500/30">
                             ABSENT
                           </span>
-                        ) : isEvtPublished ? (
+                        ) : isOfficiallyPublished ? (
                           <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
-                            Completed
+                            Result Published
                           </span>
                         ) : (
                           <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/30">
@@ -562,13 +631,20 @@ export default function PublicCandidateProfilePage({ params }: PublicProfileProp
                       </div>
                     </div>
 
-                    {isOfficiallyPublished && se.rank && (
-                      <div className="flex items-center gap-2 self-start sm:self-auto">
-                        <span className="font-bold text-[#f5f8a9] bg-[#f5f8a9]/10 border border-[#f5f8a9]/30 px-2 py-1 rounded-lg">
-                          #{se.rank}{earnedPoints > 0 ? ` (+${earnedPoints} Pts)` : ""}
+                    {isOfficiallyPublished && (effectiveRank || effectiveGrade) && (
+                      <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+                        <span className="font-bold text-[#f5f8a9] bg-[#f5f8a9]/10 border border-[#f5f8a9]/30 px-2.5 py-1 rounded-lg text-xs">
+                          {[
+                            effectiveGrade ? `Grade ${effectiveGrade}` : null,
+                            effectiveRank
+                              ? `${formatRankPlacement(effectiveRank)}${earnedPoints > 0 ? (isGroup ? ` (+${earnedPoints} Team Pts)` : ` (+${earnedPoints} Pts)`) : ""}`
+                              : null,
+                          ]
+                            .filter(Boolean)
+                            .join(" • ")}
                         </span>
                         {prizeItem && (
-                          <span className="px-2 py-1 rounded-lg bg-amber-400/15 text-amber-300 border border-amber-400/30 font-bold">
+                          <span className="px-2 py-1 rounded-lg bg-amber-400/15 text-amber-300 border border-amber-400/30 font-bold text-xs">
                             ₹ {prizeItem.prizeAmount}
                           </span>
                         )}

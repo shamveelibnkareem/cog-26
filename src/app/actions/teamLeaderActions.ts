@@ -4,7 +4,7 @@ import { createServerClient } from "@supabase/ssr";
 import { createClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
-import { EventCandidate } from "@/lib/types";
+import { EventCandidate, getTeamThemeColor } from "@/lib/types";
 import { getOrAssignSecretCode } from "@/lib/supabaseData";
 
 export interface EnrollCandidatePayload {
@@ -142,7 +142,7 @@ export async function enrollCandidateServerAction(
           candidate_name: payload.candidate_name,
           chest_number: payload.chest_number || existingRows[0].chest_number || "COG4011",
           team_name: payload.team_name,
-          team_color: payload.team_color || "#3B82F6",
+          team_color: payload.team_color || getTeamThemeColor(payload.team_name),
           checkin_status: "pending",
           points_awarded: 0,
           section: (payload.section || "Hizone") as any,
@@ -157,7 +157,7 @@ export async function enrollCandidateServerAction(
       candidate_id: payload.candidate_id,
       candidate_name: payload.candidate_name,
       team_name: payload.team_name,
-      team_color: payload.team_color || "#3B82F6",
+      team_color: payload.team_color || getTeamThemeColor(payload.team_name),
       checkin_status: "pending",
       checked_in_at: null,
       rank: null,
