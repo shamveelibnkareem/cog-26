@@ -12,12 +12,12 @@ import {
   fetchCandidates,
   fetchEvents,
   fetchRegistrations,
+  updateCandidate,
 } from "@/lib/supabaseData";
 import {
   User,
   QrCode,
   Calendar,
-  Printer,
   LogOut,
   Lock,
   KeyRound,
@@ -27,7 +27,19 @@ import {
   MapPin,
   Clock,
   X,
+  Edit3,
+  Share2,
+  ExternalLink,
+  Globe,
+  Instagram,
+  Linkedin,
+  Github,
+  Twitter,
+  Copy,
+  Check,
+  Sparkles,
 } from "lucide-react";
+import Link from "next/link";
 import { formatCandidateNameWithPlace, extractChestNumberFromQr } from "@/lib/utils";
 import { Html5Qrcode } from "html5-qrcode";
 import { QRCodeSVG } from "qrcode.react";
@@ -53,6 +65,21 @@ export default function StudentPortalPage() {
 
   // Dashboard state
   const [activeStudent, setActiveStudent] = useState<Candidate | null>(null);
+
+  // Edit Profile Modal & Socials State
+  const [isEditModalOpen, setIsEditModalOpen] = useState<boolean>(false);
+  const [editBio, setEditBio] = useState<string>("");
+  const [editInstagram, setEditInstagram] = useState<string>("");
+  const [editLinkedin, setEditLinkedin] = useState<string>("");
+  const [editPortfolio, setEditPortfolio] = useState<string>("");
+  const [editGithub, setEditGithub] = useState<string>("");
+  const [editTwitter, setEditTwitter] = useState<string>("");
+  const [isSavingProfile, setIsSavingProfile] = useState<boolean>(false);
+  const [editModalError, setEditModalError] = useState<string>("");
+
+  // Toast message state
+  const [toastMessage, setToastMessage] = useState<string>("");
+  const [isCopied, setIsCopied] = useState<boolean>(false);
 
   // Read authentication state & fetch Supabase data on mount
   useEffect(() => {
@@ -202,6 +229,133 @@ export default function StudentPortalPage() {
     setLoginError("");
   };
 
+  const openEditModal = () => {
+    if (!activeStudent) return;
+    setEditBio(activeStudent.bio || "");
+    setEditInstagram(activeStudent.instagram_url || "");
+    setEditLinkedin(activeStudent.linkedin_url || "");
+    setEditPortfolio(activeStudent.portfolio_url || "");
+    setEditGithub(activeStudent.github_url || "");
+    setEditTwitter(activeStudent.twitter_url || "");
+    setEditModalError("");
+    setIsEditModalOpen(true);
+  };
+
+  const normalizeUrl = (raw: string, platform?: "instagram" | "twitter" | "github" | "linkedin") => {
+    let val = raw.trim();
+    if (!val) return "";
+    if (val.startsWith("http://") || val.startsWith("https://")) return val;
+    if (val.startsWith("@")) val = val.substring(1);
+    if (platform === "instagram" && !val.includes("/")) return `https://instagram.com/${val}`;
+    if (platform === "twitter" && !val.includes("/")) return `https://x.com/${val}`;
+    if (platform === "github" && !val.includes("/")) return `https://github.com/${val}`;
+    if (platform === "linkedin" && !val.includes("/")) return `https://linkedin.com/in/${val}`;
+    return `https://${val}`;
+  };
+
+  const handleSaveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeStudent) return;
+    setIsSavingProfile(true);
+    setEditModalError("");
+
+    try {
+      const normInstagram = normalizeUrl(editInstagram, "instagram");
+      const normTwitter = normalizeUrl(editTwitter, "twitter");
+      const normGithub = normalizeUrl(editGithub, "github");
+      const normLinkedin = normalizeUrl(editLinkedin, "linkedin");
+      const normPortfolio = normalizeUrl(editPortfolio);
+
+      const updates = {
+        bio: editBio.trim(),
+        instagram_url: normInstagram,
+        linkedin_url: normLinkedin,
+        portfolio_url: normPortfolio,
+        github_url: normGithub,
+        twitter_url: normTwitter,
+      };
+
+      const success = await updateCandidate(activeStudent.id, activeStudent.chest_number, updates);
+      if (!success) {
+        setEditModalError("Failed to save profile changes. Please try again.");
+        setIsSavingProfile(false);
+        return;
+      }
+
+      const updatedCandidate: Candidate = {
+        ...activeStudent,
+        bio: updates.bio || undefined,
+        instagram_url: updates.instagram_url || undefined,
+        linkedin_url: updates.linkedin_url || undefined,
+        portfolio_url: updates.portfolio_url || undefined,
+        github_url: updates.github_url || undefined,
+        twitter_url: updates.twitter_url || undefined,
+      };
+
+      setActiveStudent(updatedCandidate);
+      setAllCandidates((prev) =>
+        prev.map((c) => (c.id === updatedCandidate.id ? updatedCandidate : c))
+      );
+
+      const savedSession = sessionStorage.getItem("student_auth_session");
+      if (savedSession) {
+        try {
+          const parsed = JSON.parse(savedSession);
+          sessionStorage.setItem(
+            "student_auth_session",
+            JSON.stringify({ ...parsed, ...updatedCandidate })
+          );
+        } catch (_) {}
+      }
+
+      setIsEditModalOpen(false);
+      setToastMessage("Profile updated successfully!");
+      setTimeout(() => setToastMessage(""), 3500);
+    } catch (err: any) {
+      setEditModalError(err?.message || "An unexpected error occurred while saving.");
+    } finally {
+      setIsSavingProfile(false);
+    }
+  };
+
+  const handleShareProfile = async () => {
+    if (!activeStudent) return;
+    const publicUrl = typeof window !== "undefined"
+      ? `${window.location.origin}/student/p/${activeStudent.chest_number || activeStudent.id}`
+      : `/student/p/${activeStudent.chest_number || activeStudent.id}`;
+
+    const shareData = {
+      title: `${activeStudent.name} | COGNIZIUM 2026 Profile`,
+      text: `Check out ${activeStudent.name}'s official COGNIZIUM 2026 candidate profile and digital gate pass!`,
+      url: publicUrl,
+    };
+
+    if (typeof navigator !== "undefined" && navigator.share) {
+      try {
+        await navigator.share(shareData);
+        return;
+      } catch (err: any) {
+        if (err.name === "AbortError") return;
+      }
+    }
+
+    try {
+      if (typeof navigator !== "undefined" && navigator.clipboard) {
+        await navigator.clipboard.writeText(publicUrl);
+        setIsCopied(true);
+        setToastMessage("Public profile link copied to clipboard!");
+        setTimeout(() => {
+          setIsCopied(false);
+          setToastMessage("");
+        }, 3500);
+        return;
+      }
+    } catch (_) {}
+
+    setToastMessage(`Profile link: ${publicUrl}`);
+    setTimeout(() => setToastMessage(""), 5000);
+  };
+
   const studentEvents = useMemo(() => {
     if (!activeStudent) return [];
     return allEventCandidates.filter((ec) => ec.candidate_id === activeStudent.id);
@@ -316,7 +470,7 @@ export default function StudentPortalPage() {
                     id="chest-no-input"
                     type="text"
                     required
-                    placeholder="Enter chest no (e.g. COG4011)"
+                    placeholder="ENTER CHEST NO"
                     value={inputRegNo}
                     onChange={(e) => setInputRegNo(e.target.value)}
                     className="w-full min-h-[48px] bg-black border border-zinc-800 focus:border-[#86f5f6]/60 focus:ring-1 focus:ring-[#86f5f6]/40 text-white text-sm rounded-xl pl-10 pr-28 py-3 focus:outline-none transition-colors font-mono uppercase"
@@ -365,23 +519,42 @@ export default function StudentPortalPage() {
               </h1>
             </div>
 
-            <div className="flex items-center gap-3 relative z-10 w-full sm:w-auto justify-end">
+            <div className="flex flex-wrap items-center gap-2.5 relative z-10 w-full sm:w-auto justify-end">
               <button
-                onClick={() => window.print()}
-                className="min-h-[42px] px-4 py-2 bg-zinc-900 hover:bg-zinc-800 text-zinc-200 border border-zinc-700 font-bold text-xs rounded-xl transition-all flex items-center justify-center gap-2 active:scale-95 font-mono"
-                title="Print Digital Gate Pass"
+                onClick={openEditModal}
+                className="min-h-[42px] px-3.5 py-2 bg-zinc-900 hover:bg-zinc-800 text-zinc-200 border border-zinc-700/80 font-bold text-xs rounded-xl transition-all flex items-center justify-center gap-2 active:scale-95 font-mono shadow-sm"
+                title="Edit public profile and social links"
               >
-                <Printer className="w-4 h-4 text-[#86f5f6]" />
-                <span>Print Pass</span>
+                <Edit3 className="w-3.5 h-3.5 text-[#86f5f6]" />
+                <span>Edit Profile</span>
               </button>
 
               <button
+                onClick={handleShareProfile}
+                className="min-h-[42px] px-3.5 py-2 bg-[#86f5f6]/10 hover:bg-[#86f5f6]/20 text-[#86f5f6] border border-[#86f5f6]/30 font-bold text-xs rounded-xl transition-all flex items-center justify-center gap-2 active:scale-95 font-mono shadow-sm"
+                title="Share your public candidate profile"
+              >
+                {isCopied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Share2 className="w-3.5 h-3.5" />}
+                <span>{isCopied ? "Link Copied!" : "Share Profile"}</span>
+              </button>
+
+              <Link
+                href={`/student/p/${activeStudent.chest_number || activeStudent.id}`}
+                target="_blank"
+                className="min-h-[42px] px-3.5 py-2 bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-white border border-zinc-800 font-bold text-xs rounded-xl transition-all flex items-center justify-center gap-1.5 active:scale-95 font-mono"
+                title="View public profile page"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                <span className="hidden md:inline">Public View</span>
+              </Link>
+
+              <button
                 onClick={handleSignOut}
-                className="min-h-[42px] px-4 py-2 bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 font-bold text-xs rounded-xl transition-all flex items-center justify-center gap-2 active:scale-95 font-mono"
+                className="min-h-[42px] px-3.5 py-2 bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 font-bold text-xs rounded-xl transition-all flex items-center justify-center gap-2 active:scale-95 font-mono"
                 title="Sign out"
               >
                 <LogOut className="w-4 h-4" />
-                <span>Sign Out</span>
+                <span className="hidden sm:inline">Sign Out</span>
               </button>
             </div>
           </div>
@@ -395,12 +568,12 @@ export default function StudentPortalPage() {
                   {activeStudent.name.charAt(0)}
                 </div>
 
-                <div className="space-y-2">
+                <div className="space-y-3 w-full">
                   <h2 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
                     {formatCandidateNameWithPlace(activeStudent.name, activeStudent.place)}
                   </h2>
 
-                  <div className="flex flex-wrap items-center justify-center gap-2 pt-1 font-mono">
+                  <div className="flex flex-wrap items-center justify-center gap-2 pt-0.5 font-mono">
                     <span
                       className="px-3 py-1 rounded-xl text-xs font-bold text-white shadow-sm"
                       style={{ backgroundColor: activeStudent.team_color || "#3b82f6" }}
@@ -414,6 +587,89 @@ export default function StudentPortalPage() {
                       {activeStudent.chest_number}
                     </span>
                   </div>
+
+                  {/* Bio statement */}
+                  {activeStudent.bio ? (
+                    <div className="pt-1.5 px-2">
+                      <p className="text-xs sm:text-sm text-zinc-300 italic bg-black/40 border border-zinc-800/80 rounded-2xl px-4 py-2.5 max-w-md mx-auto font-sans leading-relaxed">
+                        &ldquo;{activeStudent.bio}&rdquo;
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="pt-1">
+                      <button
+                        onClick={openEditModal}
+                        className="inline-flex items-center gap-1.5 text-xs text-zinc-500 hover:text-[#86f5f6] transition-colors font-mono py-1 px-3 rounded-xl border border-dashed border-zinc-800 hover:border-[#86f5f6]/40"
+                      >
+                        <Edit3 className="w-3 h-3" /> Add bio & social links
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Social media links */}
+                  {(activeStudent.instagram_url ||
+                    activeStudent.linkedin_url ||
+                    activeStudent.github_url ||
+                    activeStudent.twitter_url ||
+                    activeStudent.portfolio_url) && (
+                    <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                      {activeStudent.instagram_url && (
+                        <a
+                          href={activeStudent.instagram_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="w-8 h-8 rounded-xl bg-pink-500/10 hover:bg-pink-500/20 border border-pink-500/30 text-pink-400 flex items-center justify-center transition-all hover:scale-110 shadow-sm"
+                          title="Instagram"
+                        >
+                          <Instagram className="w-4 h-4" />
+                        </a>
+                      )}
+                      {activeStudent.linkedin_url && (
+                        <a
+                          href={activeStudent.linkedin_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="w-8 h-8 rounded-xl bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/30 text-blue-400 flex items-center justify-center transition-all hover:scale-110 shadow-sm"
+                          title="LinkedIn"
+                        >
+                          <Linkedin className="w-4 h-4" />
+                        </a>
+                      )}
+                      {activeStudent.github_url && (
+                        <a
+                          href={activeStudent.github_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="w-8 h-8 rounded-xl bg-zinc-800/90 hover:bg-zinc-700 border border-zinc-700 text-zinc-200 flex items-center justify-center transition-all hover:scale-110 shadow-sm"
+                          title="GitHub"
+                        >
+                          <Github className="w-4 h-4" />
+                        </a>
+                      )}
+                      {activeStudent.twitter_url && (
+                        <a
+                          href={activeStudent.twitter_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="w-8 h-8 rounded-xl bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/30 text-sky-400 flex items-center justify-center transition-all hover:scale-110 shadow-sm"
+                          title="Twitter / X"
+                        >
+                          <Twitter className="w-4 h-4" />
+                        </a>
+                      )}
+                      {activeStudent.portfolio_url && (
+                        <a
+                          href={activeStudent.portfolio_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="w-8 h-8 rounded-xl bg-[#86f5f6]/10 hover:bg-[#86f5f6]/20 border border-[#86f5f6]/30 text-[#86f5f6] flex items-center justify-center transition-all hover:scale-110 shadow-sm"
+                          title="Portfolio / Website"
+                        >
+                          <Globe className="w-4 h-4" />
+                        </a>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -476,7 +732,7 @@ export default function StudentPortalPage() {
                 />
               </div>
 
-              <div className="space-y-2 font-mono w-full">
+              <div className="space-y-3 font-mono w-full">
                 <div className="inline-block px-4 py-1.5 rounded-xl bg-black border border-zinc-800">
                   <span className="text-xs text-zinc-400">CHEST NO: </span>
                   <span className="text-base font-black text-[#86f5f6] tracking-wider">
@@ -486,6 +742,16 @@ export default function StudentPortalPage() {
                 <p className="text-xs text-zinc-400 font-sans max-w-xs mx-auto leading-relaxed">
                   Scan at venue entrance desk for instant invigilator check-in & competition verification.
                 </p>
+
+                <div className="pt-1 flex items-center justify-center gap-2">
+                  <button
+                    onClick={handleShareProfile}
+                    className="px-4 py-2 rounded-xl bg-black hover:bg-zinc-900 border border-[#86f5f6]/40 text-[#86f5f6] text-xs font-bold flex items-center gap-2 transition-all hover:scale-105 active:scale-95 shadow-sm"
+                  >
+                    <Share2 className="w-3.5 h-3.5" />
+                    <span>Share Gate Pass / Profile</span>
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -609,6 +875,180 @@ export default function StudentPortalPage() {
               Cancel
             </button>
           </div>
+        </div>
+      )}
+
+      {/* Edit Profile Modal */}
+      {isEditModalOpen && activeStudent && (
+        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-zinc-950 border border-zinc-800 rounded-3xl p-6 sm:p-7 max-w-lg w-full space-y-5 shadow-2xl relative overflow-hidden my-8 font-sans">
+            {/* Header */}
+            <div className="flex items-center justify-between border-b border-zinc-900 pb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-[#86f5f6]/10 border border-[#86f5f6]/30 flex items-center justify-center text-[#86f5f6]">
+                  <Edit3 className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-white tracking-tight">Edit Candidate Profile</h3>
+                  <p className="text-xs text-zinc-400 font-mono">Personalize your public profile and social links</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsEditModalOpen(false)}
+                className="w-8 h-8 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-400 hover:text-white flex items-center justify-center transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Edit Form */}
+            <form onSubmit={handleSaveProfile} className="space-y-4">
+              {/* Bio */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <label htmlFor="edit-bio" className="text-xs font-mono font-bold text-zinc-300 uppercase tracking-wider">
+                    Bio / About You
+                  </label>
+                  <span className="text-[11px] font-mono text-zinc-500">
+                    {editBio.length}/250
+                  </span>
+                </div>
+                <textarea
+                  id="edit-bio"
+                  rows={3}
+                  maxLength={250}
+                  value={editBio}
+                  onChange={(e) => setEditBio(e.target.value)}
+                  placeholder="Share a short intro, passions, or festival ambitions..."
+                  className="w-full bg-black border border-zinc-800 focus:border-[#86f5f6]/60 focus:ring-1 focus:ring-[#86f5f6]/40 text-white text-xs sm:text-sm rounded-xl p-3 focus:outline-none transition-colors resize-none placeholder:text-zinc-600"
+                />
+              </div>
+
+              {/* Social Media Links Section */}
+              <div className="space-y-3 pt-1">
+                <span className="text-xs font-mono font-bold text-zinc-300 uppercase tracking-wider block">
+                  Social Media & Links
+                </span>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {/* Instagram */}
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-mono text-zinc-400 flex items-center gap-1.5">
+                      <Instagram className="w-3.5 h-3.5 text-pink-400" /> Instagram
+                    </label>
+                    <input
+                      type="text"
+                      value={editInstagram}
+                      onChange={(e) => setEditInstagram(e.target.value)}
+                      placeholder="@username or url"
+                      className="w-full bg-black border border-zinc-800 focus:border-[#86f5f6]/60 text-white text-xs rounded-xl px-3 py-2.5 focus:outline-none transition-colors font-mono placeholder:text-zinc-600"
+                    />
+                  </div>
+
+                  {/* LinkedIn */}
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-mono text-zinc-400 flex items-center gap-1.5">
+                      <Linkedin className="w-3.5 h-3.5 text-blue-400" /> LinkedIn
+                    </label>
+                    <input
+                      type="text"
+                      value={editLinkedin}
+                      onChange={(e) => setEditLinkedin(e.target.value)}
+                      placeholder="linkedin.com/in/..."
+                      className="w-full bg-black border border-zinc-800 focus:border-[#86f5f6]/60 text-white text-xs rounded-xl px-3 py-2.5 focus:outline-none transition-colors font-mono placeholder:text-zinc-600"
+                    />
+                  </div>
+
+                  {/* GitHub */}
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-mono text-zinc-400 flex items-center gap-1.5">
+                      <Github className="w-3.5 h-3.5 text-zinc-300" /> GitHub
+                    </label>
+                    <input
+                      type="text"
+                      value={editGithub}
+                      onChange={(e) => setEditGithub(e.target.value)}
+                      placeholder="github.com/username"
+                      className="w-full bg-black border border-zinc-800 focus:border-[#86f5f6]/60 text-white text-xs rounded-xl px-3 py-2.5 focus:outline-none transition-colors font-mono placeholder:text-zinc-600"
+                    />
+                  </div>
+
+                  {/* Twitter / X */}
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-mono text-zinc-400 flex items-center gap-1.5">
+                      <Twitter className="w-3.5 h-3.5 text-sky-400" /> Twitter / X
+                    </label>
+                    <input
+                      type="text"
+                      value={editTwitter}
+                      onChange={(e) => setEditTwitter(e.target.value)}
+                      placeholder="@handle or url"
+                      className="w-full bg-black border border-zinc-800 focus:border-[#86f5f6]/60 text-white text-xs rounded-xl px-3 py-2.5 focus:outline-none transition-colors font-mono placeholder:text-zinc-600"
+                    />
+                  </div>
+                </div>
+
+                {/* Portfolio / Website */}
+                <div className="space-y-1">
+                  <label className="text-[11px] font-mono text-zinc-400 flex items-center gap-1.5">
+                    <Globe className="w-3.5 h-3.5 text-[#86f5f6]" /> Portfolio / Website URL
+                  </label>
+                  <input
+                    type="text"
+                    value={editPortfolio}
+                    onChange={(e) => setEditPortfolio(e.target.value)}
+                    placeholder="https://yourportfolio.com"
+                    className="w-full bg-black border border-zinc-800 focus:border-[#86f5f6]/60 text-white text-xs rounded-xl px-3 py-2.5 focus:outline-none transition-colors font-mono placeholder:text-zinc-600"
+                  />
+                </div>
+              </div>
+
+              {editModalError && (
+                <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs flex items-center gap-2 font-mono">
+                  <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+                  <span>{editModalError}</span>
+                </div>
+              )}
+
+              {/* Action Buttons */}
+              <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-zinc-900 font-mono">
+                <button
+                  type="button"
+                  disabled={isSavingProfile}
+                  onClick={() => setIsEditModalOpen(false)}
+                  className="px-4 py-2.5 bg-zinc-900 hover:bg-zinc-800 text-zinc-300 rounded-xl text-xs font-bold transition-all disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingProfile}
+                  className="px-5 py-2.5 bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold text-xs rounded-xl transition-all hover:scale-105 active:scale-95 disabled:opacity-50 flex items-center gap-1.5 shadow-lg shadow-[#86f5f6]/10"
+                >
+                  {isSavingProfile ? (
+                    <>
+                      <div className="w-3.5 h-3.5 border-2 border-black border-t-transparent rounded-full animate-spin" />
+                      <span>Saving...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Check className="w-3.5 h-3.5" />
+                      <span>Save Changes</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Floating Toast Notification */}
+      {toastMessage && (
+        <div className="fixed bottom-6 right-6 z-50 px-4 py-3 rounded-2xl bg-zinc-900/95 border border-[#86f5f6]/40 text-white text-xs font-mono shadow-2xl flex items-center gap-2.5 backdrop-blur-md animate-in fade-in slide-in-from-bottom-4">
+          <Check className="w-4 h-4 text-[#86f5f6]" />
+          <span>{toastMessage}</span>
         </div>
       )}
     </div>

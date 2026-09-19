@@ -41,6 +41,12 @@ export interface Candidate {
   total_points: number;
   section?: 'Hizone' | 'Pzone' | 'Dzone';
   place?: string | undefined;
+  bio?: string | undefined;
+  instagram_url?: string | undefined;
+  linkedin_url?: string | undefined;
+  portfolio_url?: string | undefined;
+  github_url?: string | undefined;
+  twitter_url?: string | undefined;
 }
 
 export interface CompetitionEvent {

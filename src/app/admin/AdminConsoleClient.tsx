@@ -12,6 +12,7 @@ import {
   EventCandidate,
   PrizeClaim,
   getFilteredTeamsByTab,
+  getTeamScoreForTab,
   StageItem,
 } from "@/lib/types";
 import { createClient } from "@/lib/supabase/client";
@@ -121,6 +122,10 @@ import {
   Trash2,
   MessageSquareQuote,
   History,
+  Globe,
+  Eye,
+  ArrowRightLeft,
+  TrendingUp,
 } from "lucide-react";
 import { cn, formatCandidateNameWithPlace, formatSyncTimestamp } from "@/lib/utils";
 
@@ -513,6 +518,7 @@ export function AdminConsoleClient({
   // Staged Point Publishing State & Zone Filter State
   const [stagedPublishedEvents, setStagedPublishedEvents] = useState<Set<string>>(new Set());
   const [teamPointsZoneFilter, setTeamPointsZoneFilter] = useState<string>("overall");
+  const [dualTableViewMode, setDualTableViewMode] = useState<"dual" | "secret" | "public">("dual");
 
   // Real-time Live Preview Points Calculation across published + staged events (filtered by active zone filter)
   const { previewTeamPoints, previewPublishedEventsCount, previewStagedEventsCount } = useMemo(() => {
@@ -1249,9 +1255,9 @@ export function AdminConsoleClient({
 
   const publishedEventsList = useMemo(() => {
     return events.filter((evt) => {
-      const statusLower = (evt.status || "").toLowerCase();
-      const pubStatusLower = (evt.publication_status || "").toLowerCase();
-      return statusLower === "published" || pubStatusLower === "published";
+      const statusLower = (evt.status || "").toLowerCase().trim();
+      const pubStatusLower = (evt.publication_status || "").toLowerCase().trim();
+      return (statusLower === "published" || pubStatusLower === "published") && statusLower !== "staged" && pubStatusLower !== "staged";
     });
   }, [events]);
 
@@ -1271,12 +1277,48 @@ export function AdminConsoleClient({
     return filterTeamsByZone(sorted, teamPointsZoneFilter);
   }, [teams, previewTeamPoints, teamPointsZoneFilter]);
 
+  // Helper to extract official committed score for a team based on zone filter
+  const getPublicTeamScore = (t: Team, zoneFilter: string): number => {
+    const target = (zoneFilter || "overall").toLowerCase().trim();
+    if (target === "overall") {
+      return typeof t.published_score === "number" ? t.published_score : (t.total_points || 0);
+    }
+    if (target.includes("p")) return getTeamScoreForTab(t, "P_ZONE");
+    if (target.includes("d")) return getTeamScoreForTab(t, "D_ZONE");
+    if (target.includes("inter")) return getTeamScoreForTab(t, "HI_ZONE_INTER");
+    if (target.includes("hi") || target.includes("campus")) return getTeamScoreForTab(t, "HI_ZONE_CAMPUS");
+    return typeof t.published_score === "number" ? t.published_score : (t.total_points || 0);
+  };
+
+  // Public Table Sorted Teams (Official DB State currently in teams table)
+  const publicSortedTeams = useMemo(() => {
+    const filtered = filterTeamsByZone(teams, teamPointsZoneFilter);
+    return [...filtered].sort((a, b) => {
+      const scoreA = getPublicTeamScore(a, teamPointsZoneFilter);
+      const scoreB = getPublicTeamScore(b, teamPointsZoneFilter);
+      if (scoreB !== scoreA) return scoreB - scoreA;
+      return a.name.localeCompare(b.name);
+    });
+  }, [teams, teamPointsZoneFilter]);
+
+  // Aggregate pending points difference across teams for current filter
+  const totalPendingPointsDelta = useMemo(() => {
+    let deltaSum = 0;
+    teams.forEach((t) => {
+      const key = t.name.toLowerCase();
+      const idKey = t.id?.toLowerCase() || "";
+      const secretPts = previewTeamPoints[key] ?? previewTeamPoints[idKey] ?? 0;
+      const publicPts = getPublicTeamScore(t, teamPointsZoneFilter);
+      const diff = secretPts - publicPts;
+      if (diff > 0) deltaSum += diff;
+    });
+    return deltaSum;
+  }, [teams, previewTeamPoints, teamPointsZoneFilter]);
+
   // Published / Live / Venues counts
   const publishedEventsCount = useMemo(() => {
-    return events.filter(
-      (e) => e.status === "PUBLISHED" || e.publication_status === "published"
-    ).length;
-  }, [events]);
+    return publishedEventsList.length;
+  }, [publishedEventsList]);
 
   // Telemetry derivation: Real dynamic data from Supabase system_settings / localStorage,
   // with fallback derived from published events.
@@ -2825,64 +2867,73 @@ export function AdminConsoleClient({
                       </div>
 
                       <div className="space-y-2 mt-4 font-mono max-h-[580px] overflow-y-auto pr-1 custom-scrollbar">
-                        {sortedTeams.map((t, index) => {
-                          const rank = index + 1;
+                        {(() => {
+                          let curDenseRank = 0;
+                          let prevPts: number | null = null;
+                          return sortedTeams.map((t) => {
+                            const pts = t.total_points || 0;
+                            if (prevPts === null || Math.abs(pts - prevPts) >= 0.001) {
+                              curDenseRank += 1;
+                              prevPts = pts;
+                            }
+                            const rank = curDenseRank;
 
-                          return (
-                            <div
-                              key={t.id}
-                              className={cn(
-                                "p-2.5 rounded-xl border bg-black flex items-center justify-between gap-3 transition-all",
-                                rank === 1
-                                  ? "border-[#f5f8a9]/50 bg-[#f5f8a9]/10 shadow-[0_0_12px_rgba(245,248,169,0.15)]"
-                                  : rank === 2
-                                  ? "border-slate-400/40 bg-slate-400/5"
-                                  : rank === 3
-                                  ? "border-amber-700/40 bg-amber-700/5"
-                                  : "border-zinc-900 hover:border-zinc-800"
-                              )}
-                            >
-                              <div className="flex items-center gap-2.5 min-w-0">
-                                <div
-                                  className={cn(
-                                    "w-6 h-6 rounded-lg flex items-center justify-center text-[10px] font-mono font-black shrink-0 border",
-                                    rank === 1
-                                      ? "bg-[#f5f8a9] text-black border-[#f5f8a9]"
-                                      : rank === 2
-                                      ? "bg-slate-300 text-black border-slate-200"
-                                      : rank === 3
-                                      ? "bg-amber-700 text-white border-amber-600"
-                                      : "bg-zinc-900 text-zinc-400 border-zinc-800"
-                                  )}
-                                >
-                                  {rank <= 3 ? `#${rank}` : rank}
+                            return (
+                              <div
+                                key={t.id}
+                                className={cn(
+                                  "p-2.5 rounded-xl border bg-black flex items-center justify-between gap-3 transition-all",
+                                  rank === 1
+                                    ? "border-[#f5f8a9]/50 bg-[#f5f8a9]/10 shadow-[0_0_12px_rgba(245,248,169,0.15)]"
+                                    : rank === 2
+                                    ? "border-slate-400/40 bg-slate-400/5"
+                                    : rank === 3
+                                    ? "border-amber-700/40 bg-amber-700/5"
+                                    : "border-zinc-900 hover:border-zinc-800"
+                                )}
+                              >
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                  <div
+                                    className={cn(
+                                      "w-6 h-6 rounded-lg flex items-center justify-center text-[10px] font-mono font-black shrink-0 border",
+                                      rank === 1
+                                        ? "bg-[#f5f8a9] text-black border-[#f5f8a9]"
+                                        : rank === 2
+                                        ? "bg-slate-300 text-black border-slate-200"
+                                        : rank === 3
+                                        ? "bg-amber-700 text-white border-amber-600"
+                                        : "bg-zinc-900 text-zinc-400 border-zinc-800"
+                                    )}
+                                  >
+                                    {rank <= 3 ? `#${rank}` : rank}
+                                  </div>
+
+                                  <div
+                                    className="w-6 h-6 rounded-md flex items-center justify-center font-bold text-white text-[10px] shrink-0"
+                                    style={{ backgroundColor: t.color_hex }}
+                                  >
+                                    {t.logo_symbol}
+                                  </div>
+
+                                  <div className="min-w-0">
+                                    <span className="font-bold text-white text-xs truncate block">
+                                      {t.name}
+                                    </span>
+                                  </div>
                                 </div>
 
-                                <div
-                                  className="w-6 h-6 rounded-md flex items-center justify-center font-bold text-white text-[10px] shrink-0"
-                                  style={{ backgroundColor: t.color_hex }}
-                                >
-                                  {t.logo_symbol}
-                                </div>
-
-                                <div className="min-w-0">
-                                  <span className="font-bold text-white text-xs truncate block">
-                                    {t.name}
+                                <div className="text-right shrink-0">
+                                  <span className={cn(
+                                    "text-xs font-mono font-bold block",
+                                    rank === 1 ? "text-[#f5f8a9] font-extrabold" : rank === 2 ? "text-slate-200" : rank === 3 ? "text-amber-400" : "text-[#86f5f6]"
+                                  )}>
+                                    {t.total_points || 0} pts
                                   </span>
                                 </div>
                               </div>
-
-                              <div className="text-right shrink-0">
-                                <span className={cn(
-                                  "text-xs font-mono font-bold block",
-                                  rank === 1 ? "text-[#f5f8a9] font-extrabold" : rank === 2 ? "text-slate-200" : rank === 3 ? "text-amber-400" : "text-[#86f5f6]"
-                                )}>
-                                  {t.total_points || 0} pts
-                                </span>
-                              </div>
-                            </div>
-                          );
-                        })}
+                            );
+                          });
+                        })()}
                       </div>
                     </div>
 
@@ -3490,11 +3541,11 @@ export function AdminConsoleClient({
                                 {isExpanded && (
                                   <tr className="bg-zinc-900/20 border-b border-zinc-800/80 font-mono text-xs">
                                     <td colSpan={5} className="p-0">
-                                      <div className="border-t border-zinc-800/50 px-4 sm:px-8 py-5 space-y-4">
-                                        <div className="flex items-center justify-between border-b border-zinc-800/40 pb-3 flex-wrap gap-2">
+                                      <div className="border-t border-zinc-800/50 p-2 sm:p-4 space-y-3 w-full">
+                                        <div className="flex items-center justify-between border-b border-zinc-800/40 pb-2.5 flex-wrap gap-2">
                                           <div>
                                             <span className="font-bold text-zinc-200 uppercase tracking-wider block text-xs">
-                                              Candidate Marks & Rulebook Point Breakdown ({calculated.length})
+                                              Candidate Marks &amp; Rulebook Point Breakdown ({calculated.length})
                                             </span>
                                             <span className="text-[11px] text-zinc-400">
                                               Venue: {evt.venue || "Main Stage"} • Type: {evt.event_type || "Individual"}
@@ -3513,18 +3564,15 @@ export function AdminConsoleClient({
                                             No candidate registrations found for this event.
                                           </div>
                                         ) : (
-                                          <div className="overflow-x-auto rounded-xl border border-zinc-800/80 bg-black/40">
-                                            <table className="w-full text-left border-collapse font-mono text-xs">
+                                          <div className="overflow-x-auto rounded-xl border border-zinc-800 bg-zinc-950 w-full">
+                                            <table className="w-full text-left border-collapse font-mono text-sm">
                                               <thead>
-                                                <tr className="bg-zinc-900/80 border-b border-zinc-800 text-zinc-400 font-semibold uppercase">
-                                                  <th className="py-2 px-3 text-center">Rank</th>
-                                                  <th className="py-2 px-3 text-left">Candidate Name</th>
-                                                  <th className="py-2 px-3 text-left">Chest No.</th>
-                                                  <th className="py-2 px-3 text-left">Team</th>
-                                                  <th className="py-2 px-3 text-right">Marks</th>
-                                                  <th className="py-2 px-3 text-center">Grade</th>
-                                                  <th className="py-2 px-3 text-right">Pos Pts</th>
-                                                  <th className="py-2 px-3 text-right">Total</th>
+                                                <tr className="bg-zinc-900/80 border-b border-zinc-800 text-zinc-400 font-semibold uppercase text-xs tracking-wider">
+                                                  <th className="px-3 sm:px-4 py-2.5 text-center whitespace-nowrap w-12">Rank</th>
+                                                  <th className="px-3 sm:px-4 py-2.5 text-left">Candidate Name</th>
+                                                  <th className="px-3 sm:px-4 py-2.5 text-right whitespace-nowrap">Marks</th>
+                                                  <th className="px-3 sm:px-4 py-2.5 text-center whitespace-nowrap">Grade</th>
+                                                  <th className="px-3 sm:px-4 py-2.5 text-right whitespace-nowrap">Pos Pts</th>
                                                 </tr>
                                               </thead>
                                               <tbody className="divide-y divide-zinc-800/80">
@@ -3542,9 +3590,9 @@ export function AdminConsoleClient({
                                                   const j3 = origReg?.mark_judge_3 ?? (cand as any).mark_judge_3;
 
                                                   const rawScoresList = [
-                                                    typeof j1 === "number" && !isNaN(j1) ? `Judge1:${j1}` : null,
-                                                    typeof j2 === "number" && !isNaN(j2) ? `Judge2:${j2}` : null,
-                                                    typeof j3 === "number" && !isNaN(j3) ? `Judge3:${j3}` : null,
+                                                    typeof j1 === "number" && !isNaN(j1) ? `Judge1: ${j1}` : null,
+                                                    typeof j2 === "number" && !isNaN(j2) ? `Judge2: ${j2}` : null,
+                                                    typeof j3 === "number" && !isNaN(j3) ? `Judge3: ${j3}` : null,
                                                   ].filter(Boolean);
 
                                                   const jMarks = [j1, j2, j3].filter((m) => typeof m === "number" && !isNaN(m)) as number[];
@@ -3567,29 +3615,52 @@ export function AdminConsoleClient({
 
                                                   return (
                                                     <tr key={cand.id} className="border-b border-zinc-800/80 hover:bg-zinc-900/40">
-                                                      <td className="py-2 px-3 text-center font-bold text-zinc-300">
+                                                      <td className="px-3 sm:px-4 py-2.5 text-center font-bold text-zinc-300 whitespace-nowrap text-sm">
                                                         {cand.rank ? `#${cand.rank}` : "-"}
                                                       </td>
-                                                      <td className="py-2 px-3 text-left font-medium text-zinc-100">
-                                                        {formatCandidateNameWithPlace(cand.candidate_name, cand.place)}
+                                                      <td className="px-3 sm:px-4 py-2.5 text-left min-w-0">
+                                                        <div className="font-medium text-zinc-100 text-sm">
+                                                          {formatCandidateNameWithPlace(cand.candidate_name, cand.place)}
+                                                        </div>
+                                                        {(cand.chest_number || cand.team_name) && (
+                                                          <div className="text-xs text-zinc-400 mt-0.5 font-mono">
+                                                            {cand.chest_number && cand.team_name
+                                                              ? `${cand.chest_number} • ${cand.team_name}`
+                                                              : cand.chest_number || cand.team_name}
+                                                          </div>
+                                                        )}
                                                       </td>
-                                                      <td className="py-2 px-3 text-left text-zinc-300 font-bold">{cand.chest_number}</td>
-                                                      <td className="py-2 px-3 text-left text-zinc-300">{cand.team_name}</td>
-                                                      <td className="py-2 px-3 text-right">
+                                                      <td className="px-3 sm:px-4 py-2.5 text-right whitespace-nowrap">
                                                         <div className="flex flex-col items-end">
-                                                          <span className="font-extrabold text-white">
-                                                            {effectiveMarks} <span className="text-[10px] text-zinc-500 font-normal">(Avg)</span>
-                                                          </span>
+                                                          <div className="flex items-baseline gap-1">
+                                                            <span className="font-extrabold text-white text-sm">{effectiveMarks}</span>
+                                                            <span className="text-xs text-zinc-400 font-normal">(Avg)</span>
+                                                          </div>
                                                           {rawScoresList.length > 0 && (
-                                                            <span className="text-[9px] text-[#86f5f6] font-mono">
-                                                              {rawScoresList.join(" | ")}
+                                                            <div className="flex items-center gap-1.5 mt-1 text-xs text-zinc-400 font-mono">
+                                                              {rawScoresList.map((score, sIdx) => (
+                                                                <span
+                                                                  key={sIdx}
+                                                                  className="bg-zinc-900 px-1.5 py-0.5 rounded border border-zinc-800 text-[11px] text-zinc-400 whitespace-nowrap"
+                                                                >
+                                                                  {score}
+                                                                </span>
+                                                              ))}
+                                                            </div>
+                                                          )}
+                                                        </div>
+                                                      </td>
+                                                      <td className="px-3 sm:px-4 py-2.5 text-center text-[#86f5f6] font-bold whitespace-nowrap text-sm">{formatDisplayGrade(cand.grade)}</td>
+                                                      <td className="px-3 sm:px-4 py-2.5 text-right whitespace-nowrap">
+                                                        <div className="flex flex-col items-end">
+                                                          <span className="text-[#f5f8a9] font-bold text-sm">+{cand.positionPoints}</span>
+                                                          {cand.totalPoints > 0 && (
+                                                            <span className="text-[10px] text-zinc-400 font-mono" title={`Total: ${cand.totalPoints} Pts`}>
+                                                              {cand.totalPoints} Pts
                                                             </span>
                                                           )}
                                                         </div>
                                                       </td>
-                                                      <td className="py-2 px-3 text-center text-[#86f5f6] font-bold">{formatDisplayGrade(cand.grade)}</td>
-                                                      <td className="py-2 px-3 text-right text-[#f5f8a9] font-bold">+{cand.positionPoints}</td>
-                                                      <td className="py-2 px-3 text-right text-[#86f5f6] font-extrabold">{cand.totalPoints} Pts</td>
                                                     </tr>
                                                   );
                                                 })}
@@ -3775,9 +3846,9 @@ export function AdminConsoleClient({
 
               {/* SUB-PANEL 2: PUBLISH CENTER */}
               {resultsSubTab === "publish" && (
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 font-mono">
+                <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 font-mono">
                   {/* Left Side: Staging Basket & Approved Results Data Grid */}
-                  <div className="lg:col-span-7 space-y-5">
+                  <div className="xl:col-span-5 space-y-5">
                     {/* PUBLICATION BASKET CONTAINER */}
                     <div className="rounded-2xl border border-[#86f5f6]/30 bg-gradient-to-b from-[#86f5f6]/5 via-zinc-950 to-zinc-950 p-4 sm:p-5 shadow-2xl space-y-4 relative overflow-hidden">
                       <div className="absolute top-0 right-0 w-48 h-48 bg-gradient-to-bl from-[#86f5f6]/10 via-transparent to-transparent pointer-events-none" />
@@ -3789,13 +3860,13 @@ export function AdminConsoleClient({
                             <ShoppingBag className="w-5 h-5" />
                           </div>
                           <div>
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <h3 className="font-extrabold text-white text-sm sm:text-base tracking-wide font-mono">
+                            <div className="flex items-center gap-2 flex-nowrap">
+                              <h3 className="font-extrabold text-white text-sm sm:text-base tracking-wide font-mono whitespace-nowrap">
                                 Publication Basket
                               </h3>
                               <span
                                 className={cn(
-                                  "px-2 py-0.5 rounded-full text-[10px] font-extrabold font-mono border",
+                                  "px-2 py-0.5 rounded-full text-[10px] font-extrabold font-mono border whitespace-nowrap",
                                   stagedEventsList.length > 0
                                     ? "bg-[#86f5f6]/15 text-[#86f5f6] border-[#86f5f6]/40"
                                     : "bg-zinc-900 text-zinc-400 border-zinc-800"
@@ -3809,21 +3880,6 @@ export function AdminConsoleClient({
                             </p>
                           </div>
                         </div>
-
-                        {stagedEventsList.length > 0 && (
-                          <button
-                            onClick={handleMasterPublishBasket}
-                            disabled={isSubmitting}
-                            className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold text-xs shadow-lg hover:scale-105 transition-all flex items-center justify-center gap-1.5 cursor-pointer shrink-0 disabled:opacity-50"
-                          >
-                            {isSubmitting ? (
-                              <LoadingSpinner size="xs" color="black" />
-                            ) : (
-                              <UploadCloud className="w-4 h-4 text-black" />
-                            )}
-                            <span>Publish Basket to Public</span>
-                          </button>
-                        )}
                       </div>
 
                       {/* Staged Items List */}
@@ -3917,24 +3973,24 @@ export function AdminConsoleClient({
                     </div>
 
                     {/* Approved Results Ready to Stage Header */}
-                    <div className="flex items-center justify-between pt-2">
-                      <h4 className="text-xs font-bold text-zinc-300 uppercase tracking-wider">
-                        Approved Results Ready to Stage ({approvedEventsList.length})
+                    <div className="flex items-center gap-2 pt-2">
+                      <h4 className="text-[10px] font-bold text-zinc-300 uppercase tracking-wider">
+                        Approved Results Ready to Stage
                       </h4>
-                      <span className="text-[10px] text-zinc-400">
-                        Step 2: Stage approved results into the basket
+                      <span className="px-1.5 py-0.5 rounded-full bg-[#86f5f6]/15 text-[#86f5f6] border border-[#86f5f6]/30 text-[9px] font-bold font-mono">
+                        {approvedEventsList.length}
                       </span>
                     </div>
 
                     <div className="overflow-x-auto rounded-xl border border-zinc-800 bg-zinc-950">
-                      <table className="w-full text-left border-collapse font-mono text-sm">
+                      <table className="w-full text-left border-collapse font-mono text-xs">
                         <thead>
-                          <tr className="bg-zinc-900/80 border-b border-zinc-800 text-zinc-400 font-semibold text-xs uppercase tracking-wider">
-                            <th className="py-2.5 px-4 text-center">#</th>
-                            <th className="py-2.5 px-4 text-left">Competition</th>
-                            <th className="py-2.5 px-4 text-left">Zone</th>
-                            <th className="py-2.5 px-4 text-left">Status</th>
-                            <th className="py-2.5 px-4 text-right">Actions</th>
+                          <tr className="bg-zinc-900/80 border-b border-zinc-800 text-zinc-400 font-semibold text-[11px] uppercase tracking-wider">
+                            <th className="py-2 px-2 text-center w-7">#</th>
+                            <th className="py-2 px-2.5 text-left">Competition</th>
+                            <th className="py-2 px-2 text-left w-14 sm:w-16">Zone</th>
+                            <th className="py-2 px-2 text-left w-20">Status</th>
+                            <th className="py-2 px-2.5 text-right w-36">Actions</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-zinc-800/80">
@@ -3963,10 +4019,12 @@ export function AdminConsoleClient({
                                       isExpanded && "bg-zinc-900/30"
                                     )}
                                   >
-                                    <td className="py-2.5 px-4 text-center font-bold text-zinc-400">{idx + 1}</td>
-                                    <td className="py-2.5 px-4 text-left font-medium text-zinc-100">
-                                      <div className="flex flex-col gap-1.5">
-                                        <span className="font-semibold text-zinc-100 text-sm">{evt.name}</span>
+                                    <td className="py-2 px-2 text-center font-bold text-zinc-400 text-[11px]">{idx + 1}</td>
+                                    <td className="py-2 px-2.5 text-left font-medium text-zinc-100 min-w-0">
+                                      <div className="flex flex-col gap-1 min-w-0">
+                                        <span className="font-bold text-zinc-100 text-xs truncate" title={evt.name}>
+                                          {evt.name}
+                                        </span>
                                         <RenderLiveJudgeStatusBadges
                                           maxJudges={evt.max_judges}
                                           judgeStatus={evt.judge_status}
@@ -3974,129 +4032,164 @@ export function AdminConsoleClient({
                                         />
                                       </div>
                                     </td>
-                                    <td className="py-2.5 px-4 text-left text-zinc-300">{evtZone}</td>
-                                    <td className="py-2.5 px-4 text-left">
-                                      <span className="text-xs font-bold font-mono text-[#86f5f6]">
-                                        Approved (Ready)
+                                    <td className="py-2 px-2 text-left text-zinc-300 text-xs truncate">{evtZone}</td>
+                                    <td className="py-2 px-2 text-left">
+                                      <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/30 font-mono whitespace-nowrap">
+                                        Approved
                                       </span>
                                     </td>
-                                    <td className="py-2.5 px-4 text-right">
-                                      <div className="flex items-center justify-end gap-2" onClick={(e) => e.stopPropagation()}>
-                                        <button
-                                          onClick={(e) => {
-                                            e.stopPropagation();
-                                            handleRevertApproval(evt.id);
-                                          }}
-                                          disabled={isSubmitting}
-                                          className="px-2.5 py-1.5 rounded-xl bg-zinc-900/90 hover:bg-zinc-800 border border-zinc-700/80 hover:border-rose-500/50 text-zinc-300 hover:text-rose-200 font-bold text-xs transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                                          title="Undo approval and send back to Pending Approvals"
-                                        >
-                                          <RotateCcw className="w-3.5 h-3.5 text-zinc-400 group-hover:text-rose-300" />
-                                          <span className="hidden sm:inline">Undo Approval</span>
-                                          <span className="sm:hidden">Undo</span>
-                                        </button>
-                                        <button
-                                          onClick={() => handleStageSingleEvent(evt.id)}
-                                          disabled={isSubmitting}
-                                          className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold text-xs hover:scale-105 transition-all shadow-sm flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                                          title="Stage this result into the Publication Basket"
-                                        >
-                                          {isSubmitting ? (
-                                            <LoadingSpinner size="xs" color="black" />
-                                          ) : (
-                                            <ShoppingBag className="w-3.5 h-3.5 text-black" />
-                                          )}
-                                          <span>Stage Result</span>
-                                        </button>
+                                    <td className="py-2 px-2.5 text-right">
+                                      <div className="flex items-center justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
+                                        <div className="flex flex-col items-stretch gap-1">
+                                          <button
+                                            onClick={() => handleStageSingleEvent(evt.id)}
+                                            disabled={isSubmitting}
+                                            className="px-2 py-1 rounded-lg bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold text-[11px] hover:scale-102 active:scale-98 transition-all shadow-sm flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                                            title="Stage this result into the Publication Basket"
+                                          >
+                                            {isSubmitting ? (
+                                              <LoadingSpinner size="xs" color="black" />
+                                            ) : (
+                                              <ShoppingBag className="w-3 h-3 text-black shrink-0" />
+                                            )}
+                                            <span>Stage Result</span>
+                                          </button>
+                                          <button
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              handleRevertApproval(evt.id);
+                                            }}
+                                            disabled={isSubmitting}
+                                            className="px-2 py-0.5 rounded-lg bg-zinc-900/90 hover:bg-zinc-800 border border-zinc-700/80 hover:border-rose-500/50 text-zinc-300 hover:text-rose-200 font-semibold text-[10px] transition-all flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                                            title="Undo approval and send back to Pending Approvals"
+                                          >
+                                            <RotateCcw className="w-2.5 h-2.5 text-zinc-400 group-hover:text-rose-300 shrink-0" />
+                                            <span>Undo Approval</span>
+                                          </button>
+                                        </div>
                                         <button
                                           onClick={() => toggleResultsRowExpansion(evt.id)}
-                                          className="p-1.5 rounded-lg bg-zinc-900 text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors"
+                                          className="p-1 rounded-lg bg-zinc-900/80 hover:bg-zinc-800 border border-zinc-800 text-zinc-400 hover:text-white transition-colors shrink-0"
                                           title={isExpanded ? "Collapse breakdown" : "Expand breakdown"}
                                         >
-                                          {isExpanded ? <ChevronUp className="w-4 h-4 text-[#86f5f6]" /> : <ChevronDown className="w-4 h-4" />}
+                                          {isExpanded ? <ChevronUp className="w-3.5 h-3.5 text-[#86f5f6]" /> : <ChevronDown className="w-3.5 h-3.5" />}
                                         </button>
                                       </div>
                                     </td>
                                   </tr>
 
-                                  {isExpanded && (
-                                    <tr className="bg-black/90 border-b border-zinc-800 font-mono text-xs">
-                                      <td colSpan={5} className="p-4 sm:pl-8">
-                                        <div className="bg-zinc-950 rounded-xl border border-zinc-800 p-4 space-y-3 shadow-2xl">
-                                          <div className="flex items-center justify-between border-b border-zinc-900 pb-2 flex-wrap gap-2">
-                                            <div>
-                                              <span className="font-bold text-zinc-300 uppercase tracking-wider block">
-                                                Candidate Marks & Rulebook Point Breakdown ({calculated.length})
-                                              </span>
-                                              <span className="text-[10px] text-zinc-500">
-                                                Venue: {evt.venue || "Main Stage"} • Type: {evt.event_type || "Individual"}
-                                              </span>
-                                            </div>
-                                            <RenderLiveJudgeStatusBadges
-                                              maxJudges={evt.max_judges}
-                                              judgeStatus={evt.judge_status}
-                                              lockedJudges={evt.locked_judges}
-                                            />
-                                          </div>
+                                   {isExpanded && (
+                                     <tr className="bg-black/90 border-b border-zinc-800 font-mono text-xs">
+                                       <td colSpan={5} className="p-2 sm:p-3">
+                                         <div className="bg-zinc-950 rounded-xl border border-zinc-800 p-3 sm:p-4 space-y-3 shadow-2xl w-full">
+                                           <div className="flex items-center justify-between border-b border-zinc-900 pb-2.5 flex-wrap gap-2">
+                                             <div>
+                                               <span className="font-bold text-zinc-200 uppercase tracking-wider block text-xs">
+                                                 Candidate Marks &amp; Rulebook Point Breakdown ({calculated.length})
+                                               </span>
+                                               <span className="text-[11px] text-zinc-400">
+                                                 Venue: {evt.venue || "Main Stage"} • Type: {evt.event_type || "Individual"}
+                                               </span>
+                                             </div>
+                                             <RenderLiveJudgeStatusBadges
+                                               maxJudges={evt.max_judges}
+                                               judgeStatus={evt.judge_status}
+                                               lockedJudges={evt.locked_judges}
+                                             />
+                                           </div>
 
-                                          {calculated.length === 0 ? (
-                                            <div className="py-3 text-center text-xs text-zinc-500 italic">
-                                              No candidate registrations found for this event.
-                                            </div>
-                                          ) : (
-                                            <div className="overflow-x-auto rounded-xl border border-zinc-800 bg-zinc-950">
-                                              <table className="w-full text-left border-collapse font-mono text-xs">
-                                                <thead>
-                                                  <tr className="bg-zinc-900/80 border-b border-zinc-800 text-zinc-400 font-semibold uppercase">
-                                                    <th className="py-2 px-3 text-center">Rank</th>
-                                                    <th className="py-2 px-3 text-left">Candidate Name</th>
-                                                    <th className="py-2 px-3 text-left">Chest No.</th>
-                                                    <th className="py-2 px-3 text-left">Team</th>
-                                                    <th className="py-2 px-3 text-right">Marks</th>
-                                                    <th className="py-2 px-3 text-center">Grade</th>
-                                                    <th className="py-2 px-3 text-right">Pos Pts</th>
-                                                    <th className="py-2 px-3 text-right">Total</th>
-                                                  </tr>
-                                                </thead>
-                                                <tbody className="divide-y divide-zinc-800/80">
-                                                  {calculated.map((cand) => {
-                                                    const origReg = evtRegs.find((r) => r.candidate_id === cand.id || String(r.id) === cand.id || (r.chest_number && r.chest_number === cand.chest_number));
-                                                    const rawScoresList = [
-                                                      origReg?.mark_judge_1 !== undefined && origReg?.mark_judge_1 !== null ? `Judge1:${origReg.mark_judge_1}` : null,
-                                                      origReg?.mark_judge_2 !== undefined && origReg?.mark_judge_2 !== null ? `Judge2:${origReg.mark_judge_2}` : null,
-                                                      origReg?.mark_judge_3 !== undefined && origReg?.mark_judge_3 !== null ? `Judge3:${origReg.mark_judge_3}` : null,
-                                                    ].filter(Boolean);
+                                           {calculated.length === 0 ? (
+                                             <div className="py-3 text-center text-xs text-zinc-500 italic">
+                                               No candidate registrations found for this event.
+                                             </div>
+                                           ) : (
+                                             <div className="overflow-x-auto rounded-xl border border-zinc-800 bg-zinc-950 w-full">
+                                               <table className="w-full text-left border-collapse font-mono text-sm">
+                                                 <thead>
+                                                   <tr className="bg-zinc-900/80 border-b border-zinc-800 text-zinc-400 font-semibold uppercase text-xs tracking-wider">
+                                                     <th className="px-3 sm:px-4 py-2.5 text-center whitespace-nowrap w-12">Rank</th>
+                                                     <th className="px-3 sm:px-4 py-2.5 text-left">Candidate Name</th>
+                                                     <th className="px-3 sm:px-4 py-2.5 text-right whitespace-nowrap">Marks</th>
+                                                     <th className="px-3 sm:px-4 py-2.5 text-center whitespace-nowrap">Grade</th>
+                                                     <th className="px-3 sm:px-4 py-2.5 text-right whitespace-nowrap">Pos Pts</th>
+                                                   </tr>
+                                                 </thead>
+                                                 <tbody className="divide-y divide-zinc-800/80">
+                                                   {calculated.map((cand) => {
+                                                     const origReg = evtRegs.find(
+                                                       (r) =>
+                                                         r.candidate_id === cand.id ||
+                                                         String(r.id) === cand.id ||
+                                                         (r.chest_number && cand.chest_number && r.chest_number.trim().toUpperCase() === cand.chest_number.trim().toUpperCase()) ||
+                                                         (r.candidate_name && cand.candidate_name && r.candidate_name.trim().toLowerCase() === cand.candidate_name.trim().toLowerCase())
+                                                     );
+                                                     const j1 = origReg?.mark_judge_1 ?? (cand as any).mark_judge_1;
+                                                     const j2 = origReg?.mark_judge_2 ?? (cand as any).mark_judge_2;
+                                                     const j3 = origReg?.mark_judge_3 ?? (cand as any).mark_judge_3;
 
-                                                    return (
-                                                      <tr key={cand.id} className="border-b border-zinc-800/80 hover:bg-zinc-900/40">
-                                                        <td className="py-2 px-3 text-center font-bold text-zinc-300">
-                                                          {cand.rank ? `#${cand.rank}` : "-"}
-                                                        </td>
-                                                        <td className="py-2 px-3 text-left font-medium text-zinc-100">
-                                                          {formatCandidateNameWithPlace(cand.candidate_name, cand.place)}
-                                                        </td>
-                                                        <td className="py-2 px-3 text-left text-zinc-300 font-bold">{cand.chest_number}</td>
-                                                        <td className="py-2 px-3 text-left text-zinc-300">{cand.team_name}</td>
-                                                        <td className="py-2 px-3 text-right">
-                                                          <div className="flex flex-col items-end">
-                                                            <span className="font-extrabold text-white">{cand.marks} <span className="text-[10px] text-zinc-500 font-normal">(Avg)</span></span>
-                                                            {rawScoresList.length > 1 && (
-                                                              <span className="text-[9px] text-zinc-400 font-mono">
-                                                                {rawScoresList.join(" | ")}
-                                                              </span>
-                                                            )}
-                                                          </div>
-                                                        </td>
-                                                        <td className="py-2 px-3 text-center text-[#86f5f6] font-bold">{formatDisplayGrade(cand.grade)}</td>
-                                                        <td className="py-2 px-3 text-right text-[#f5f8a9] font-bold">+{cand.positionPoints}</td>
-                                                        <td className="py-2 px-3 text-right text-[#86f5f6] font-extrabold">{cand.totalPoints} Pts</td>
-                                                      </tr>
-                                                    );
-                                                  })}
-                                                </tbody>
-                                              </table>
-                                            </div>
-                                          )}
+                                                     const rawScoresList = [
+                                                       typeof j1 === "number" && !isNaN(j1) ? `Judge1: ${j1}` : null,
+                                                       typeof j2 === "number" && !isNaN(j2) ? `Judge2: ${j2}` : null,
+                                                       typeof j3 === "number" && !isNaN(j3) ? `Judge3: ${j3}` : null,
+                                                     ].filter(Boolean);
+
+                                                     return (
+                                                       <tr key={cand.id} className="border-b border-zinc-800/80 hover:bg-zinc-900/40">
+                                                         <td className="px-3 sm:px-4 py-2.5 text-center font-bold text-zinc-300 whitespace-nowrap text-sm">
+                                                           {cand.rank ? `#${cand.rank}` : "-"}
+                                                         </td>
+                                                         <td className="px-3 sm:px-4 py-2.5 text-left min-w-0">
+                                                           <div className="font-medium text-zinc-100 text-sm">
+                                                             {formatCandidateNameWithPlace(cand.candidate_name, cand.place)}
+                                                           </div>
+                                                           {(cand.chest_number || cand.team_name) && (
+                                                             <div className="text-xs text-zinc-400 mt-0.5 font-mono">
+                                                               {cand.chest_number && cand.team_name
+                                                                 ? `${cand.chest_number} • ${cand.team_name}`
+                                                                 : cand.chest_number || cand.team_name}
+                                                             </div>
+                                                           )}
+                                                         </td>
+                                                         <td className="px-3 sm:px-4 py-2.5 text-right whitespace-nowrap">
+                                                           <div className="flex flex-col items-end">
+                                                             <div className="flex items-baseline gap-1">
+                                                               <span className="font-extrabold text-white text-sm">{cand.marks}</span>
+                                                               <span className="text-xs text-zinc-400 font-normal">(Avg)</span>
+                                                             </div>
+                                                             {rawScoresList.length > 0 && (
+                                                               <div className="flex items-center gap-1.5 mt-1 text-xs text-zinc-400 font-mono">
+                                                                 {rawScoresList.map((score, sIdx) => (
+                                                                   <span
+                                                                     key={sIdx}
+                                                                     className="bg-zinc-900 px-1.5 py-0.5 rounded border border-zinc-800 text-[11px] text-zinc-400 whitespace-nowrap"
+                                                                   >
+                                                                     {score}
+                                                                   </span>
+                                                                 ))}
+                                                               </div>
+                                                             )}
+                                                           </div>
+                                                         </td>
+                                                         <td className="px-3 sm:px-4 py-2.5 text-center text-[#86f5f6] font-bold whitespace-nowrap text-sm">
+                                                           {formatDisplayGrade(cand.grade)}
+                                                         </td>
+                                                         <td className="px-3 sm:px-4 py-2.5 text-right whitespace-nowrap">
+                                                           <div className="flex flex-col items-end">
+                                                             <span className="text-[#f5f8a9] font-bold text-sm">+{cand.positionPoints}</span>
+                                                             {cand.totalPoints > 0 && (
+                                                               <span className="text-[10px] text-zinc-400 font-mono" title={`Total: ${cand.totalPoints} Pts`}>
+                                                                 {cand.totalPoints} Pts
+                                                               </span>
+                                                             )}
+                                                           </div>
+                                                         </td>
+                                                       </tr>
+                                                     );
+                                                   })}
+                                                 </tbody>
+                                               </table>
+                                             </div>
+                                           )}
 
                                           {/* Judge Feedback Section */}
                                           <RenderJudgeFeedback event={evt} />
@@ -4191,112 +4284,330 @@ export function AdminConsoleClient({
                       )}
                     </div>
 
-                    {/* Right Side: Points Table / Live Preview Team Leaderboard */}
-                    <div className="lg:col-span-5 space-y-4">
-                      {/* Header: After [Count] Published Results + Publish Team Points Button */}
-                      <div className="bg-black border border-zinc-800 rounded-xl p-3.5 space-y-3">
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    {/* Right Side: Dual-Table Point Engine (Secret Live Preview vs Public Official DB State) */}
+                    <div className="xl:col-span-7 space-y-4">
+                      {/* Global Control Bar: Header, Telemetry, View Mode Toggles & Zone Filter */}
+                      <div className="bg-black border border-zinc-800 rounded-2xl p-4 space-y-3.5 shadow-xl">
+                        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
                           <div className="space-y-1">
-                            <div className="text-xs font-bold text-zinc-300 font-mono">
-                              After <span className="text-[#86f5f6] font-extrabold text-sm">{publishedEventsCount}</span> Published Results
-                              {stagedEventsList.length > 0 && (
-                                <span className="text-amber-400 text-xs font-bold ml-1.5">
-                                  (+{stagedEventsList.length} Staged in Basket)
-                                </span>
-                              )}
+                            <div className="flex items-center gap-2">
+                              <span className="text-sm font-black text-white font-mono uppercase tracking-wider flex items-center gap-2">
+                                <ArrowRightLeft className="w-4 h-4 text-[#86f5f6]" />
+                                Dual-Table Point System
+                              </span>
                             </div>
-                            <div className="text-[10px] font-mono text-zinc-500 uppercase tracking-widest">
-                              [LAST SYNC: {effectiveLastSync.eventCount} PUBLISHED EVENTS • {formatSyncTimestamp(effectiveLastSync.timestamp) || "05-SEP-2026 @ 07:18 AM"}]
+                            <div className="text-[10px] font-mono text-zinc-400 tracking-wider">
+                              [LAST PUBLIC SYNC: <span className="text-zinc-200 font-bold">{effectiveLastSync.eventCount}</span> PUBLISHED EVENTS • {formatSyncTimestamp(effectiveLastSync.timestamp) || "05-SEP-2026 @ 07:18 AM"}]
                             </div>
                           </div>
 
-                          <button
-                            onClick={handlePublishTeamPoints}
-                            disabled={isSubmitting}
-                            className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold text-xs hover:scale-105 transition-all shadow-md flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
-                            title="Commit current preview points to public team standings"
-                          >
-                            {isSubmitting ? (
-                              <LoadingSpinner size="xs" color="black" />
-                            ) : (
-                              <UploadCloud className="w-3.5 h-3.5 text-black" />
-                            )}
-                            <span>Publish Team Points</span>
-                          </button>
+                          {/* View Switcher: Dual View, Secret Only, Public Only */}
+                          <div className="flex items-center gap-1 bg-zinc-900/90 p-1 rounded-xl border border-zinc-800 shrink-0 self-start xl:self-auto">
+                            <button
+                              onClick={() => setDualTableViewMode("dual")}
+                              className={cn(
+                                "flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer font-mono",
+                                dualTableViewMode === "dual"
+                                  ? "bg-[#86f5f6] text-black shadow-sm font-extrabold"
+                                  : "text-zinc-400 hover:text-white"
+                              )}
+                              title="Show Secret Table and Public Table side-by-side"
+                            >
+                              <ArrowRightLeft className="w-3.5 h-3.5" />
+                              <span>Dual View</span>
+                            </button>
+                            <button
+                              onClick={() => setDualTableViewMode("secret")}
+                              className={cn(
+                                "flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer font-mono",
+                                dualTableViewMode === "secret"
+                                  ? "bg-amber-400 text-black shadow-sm font-extrabold"
+                                  : "text-zinc-400 hover:text-white"
+                              )}
+                              title="Focus only on Secret Live Preview Table"
+                            >
+                              <Eye className="w-3.5 h-3.5" />
+                              <span>Secret Only</span>
+                            </button>
+                            <button
+                              onClick={() => setDualTableViewMode("public")}
+                              className={cn(
+                                "flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer font-mono",
+                                dualTableViewMode === "public"
+                                  ? "bg-emerald-400 text-black shadow-sm font-extrabold"
+                                  : "text-zinc-400 hover:text-white"
+                              )}
+                              title="Focus only on Public Official DB State Table"
+                            >
+                              <Globe className="w-3.5 h-3.5" />
+                              <span>Public Only</span>
+                            </button>
+                          </div>
                         </div>
 
-                        {/* Zone & Overall Point Table Filter Bar */}
-                        <div className="flex flex-wrap items-center gap-1.5 font-mono text-[11px] pt-2 border-t border-zinc-900">
-                          <span className="text-zinc-500 font-bold uppercase text-[9px] mr-1">Filter:</span>
-                          {["overall", "Hi zone", "D zone", "P zone"].map((zOpt) => (
-                            <button
-                              key={zOpt}
-                              onClick={() => setTeamPointsZoneFilter(zOpt)}
-                              className={cn(
-                                "px-2.5 py-1 rounded-lg font-bold capitalize transition-all border cursor-pointer",
-                                teamPointsZoneFilter === zOpt
-                                  ? "bg-[#86f5f6]/10 text-[#86f5f6] border-[#86f5f6]/40"
-                                  : "bg-zinc-900 text-zinc-400 border-zinc-800 hover:text-white"
-                              )}
-                            >
-                              {zOpt === "overall" ? "Overall" : zOpt}
-                            </button>
-                          ))}
+                        {/* Zone Filter Bar */}
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-zinc-900 text-xs">
+                          <div className="flex flex-wrap items-center gap-1.5 font-mono text-[11px]">
+                            <span className="text-zinc-500 font-bold uppercase text-[9px] mr-1">Zone Filter:</span>
+                            {["overall", "Hi zone", "D zone", "P zone"].map((zOpt) => (
+                              <button
+                                key={zOpt}
+                                onClick={() => setTeamPointsZoneFilter(zOpt)}
+                                className={cn(
+                                  "px-2.5 py-1 rounded-lg font-bold capitalize transition-all border cursor-pointer",
+                                  teamPointsZoneFilter === zOpt
+                                    ? "bg-[#86f5f6]/15 text-[#86f5f6] border-[#86f5f6]/50 shadow-sm"
+                                    : "bg-zinc-900 text-zinc-400 border-zinc-800 hover:text-white"
+                                )}
+                              >
+                                {zOpt === "overall" ? "Overall Standings" : zOpt}
+                              </button>
+                            ))}
+                          </div>
+                          <div className="text-[11px] font-mono text-zinc-400">
+                            Count: <span className="text-[#86f5f6] font-bold">{publishedEventsCount}</span> Published
+                            {stagedEventsList.length > 0 && (
+                              <span className="text-amber-400 font-bold ml-1">
+                                (+{stagedEventsList.length} Staged)
+                              </span>
+                            )}
+                          </div>
                         </div>
                       </div>
 
-                      {/* Admin Live Preview Points Grid */}
-                      <div className="overflow-x-auto rounded-xl border border-zinc-800 bg-zinc-950">
-                        <div className="bg-zinc-900/60 px-4 py-2 border-b border-zinc-800 flex items-center justify-between text-[11px] text-zinc-400 font-mono">
-                          <span className="font-bold uppercase tracking-wider text-zinc-300">Live Preview Math</span>
-                          <span>
-                            Sum of {previewPublishedEventsCount} published{" "}
-                            {teamPointsZoneFilter === "overall" ? "events" : `${teamPointsZoneFilter} events`}
-                            {previewStagedEventsCount > 0 && ` (incl. ${previewStagedEventsCount} staged)`}
-                          </span>
-                        </div>
-                        <table className="w-full text-left border-collapse font-mono text-sm">
-                        <thead>
-                          <tr className="bg-zinc-900/80 border-b border-zinc-800 text-zinc-400 font-semibold text-xs uppercase tracking-wider">
-                            <th className="py-2.5 px-4 text-center">Rank</th>
-                            <th className="py-2.5 px-4 text-left">Team / House</th>
-                            <th className="py-2.5 px-4 text-right">Live Preview Points</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-zinc-800/80">
-                          {livePreviewSortedTeams.map((t, index) => {
-                            const rank = index + 1;
-                            const key = t.name.toLowerCase();
-                            const previewPts = previewTeamPoints[key] ?? previewTeamPoints[t.id.toLowerCase()] ?? 0;
-
-                            return (
-                              <tr key={t.id} className="border-b border-zinc-800/80 hover:bg-zinc-900/40 transition-colors">
-                                <td className="py-2.5 px-4 text-center font-bold text-zinc-400">#{rank}</td>
-                                <td className="py-2.5 px-4 text-left">
-                                  <div className="flex items-center gap-2">
-                                    <div
-                                      className="w-5 h-5 rounded-md flex items-center justify-center font-bold text-white text-[9px] shrink-0"
-                                      style={{ backgroundColor: t.color_hex }}
-                                    >
-                                      {t.logo_symbol}
-                                    </div>
-                                    <span className="font-medium text-zinc-100 text-xs">{t.name}</span>
+                      {/* Dual-Table Grid Container */}
+                      <div
+                        className={cn(
+                          "grid gap-4 transition-all",
+                          dualTableViewMode === "dual" ? "grid-cols-1 xl:grid-cols-2" : "grid-cols-1"
+                        )}
+                      >
+                        {/* 1. SECRET TABLE (LIVE PREVIEW - ADMIN ONLY) */}
+                        {(dualTableViewMode === "dual" || dualTableViewMode === "secret") && (
+                          <div className="rounded-2xl border border-amber-500/30 bg-zinc-950/90 shadow-2xl overflow-hidden flex flex-col justify-between">
+                            {/* Card Header with prominent Publish Button & Published Results Box */}
+                            <div className="bg-gradient-to-b from-amber-500/10 via-zinc-900/60 to-zinc-950 p-3 border-b border-amber-500/20">
+                              <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5">
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <div className="w-7 h-7 rounded-lg bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-400 shrink-0">
+                                    <Lock className="w-3.5 h-3.5" />
                                   </div>
-                                </td>
-                                <td className="py-2.5 px-4 text-right font-extrabold text-sm font-mono">
-                                  {previewPts > 0 ? (
-                                    <span className="text-[#86f5f6]">+{previewPts} Pts</span>
-                                  ) : (
-                                    <span className="text-zinc-500">0 Pts</span>
-                                  )}
-                                </td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
+                                  <div className="min-w-0">
+                                    <h4 className="text-xs sm:text-sm font-black text-white font-mono tracking-wide truncate">
+                                      Secret Table
+                                    </h4>
+                                    <p className="text-[10px] text-zinc-400 font-mono truncate">
+                                      Live Preview Math
+                                    </p>
+                                  </div>
+                                </div>
+
+                                <div className="flex flex-col items-stretch gap-1.5 shrink-0">
+                                  <span className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1 rounded-xl bg-amber-500/15 border border-amber-500/30 text-[11px] font-mono font-bold text-amber-300 shadow-sm whitespace-nowrap">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
+                                    After {publishedEventsCount + stagedEventsList.length} Results ({publishedEventsCount} Pub + {stagedEventsList.length} Staged)
+                                  </span>
+
+                                  {/* PRIMARY PUBLISH TEAM POINTS BUTTON */}
+                                  <button
+                                    onClick={handlePublishTeamPoints}
+                                    disabled={isSubmitting}
+                                    className="w-full px-2 py-1.5 rounded-xl bg-gradient-to-r from-[#86f5f6] via-[#a6f8f8] to-[#f5f8a9] text-black font-extrabold text-xs hover:scale-[1.02] active:scale-95 transition-all shadow-lg flex items-center justify-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed border border-[#86f5f6]/40"
+                                    title="Commit Secret Table points to the public DB teams table"
+                                  >
+                                    {isSubmitting ? (
+                                      <LoadingSpinner size="xs" color="black" />
+                                    ) : (
+                                      <UploadCloud className="w-3.5 h-3.5 text-black" />
+                                    )}
+                                    <span>Publish Team Points</span>
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+
+                            {/* Table */}
+                            <div className="overflow-x-auto flex-1">
+                              <table className="w-full text-left border-collapse font-mono text-xs">
+                                <thead>
+                                  <tr className="bg-zinc-900/90 border-b border-zinc-800 text-zinc-400 font-semibold uppercase text-[10px] tracking-wider">
+                                    <th className="py-2.5 px-3 text-center w-10">#</th>
+                                    <th className="py-2.5 px-3 text-left">Team</th>
+                                    <th className="py-2.5 px-3 text-right">Secret Pts</th>
+                                    <th className="py-2.5 px-3 text-right">Delta</th>
+                                  </tr>
+                                </thead>
+                                <tbody className="divide-y divide-zinc-800/60">
+                                  {(() => {
+                                    let curDenseRank = 0;
+                                    let prevPts: number | null = null;
+                                    return livePreviewSortedTeams.map((t) => {
+                                      const key = t.name.toLowerCase();
+                                      const idKey = t.id?.toLowerCase() || "";
+                                      const secretPts = previewTeamPoints[key] ?? previewTeamPoints[idKey] ?? 0;
+                                      if (prevPts === null || Math.abs(secretPts - prevPts) >= 0.001) {
+                                        curDenseRank += 1;
+                                        prevPts = secretPts;
+                                      }
+                                      const rank = curDenseRank;
+                                      const publicPts = getPublicTeamScore(t, teamPointsZoneFilter);
+                                      const diff = secretPts - publicPts;
+
+                                      return (
+                                        <tr
+                                          key={t.id}
+                                          className="hover:bg-zinc-900/40 transition-colors border-b border-zinc-800/40"
+                                        >
+                                          <td className="py-2 px-3 text-center font-bold text-zinc-500 text-[11px]">
+                                            #{rank}
+                                          </td>
+                                          <td className="py-2 px-3 text-left">
+                                            <div className="flex items-center gap-2">
+                                              <div
+                                                className="w-4 h-4 rounded flex items-center justify-center font-bold text-white text-[8px] shrink-0 shadow-sm"
+                                                style={{ backgroundColor: t.color_hex }}
+                                              >
+                                                {t.logo_symbol}
+                                              </div>
+                                              <span className="font-semibold text-zinc-200 text-xs truncate max-w-[110px] sm:max-w-[150px]">
+                                                {t.name}
+                                              </span>
+                                            </div>
+                                          </td>
+                                          <td className="py-2 px-3 text-right font-black text-sm">
+                                            {secretPts > 0 ? (
+                                              <span className="text-[#86f5f6]">+{secretPts}</span>
+                                            ) : (
+                                              <span className="text-zinc-600">0</span>
+                                            )}
+                                          </td>
+                                          <td className="py-2 px-3 text-right font-mono">
+                                            {diff > 0 ? (
+                                              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                                                <TrendingUp className="w-2.5 h-2.5" />+{diff}
+                                              </span>
+                                            ) : diff < 0 ? (
+                                              <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-500/15 text-rose-400 border border-rose-500/30">
+                                                {diff}
+                                              </span>
+                                            ) : (
+                                              <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-medium text-zinc-500 bg-zinc-900/80 border border-zinc-800">
+                                                Synced
+                                              </span>
+                                            )}
+                                          </td>
+                                        </tr>
+                                      );
+                                    });
+                                  })()}
+                                </tbody>
+                              </table>
+                            </div>
+
+                            {/* Card Footer Callout */}
+                            <div className="p-3 bg-zinc-900/40 border-t border-zinc-800/80 text-[10px] text-zinc-400 font-mono flex items-start gap-2">
+                              <Eye className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
+                              <span>
+                                Staging events updates this table instantly with <strong className="text-zinc-200">zero public leak</strong>. Click &quot;Publish Team Points&quot; above to commit points to the public DB.
+                              </span>
+                            </div>
+                          </div>
+                        )}
+
+                        {/* 2. PUBLIC TABLE (OFFICIAL DB STATE) */}
+                        {(dualTableViewMode === "dual" || dualTableViewMode === "public") && (
+                          <div className="rounded-2xl border border-emerald-500/30 bg-zinc-950/90 shadow-2xl overflow-hidden flex flex-col justify-between">
+                            {/* Card Header */}
+                            <div className="bg-gradient-to-b from-emerald-500/10 via-zinc-900/60 to-zinc-950 p-3 border-b border-emerald-500/20">
+                              <div className="flex items-center justify-between gap-2.5">
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <div className="w-7 h-7 rounded-lg bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400 shrink-0">
+                                    <Globe className="w-3.5 h-3.5" />
+                                  </div>
+                                  <div className="min-w-0">
+                                    <h4 className="text-xs sm:text-sm font-black text-white font-mono tracking-wide truncate">
+                                      Public Table
+                                    </h4>
+                                    <p className="text-[10px] text-zinc-400 font-mono truncate">
+                                      Official DB State
+                                    </p>
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
+
+                            {/* Table */}
+                            <div className="overflow-x-auto flex-1">
+                              <table className="w-full text-left border-collapse font-mono text-xs">
+                                <thead>
+                                  <tr className="bg-zinc-900/90 border-b border-zinc-800 text-zinc-400 font-semibold uppercase text-[10px] tracking-wider">
+                                    <th className="py-2.5 px-3 text-center w-10">#</th>
+                                    <th className="py-2.5 px-3 text-left">Team</th>
+                                    <th className="py-2.5 px-3 text-right">Public Pts</th>
+                                    <th className="py-2.5 px-3 text-right">Status</th>
+                                  </tr>
+                                </thead>
+                                <tbody className="divide-y divide-zinc-800/60">
+                                  {(() => {
+                                    let curDenseRank = 0;
+                                    let prevPts: number | null = null;
+                                    return publicSortedTeams.map((t) => {
+                                      const pubScore = getPublicTeamScore(t, teamPointsZoneFilter);
+                                      if (prevPts === null || Math.abs(pubScore - prevPts) >= 0.001) {
+                                        curDenseRank += 1;
+                                        prevPts = pubScore;
+                                      }
+                                      const rank = curDenseRank;
+
+                                      return (
+                                        <tr
+                                          key={t.id}
+                                          className="hover:bg-zinc-900/40 transition-colors border-b border-zinc-800/40"
+                                        >
+                                          <td className="py-2 px-3 text-center font-bold text-zinc-500 text-[11px]">
+                                            #{rank}
+                                          </td>
+                                          <td className="py-2 px-3 text-left">
+                                            <div className="flex items-center gap-2">
+                                              <div
+                                                className="w-4 h-4 rounded flex items-center justify-center font-bold text-white text-[8px] shrink-0 shadow-sm"
+                                                style={{ backgroundColor: t.color_hex }}
+                                              >
+                                                {t.logo_symbol}
+                                              </div>
+                                              <span className="font-semibold text-zinc-200 text-xs truncate max-w-[110px] sm:max-w-[150px]">
+                                                {t.name}
+                                              </span>
+                                            </div>
+                                          </td>
+                                          <td className="py-2 px-3 text-right font-black text-sm">
+                                            <span className="text-zinc-100">{pubScore} Pts</span>
+                                          </td>
+                                          <td className="py-2 px-3 text-right font-mono">
+                                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-950/60 text-emerald-400 border border-emerald-800/40">
+                                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                                              Live
+                                            </span>
+                                          </td>
+                                        </tr>
+                                      );
+                                    });
+                                  })()}
+                                </tbody>
+                              </table>
+                            </div>
+
+                            {/* Card Footer Callout */}
+                            <div className="p-3 bg-zinc-900/40 border-t border-zinc-800/80 text-[10px] text-zinc-400 font-mono flex items-start gap-2">
+                              <Globe className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
+                              <span>
+                                Strictly isolated from Staged Basket changes. Standings reflect <strong className="text-emerald-300">After {publishedEventsCount} Published Results</strong>. Only updates when you explicitly click <strong className="text-zinc-200">&quot;Publish Team Points&quot;</strong>.
+                              </span>
+                            </div>
+                          </div>
+                        )}
+                      </div>
                     </div>
-                  </div>
                 </div>
               )}
             </div>
@@ -4490,91 +4801,113 @@ export function AdminConsoleClient({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-zinc-800/80">
-                    {filterTeamsByZone(sortedTeams, teamPointsZoneFilter).map((t, index) => {
-                      const customDelta = customDeltaMap[t.id] || "";
-                      const rank = index + 1;
+                    {(() => {
+                      let curDenseRank = 0;
+                      let prevPts: number | null = null;
+                      return filterTeamsByZone(sortedTeams, teamPointsZoneFilter).map((t) => {
+                        const pts = getPublicTeamScore(t, teamPointsZoneFilter);
+                        if (prevPts === null || Math.abs(pts - prevPts) >= 0.001) {
+                          curDenseRank += 1;
+                          prevPts = pts;
+                        }
+                        const rank = curDenseRank;
+                        const customDelta = customDeltaMap[t.id] || "";
 
-                      return (
-                        <tr key={t.id} className="border-b border-zinc-800/80 hover:bg-zinc-900/40 transition-colors">
-                          <td className="py-2.5 px-4 text-center">
-                            <span
-                              className={cn(
-                                "w-6 h-6 rounded-lg inline-flex items-center justify-center text-xs font-black border font-mono",
-                                rank === 1
-                                  ? "bg-[#f5f8a9] text-black border-[#f5f8a9]"
-                                  : rank === 2
-                                  ? "bg-slate-300 text-black border-slate-200"
-                                  : rank === 3
-                                  ? "bg-amber-700 text-white border-amber-600"
-                                  : "bg-zinc-900 text-zinc-500 border-zinc-800"
-                              )}
-                            >
-                              #{rank}
-                            </span>
-                          </td>
-                          <td className="py-2.5 px-4 text-left">
-                            <div className="flex items-center gap-2.5">
-                              <div
-                                className="w-6 h-6 rounded-md flex items-center justify-center font-bold text-white text-[10px] shrink-0"
-                                style={{ backgroundColor: t.color_hex }}
+                        return (
+                          <tr key={t.id} className="border-b border-zinc-800/80 hover:bg-zinc-900/40 transition-colors">
+                            <td className="py-2.5 px-4 text-center">
+                              <span
+                                className={cn(
+                                  "w-6 h-6 rounded-lg inline-flex items-center justify-center text-xs font-black border font-mono",
+                                  rank === 1
+                                    ? "bg-[#f5f8a9] text-black border-[#f5f8a9]"
+                                    : rank === 2
+                                    ? "bg-slate-300 text-black border-slate-200"
+                                    : rank === 3
+                                    ? "bg-amber-700 text-white border-amber-600"
+                                    : "bg-zinc-900 text-zinc-500 border-zinc-800"
+                                )}
                               >
-                                {t.logo_symbol}
+                                #{rank}
+                              </span>
+                            </td>
+                            <td className="py-2.5 px-4 text-left">
+                              <div className="flex items-center gap-2.5">
+                                <div
+                                  className="w-6 h-6 rounded-md flex items-center justify-center font-bold text-white text-[10px] shrink-0"
+                                  style={{ backgroundColor: t.color_hex }}
+                                >
+                                  {t.logo_symbol}
+                                </div>
+                                <span className="font-bold text-zinc-100 text-sm">{t.name}</span>
                               </div>
-                              <span className="font-bold text-zinc-100 text-sm">{t.name}</span>
-                            </div>
-                          </td>
-                          <td className="py-2.5 px-4 text-left text-zinc-400 text-xs">
-                            Code: <strong className="text-zinc-200">{t.code}</strong> • Zones:{" "}
-                            <strong className="text-zinc-200">
-                              {Array.isArray(t.participating_zones) && t.participating_zones.length > 0
-                                ? t.participating_zones
-                                    .map((z) =>
-                                      z === "HI_ZONE_CAMPUS"
-                                        ? "Hi (Campus)"
-                                        : z === "HI_ZONE_INTER"
-                                        ? "Hi"
-                                        : z === "D_ZONE"
-                                        ? "D"
-                                        : z === "P_ZONE"
-                                        ? "P"
-                                        : z
-                                    )
-                                    .join(", ")
-                                : "Hi"}
-                            </strong>
-                          </td>
-                          <td className="py-2.5 px-4 text-right font-extrabold text-[#86f5f6] text-lg font-mono">
-                            {t.total_points} Pts
-                          </td>
-                          <td className="py-2.5 px-4 text-right">
-                            <div className="inline-flex items-center gap-2 font-mono">
-                              <input
-                                type="number"
-                                placeholder="+/-"
-                                value={customDelta}
-                                onChange={(e) =>
-                                  setCustomDeltaMap((prev) => ({ ...prev, [t.id]: e.target.value }))
-                                }
-                                className="w-20 bg-zinc-900 border border-zinc-800 text-white text-xs rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-[#86f5f6] placeholder:text-zinc-600"
-                              />
-                              <button
-                                onClick={() => {
-                                  const val = Number(customDelta);
-                                  if (!isNaN(val) && val !== 0) {
-                                    handleManualTeamPointAdjust(t, val);
-                                    setCustomDeltaMap((prev) => ({ ...prev, [t.id]: "" }));
-                                  }
-                                }}
-                                disabled={!customDelta || isNaN(Number(customDelta)) || Number(customDelta) === 0}
-                                className="px-3 py-1.5 rounded-lg bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black text-xs font-extrabold hover:scale-105 transition-all disabled:opacity-40 disabled:hover:scale-100 shadow-sm"
+                            </td>
+                            <td className="py-2.5 px-4 text-left text-zinc-400 text-xs">
+                              Code: <strong className="text-zinc-200">{t.code}</strong> • Zones:{" "}
+                              <strong className="text-zinc-200">
+                                {Array.isArray(t.participating_zones) && t.participating_zones.length > 0
+                                  ? t.participating_zones
+                                      .map((z) =>
+                                        z === "HI_ZONE_CAMPUS"
+                                          ? "Hi (Campus)"
+                                          : z === "HI_ZONE_INTER"
+                                          ? "Hi (Inter)"
+                                          : z === "D_ZONE"
+                                          ? "D Zone"
+                                          : z === "P_ZONE"
+                                          ? "P Zone"
+                                          : z
+                                      )
+                                      .join(", ")
+                                  : "All"}
+                              </strong>
+                            </td>
+                            <td className="py-2.5 px-4 text-right">
+                              <span
+                                className={cn(
+                                  "text-sm font-black font-mono",
+                                  rank === 1
+                                    ? "text-[#f5f8a9]"
+                                    : rank === 2
+                                    ? "text-slate-200"
+                                    : rank === 3
+                                    ? "text-amber-400"
+                                    : "text-zinc-300"
+                                )}
                               >
-                                Apply
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
+                                {getPublicTeamScore(t, teamPointsZoneFilter)} pts
+                              </span>
+                            </td>
+                            <td className="py-2.5 px-4 text-right">
+                              <div className="flex items-center justify-end gap-2">
+                                <input
+                                  type="number"
+                                  placeholder="e.g. +5 or -2"
+                                  value={customDelta}
+                                  onChange={(e) =>
+                                    setCustomDeltaMap((prev) => ({ ...prev, [t.id]: e.target.value }))
+                                  }
+                                  className="w-24 px-2 py-1 text-right text-xs bg-zinc-900 border border-zinc-700 rounded-lg text-white font-mono focus:border-[#86f5f6] focus:outline-none"
+                                />
+                                <button
+                                  onClick={() => {
+                                    const val = Number(customDelta);
+                                    if (!isNaN(val) && val !== 0) {
+                                      handleManualTeamPointAdjust(t, val);
+                                      setCustomDeltaMap((prev) => ({ ...prev, [t.id]: "" }));
+                                    }
+                                  }}
+                                  disabled={!customDelta || isNaN(Number(customDelta)) || Number(customDelta) === 0}
+                                  className="px-3 py-1.5 rounded-lg bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black text-xs font-extrabold hover:scale-105 transition-all disabled:opacity-40 disabled:hover:scale-100 shadow-sm"
+                                >
+                                  Apply
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      });
+                    })()}
                   </tbody>
                 </table>
               </div>

@@ -207,15 +207,24 @@ export function calculateEventCandidatesResults<T extends {
   // Sort active candidates by marks descending using full score fallback chain
   const sortedActive = [...activeCandidates].sort((a, b) => getCandidateMarks(b) - getCandidateMarks(a));
 
-  const rankedActive = sortedActive.map((cand, index) => {
+  let currentDenseRank = 0;
+  let prevCandidateMarks: number | null = null;
+
+  const rankedActive = sortedActive.map((cand) => {
     const marks = getCandidateMarks(cand);
     const grade = calculateGrade(marks);
     const effectivePartCount = isGroupEvent ? (cand.group_size || participantCount || 2) : participantCount;
     const gradePoints = getGradePoints(grade, effectivePartCount);
 
     let rank: 1 | 2 | 3 | null = null;
-    if (marks > 0 && index < 3) {
-      rank = (index + 1) as 1 | 2 | 3;
+    if (marks > 0) {
+      if (prevCandidateMarks === null || Math.abs(marks - prevCandidateMarks) >= 0.001) {
+        currentDenseRank += 1;
+        prevCandidateMarks = marks;
+      }
+      if (currentDenseRank <= 3) {
+        rank = currentDenseRank as 1 | 2 | 3;
+      }
     }
 
     const positionPoints = getPositionPoints(rank, effectivePartCount);

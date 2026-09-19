@@ -208,7 +208,7 @@ export default function StudentLoginPage() {
                   id="chest-no-input"
                   type="text"
                   required
-                  placeholder="Enter chest no (e.g. COG4011)"
+                  placeholder="ENTER CHEST NO"
                   value={inputRegNo}
                   onChange={(e) => setInputRegNo(e.target.value)}
                   className="w-full min-h-[48px] bg-black border border-zinc-800 focus:border-[#86f5f6]/60 focus:ring-1 focus:ring-[#86f5f6]/40 text-white text-sm rounded-xl pl-10 pr-28 py-3 focus:outline-none transition-colors font-mono uppercase"

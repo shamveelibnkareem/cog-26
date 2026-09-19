@@ -103,6 +103,7 @@ export default function Home() {
       gold_count: number;
       silver_count: number;
       color_hex: string;
+      rank?: number;
     }>
   >([]);
 
@@ -161,7 +162,17 @@ export default function Home() {
           });
 
           const sorted = [...processedTeams].sort((a, b) => b.total_points - a.total_points);
-          setTopTeams(sorted.slice(0, 3));
+          let curRank = 0;
+          let prevPts: number | null = null;
+          const ranked = sorted.map((t) => {
+            if (prevPts === null || Math.abs(t.total_points - prevPts) >= 0.001) {
+              curRank += 1;
+              prevPts = t.total_points;
+            }
+            return { ...t, rank: curRank };
+          });
+          const podium = ranked.filter((t) => (t.rank || 0) <= 3 && t.total_points > 0);
+          setTopTeams(podium.length > 0 ? podium : ranked.slice(0, 3));
         }
       } catch (e) {
         console.error("Failed to fetch dynamic data from Supabase:", e);
@@ -526,10 +537,10 @@ export default function Home() {
           }
 
           return (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
               {topTeams.map((team, idx) => {
-                const rankNum = idx + 1;
-                const rankLabel = rankNum === 1 ? "1ST PLACE" : rankNum === 2 ? "2ND PLACE" : "3RD PLACE";
+                const rankNum = team.rank || (idx + 1);
+                const rankLabel = rankNum === 1 ? "1ST PLACE" : rankNum === 2 ? "2ND PLACE" : rankNum === 3 ? "3RD PLACE" : `#${rankNum} PLACE`;
                 const isFirst = rankNum === 1;
                 const isSecond = rankNum === 2;
 

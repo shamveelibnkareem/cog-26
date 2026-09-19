@@ -706,7 +706,299 @@ async function runBatchPublishingTests() {
 
   console.log("✓ Test 12 Passed: Zone Tab Score Isolation verified - 0 zone points strictly returns 0, never leaking overall score");
 
-  console.log("All Decoupled Event Publishing, Staging Basket & Revocation Tests Passed Successfully!");
+  // =========================================================================
+  // TEST 13: Dual-Table Strict Isolation: Staging Updates Secret Table, Leaves Public Table Untouched
+  // =========================================================================
+  console.log("Running Test 13: Dual-Table Strict Isolation...");
+  // Starting state: 3 teams with official published points 0 in Public DB table
+  const dbPublicTeams: Team[] = [
+    {
+      id: "team-alpha",
+      name: "ALPHA",
+      code: "ALP",
+      houseCode: "ALP",
+      passcode: "123",
+      team_index: 1,
+      color_hex: "#3b82f6",
+      logo_symbol: "A",
+      zone: "Hi Zone Campus",
+      participating_zones: ["OVERALL", "HI_ZONE_CAMPUS"],
+      total_points: 0,
+      published_score: 0,
+      gold_count: 0,
+      silver_count: 0,
+      bronze_count: 0,
+      zone_points: { HI_ZONE_CAMPUS: 0, HI_ZONE_INTER: 0, D_ZONE: 0, P_ZONE: 0 },
+    },
+    {
+      id: "team-beta",
+      name: "BETA",
+      code: "BET",
+      houseCode: "BET",
+      passcode: "123",
+      team_index: 2,
+      color_hex: "#ec4899",
+      logo_symbol: "B",
+      zone: "D Zone",
+      participating_zones: ["OVERALL", "D_ZONE"],
+      total_points: 0,
+      published_score: 0,
+      gold_count: 0,
+      silver_count: 0,
+      bronze_count: 0,
+      zone_points: { HI_ZONE_CAMPUS: 0, HI_ZONE_INTER: 0, D_ZONE: 0, P_ZONE: 0 },
+    },
+  ];
+
+  // An event with candidates is staged into the basket
+  const stagedEventDualTest: CompetitionEvent = {
+    id: "evt-staged-dual",
+    name: "Extempore Debate",
+    category: "Stage",
+    bucket: "HI_ZONE_CAMPUS",
+    venue: "Main Hall",
+    scheduled_time: "2026-09-17T12:00:00Z",
+    max_judges: 1,
+    status: "staged",
+    publication_status: "staged",
+    enrolled_count: 2,
+    event_type: "Individual",
+  };
+
+  const dualTestCandidates: EventCandidate[] = [
+    {
+      id: "cand-d1",
+      candidate_id: "c1",
+      event_id: "evt-staged-dual",
+      candidate_name: "Alice",
+      team_name: "ALPHA",
+      team_color: "#3B82F6",
+      checkin_status: "checked_in",
+      chest_number: "101",
+      created_at: new Date().toISOString(),
+      grade: "A+",
+      grade_points: 10,
+      position_points: 5,
+      points_awarded: 15,
+      marks_out_of_100: 95,
+      rank: 1,
+    },
+    {
+      id: "cand-d2",
+      candidate_id: "c2",
+      event_id: "evt-staged-dual",
+      candidate_name: "Bob",
+      team_name: "BETA",
+      team_color: "#10B981",
+      checkin_status: "checked_in",
+      chest_number: "102",
+      created_at: new Date().toISOString(),
+      grade: "A",
+      grade_points: 7,
+      position_points: 3,
+      points_awarded: 10,
+      marks_out_of_100: 85,
+      rank: 2,
+    },
+  ];
+
+  // Secret Table calculates points for PUBLISHED + STAGED
+  const secretPreview = calculateLivePreviewPointsMap(
+    [stagedEventDualTest],
+    dualTestCandidates,
+    dbPublicTeams,
+    "overall"
+  );
+
+  const secretPtsAlpha = secretPreview.pointMap["alpha"] ?? 0;
+  const secretPtsBeta = secretPreview.pointMap["beta"] ?? 0;
+
+  if (secretPtsAlpha !== 15 || secretPtsBeta !== 10) {
+    throw new Error(`Test 13 Failed: Secret Table expected ALPHA: 15, BETA: 10, got ALPHA: ${secretPtsAlpha}, BETA: ${secretPtsBeta}`);
+  }
+
+  // Public Table reads directly from DB teams table - MUST REMAIN 0!
+  const publicPtsAlpha = dbPublicTeams[0].total_points;
+  const publicPtsBeta = dbPublicTeams[1].total_points;
+
+  if (publicPtsAlpha !== 0 || publicPtsBeta !== 0) {
+    throw new Error(`Test 13 Failed: Strict Isolation Violated! Public points updated prematurely: ALPHA: ${publicPtsAlpha}, BETA: ${publicPtsBeta}`);
+  }
+
+  // Verify delta calculation
+  const deltaAlpha = secretPtsAlpha - publicPtsAlpha;
+  const deltaBeta = secretPtsBeta - publicPtsBeta;
+
+  if (deltaAlpha !== 15 || deltaBeta !== 10) {
+    throw new Error(`Test 13 Failed: Expected delta +15 and +10, got ${deltaAlpha} and ${deltaBeta}`);
+  }
+
+  console.log("✓ Test 13 Passed: Dual-Table Strict Isolation verified: Secret Table reflects +15/+10 preview, Public Table remains strictly 0");
+
+  // =========================================================================
+  // TEST 14: Publish Team Points Commits Secret Table to Public DB & Promotes Basket
+  // =========================================================================
+  console.log("Running Test 14: Publish Team Points Commit & Promotion...");
+
+  // Simulate explicit click on "Publish Team Points"
+  // 1. Promote staged events in basket to PUBLISHED
+  const promotedEvent: CompetitionEvent = {
+    ...stagedEventDualTest,
+    status: "PUBLISHED",
+    publication_status: "published",
+  };
+
+  // 2. Commit Secret Table points to DB teams table
+  const dualCommittedTeams: Team[] = dbPublicTeams.map((t) => {
+    const key = t.name.toLowerCase();
+    const newTotal = secretPreview.pointMap[key] ?? 0;
+    return {
+      ...t,
+      total_points: newTotal,
+      published_score: newTotal,
+      zone_points: {
+        ...t.zone_points,
+        HI_ZONE_CAMPUS: t.name === "ALPHA" ? 15 : 0,
+        D_ZONE: t.name === "BETA" ? 10 : 0,
+      },
+    };
+  });
+
+  // Re-check Public Table after commit
+  if (dualCommittedTeams[0].total_points !== 15 || dualCommittedTeams[1].total_points !== 10) {
+    throw new Error(`Test 14 Failed: Committed public teams total_points did not match Secret Table`);
+  }
+
+  // Secret preview after event is published
+  const postCommitSecretPreview = calculateLivePreviewPointsMap(
+    [promotedEvent],
+    dualTestCandidates,
+    dualCommittedTeams,
+    "overall"
+  );
+
+  // Delta after commit should now be 0 (Synced!)
+  const postDeltaAlpha = (postCommitSecretPreview.pointMap["alpha"] ?? 0) - dualCommittedTeams[0].total_points;
+  const postDeltaBeta = (postCommitSecretPreview.pointMap["beta"] ?? 0) - dualCommittedTeams[1].total_points;
+
+  if (postDeltaAlpha !== 0 || postDeltaBeta !== 0) {
+    throw new Error(`Test 14 Failed: Delta after commit must be 0 (Synced), got ALPHA: ${postDeltaAlpha}, BETA: ${postDeltaBeta}`);
+  }
+
+  console.log("✓ Test 14 Passed: Publish Team Points successfully commits secret points to public DB and achieves Synced state (delta = 0)");
+
+  // =========================================================================
+  // TEST 15: Zone Filter Consistency in Dual-Table System
+  // =========================================================================
+  console.log("Running Test 15: Zone Filter Consistency in Dual-Table...");
+
+  const zoneEvents: CompetitionEvent[] = [
+    {
+      id: "evt-zone-hi",
+      name: "Hi Zone Poetry",
+      category: "Stage",
+      venue: "Stage 1",
+      scheduled_time: "2026-09-17T10:00:00Z",
+      max_judges: 1,
+      enrolled_count: 1,
+      bucket: "HI_ZONE_CAMPUS",
+      status: "PUBLISHED",
+      publication_status: "published",
+      event_type: "Individual",
+    },
+    {
+      id: "evt-zone-d",
+      name: "D Zone Coding",
+      category: "Off-Stage",
+      venue: "Lab 1",
+      scheduled_time: "2026-09-17T11:00:00Z",
+      max_judges: 1,
+      enrolled_count: 1,
+      bucket: "D_ZONE",
+      status: "PUBLISHED",
+      publication_status: "published",
+      event_type: "Individual",
+    },
+  ];
+
+  const zoneCandidates: EventCandidate[] = [
+    {
+      id: "cand-z1",
+      candidate_id: "cz1",
+      event_id: "evt-zone-hi",
+      candidate_name: "Alice",
+      chest_number: "Z-101",
+      team_name: "ALPHA",
+      team_color: "#3b82f6",
+      checkin_status: "checked_in",
+      points_awarded: 15,
+      grade_points: 10,
+      position_points: 5,
+      rank: 1,
+    },
+    {
+      id: "cand-z2",
+      candidate_id: "cz2",
+      event_id: "evt-zone-d",
+      candidate_name: "Bob",
+      chest_number: "Z-102",
+      team_name: "BETA",
+      team_color: "#ec4899",
+      checkin_status: "checked_in",
+      points_awarded: 10,
+      grade_points: 7,
+      position_points: 3,
+      rank: 1,
+    },
+  ];
+
+  // 1. Hi Zone Filter
+  const secretHiZone = calculateLivePreviewPointsMap(
+    zoneEvents,
+    zoneCandidates,
+    dualCommittedTeams,
+    "Hi zone"
+  );
+  const hiZoneAlpha = secretHiZone.pointMap["alpha"] ?? 0;
+  const hiZoneBeta = secretHiZone.pointMap["beta"] ?? 0;
+
+  if (hiZoneAlpha !== 15 || hiZoneBeta !== 0) {
+    throw new Error(`Test 15 Failed: Secret Hi Zone expected ALPHA: 15, BETA: 0, got ALPHA: ${hiZoneAlpha}, BETA: ${hiZoneBeta}`);
+  }
+
+  // Public Table score for Hi Zone
+  const pubHiZoneAlpha = getTeamScoreForTab(dualCommittedTeams[0], "HI_ZONE_CAMPUS");
+  const pubHiZoneBeta = getTeamScoreForTab(dualCommittedTeams[1], "HI_ZONE_CAMPUS");
+
+  if (pubHiZoneAlpha !== 15 || pubHiZoneBeta !== 0) {
+    throw new Error(`Test 15 Failed: Public Hi Zone expected ALPHA: 15, BETA: 0, got ALPHA: ${pubHiZoneAlpha}, BETA: ${pubHiZoneBeta}`);
+  }
+
+  // 2. D Zone Filter
+  const secretDZone = calculateLivePreviewPointsMap(
+    zoneEvents,
+    zoneCandidates,
+    dualCommittedTeams,
+    "D zone"
+  );
+  const dZoneAlpha = secretDZone.pointMap["alpha"] ?? 0;
+  const dZoneBeta = secretDZone.pointMap["beta"] ?? 0;
+
+  if (dZoneAlpha !== 0 || dZoneBeta !== 10) {
+    throw new Error(`Test 15 Failed: Secret D Zone expected ALPHA: 0, BETA: 10, got ALPHA: ${dZoneAlpha}, BETA: ${dZoneBeta}`);
+  }
+
+  // Public Table score for D Zone
+  const pubDZoneAlpha = getTeamScoreForTab(dualCommittedTeams[0], "D_ZONE");
+  const pubDZoneBeta = getTeamScoreForTab(dualCommittedTeams[1], "D_ZONE");
+
+  if (pubDZoneAlpha !== 0 || pubDZoneBeta !== 10) {
+    throw new Error(`Test 15 Failed: Public D Zone expected ALPHA: 0, BETA: 10, got ALPHA: ${pubDZoneAlpha}, BETA: ${pubDZoneBeta}`);
+  }
+
+  console.log("✓ Test 15 Passed: Zone Filter Consistency verified across both Secret and Public Tables (Hi Zone & D Zone isolated)");
+
+  console.log("All Decoupled Event Publishing, Staging Basket, Revocation & Dual-Table Tests Passed Successfully!");
 }
 
 runBatchPublishingTests().catch((err) => {

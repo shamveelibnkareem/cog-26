@@ -1179,6 +1179,12 @@ export async function fetchCandidates(): Promise<Candidate[]> {
           total_points: c.total_points || 0,
           section: (c.zone || c.section || "Hizone") as "Hizone" | "Pzone" | "Dzone",
           place: c.place || undefined,
+          bio: c.bio || undefined,
+          instagram_url: c.instagram_url || undefined,
+          linkedin_url: c.linkedin_url || undefined,
+          portfolio_url: c.portfolio_url || undefined,
+          github_url: c.github_url || undefined,
+          twitter_url: c.twitter_url || undefined,
         }));
         if (mappedCandidates.length > 0) {
           cachedCandidates = mappedCandidates;
@@ -1380,9 +1386,46 @@ export async function updateCandidate(
     team_name?: string;
     team_color?: string;
     section?: "Hizone" | "Pzone" | "Dzone" | string;
+    bio?: string;
+    instagram_url?: string;
+    linkedin_url?: string;
+    portfolio_url?: string;
+    github_url?: string;
+    twitter_url?: string;
   }
 ): Promise<boolean> {
-  if (!isSupabaseConfigured()) return true;
+  const syncCache = () => {
+    if (cachedCandidates.length > 0) {
+      cachedCandidates = cachedCandidates.map((cand) => {
+        const isMatch =
+          (candidateId && cand.id === candidateId) ||
+          (chestNumber && cand.chest_number && cand.chest_number.trim().toLowerCase() === chestNumber.trim().toLowerCase());
+        if (isMatch) {
+          return {
+            ...cand,
+            ...(updates.name ? { name: updates.name } : {}),
+            ...(updates.place !== undefined ? { place: updates.place } : {}),
+            ...(updates.chest_number ? { chest_number: updates.chest_number } : {}),
+            ...(updates.team_name ? { team_name: updates.team_name } : {}),
+            ...(updates.team_color ? { team_color: updates.team_color } : {}),
+            ...(updates.section ? { section: updates.section as any } : {}),
+            ...(updates.bio !== undefined ? { bio: updates.bio } : {}),
+            ...(updates.instagram_url !== undefined ? { instagram_url: updates.instagram_url } : {}),
+            ...(updates.linkedin_url !== undefined ? { linkedin_url: updates.linkedin_url } : {}),
+            ...(updates.portfolio_url !== undefined ? { portfolio_url: updates.portfolio_url } : {}),
+            ...(updates.github_url !== undefined ? { github_url: updates.github_url } : {}),
+            ...(updates.twitter_url !== undefined ? { twitter_url: updates.twitter_url } : {}),
+          };
+        }
+        return cand;
+      });
+    }
+  };
+
+  if (!isSupabaseConfigured()) {
+    syncCache();
+    return true;
+  }
 
   try {
     const supabase = createClient();
@@ -1396,6 +1439,12 @@ export async function updateCandidate(
     if (updates.team_name) candPayload.team_name = updates.team_name;
     if (updates.team_color) candPayload.team_color = updates.team_color;
     if (updates.section) candPayload.zone = updates.section;
+    if (updates.bio !== undefined) candPayload.bio = updates.bio;
+    if (updates.instagram_url !== undefined) candPayload.instagram_url = updates.instagram_url;
+    if (updates.linkedin_url !== undefined) candPayload.linkedin_url = updates.linkedin_url;
+    if (updates.portfolio_url !== undefined) candPayload.portfolio_url = updates.portfolio_url;
+    if (updates.github_url !== undefined) candPayload.github_url = updates.github_url;
+    if (updates.twitter_url !== undefined) candPayload.twitter_url = updates.twitter_url;
 
     let candQuery = supabase.from("candidates").update(candPayload);
     if (candidateId && chestNumber) {
@@ -1431,9 +1480,11 @@ export async function updateCandidate(
       console.error("[Supabase Update Error (event_candidates)]:", err2.message);
     }
 
+    syncCache();
     return true;
   } catch (err: any) {
     console.error("Error updating candidate:", err?.message || err);
+    syncCache();
     return false;
   }
 }
@@ -4105,8 +4156,29 @@ export async function recalculateAndSyncTeamPoints(): Promise<{
     const allTeams = teams || [];
     const allCandidates = registrations || [];
 
-    // Filter strictly for published events (staged events in the basket are strictly excluded)
-    const publishedEvents = (events || []).filter((e: any) => {
+    // 1. Promote any currently staged events in the basket to PUBLISHED so student scorecards/certificates are live
+    const stagedEvents = (events || []).filter((e: any) => {
+      const s = (e.status || "").toLowerCase();
+      const ps = (e.publication_status || "").toLowerCase();
+      return s === "staged" || ps === "staged";
+    });
+
+    if (stagedEvents.length > 0) {
+      const stagedIds = stagedEvents.map((e: any) => e.id);
+      await publishBasketResults(stagedIds);
+    }
+
+    // 2. Fetch fresh events and candidates after promotion
+    const [{ data: freshEvts }, { data: freshCands }] = await Promise.all([
+      supabase.from("events").select("*"),
+      supabase.from("event_candidates").select("*"),
+    ]);
+
+    const activeEvents = freshEvts || events || [];
+    const activeCandidates = freshCands || allCandidates;
+
+    // 3. Filter strictly for published events
+    const publishedEvents = activeEvents.filter((e: any) => {
       const s = (e.status || "").toLowerCase();
       const ps = (e.publication_status || "").toLowerCase();
       return (s === "published" || ps === "published") && s !== "staged" && ps !== "staged";
@@ -4114,11 +4186,11 @@ export async function recalculateAndSyncTeamPoints(): Promise<{
 
     const pubCount = publishedEvents.length;
 
-    // Calculate points strictly from published events across all zones
-    const previewOverall = calculateLivePreviewPointsMap(publishedEvents, allCandidates, allTeams, "overall").pointMap;
-    const previewHiZone = calculateLivePreviewPointsMap(publishedEvents, allCandidates, allTeams, "Hi zone").pointMap;
-    const previewDZone = calculateLivePreviewPointsMap(publishedEvents, allCandidates, allTeams, "D zone").pointMap;
-    const previewPZone = calculateLivePreviewPointsMap(publishedEvents, allCandidates, allTeams, "P zone").pointMap;
+    // 4. Calculate points strictly across all published events
+    const previewOverall = calculateLivePreviewPointsMap(publishedEvents, activeCandidates, allTeams, "overall").pointMap;
+    const previewHiZone = calculateLivePreviewPointsMap(publishedEvents, activeCandidates, allTeams, "Hi zone").pointMap;
+    const previewDZone = calculateLivePreviewPointsMap(publishedEvents, activeCandidates, allTeams, "D zone").pointMap;
+    const previewPZone = calculateLivePreviewPointsMap(publishedEvents, activeCandidates, allTeams, "P zone").pointMap;
 
     let updatedCount = 0;
     for (const t of allTeams) {

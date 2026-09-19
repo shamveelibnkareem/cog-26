@@ -124,13 +124,34 @@ export function LiveStandings({
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  // Public Standings Protection: Strictly read from hard-committed public team points
   const categoryTeams = useMemo(() => getFilteredTeamsByTab(teams, activeTab), [teams, activeTab]);
   const sortedTeams = useMemo(() => {
     return [...categoryTeams].sort(
       (a, b) => getTeamScoreForTab(b, activeTab) - getTeamScoreForTab(a, activeTab)
     );
   }, [categoryTeams, activeTab]);
+
+  const rankedTeams = useMemo(() => {
+    let curRank = 0;
+    let prevScore: number | null = null;
+    return sortedTeams.map((team) => {
+      const score = getTeamScoreForTab(team, activeTab);
+      if (prevScore === null || Math.abs(score - prevScore) >= 0.001) {
+        curRank += 1;
+        prevScore = score;
+      }
+      return {
+        ...team,
+        score,
+        denseRank: curRank,
+      };
+    });
+  }, [sortedTeams, activeTab]);
+
+  const podiumTeams = useMemo(() => {
+    const top = rankedTeams.filter((t) => t.denseRank <= 3 && t.score > 0);
+    return top.length > 0 ? top : rankedTeams.slice(0, 3);
+  }, [rankedTeams]);
 
   const currentTabConfig = TAB_CONFIGS.find((t) => t.id === activeTab) || TAB_CONFIGS[0];
   const maxScore = sortedTeams.length > 0 ? getTeamScoreForTab(sortedTeams[0], activeTab) : 0;
@@ -261,12 +282,13 @@ export function LiveStandings({
       </div>
 
       {/* Podium Top Highlights (Only rendered if scores are published) */}
-      {hasPublishedScores && sortedTeams.length > 0 && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5 lg:gap-6">
-          {sortedTeams.slice(0, 3).map((team, idx) => {
-            const isFirst = idx === 0;
-            const isSecond = idx === 1;
-            const score = getTeamScoreForTab(team, activeTab);
+      {hasPublishedScores && podiumTeams.length > 0 && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 lg:gap-6">
+          {podiumTeams.map((team) => {
+            const isFirst = team.denseRank === 1;
+            const isSecond = team.denseRank === 2;
+            const isThird = team.denseRank === 3;
+            const score = team.score;
             const teamColor = team.color_hex || "#86f5f6";
             const teamCode = team.code || team.houseCode || "TM";
 
@@ -275,6 +297,8 @@ export function LiveStandings({
               : isSecond
               ? "border-[#f5f8a9]/40 bg-gradient-to-b from-[#f5f8a9]/10 to-zinc-950/90 shadow-md"
               : "border-white/[0.1] bg-zinc-950/90";
+
+            const rankLabel = isFirst ? "1st Place" : isSecond ? "2nd Place" : isThird ? "3rd Place" : `#${team.denseRank} Place`;
 
             return (
               <div
@@ -307,7 +331,7 @@ export function LiveStandings({
                           : "bg-zinc-800 text-zinc-300 border border-zinc-700"
                       )}
                     >
-                      {idx === 0 ? "1st Place" : idx === 1 ? "2nd Place" : "3rd Place"}
+                      {rankLabel}
                     </span>
                   </div>
 
@@ -386,31 +410,31 @@ export function LiveStandings({
             <p className="text-xs text-zinc-500">Select a different zone category above.</p>
           </div>
         ) : (
-          sortedTeams.map((team, rankIdx) => {
-            const tabScore = getTeamScoreForTab(team, activeTab);
+          rankedTeams.map((team) => {
+            const tabScore = team.score;
             const percentage = Math.round((tabScore / (maxScore || 1)) * 100);
             const teamColor = team.color_hex || "#86f5f6";
             const teamCode = team.code || team.houseCode || "TM";
-            const isTop3 = rankIdx < 3;
+            const isTop3 = team.denseRank <= 3;
 
             return (
-              <div key={team.id || rankIdx} className="p-4 sm:p-5 hover:bg-white/[0.02] transition-colors">
+              <div key={team.id || team.denseRank} className="p-4 sm:p-5 hover:bg-white/[0.02] transition-colors">
                 <div className="flex items-center justify-between gap-4">
                   {/* Team Rank & Name */}
                   <div className="flex items-center gap-3 sm:gap-4 min-w-0">
                     <span
                       className={cn(
                         "w-8 h-8 rounded-lg flex items-center justify-center text-xs font-mono font-bold shrink-0",
-                        rankIdx === 0
+                        team.denseRank === 1
                           ? "bg-[#86f5f6]/15 text-[#86f5f6] border border-[#86f5f6]/40"
-                          : rankIdx === 1
+                          : team.denseRank === 2
                           ? "bg-[#f5f8a9]/15 text-[#f5f8a9] border border-[#f5f8a9]/40"
-                          : rankIdx === 2
+                          : team.denseRank === 3
                           ? "bg-white/10 text-white border border-white/20"
                           : "bg-zinc-900 text-zinc-400 border border-white/[0.06]"
                       )}
                     >
-                      #{rankIdx + 1}
+                      #{team.denseRank}
                     </span>
 
                     <span
