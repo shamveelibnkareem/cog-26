@@ -38,6 +38,7 @@ import {
 import { formatCandidateNameWithPlace } from "@/lib/utils";
 import { QRCodeSVG } from "qrcode.react";
 import { calculateCandidatePrizes } from "@/lib/prizeLogic";
+import { calculateEventCandidatesResults } from "@/lib/pointCalculator";
 
 interface PublicProfileProps {
   params: Promise<{ id: string }>;
@@ -500,6 +501,31 @@ export default function PublicCandidateProfilePage({ params }: PublicProfileProp
                 const isOfficiallyPublished = isEvtPublished && isCandPublished;
                 const prizeItem = candidatePrizeBreakdown.find((p) => p.eventId === se.event_id);
 
+                // Calculate earned rulebook points (position + grade points, not raw judge marks)
+                let earnedPoints = Number(se.points_awarded) || Number(se.total_calculated_points) || 0;
+                if (!earnedPoints && se.rank) {
+                  earnedPoints = Number(se.position_points) || 0;
+                }
+                if (!earnedPoints && se.rank) {
+                  const eventCands = allEventCandidates.filter((c) => c.event_id === se.event_id);
+                  if (eventCands.length > 0) {
+                    const results = calculateEventCandidatesResults(
+                      eventCands,
+                      (eventInfo as any).participant_count || 1,
+                      (eventInfo as any).event_type === "Group" || Boolean((eventInfo as any).is_group_event)
+                    );
+                    const candResult = results.find(
+                      (r) =>
+                        r.id === se.id ||
+                        r.candidate_id === se.candidate_id ||
+                        (r.chest_number && (se.chest_number || "").trim() && r.chest_number.trim().toLowerCase() === se.chest_number.trim().toLowerCase())
+                    );
+                    if (candResult) {
+                      earnedPoints = candResult.totalPoints || candResult.positionPoints || 0;
+                    }
+                  }
+                }
+
                 return (
                   <div
                     key={se.id}
@@ -508,9 +534,19 @@ export default function PublicCandidateProfilePage({ params }: PublicProfileProp
                     <div className="space-y-1">
                       <div className="flex items-center gap-2">
                         <h4 className="font-bold text-white text-sm font-sans">{eventInfo.name}</h4>
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/30">
-                          {se.checkin_status || "PENDING"}
-                        </span>
+                        {se.checkin_status === "absent" ? (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-rose-500/10 text-rose-400 border border-rose-500/30">
+                            ABSENT
+                          </span>
+                        ) : isEvtPublished ? (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
+                            Completed
+                          </span>
+                        ) : (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/30">
+                            {se.checkin_status || "PENDING"}
+                          </span>
+                        )}
                       </div>
                       <div className="flex items-center gap-3 text-zinc-400 text-[11px]">
                         <span className="flex items-center gap-1">
@@ -529,7 +565,7 @@ export default function PublicCandidateProfilePage({ params }: PublicProfileProp
                     {isOfficiallyPublished && se.rank && (
                       <div className="flex items-center gap-2 self-start sm:self-auto">
                         <span className="font-bold text-[#f5f8a9] bg-[#f5f8a9]/10 border border-[#f5f8a9]/30 px-2 py-1 rounded-lg">
-                          #{se.rank} ({se.avg_score || 0} pts)
+                          #{se.rank}{earnedPoints > 0 ? ` (+${earnedPoints} Pts)` : ""}
                         </span>
                         {prizeItem && (
                           <span className="px-2 py-1 rounded-lg bg-amber-400/15 text-amber-300 border border-amber-400/30 font-bold">
