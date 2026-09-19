@@ -260,15 +260,40 @@ export function ExportsPanel({
       const evt = eventMap.get(eventId);
       const groupSize = evt?.group_size != null ? Math.max(1, Number(evt.group_size)) : 2;
 
-      cands.sort((a, b) => {
+      const codeMap = new Map<string, EventCandidate[]>();
+      const unassignedCands: EventCandidate[] = [];
+
+      cands.forEach((c) => {
+        const cleanCode = (c.secret_code || "").replace(/^Code\s*/i, "").trim().toUpperCase();
+        if (cleanCode) {
+          if (!codeMap.has(cleanCode)) codeMap.set(cleanCode, []);
+          codeMap.get(cleanCode)!.push(c);
+        } else {
+          unassignedCands.push(c);
+        }
+      });
+
+      // For coded groups, pick leader (first candidate by created_at)
+      codeMap.forEach((members) => {
+        members.sort((a, b) => {
+          const tA = a.created_at ? new Date(a.created_at).getTime() : 0;
+          const tB = b.created_at ? new Date(b.created_at).getTime() : 0;
+          if (tA !== tB) return tA - tB;
+          return (a.chest_number || a.id).localeCompare(b.chest_number || b.id);
+        });
+        if (members[0]?.id) groupLeaderRegIds.add(members[0].id);
+      });
+
+      // For unassigned candidates, chunk by created_at
+      unassignedCands.sort((a, b) => {
         const tA = a.created_at ? new Date(a.created_at).getTime() : 0;
         const tB = b.created_at ? new Date(b.created_at).getTime() : 0;
         if (tA !== tB) return tA - tB;
         return (a.chest_number || a.id).localeCompare(b.chest_number || b.id);
       });
 
-      for (let i = 0; i < cands.length; i += groupSize) {
-        const leader = cands[i];
+      for (let i = 0; i < unassignedCands.length; i += groupSize) {
+        const leader = unassignedCands[i];
         if (leader?.id) {
           groupLeaderRegIds.add(leader.id);
         }

@@ -312,14 +312,14 @@ export function CheckResultsModal({ isOpen, onClose }: CheckResultsModalProps) {
                       return (
                         <div className="space-y-4">
                           {top3.length > 0 && (
-                            <div className="flex flex-col gap-2.5">
+                            <div className="flex flex-col gap-2 sm:gap-2.5">
                               {top3.map((w) => {
                                 const rank = w.rank;
                                 return (
                                   <div
                                     key={w.id}
                                     className={cn(
-                                      "flex flex-row items-center justify-between p-3 sm:p-3.5 rounded-xl border bg-zinc-950/80 transition-colors gap-3 sm:gap-4",
+                                      "flex flex-row items-center justify-between p-2 sm:p-3.5 rounded-xl border bg-zinc-950/80 transition-colors gap-2 sm:gap-4",
                                       rank === 1
                                         ? "border-[#86f5f6]/30 bg-[#86f5f6]/[0.03]"
                                         : rank === 2
@@ -331,7 +331,7 @@ export function CheckResultsModal({ isOpen, onClose }: CheckResultsModalProps) {
                                     <div className="shrink-0">
                                       <span
                                         className={cn(
-                                          "inline-flex items-center justify-center px-2.5 py-1 rounded-lg text-[11px] font-black uppercase tracking-wider font-mono min-w-[84px] text-center shadow-sm",
+                                          "inline-flex items-center justify-center px-2 py-1 sm:px-2.5 sm:py-1 rounded-lg text-[10px] sm:text-[11px] font-bold sm:font-black uppercase tracking-wider font-mono min-w-0 sm:min-w-[84px] text-center shadow-sm",
                                           rank === 1
                                             ? "bg-[#86f5f6] text-black"
                                             : rank === 2
@@ -345,22 +345,22 @@ export function CheckResultsModal({ isOpen, onClose }: CheckResultsModalProps) {
 
                                     {/* Middle: Candidate Name & Team */}
                                     <div className="flex-1 min-w-0">
-                                      <h4 className="font-bold text-white text-xs sm:text-sm truncate">
-                                        {formatCandidateNameWithPlace(w.candidate_name, w.place)}
+                                      <h4 className="font-bold text-white text-xs sm:text-sm leading-tight truncate">
+                                        {formatCandidateNameWithPlace(w.candidate_name || (w as any).name, w.place) || w.team_name || "Participant"}
                                       </h4>
-                                      <p className="text-[11px] text-zinc-400 font-mono truncate mt-0.5">
+                                      <p className="text-[10px] sm:text-[11px] text-zinc-400 font-mono truncate mt-0.5">
                                         {w.team_name}
                                       </p>
                                     </div>
 
                                     {/* Right: Grade & Points */}
-                                    <div className="flex items-center gap-2 sm:gap-3 shrink-0 font-mono text-xs text-right">
+                                    <div className="flex items-center gap-1.5 sm:gap-3 shrink-0 font-mono text-xs text-right">
                                       {w.grade && (
-                                        <span className="px-2 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-zinc-300 font-bold text-[11px]">
+                                        <span className="px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-zinc-300 font-bold text-[10px] sm:text-[11px]">
                                           Grade: {formatDisplayGrade(w.grade)}
                                         </span>
                                       )}
-                                      <span className="font-bold text-[#86f5f6] text-xs sm:text-sm whitespace-nowrap">
+                                      <span className="font-bold text-[#86f5f6] text-[11px] sm:text-sm whitespace-nowrap">
                                         +{w.points_awarded || 0} Pts
                                       </span>
                                     </div>
@@ -372,28 +372,28 @@ export function CheckResultsModal({ isOpen, onClose }: CheckResultsModalProps) {
 
                           {others.length > 0 && (
                             <div className="space-y-2 pt-2 border-t border-zinc-900">
-                              <span className="text-[11px] font-mono font-bold text-zinc-400 uppercase tracking-wider block">
+                              <span className="text-[10px] sm:text-[11px] font-mono font-bold text-zinc-400 uppercase tracking-wider block">
                                 Other Participants ({others.length})
                               </span>
                               <div className="flex flex-col gap-1.5 text-xs font-mono">
                                 {others.map((cand) => (
                                   <div
                                     key={cand.id}
-                                    className="p-2.5 bg-black border border-zinc-900 rounded-lg flex items-center justify-between gap-3 hover:border-zinc-800 transition-colors"
+                                    className="p-2 sm:p-2.5 bg-black border border-zinc-900 rounded-lg flex items-center justify-between gap-2 sm:gap-3 hover:border-zinc-800 transition-colors"
                                   >
                                     <div className="flex-1 min-w-0">
-                                      <span className="font-bold text-white text-xs block truncate">
-                                        {formatCandidateNameWithPlace(cand.candidate_name, cand.place)}
+                                      <span className="font-bold text-white text-[11px] sm:text-xs block truncate">
+                                        {formatCandidateNameWithPlace(cand.candidate_name || (cand as any).name, cand.place) || cand.team_name || "Participant"}
                                       </span>
-                                      <span className="text-zinc-500 text-[10px] truncate block">{cand.team_name}</span>
+                                      <span className="text-zinc-500 text-[9px] sm:text-[10px] truncate block">{cand.team_name}</span>
                                     </div>
-                                    <div className="flex items-center gap-2 shrink-0">
+                                    <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                                       {cand.grade && (
-                                        <span className="px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-zinc-300 text-[10px]">
+                                        <span className="px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-zinc-300 text-[9px] sm:text-[10px]">
                                           Grade: {formatDisplayGrade(cand.grade)}
                                         </span>
                                       )}
-                                      <span className="text-[#f5f8a9] font-bold text-xs whitespace-nowrap">
+                                      <span className="text-[#f5f8a9] font-bold text-[10px] sm:text-xs whitespace-nowrap">
                                         +{cand.points_awarded || 0} Pts
                                       </span>
                                     </div>

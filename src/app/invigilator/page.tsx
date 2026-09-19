@@ -377,8 +377,57 @@ export default function InvigilatorPortalPage() {
     }[] = [];
 
     teamMap.forEach((teamCandidates, team) => {
-      // Sort candidates chronologically by created_at in ascending order (earlier registrations first)
-      const sortedTeamCands = [...teamCandidates].sort((a, b) => {
+      // 1. PRIMARY GROUPING BY SECRET CODE:
+      // If candidates already have a secret_code assigned, group candidates sharing the exact same secret_code together.
+      const codeMap = new Map<string, typeof teamCandidates>();
+      const unassignedCands: typeof teamCandidates = [];
+
+      teamCandidates.forEach((ec) => {
+        const cleanCode = (ec.secret_code || "").replace(/^Code\s*/i, "").trim().toUpperCase();
+        if (cleanCode) {
+          if (!codeMap.has(cleanCode)) {
+            codeMap.set(cleanCode, []);
+          }
+          codeMap.get(cleanCode)!.push(ec);
+        } else {
+          unassignedCands.push(ec);
+        }
+      });
+
+      // Prepare team sub-group chunks
+      const teamChunks: { code?: string; candidates: typeof teamCandidates; earliestTime: number }[] = [];
+
+      // Add coded groups (sort coded groups by secret_code e.g. A, B, C, D...)
+      const sortedCodedKeys = Array.from(codeMap.keys()).sort((a, b) => a.localeCompare(b));
+      sortedCodedKeys.forEach((code) => {
+        const cands = codeMap.get(code)!;
+        // Sort members within this coded group by created_at or chest_number
+        cands.sort((a, b) => {
+          const candA = allCandidates.find((c) => c.id === a.candidate_id);
+          const candB = allCandidates.find((c) => c.id === b.candidate_id);
+          const tA = (a as any).created_at ? new Date((a as any).created_at).getTime() : (candA as any)?.created_at ? new Date((candA as any).created_at).getTime() : 0;
+          const tB = (b as any).created_at ? new Date((b as any).created_at).getTime() : (candB as any)?.created_at ? new Date((candB as any).created_at).getTime() : 0;
+          if (tA !== tB) return tA - tB;
+          return (a.chest_number || a.id || "").localeCompare(b.chest_number || b.id || "");
+        });
+
+        let earliestTime = Infinity;
+        cands.forEach((c) => {
+          const cand = allCandidates.find((item) => item.id === c.candidate_id);
+          const t = (c as any).created_at ? new Date((c as any).created_at).getTime() : (cand as any)?.created_at ? new Date((cand as any).created_at).getTime() : 0;
+          if (t > 0 && t < earliestTime) earliestTime = t;
+        });
+
+        teamChunks.push({
+          code,
+          candidates: cands,
+          earliestTime: earliestTime === Infinity ? 0 : earliestTime,
+        });
+      });
+
+      // 2. FALLBACK GROUPING FOR UNASSIGNED CANDIDATES:
+      // Sort unassigned candidates chronologically by created_at in ascending order (earlier registrations first)
+      unassignedCands.sort((a, b) => {
         const candA = allCandidates.find((c) => c.id === a.candidate_id);
         const candB = allCandidates.find((c) => c.id === b.candidate_id);
         const tA = (a as any).created_at ? new Date((a as any).created_at).getTime() : (candA as any)?.created_at ? new Date((candA as any).created_at).getTime() : 0;
@@ -387,11 +436,27 @@ export default function InvigilatorPortalPage() {
         return (a.chest_number || a.id || "").localeCompare(b.chest_number || b.id || "");
       });
 
-      // Chunk sorted team candidates by groupSize
-      for (let i = 0; i < sortedTeamCands.length; i += groupSize) {
-        const subGroupIndex = Math.floor(i / groupSize) + 1;
-        const chunk = sortedTeamCands.slice(i, i + groupSize);
-        const compositeKey = `${team}_group_${subGroupIndex}`;
+      // Chunk unassigned candidates by groupSize
+      for (let i = 0; i < unassignedCands.length; i += groupSize) {
+        const chunk = unassignedCands.slice(i, i + groupSize);
+        let earliestTime = Infinity;
+        chunk.forEach((c) => {
+          const cand = allCandidates.find((item) => item.id === c.candidate_id);
+          const t = (c as any).created_at ? new Date((c as any).created_at).getTime() : (cand as any)?.created_at ? new Date((cand as any).created_at).getTime() : 0;
+          if (t > 0 && t < earliestTime) earliestTime = t;
+        });
+
+        teamChunks.push({
+          candidates: chunk,
+          earliestTime: earliestTime === Infinity ? 0 : earliestTime,
+        });
+      }
+
+      // 3. Build group objects for each chunk
+      teamChunks.forEach((item, idx) => {
+        const subGroupIndex = idx + 1;
+        const chunk = item.candidates;
+        const compositeKey = item.code ? `${team}_code_${item.code}` : `${team}_group_${subGroupIndex}`;
 
         const firstCand = allCandidates.find((c) => c.id === chunk[0]?.candidate_id);
         const teamColor = firstCand?.team_color || chunk[0]?.team_color;
@@ -423,7 +488,7 @@ export default function InvigilatorPortalPage() {
           teamColor,
           members,
         });
-      }
+      });
     });
 
     // Count how many sub-groups each team fields in this competition

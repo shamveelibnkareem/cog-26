@@ -354,15 +354,59 @@ export function generateCodeLetters<T extends Partial<EventCandidate>>(
   const allSubGroups: SubGroup[] = [];
 
   teamMap.forEach((teamCands, teamKey) => {
-    teamCands.sort((a, b) => {
+    // 1. Primary grouping by secret_code
+    const codeMap = new Map<string, T[]>();
+    const unassignedCands: T[] = [];
+
+    teamCands.forEach((cand) => {
+      const cleanCode = (cand.secret_code || "").replace(/^Code\s*/i, "").trim().toUpperCase();
+      if (cleanCode) {
+        if (!codeMap.has(cleanCode)) {
+          codeMap.set(cleanCode, []);
+        }
+        codeMap.get(cleanCode)!.push(cand);
+      } else {
+        unassignedCands.push(cand);
+      }
+    });
+
+    const teamChunks: { code?: string; candidates: T[]; earliestTime: number }[] = [];
+
+    // Add coded groups sorted by secret_code
+    const sortedCodedKeys = Array.from(codeMap.keys()).sort((a, b) => a.localeCompare(b));
+    sortedCodedKeys.forEach((code) => {
+      const cands = codeMap.get(code)!;
+      cands.sort((a, b) => {
+        const tA = (a as any).created_at ? new Date((a as any).created_at).getTime() : 0;
+        const tB = (b as any).created_at ? new Date((b as any).created_at).getTime() : 0;
+        if (tA !== tB) return tA - tB;
+        return (a.chest_number || a.id || "").localeCompare(b.chest_number || b.id || "");
+      });
+
+      let earliest = Infinity;
+      cands.forEach((c) => {
+        const time = (c as any).created_at ? new Date((c as any).created_at).getTime() : 0;
+        if (time > 0 && time < earliest) earliest = time;
+      });
+      if (earliest === Infinity) earliest = 0;
+
+      teamChunks.push({
+        code,
+        candidates: cands,
+        earliestTime: earliest,
+      });
+    });
+
+    // Fallback: sort unassigned candidates chronologically by created_at and chunk by group_size
+    unassignedCands.sort((a, b) => {
       const tA = (a as any).created_at ? new Date((a as any).created_at).getTime() : 0;
       const tB = (b as any).created_at ? new Date((b as any).created_at).getTime() : 0;
       if (tA !== tB) return tA - tB;
       return (a.chest_number || a.id || "").localeCompare(b.chest_number || b.id || "");
     });
 
-    for (let i = 0; i < teamCands.length; i += groupSize) {
-      const chunk = teamCands.slice(i, i + groupSize);
+    for (let i = 0; i < unassignedCands.length; i += groupSize) {
+      const chunk = unassignedCands.slice(i, i + groupSize);
       let earliest = Infinity;
       chunk.forEach((c) => {
         const time = (c as any).created_at ? new Date((c as any).created_at).getTime() : 0;
@@ -372,14 +416,21 @@ export function generateCodeLetters<T extends Partial<EventCandidate>>(
       });
       if (earliest === Infinity) earliest = 0;
 
-      allSubGroups.push({
-        teamName: chunk[0]?.team_name || teamKey,
-        teamColor: chunk[0]?.team_color,
+      teamChunks.push({
         candidates: chunk,
-        earliestTimestamp: earliest,
-        fallbackKey: `${teamKey}_chunk_${i}`,
+        earliestTime: earliest,
       });
     }
+
+    teamChunks.forEach((item, idx) => {
+      allSubGroups.push({
+        teamName: item.candidates[0]?.team_name || teamKey,
+        teamColor: item.candidates[0]?.team_color,
+        candidates: item.candidates,
+        earliestTimestamp: item.earliestTime,
+        fallbackKey: item.code ? `${teamKey}_code_${item.code}` : `${teamKey}_chunk_${idx}`,
+      });
+    });
   });
 
   // 3. Sort all sub-groups globally across all teams by earliestTimestamp

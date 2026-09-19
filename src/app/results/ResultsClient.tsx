@@ -178,7 +178,7 @@ export function ResultsClient({ initialEvents, initialCandidates }: ResultsClien
                 <div className="space-y-6 font-sans">
                   {/* Top 3 Winners Vertical List */}
                   {top3.length > 0 && (
-                    <div className="flex flex-col gap-3">
+                    <div className="flex flex-col gap-2.5 sm:gap-3">
                       {top3.map((win) => {
                         const isFirst = win.rank === 1;
                         const isSecond = win.rank === 2;
@@ -188,7 +188,7 @@ export function ResultsClient({ initialEvents, initialCandidates }: ResultsClien
                           <div
                             key={win.id}
                             className={cn(
-                              "flex flex-row items-center justify-between p-4 border rounded-xl bg-zinc-950/80 transition-colors gap-3 sm:gap-4",
+                              "flex flex-row items-center justify-between p-2.5 sm:p-4 border rounded-xl bg-zinc-950/80 transition-colors gap-2 sm:gap-4",
                               isFirst
                                 ? "border-[#86f5f6]/30 bg-[#86f5f6]/[0.03] hover:border-[#86f5f6]/50"
                                 : isSecond
@@ -200,7 +200,7 @@ export function ResultsClient({ initialEvents, initialCandidates }: ResultsClien
                             <div className="shrink-0">
                               <span
                                 className={cn(
-                                  "inline-flex items-center justify-center px-3 py-1.5 rounded-lg text-xs font-black uppercase tracking-wider font-mono min-w-[90px] text-center shadow-sm",
+                                  "inline-flex items-center justify-center px-2 py-1 sm:px-3 sm:py-1.5 rounded-lg text-[10px] sm:text-xs font-bold sm:font-black uppercase tracking-wider font-mono min-w-0 sm:min-w-[90px] text-center shadow-sm",
                                   isFirst
                                     ? "bg-[#86f5f6] text-black"
                                     : isSecond
@@ -214,30 +214,30 @@ export function ResultsClient({ initialEvents, initialCandidates }: ResultsClien
 
                             {/* Middle: Candidate Name & Team */}
                             <div className="flex-1 min-w-0">
-                              <h4 className="font-bold text-white text-sm sm:text-base leading-snug truncate">
-                                {formatCandidateNameWithPlace(win.candidate_name, win.place)}
+                              <h4 className="font-bold text-white text-xs sm:text-sm md:text-base leading-tight truncate">
+                                {formatCandidateNameWithPlace(win.candidate_name || (win as any).name, win.place) || win.team_name || "Participant"}
                               </h4>
-                              <div className="flex items-center gap-2 mt-0.5">
+                              <div className="flex items-center gap-1.5 sm:gap-2 mt-0.5">
                                 {win.team_color && (
                                   <span
-                                    className="w-2.5 h-2.5 rounded-full shrink-0 shadow-sm"
+                                    className="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full shrink-0 shadow-sm"
                                     style={{ backgroundColor: win.team_color }}
                                   />
                                 )}
-                                <span className="text-xs font-semibold text-zinc-400 font-mono truncate">
+                                <span className="text-[10px] sm:text-xs font-semibold text-zinc-400 font-mono truncate">
                                   {win.team_name}
                                 </span>
                               </div>
                             </div>
 
                             {/* Right: Grade & Points */}
-                            <div className="flex items-center gap-2 sm:gap-3 shrink-0 font-mono text-xs text-right">
+                            <div className="flex items-center gap-1.5 sm:gap-3 shrink-0 font-mono text-right">
                               {win.grade && (
-                                <span className="px-2 py-1 rounded-md bg-zinc-900 border border-zinc-800 text-zinc-300 font-bold text-xs">
+                                <span className="px-1.5 py-0.5 sm:px-2 sm:py-1 rounded-md bg-zinc-900 border border-zinc-800 text-zinc-300 font-bold text-[10px] sm:text-xs">
                                   Grade: {formatDisplayGrade(win.grade)}
                                 </span>
                               )}
-                              <span className="font-bold text-[#86f5f6] text-xs sm:text-sm whitespace-nowrap">
+                              <span className="font-bold text-[#86f5f6] text-[11px] sm:text-sm whitespace-nowrap">
                                 +{win.points_awarded || 0} Pts
                               </span>
                             </div>
@@ -249,40 +249,40 @@ export function ResultsClient({ initialEvents, initialCandidates }: ResultsClien
 
                   {/* Others Section */}
                   {others.length > 0 && (
-                    <div className="space-y-3 pt-2">
-                      <div className="border-t border-zinc-900 pt-4">
-                        <span className="text-xs font-mono font-bold text-zinc-400 uppercase tracking-wider">
+                    <div className="space-y-2.5 sm:space-y-3 pt-2">
+                      <div className="border-t border-zinc-900 pt-3 sm:pt-4">
+                        <span className="text-[11px] sm:text-xs font-mono font-bold text-zinc-400 uppercase tracking-wider">
                           Other Evaluated Participants ({others.length})
                         </span>
                       </div>
 
-                      <div className="flex flex-col gap-2">
+                      <div className="flex flex-col gap-1.5 sm:gap-2">
                         {others.map((cand) => (
                           <div
                             key={cand.id}
-                            className="p-3 rounded-xl border border-zinc-900 bg-zinc-950/60 flex items-center justify-between gap-3 font-mono text-xs hover:border-zinc-800 transition-colors"
+                            className="p-2 sm:p-3 rounded-xl border border-zinc-900 bg-zinc-950/60 flex items-center justify-between gap-2 sm:gap-3 font-mono text-xs hover:border-zinc-800 transition-colors"
                           >
                             <div className="flex-1 min-w-0">
-                              <span className="font-bold text-white text-xs block truncate">
-                                {formatCandidateNameWithPlace(cand.candidate_name, cand.place)}
+                              <span className="font-bold text-white text-[11px] sm:text-xs block truncate">
+                                {formatCandidateNameWithPlace(cand.candidate_name || (cand as any).name, cand.place) || cand.team_name || "Participant"}
                               </span>
                               <div className="flex items-center gap-1.5 mt-0.5">
                                 {cand.team_color && (
                                   <span
-                                    className="w-2 h-2 rounded-full shrink-0"
+                                    className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full shrink-0"
                                     style={{ backgroundColor: cand.team_color }}
                                   />
                                 )}
-                                <span className="text-zinc-500 text-[10px] truncate">{cand.team_name}</span>
+                                <span className="text-zinc-500 text-[9px] sm:text-[10px] truncate">{cand.team_name}</span>
                               </div>
                             </div>
-                            <div className="flex items-center gap-2 shrink-0">
+                            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                               {cand.grade && (
-                                <span className="px-2 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-zinc-300 font-bold text-[10px]">
+                                <span className="px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-zinc-300 font-bold text-[9px] sm:text-[10px]">
                                   Grade: {formatDisplayGrade(cand.grade)}
                                 </span>
                               )}
-                              <span className="font-bold text-[#f5f8a9] text-xs">
+                              <span className="font-bold text-[#f5f8a9] text-[10px] sm:text-xs whitespace-nowrap">
                                 +{cand.points_awarded || 0} Pts
                               </span>
                             </div>
