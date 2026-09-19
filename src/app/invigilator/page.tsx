@@ -22,6 +22,7 @@ import {
   subscribeToAllEventsUpdates,
 } from "@/lib/supabaseData";
 import { createClient } from "@/lib/supabase/client";
+import { fetchEventAssignedSecretCodesAction } from "@/app/actions/adminActions";
 import {
   QrCode,
   Camera,
@@ -111,7 +112,10 @@ export default function InvigilatorPortalPage() {
     }
     setScannedSuccessData(null);
 
-    // Keep scanning paused for a cooldown so the scanner doesn't immediately re-scan the same physical badge/QR
+    unlockScanner(1000);
+  };
+
+  const unlockScanner = (delayMs = 1200) => {
     if (cooldownTimerRef.current) {
       clearTimeout(cooldownTimerRef.current);
     }
@@ -123,7 +127,7 @@ export default function InvigilatorPortalPage() {
           html5QrCodeRef.current.resume();
         }
       } catch (_) {}
-    }, 1000);
+    }, delayMs);
   };
 
   // Auto-dismiss after 2.5s and listen for keyboard shortcuts (Space, Enter, Escape)
@@ -720,15 +724,7 @@ export default function InvigilatorPortalPage() {
   const handleCancelBlindDraw = () => {
     if (blindDrawState?.isRevealing) return;
     setBlindDrawState(null);
-    setTimeout(() => {
-      isScanningPausedRef.current = false;
-      isScanProcessingRef.current = false;
-      try {
-        if (html5QrCodeRef.current && html5QrCodeRef.current.getState() === 3) {
-          html5QrCodeRef.current.resume();
-        }
-      } catch (_) {}
-    }, 600);
+    unlockScanner(600);
   };
 
   const handleStartGroupBlindDraw = async (group: {
@@ -736,6 +732,7 @@ export default function InvigilatorPortalPage() {
     teamName: string;
     displayName?: string;
     teamColor?: string;
+    subGroupIndex?: number;
     members: Array<{
       registration: EventCandidate;
       candidate?: Candidate;
@@ -749,79 +746,125 @@ export default function InvigilatorPortalPage() {
   }) => {
     if (isRosterEffectivelyFinalized) {
       showToast("Attendance for this competition is finalized & locked.");
+      unlockScanner(800);
       return;
     }
-    if (isScanningPausedRef.current || blindDrawState?.isRevealing) return;
+    if (blindDrawState?.isRevealing) return;
+
+    // 1. Strict Scanner Lock for Groups: synchronously pause video feed and debounce
+    isScanningPausedRef.current = true;
+    isScanProcessingRef.current = true;
+    lastScanTimeRef.current = Date.now();
+    try {
+      if (html5QrCodeRef.current && html5QrCodeRef.current.getState() === 2) {
+        html5QrCodeRef.current.pause(true);
+      }
+    } catch (_) {}
 
     const groupTitle = group.displayName || `Team ${group.teamName}`;
 
-    // Check if group is already verified
+    // 2. Check if group is already verified or absent
     const isAlreadyCheckedIn = group.members.some((m) => m.isCheckedIn);
     if (isAlreadyCheckedIn) {
       showToast(`${groupTitle} is ALREADY verified!`);
+      unlockScanner(1500);
+      return;
+    }
+    const isAllAbsent = group.members.length > 0 && group.members.every((m) => m.isAbsent);
+    if (isAllAbsent) {
+      showToast(`${groupTitle} was marked ABSENT for this competition.`);
+      unlockScanner(1500);
       return;
     }
 
-    // Dynamic pool of letters based on total number of competing teams/sub-groups in this group event
+    // 3. Dynamic pool of letters based on total number of competing teams/sub-groups in this group event
     const totalTeams = Math.max(allGroupedRoster.length, 1);
     const basePool = Array.from({ length: totalTeams }, (_, i) => getSecretCodeLetter(i));
 
-    // Filter out letters already assigned to any verified / checked-in teams
-    const usedLetters = new Set<string>();
-    // 1. From allGroupedRoster: any group with an assigned secretCode that is ALREADY CHECKED IN
-    allGroupedRoster.forEach((g) => {
-      if (g.key !== group.key && g.isCheckedIn && g.secretCode) {
-        const clean = String(g.secretCode).replace(/^Code\s*/i, "").trim().toUpperCase();
-        if (clean) usedLetters.add(clean);
-      }
+    // 4. Fresh State for Group Draw:
+    // Gather all candidate/registration identifiers for the CURRENT group to exclude them from claimed codes
+    const currentGroupMemberIds = new Set<string>();
+    group.members.forEach((m) => {
+      if (m.registration?.id) currentGroupMemberIds.add(String(m.registration.id));
+      if (m.registration?.candidate_id) currentGroupMemberIds.add(String(m.registration.candidate_id));
+      if (m.candidate?.id) currentGroupMemberIds.add(String(m.candidate.id));
     });
-    // 2. From candidateList: any candidate in this event that is ALREADY CHECKED IN (outside current group)
-    candidateList.forEach((c) => {
-      const isMemberOfCurrentGroup = group.members.some(
-        (m) => m.registration.id === c.id || m.registration.candidate_id === c.candidate_id
-      );
-      if (
-        c.event_id === selectedEventId &&
-        !isMemberOfCurrentGroup &&
-        c.checkin_status === "checked_in" &&
-        c.secret_code
-      ) {
-        const clean = String(c.secret_code).replace(/^Code\s*/i, "").trim().toUpperCase();
-        if (clean) usedLetters.add(clean);
-      }
-    });
+    const currentGroupTeamName = (group.teamName || "").trim().toLowerCase();
 
-    // 3. Query fresh database state directly to guarantee 100% up-to-date uniqueness
+    const usedLetters = new Set<string>();
+
+    // A. Query fresh authoritative database state via Service Role Server Action (100% bypasses RLS, clock skew & stale cache)
+    try {
+      const saRes = await fetchEventAssignedSecretCodesAction(selectedEventId);
+      if (saRes.success && saRes.assignedCodes) {
+        saRes.assignedCodes.forEach((row) => {
+          const isCurrentGroup =
+            currentGroupMemberIds.has(String(row.id)) ||
+            currentGroupMemberIds.has(String(row.candidate_id));
+          if (!isCurrentGroup && row.secret_code) {
+            const clean = String(row.secret_code).replace(/^Code\s*/i, "").trim().toUpperCase();
+            if (clean) usedLetters.add(clean);
+          }
+        });
+      }
+    } catch (saErr) {
+      console.warn("[handleStartGroupBlindDraw] Server action fresh query error, using fallback:", saErr);
+    }
+
+    // B. Direct DB query fallback (in case server action encounters network issue)
     if (isSupabaseConfigured()) {
       try {
         const supabase = createClient();
-        const { data: dbVerified } = await supabase
+        const { data: dbRecords } = await supabase
           .from("event_candidates")
-          .select("id, candidate_id, secret_code, checkin_status")
+          .select("id, candidate_id, secret_code, checkin_status, team_name")
           .eq("event_id", selectedEventId)
-          .eq("checkin_status", "checked_in")
           .not("secret_code", "is", null);
 
-        if (dbVerified && dbVerified.length > 0) {
-          const currentGroupCandIds = new Set(
-            group.members.map((m) => m.registration.id || m.registration.candidate_id).filter(Boolean)
-          );
-          dbVerified.forEach((row) => {
-            const isMember = currentGroupCandIds.has(row.id) || currentGroupCandIds.has(row.candidate_id);
-            if (!isMember && row.secret_code) {
+        if (dbRecords && dbRecords.length > 0) {
+          dbRecords.forEach((row) => {
+            const isCurrentGroup =
+              currentGroupMemberIds.has(String(row.id)) ||
+              currentGroupMemberIds.has(String(row.candidate_id));
+            if (!isCurrentGroup && row.secret_code) {
               const clean = String(row.secret_code).replace(/^Code\s*/i, "").trim().toUpperCase();
               if (clean) usedLetters.add(clean);
             }
           });
         }
       } catch (dbErr) {
-        console.warn("[handleStartGroupBlindDraw] Fresh DB verification query warning:", dbErr);
+        console.warn("[handleStartGroupBlindDraw] Client DB verification query warning:", dbErr);
       }
     }
 
+    // C. From local allGroupedRoster: any other team/sub-group that has an assigned secretCode
+    allGroupedRoster.forEach((g) => {
+      const isCurrentGroup =
+        (group.key && g.key === group.key) ||
+        (g.teamName && g.teamName.trim().toLowerCase() === currentGroupTeamName && g.subGroupIndex === group.subGroupIndex);
+      if (!isCurrentGroup && g.secretCode) {
+        const clean = String(g.secretCode).replace(/^Code\s*/i, "").trim().toUpperCase();
+        if (clean) usedLetters.add(clean);
+      }
+    });
+
+    // D. From local candidateList: any candidate outside current group with a secret_code
+    candidateList.forEach((c) => {
+      if (c.event_id === selectedEventId && c.secret_code) {
+        const isCurrentGroup =
+          currentGroupMemberIds.has(String(c.id)) ||
+          (c.candidate_id && currentGroupMemberIds.has(String(c.candidate_id)));
+        if (!isCurrentGroup) {
+          const clean = String(c.secret_code).replace(/^Code\s*/i, "").trim().toUpperCase();
+          if (clean) usedLetters.add(clean);
+        }
+      }
+    });
+
+    // 5. Calculate strictly remaining available letters pool
     let availableLetters = basePool.filter((letter) => !usedLetters.has(letter.toUpperCase()));
 
-    // Fallback if all standard letters taken
+    // Fallback if all standard base letters are already claimed: dynamically generate next unused sequential letter
     if (availableLetters.length === 0) {
       let idx = 0;
       while (usedLetters.has(getSecretCodeLetter(idx).toUpperCase())) {
@@ -849,7 +892,7 @@ export default function InvigilatorPortalPage() {
       team_color: group.teamColor,
     } as Candidate);
 
-    isScanningPausedRef.current = true;
+    // Scanner remains locked (isScanningPausedRef.current = true) until modal is dismissed or card chosen
     setBlindDrawState({
       candidate: primaryCand,
       registration: firstMember?.registration,
@@ -1005,18 +1048,6 @@ export default function InvigilatorPortalPage() {
   };
 
   const handleSimulateScan = async (hash: string) => {
-    const unlockScanner = (delayMs = 1200) => {
-      setTimeout(() => {
-        isScanningPausedRef.current = false;
-        isScanProcessingRef.current = false;
-        try {
-          if (html5QrCodeRef.current && html5QrCodeRef.current.getState() === 3) {
-            html5QrCodeRef.current.resume();
-          }
-        } catch (_) {}
-      }, delayMs);
-    };
-
     if (isRosterEffectivelyFinalized) {
       showToast("Attendance for this competition is finalized & locked.");
       unlockScanner(800);
@@ -1067,7 +1098,7 @@ export default function InvigilatorPortalPage() {
 
       // If Group Event, initiate group blind draw for this candidate's specific sub-group
       if (isGroupEvent) {
-        const targetGroup = allGroupedRoster.find((g) =>
+        let targetGroup = allGroupedRoster.find((g) =>
           g.members.some(
             (m) =>
               m.registration.id === reg.id ||
@@ -1075,6 +1106,37 @@ export default function InvigilatorPortalPage() {
               m.registration.candidate_id === matched.id
           )
         );
+
+        // Fallback: If not found in allGroupedRoster yet, dynamically construct the target group
+        if (!targetGroup && (matched.team_name || reg.team_name)) {
+          const teamName = (matched.team_name || reg.team_name || "Independent").trim();
+          const teamMembers = enrolledForEvent.filter(
+            (c) => (c.team_name || "").trim().toLowerCase() === teamName.toLowerCase()
+          );
+          targetGroup = {
+            key: `${teamName}_group_1`,
+            teamName,
+            displayName: `Team ${teamName}`,
+            teamColor: matched.team_color,
+            members: teamMembers.map((tm) => ({
+              registration: tm,
+              candidate: allCandidates.find((c) => c.id === tm.candidate_id),
+              name: tm.candidate_name || "Unknown",
+              chestNumber: tm.chest_number || "N/A",
+              isCheckedIn: tm.checkin_status === "checked_in",
+              isAbsent: tm.checkin_status === "absent" || tm.status === "ABSENT",
+              secretCode: tm.secret_code,
+              checkedInAt: tm.checked_in_at,
+            })),
+            isCheckedIn: teamMembers.some((m) => m.checkin_status === "checked_in"),
+            isAbsent: teamMembers.length > 0 && teamMembers.every((m) => m.checkin_status === "absent" || m.status === "ABSENT"),
+            secretCode: teamMembers.find((m) => m.secret_code)?.secret_code,
+            checkedInAt: teamMembers.find((m) => m.checked_in_at)?.checked_in_at,
+            hasMultipleGroups: false,
+            subGroupIndex: 1,
+          };
+        }
+
         if (targetGroup) {
           const groupTitle = targetGroup.displayName || `Team ${targetGroup.teamName}`;
           if (targetGroup.isCheckedIn) {
@@ -1089,6 +1151,10 @@ export default function InvigilatorPortalPage() {
           }
           setScannedHash("");
           await handleStartGroupBlindDraw(targetGroup);
+          return;
+        } else {
+          showToast(`Unable to locate group for ${matched.name}. Please check roster.`);
+          unlockScanner(1500);
           return;
         }
       }
@@ -1144,19 +1210,33 @@ export default function InvigilatorPortalPage() {
         }
       });
 
-      // 2. Query fresh database state directly to guarantee 100% up-to-date uniqueness and eliminate race conditions
+      // 2. Query fresh database state directly via Server Action & client fallback to guarantee 100% up-to-date uniqueness and eliminate race conditions
+      try {
+        const saRes = await fetchEventAssignedSecretCodesAction(selectedEventId);
+        if (saRes.success && saRes.assignedCodes) {
+          saRes.assignedCodes.forEach((row) => {
+            const isCurrentCand = row.id === reg.id || row.candidate_id === matched.id;
+            if (!isCurrentCand && row.secret_code) {
+              const clean = String(row.secret_code).replace(/^Code\s*/i, "").trim().toUpperCase();
+              if (clean) usedLetters.add(clean);
+            }
+          });
+        }
+      } catch (saErr) {
+        console.warn("[handleSimulateScan] Server action fresh query error, using client fallback:", saErr);
+      }
+
       if (isSupabaseConfigured()) {
         try {
           const supabase = createClient();
-          const { data: dbVerified } = await supabase
+          const { data: dbRecords } = await supabase
             .from("event_candidates")
             .select("id, candidate_id, secret_code, checkin_status")
             .eq("event_id", selectedEventId)
-            .eq("checkin_status", "checked_in")
             .not("secret_code", "is", null);
 
-          if (dbVerified && dbVerified.length > 0) {
-            dbVerified.forEach((row) => {
+          if (dbRecords && dbRecords.length > 0) {
+            dbRecords.forEach((row) => {
               const isCurrentCand = row.id === reg.id || row.candidate_id === matched.id;
               if (!isCurrentCand && row.secret_code) {
                 const clean = String(row.secret_code).replace(/^Code\s*/i, "").trim().toUpperCase();

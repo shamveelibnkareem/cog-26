@@ -1554,3 +1554,69 @@ export async function assignCodeLettersServerAction(
   }
 }
 
+/**
+ * Server Action: Authoritatively fetch all currently assigned secret_code values for an event.
+ * Uses service role key to bypass RLS and avoid client-side JWT skew/cache issues.
+ * Returns all assigned codes regardless of checkin_status.
+ */
+export async function fetchEventAssignedSecretCodesAction(
+  eventId: string
+): Promise<{
+  success: boolean;
+  assignedCodes: Array<{
+    id: string;
+    candidate_id: string;
+    secret_code: string;
+    checkin_status?: string;
+    team_name?: string;
+  }>;
+  error?: string;
+}> {
+  try {
+    if (!eventId) {
+      return { success: false, assignedCodes: [], error: "Missing eventId" };
+    }
+
+    const serviceRoleKey =
+      process.env.SUPABASE_SERVICE_ROLE_KEY ||
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
+
+    const adminSupabase = createClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      serviceRoleKey,
+      {
+        auth: {
+          persistSession: false,
+          autoRefreshToken: false,
+        },
+      }
+    );
+
+    const { data, error } = await adminSupabase
+      .from("event_candidates")
+      .select("id, candidate_id, secret_code, checkin_status, team_name")
+      .eq("event_id", eventId)
+      .not("secret_code", "is", null);
+
+    if (error) {
+      console.error("[fetchEventAssignedSecretCodesAction] Error querying DB:", error);
+      return { success: false, assignedCodes: [], error: error.message };
+    }
+
+    const assigned = (data || [])
+      .filter((r: any) => r.secret_code && String(r.secret_code).trim().length > 0)
+      .map((r: any) => ({
+        id: String(r.id),
+        candidate_id: String(r.candidate_id),
+        secret_code: String(r.secret_code).replace(/^Code\s*/i, "").trim().toUpperCase(),
+        checkin_status: r.checkin_status,
+        team_name: r.team_name,
+      }));
+
+    return { success: true, assignedCodes: assigned };
+  } catch (err: any) {
+    console.error("[fetchEventAssignedSecretCodesAction] Unexpected failure:", err);
+    return { success: false, assignedCodes: [], error: err?.message || String(err) };
+  }
+}
+
