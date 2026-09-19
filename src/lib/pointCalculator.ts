@@ -138,10 +138,13 @@ export function groupCandidatesByTeam<T extends { id: string; team_name?: string
 
   candidates.forEach((cand) => {
     const tName = (cand.team_name || "House").trim();
-    if (!teamMap.has(tName)) {
-      teamMap.set(tName, { rep: cand, members: [cand] });
+    const rawCode = (cand.secret_code || (cand as any).code_letter || "").toString().replace(/^Code\s*/i, "").trim().toUpperCase();
+    const groupKey = rawCode ? `${tName}__${rawCode}` : tName;
+
+    if (!teamMap.has(groupKey)) {
+      teamMap.set(groupKey, { rep: cand, members: [cand] });
     } else {
-      teamMap.get(tName)!.members.push(cand);
+      teamMap.get(groupKey)!.members.push(cand);
     }
   });
 

@@ -102,9 +102,11 @@ export function CheckResultsModal({ isOpen, onClose }: CheckResultsModalProps) {
       const teamMap = new Map<string, { rep: EventCandidate; count: number }>();
       eventRegs.forEach((r) => {
         const tName = r.team_name || "Team";
-        const existing = teamMap.get(tName);
+        const rawCode = (r.secret_code || (r as any).code_letter || "").toString().replace(/^Code\s*/i, "").trim().toUpperCase();
+        const groupKey = rawCode ? `${tName}__${rawCode}` : tName;
+        const existing = teamMap.get(groupKey);
         if (!existing) {
-          teamMap.set(tName, { rep: r, count: 1 });
+          teamMap.set(groupKey, { rep: r, count: 1 });
         } else {
           existing.count += 1;
         }

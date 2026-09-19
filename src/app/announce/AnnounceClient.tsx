@@ -498,7 +498,9 @@ export function AnnounceClient({ initialEvents, initialCandidates }: AnnounceCli
             if (isGroup) {
               const teamMap = new Map<string, { rep: EventCandidate; members: EventCandidate[] }>();
               eventCandidates.forEach((cand) => {
-                const key = cand.team_name || cand.id;
+                const tName = cand.team_name || "Team";
+                const rawCode = (cand.secret_code || (cand as any).code_letter || "").toString().replace(/^Code\s*/i, "").trim().toUpperCase();
+                const key = rawCode ? `${tName}__${rawCode}` : (cand.team_name || cand.id);
                 const existing = teamMap.get(key);
                 if (!existing) {
                   teamMap.set(key, { rep: cand, members: [cand] });

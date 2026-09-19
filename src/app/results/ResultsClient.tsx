@@ -146,9 +146,11 @@ export function ResultsClient({ initialEvents, initialCandidates }: ResultsClien
                 const teamMap = new Map<string, { rep: EventCandidate; count: number }>();
                 eventCandidatesList.forEach((ec) => {
                   const tName = ec.team_name || "Team";
-                  const existing = teamMap.get(tName);
+                  const rawCode = (ec.secret_code || (ec as any).code_letter || "").toString().replace(/^Code\s*/i, "").trim().toUpperCase();
+                  const groupKey = rawCode ? `${tName}__${rawCode}` : tName;
+                  const existing = teamMap.get(groupKey);
                   if (!existing) {
-                    teamMap.set(tName, { rep: ec, count: 1 });
+                    teamMap.set(groupKey, { rep: ec, count: 1 });
                   } else {
                     existing.count += 1;
                   }
