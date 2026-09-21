@@ -155,7 +155,13 @@ export function LiveStandings({
 
   const currentTabConfig = TAB_CONFIGS.find((t) => t.id === activeTab) || TAB_CONFIGS[0];
   const maxScore = sortedTeams.length > 0 ? getTeamScoreForTab(sortedTeams[0], activeTab) : 0;
-  const hasPublishedScores = maxScore > 0;
+  const hasPublishedScores = useMemo(() => {
+    if (maxScore > 0) return true;
+    if (activeTab === "OVERALL") {
+      return teams.some((t) => getTeamScoreForTab(t, "OVERALL") > 0);
+    }
+    return false;
+  }, [maxScore, activeTab, teams]);
 
   if (isLoading) {
     return (

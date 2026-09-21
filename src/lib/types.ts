@@ -1,13 +1,14 @@
 import { GradeKey } from "./resultsScoring";
 
 export type EventBucket = 'HI_ZONE_CAMPUS' | 'HI_ZONE_INTER' | 'D_ZONE' | 'P_ZONE' | 'GENERAL';
-export type ZoneTab = 'OVERALL' | 'HI_ZONE_CAMPUS' | 'HI_ZONE_INTER' | 'D_ZONE' | 'P_ZONE';
+export type ZoneTab = 'OVERALL' | 'HI_ZONE_CAMPUS' | 'HI_ZONE_INTER' | 'D_ZONE' | 'P_ZONE' | 'GENERAL';
 
 export interface ZonePoints {
   HI_ZONE_CAMPUS: number;
   HI_ZONE_INTER: number;
   D_ZONE: number;
   P_ZONE: number;
+  GENERAL?: number;
 }
 
 export const TEAM_THEME_COLORS: Record<string, string> = {
@@ -174,7 +175,7 @@ export interface PrizeClaim {
   team_name: string;
   team_color: string;
   total_points: number;
-  prize_tier: 'Bronze Medalist (15+ Pts)' | 'Silver Star (20+ Pts)' | 'Gold Champion Cup (25+ Pts)';
+  prize_tier: '3rd Place Award (15+ Pts)' | '2nd Place Award (20+ Pts)' | '1st Place Award (25+ Pts)';
   status: 'Pending' | 'Achieved' | 'Claimed';
   updated_at?: string;
 }
@@ -231,7 +232,7 @@ export const MOCK_USER_CREDENTIALS: Record<string, MockUserCredential> = {
     roleName: "Prize & Ceremonies Team",
     password: process.env.NEXT_PUBLIC_PRIZE_PASSWORD || "prize126",
     portalPath: "/prize-team",
-    description: "Medal claims & winner logistics",
+    description: "Prize claims & winner logistics",
   },
   media: {
     role: "media",
@@ -244,9 +245,27 @@ export const MOCK_USER_CREDENTIALS: Record<string, MockUserCredential> = {
 
 export const OVERALL_TEAM_IDS = ["team-nablax", "team-matrix", "team-scalarx"];
 
-export function computeOverallPoints(zp: ZonePoints): number {
+export function computeOverallPoints(zp: ZonePoints, team?: Team): number {
   if (!zp) return 0;
-  return (zp?.HI_ZONE_CAMPUS || 0) + (zp?.D_ZONE || 0) + (zp?.P_ZONE || 0);
+
+  if (team && isOverallTeam(team)) {
+    // Overall Championship teams (NABLAX, MATRIX, SCALARX) participate in:
+    // HI_ZONE_CAMPUS, D_ZONE, P_ZONE, and GENERAL — strictly excluding HI_ZONE_INTER
+    return (
+      (zp?.HI_ZONE_CAMPUS || 0) +
+      (zp?.D_ZONE || 0) +
+      (zp?.P_ZONE || 0) +
+      (zp?.GENERAL || 0)
+    );
+  }
+
+  return (
+    (zp?.HI_ZONE_CAMPUS || 0) +
+    (zp?.HI_ZONE_INTER || 0) +
+    (zp?.D_ZONE || 0) +
+    (zp?.P_ZONE || 0) +
+    (zp?.GENERAL || 0)
+  );
 }
 
 export function isOverallTeam(team: Team): boolean {
@@ -308,7 +327,23 @@ export function getFilteredTeamsByTab(teams: Team[], tab: ZoneTab): Team[] {
       }
     }
 
-    const targetTab = String(tab).toUpperCase().trim();
+    const targetTab = String(tab).toUpperCase().trim().replace(/\s+/g, '_');
+
+    if (targetTab === 'GENERAL') {
+      const nameUpper = String(t.name || '').toUpperCase().trim();
+      const codeUpper = String(t.code || t.houseCode || '').toUpperCase().trim();
+      return (
+        nameUpper === 'NABLAX' ||
+        nameUpper === 'MATRIX' ||
+        nameUpper === 'SCALARX' ||
+        nameUpper.includes('NABLAX') ||
+        nameUpper.includes('MATRIX') ||
+        nameUpper.includes('SCALARX') ||
+        codeUpper === 'NBL' ||
+        codeUpper === 'MTX' ||
+        codeUpper === 'SCL'
+      );
+    }
 
     // Primary check: explicitly listed in participating_zones
     if (zones.length > 0) {
@@ -358,6 +393,9 @@ export function getFilteredTeamsByTab(teams: Team[], tab: ZoneTab): Team[] {
     if (targetTab === 'P_ZONE') {
       return isGroup1;
     }
+    if (targetTab === 'GENERAL') {
+      return isGroup1;
+    }
 
     return false;
   });
@@ -367,10 +405,15 @@ export const filterTeamsByZone = getFilteredTeamsByTab;
 
 export function getTeamScoreForTab(team: Team, tab: ZoneTab): number {
   if (!team) return 0;
-  const score = typeof team.published_score === "number" ? team.published_score : (team.total_points || 0);
+
+  const pubScore = typeof team.published_score === "number" ? team.published_score : 0;
+  const totScore = typeof team.total_points === "number" ? team.total_points : 0;
+  const zoneSum = computeOverallPoints(team.zone_points, team);
+
+  const overallScore = pubScore > 0 ? pubScore : (totScore > 0 ? totScore : zoneSum);
 
   if (tab === 'OVERALL') {
-    return score;
+    return overallScore;
   }
 
   if (team.zone_points) {
@@ -379,6 +422,7 @@ export function getTeamScoreForTab(team: Team, tab: ZoneTab): number {
     if (tab === 'HI_ZONE_INTER') return zp.HI_ZONE_INTER ?? 0;
     if (tab === 'D_ZONE') return zp.D_ZONE ?? 0;
     if (tab === 'P_ZONE') return zp.P_ZONE ?? 0;
+    if (tab === 'GENERAL') return zp.GENERAL ?? 0;
   }
 
   return 0;

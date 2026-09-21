@@ -44,13 +44,13 @@ import { calculateEventCandidatesResults } from "@/lib/pointCalculator";
 
 function formatRankPlacement(rank: number | string) {
   const r = Number(rank);
-  if (r === 1) return "Placed 1st Prize";
-  if (r === 2) return "Placed 2nd Prize";
-  if (r === 3) return "Placed 3rd Prize";
+  if (r === 1) return "1st Place";
+  if (r === 2) return "2nd Place";
+  if (r === 3) return "3rd Place";
   const s = ["th", "st", "nd", "rd"];
   const v = r % 100;
   const suffix = s[(v - 20) % 10] || s[v] || s[0] || "th";
-  return `Placed ${r}${suffix}`;
+  return `${r}${suffix} Place`;
 }
 
 interface PublicProfileProps {

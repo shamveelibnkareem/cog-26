@@ -48,7 +48,7 @@ export default function LoginPage() {
       title: "Prize & Ceremonies Desk",
       href: "/login/prize-team",
       icon: Gift,
-      description: "Physical medal claims, candidate logistics & award handovers",
+      description: "Prize claims, candidate logistics & award handovers",
       badge: "Prize Logistics",
       color: "from-[#86f5f6]/15 to-transparent",
       accent: "text-[#86f5f6]",

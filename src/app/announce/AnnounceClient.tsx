@@ -8,7 +8,6 @@ import {
   CheckCircle2,
   Circle,
   Trophy,
-  Medal,
   Award,
   Maximize2,
   Minimize2,
@@ -689,7 +688,7 @@ export function AnnounceClient({ initialEvents, initialCandidates }: AnnounceCli
                                 {isFirst ? (
                                   <Trophy className="w-4 h-4 shrink-0 text-zinc-400" />
                                 ) : isSecond ? (
-                                  <Medal className="w-4 h-4 shrink-0 text-zinc-400" />
+                                  <Award className="w-4 h-4 shrink-0 text-zinc-400" />
                                 ) : (
                                   <Award className="w-4 h-4 shrink-0 text-zinc-400" />
                                 )}

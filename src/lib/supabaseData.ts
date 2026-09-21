@@ -1048,13 +1048,14 @@ export async function fetchTeams(): Promise<Team[]> {
         }
       }
 
-      let zPoints = { HI_ZONE_CAMPUS: 0, HI_ZONE_INTER: 0, D_ZONE: 0, P_ZONE: 0 };
+      let zPoints = { HI_ZONE_CAMPUS: 0, HI_ZONE_INTER: 0, D_ZONE: 0, P_ZONE: 0, GENERAL: 0 };
       if (typeof t.zone_points === "object" && t.zone_points !== null) {
         zPoints = {
           HI_ZONE_CAMPUS: Number(t.zone_points.HI_ZONE_CAMPUS) || 0,
           HI_ZONE_INTER: Number(t.zone_points.HI_ZONE_INTER) || 0,
           D_ZONE: Number(t.zone_points.D_ZONE) || 0,
           P_ZONE: Number(t.zone_points.P_ZONE) || 0,
+          GENERAL: Number(t.zone_points.GENERAL) || 0,
         };
       }
 
@@ -1658,7 +1659,7 @@ export async function fetchPrizeClaims(): Promise<PrizeClaim[]> {
       team_name: item.team_name || "Team",
       team_color: item.team_color || getTeamThemeColor(item.team_name),
       total_points: Number(item.total_points) || 0,
-      prize_tier: item.prize_tier || "Bronze Medalist (15+ Pts)",
+      prize_tier: item.prize_tier || "3rd Place Award (15+ Pts)",
       status: (item.status as "Pending" | "Achieved" | "Claimed") || "Pending",
       updated_at: item.updated_at || new Date().toISOString(),
     }));
@@ -1715,7 +1716,7 @@ export async function insertPrizeClaim(claim: Partial<PrizeClaim>): Promise<bool
       team_name: claim.team_name || "Team",
       team_color: claim.team_color || getTeamThemeColor(claim.team_name),
       total_points: Number(claim.total_points) || 0,
-      prize_tier: claim.prize_tier || "Bronze Medalist (15+ Pts)",
+      prize_tier: claim.prize_tier || "3rd Place Award (15+ Pts)",
       status: claim.status || "Pending",
       updated_at: claim.updated_at || new Date().toISOString(),
     };
@@ -2958,6 +2959,22 @@ export async function updateTeamPoints(
   if (!isSupabaseConfigured()) return true;
 
   try {
+    // Try authoritative server action with service role key first (bypasses RLS)
+    try {
+      const { updateTeamZonePointsServerAction } = await import("@/app/actions/adminActions");
+      const res = await updateTeamZonePointsServerAction(
+        teamId,
+        typeof total_points === "number" ? total_points : (Number(total_points) || 0),
+        zone_points,
+        published_score
+      );
+      if (res && res.success) {
+        return true;
+      }
+    } catch {
+      // Fallback to direct client
+    }
+
     const supabase = createClient();
     const updatePayload: any = {
       total_points: typeof total_points === "number" ? total_points : (Number(total_points) || 0),
@@ -3960,7 +3977,7 @@ export async function publishEventResults(
             team_name: reg.team_name,
             team_color: reg.team_color,
             total_points: winner.points_awarded,
-            prize_tier: winner.rank === 1 ? "Gold Champion Cup (25+ Pts)" : winner.rank === 2 ? "Silver Star (20+ Pts)" : "Bronze Medalist (15+ Pts)",
+            prize_tier: winner.rank === 1 ? "1st Place Award (25+ Pts)" : winner.rank === 2 ? "2nd Place Award (20+ Pts)" : "3rd Place Award (15+ Pts)",
             status: "Achieved",
             updated_at: new Date().toISOString(),
           });
@@ -4158,7 +4175,7 @@ export async function publishBasketResults(eventIds: string[]): Promise<boolean>
             team_name: reg.team_name,
             team_color: reg.team_color,
             total_points: Number(reg.points_awarded) || 0,
-            prize_tier: reg.rank === 1 ? "Gold Champion Cup (25+ Pts)" : reg.rank === 2 ? "Silver Star (20+ Pts)" : "Bronze Medalist (15+ Pts)",
+            prize_tier: reg.rank === 1 ? "1st Place Award (25+ Pts)" : reg.rank === 2 ? "2nd Place Award (20+ Pts)" : "3rd Place Award (15+ Pts)",
             status: "Achieved",
             updated_at: new Date().toISOString(),
           });

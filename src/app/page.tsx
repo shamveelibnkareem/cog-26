@@ -24,6 +24,7 @@ import {
 import dynamic from "next/dynamic";
 import { cn } from "@/lib/utils";
 import { fetchTeams, fetchRegistrations, fetchEvents } from "@/lib/supabaseData";
+import { getTeamScoreForTab } from "@/lib/types";
 
 const CheckResultsModal = dynamic(
   () => import("@/components/ui/CheckResultsModal").then((mod) => mod.CheckResultsModal),
@@ -500,7 +501,7 @@ export default function Home() {
 
         {/* Top 3 Teams Leaderboard Cards */}
         {(() => {
-          const hasPublishedScores = topTeams.length > 0 && topTeams.some((t) => t.total_points > 0);
+          const hasPublishedScores = topTeams.length > 0 && topTeams.some((t: any) => getTeamScoreForTab(t, "OVERALL") > 0 || (t.total_points || 0) > 0);
 
           if (!hasPublishedScores) {
             return (
@@ -516,7 +517,7 @@ export default function Home() {
                     Results will be published soon
                   </h3>
                   <p className="text-xs sm:text-sm text-zinc-400 font-light leading-relaxed">
-                    Official championship leaderboard and medal counts are awaiting final evaluation from event judges. Live scores will appear here in real-time as competition scorecards are approved.
+                    Official championship leaderboard and team standings are awaiting final evaluation from event judges. Live scores will appear here in real-time as competition scorecards are approved.
                   </p>
                 </div>
                 <div className="pt-2 flex flex-wrap items-center justify-center gap-3">

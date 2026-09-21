@@ -1620,3 +1620,86 @@ export async function fetchEventAssignedSecretCodesAction(
   }
 }
 
+/**
+ * Server Action: Update team points and zone_points in the teams table using Service Role Key.
+ * Ensures that manual point adjustments for specific categories ('Hi Zone Campus', 'Hi Zone Inter',
+ * 'D Zone', 'P Zone', 'General') update the specific zone_points JSON properly in the database.
+ */
+export async function updateTeamZonePointsServerAction(
+  teamId: string,
+  totalPoints: number,
+  zonePoints?: Record<string, any>,
+  publishedScore?: number
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    const serviceRoleKey =
+      process.env.SUPABASE_SERVICE_ROLE_KEY ||
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
+
+    const adminSupabase = createClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      serviceRoleKey,
+      {
+        auth: {
+          persistSession: false,
+          autoRefreshToken: false,
+        },
+      }
+    );
+
+    const updatePayload: Record<string, any> = {
+      total_points: typeof totalPoints === "number" ? totalPoints : (Number(totalPoints) || 0),
+      published_score: typeof publishedScore === "number" ? publishedScore : (Number(totalPoints) || 0),
+    };
+
+    if (zonePoints !== undefined) {
+      updatePayload.zone_points = zonePoints;
+    }
+
+    const isIntegerId = /^\d+$/.test(String(teamId));
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(teamId));
+
+    let error: any = null;
+
+    if (isIntegerId) {
+      const { error: err } = await adminSupabase
+        .from("teams")
+        .update(updatePayload)
+        .eq("id", Number(teamId));
+      error = err;
+    } else if (isUuid) {
+      const { error: err } = await adminSupabase
+        .from("teams")
+        .update(updatePayload)
+        .eq("id", String(teamId));
+      error = err;
+    } else {
+      const { error: err } = await adminSupabase
+        .from("teams")
+        .update(updatePayload)
+        .eq("id", String(teamId));
+
+      if (err) {
+        const cleanName = String(teamId).replace(/^team-/i, "").toLowerCase();
+        const { error: nameErr } = await adminSupabase
+          .from("teams")
+          .update(updatePayload)
+          .ilike("name", cleanName);
+        error = nameErr;
+      } else {
+        error = err;
+      }
+    }
+
+    if (error) {
+      console.error("[updateTeamZonePointsServerAction] Error updating team points:", error);
+      return { success: false, error: error.message };
+    }
+
+    return { success: true };
+  } catch (err: any) {
+    console.error("[updateTeamZonePointsServerAction] Unexpected failure:", err);
+    return { success: false, error: err?.message || String(err) };
+  }
+}
+

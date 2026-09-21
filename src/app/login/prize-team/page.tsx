@@ -64,7 +64,7 @@ function PrizeTeamLoginForm() {
           Prize Desk Access
         </h1>
         <p className="text-xs text-zinc-400">
-          Enter official prize team passcode for medal distribution.
+          Enter official prize team passcode for prize distribution.
         </p>
       </div>
 

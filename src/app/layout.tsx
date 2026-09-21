@@ -48,7 +48,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="scroll-smooth font-sans">
+    <html lang="en" className="scroll-smooth font-sans" suppressHydrationWarning>
       <body className={`${aguda.variable} font-sans antialiased bg-black text-slate-100 min-h-screen flex flex-col justify-between`}>
         <div className="flex-1 w-full">{children}</div>
         <ConditionalFooter />

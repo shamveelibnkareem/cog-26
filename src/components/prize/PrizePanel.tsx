@@ -868,7 +868,7 @@ export function PrizePanel({
               <div className="space-y-2 max-w-md mx-auto">
                 <h4 className="font-bold text-white text-lg">Results will be published soon</h4>
                 <p className="text-xs text-zinc-400 leading-relaxed font-sans">
-                  Awaiting final scores from competition event judges. Once official scorecards are approved and published, physical prize eligibility and medal claim records will appear here automatically.
+                  Awaiting final scores from competition event judges. Once official scorecards are approved and published, physical prize eligibility and prize claim records will appear here automatically.
                 </p>
               </div>
               <div className="pt-2 flex items-center justify-center gap-3">

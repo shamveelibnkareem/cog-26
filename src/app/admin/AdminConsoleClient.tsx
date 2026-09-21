@@ -14,6 +14,8 @@ import {
   getFilteredTeamsByTab,
   getTeamScoreForTab,
   StageItem,
+  ZonePoints,
+  ZoneTab,
 } from "@/lib/types";
 import { createClient } from "@/lib/supabase/client";
 import {
@@ -129,11 +131,46 @@ import {
 } from "lucide-react";
 import { cn, formatCandidateNameWithPlace, formatSyncTimestamp } from "@/lib/utils";
 
+export const TEAM_ADJUSTMENT_ZONES = [
+  "Hi Zone Campus",
+  "Hi Zone Inter",
+  "D Zone",
+  "P Zone",
+  "General",
+] as const;
+
+export type TeamAdjustmentZone = (typeof TEAM_ADJUSTMENT_ZONES)[number];
+
+export type AdjustmentZoneKey = "HI_ZONE_CAMPUS" | "HI_ZONE_INTER" | "D_ZONE" | "P_ZONE" | "GENERAL";
+
+export function getZoneKeyFromAdjustmentTab(tab: TeamAdjustmentZone): AdjustmentZoneKey {
+  switch (tab) {
+    case "Hi Zone Campus":
+      return "HI_ZONE_CAMPUS";
+    case "Hi Zone Inter":
+      return "HI_ZONE_INTER";
+    case "D Zone":
+      return "D_ZONE";
+    case "P Zone":
+      return "P_ZONE";
+    case "General":
+      return "GENERAL";
+  }
+}
+
 interface PointAdjustmentLog {
   teamId: string;
   teamName: string;
+  zoneKey?: AdjustmentZoneKey;
+  zoneLabel?: string;
+  previousZonePoints?: number;
+  adjustedZonePoints?: number;
   previousPoints: number;
   adjustedPoints: number;
+  previousPublishedScore?: number;
+  adjustedPublishedScore?: number;
+  previousZonePointsMap?: ZonePoints;
+  adjustedZonePointsMap?: ZonePoints;
   delta: number;
   timestamp: number;
 }
@@ -519,6 +556,7 @@ export function AdminConsoleClient({
   // Staged Point Publishing State & Zone Filter State
   const [stagedPublishedEvents, setStagedPublishedEvents] = useState<Set<string>>(new Set());
   const [teamPointsZoneFilter, setTeamPointsZoneFilter] = useState<string>("overall");
+  const [teamAdjustmentZoneFilter, setTeamAdjustmentZoneFilter] = useState<TeamAdjustmentZone>("Hi Zone Campus");
   const [dualTableViewMode, setDualTableViewMode] = useState<"dual" | "secret" | "public">("dual");
 
   // Real-time Live Preview Points Calculation across published + staged events (filtered by active zone filter)
@@ -943,17 +981,34 @@ export function AdminConsoleClient({
     if (target === "overall") {
       return getFilteredTeamsByTab(teamsList, "OVERALL");
     }
-    if (target.includes("p")) {
-      return getFilteredTeamsByTab(teamsList, "P_ZONE");
-    }
-    if (target.includes("d")) {
-      return getFilteredTeamsByTab(teamsList, "D_ZONE");
+    if (target.includes("general")) {
+      return teamsList.filter((t) => {
+        const nameUpper = (t.name || "").trim().toUpperCase();
+        const codeUpper = (t.code || t.houseCode || "").trim().toUpperCase();
+        return (
+          nameUpper === "NABLAX" ||
+          nameUpper === "MATRIX" ||
+          nameUpper === "SCALARX" ||
+          nameUpper.includes("NABLAX") ||
+          nameUpper.includes("MATRIX") ||
+          nameUpper.includes("SCALARX") ||
+          codeUpper === "NBL" ||
+          codeUpper === "MTX" ||
+          codeUpper === "SCL"
+        );
+      });
     }
     if (target.includes("inter")) {
       return getFilteredTeamsByTab(teamsList, "HI_ZONE_INTER");
     }
-    if (target.includes("hi") || target.includes("campus")) {
+    if (target.includes("campus") || (target.includes("hi") && !target.includes("inter"))) {
       return getFilteredTeamsByTab(teamsList, "HI_ZONE_CAMPUS");
+    }
+    if (target.includes("d")) {
+      return getFilteredTeamsByTab(teamsList, "D_ZONE");
+    }
+    if (target.includes("p")) {
+      return getFilteredTeamsByTab(teamsList, "P_ZONE");
     }
 
     return teamsList;
@@ -1287,6 +1342,7 @@ export function AdminConsoleClient({
     if (target === "overall") {
       return typeof t.published_score === "number" ? t.published_score : (t.total_points || 0);
     }
+    if (target.includes("general")) return getTeamScoreForTab(t, "GENERAL");
     if (target.includes("p")) return getTeamScoreForTab(t, "P_ZONE");
     if (target.includes("d")) return getTeamScoreForTab(t, "D_ZONE");
     if (target.includes("inter")) return getTeamScoreForTab(t, "HI_ZONE_INTER");
@@ -1304,6 +1360,24 @@ export function AdminConsoleClient({
       return a.name.localeCompare(b.name);
     });
   }, [teams, teamPointsZoneFilter]);
+
+  // Helper to extract score for specific team adjustment category
+  const getTeamAdjustmentZoneScore = (t: Team, zoneTab: TeamAdjustmentZone): number => {
+    const zoneKey = getZoneKeyFromAdjustmentTab(zoneTab);
+    if (!t || !t.zone_points) return 0;
+    return Number((t.zone_points as any)?.[zoneKey]) || 0;
+  };
+
+  // Team Marks Adjustment Sorted Teams (Category specific filter and ranking)
+  const teamAdjustmentSortedTeams = useMemo(() => {
+    const filtered = filterTeamsByZone(teams, teamAdjustmentZoneFilter);
+    return [...filtered].sort((a, b) => {
+      const scoreA = getTeamAdjustmentZoneScore(a, teamAdjustmentZoneFilter);
+      const scoreB = getTeamAdjustmentZoneScore(b, teamAdjustmentZoneFilter);
+      if (scoreB !== scoreA) return scoreB - scoreA;
+      return (b.total_points || 0) - (a.total_points || 0);
+    });
+  }, [teams, teamAdjustmentZoneFilter]);
 
   // Aggregate pending points difference across teams for current filter
   const totalPendingPointsDelta = useMemo(() => {
@@ -1809,11 +1883,37 @@ export function AdminConsoleClient({
 
   const handleManualTeamPointAdjust = async (team: Team, delta: number) => {
     if (delta === 0 || isNaN(delta)) return;
-    const currentPoints = Number(team.total_points) || 0;
-    const newPoints = Math.max(0, currentPoints + delta);
+
+    const zoneKey = getZoneKeyFromAdjustmentTab(teamAdjustmentZoneFilter);
+    const currentZonePoints = Number((team.zone_points as any)?.[zoneKey]) || 0;
+    const newZonePoints = Math.max(0, currentZonePoints + delta);
+
+    const currentTotal = Number(team.total_points) || 0;
+    const newTotalPoints = Math.max(0, currentTotal + delta);
+
+    const currentPub = typeof team.published_score === "number" ? team.published_score : currentTotal;
+    const newPublishedScore = Math.max(0, currentPub + delta);
+
+    const updatedZonePoints: ZonePoints = {
+      HI_ZONE_CAMPUS: Number(team.zone_points?.HI_ZONE_CAMPUS) || 0,
+      HI_ZONE_INTER: Number(team.zone_points?.HI_ZONE_INTER) || 0,
+      D_ZONE: Number(team.zone_points?.D_ZONE) || 0,
+      P_ZONE: Number(team.zone_points?.P_ZONE) || 0,
+      GENERAL: Number((team.zone_points as any)?.GENERAL) || 0,
+      [zoneKey]: newZonePoints,
+    };
 
     setTeams((prev) =>
-      prev.map((t) => (t.id === team.id ? { ...t, total_points: newPoints } : t))
+      prev.map((t) =>
+        t.id === team.id
+          ? {
+              ...t,
+              zone_points: updatedZonePoints,
+              total_points: newTotalPoints,
+              published_score: newPublishedScore,
+            }
+          : t
+      )
     );
 
     setAdjustmentHistory((prev) => [
@@ -1821,8 +1921,16 @@ export function AdminConsoleClient({
       {
         teamId: team.id,
         teamName: team.name,
-        previousPoints: currentPoints,
-        adjustedPoints: newPoints,
+        zoneKey,
+        zoneLabel: teamAdjustmentZoneFilter,
+        previousZonePoints: currentZonePoints,
+        adjustedZonePoints: newZonePoints,
+        previousPoints: currentTotal,
+        adjustedPoints: newTotalPoints,
+        previousPublishedScore: currentPub,
+        adjustedPublishedScore: newPublishedScore,
+        previousZonePointsMap: team.zone_points ? { ...team.zone_points } : undefined,
+        adjustedZonePointsMap: updatedZonePoints,
         delta,
         timestamp: Date.now(),
       },
@@ -1830,19 +1938,32 @@ export function AdminConsoleClient({
 
     const success = await updateTeamPoints(
       team.id || team.name,
-      newPoints,
+      newTotalPoints,
       undefined,
       undefined,
       undefined,
-      team.zone_points
+      updatedZonePoints,
+      newPublishedScore
     );
 
     if (success) {
-      showToast(`${delta > 0 ? `+${delta}` : delta} points applied to ${team.name} (Total: ${newPoints} Pts)`);
+      showToast(
+        `${delta > 0 ? `+${delta}` : delta} pts applied to ${team.name} under ${teamAdjustmentZoneFilter} (${teamAdjustmentZoneFilter}: ${newZonePoints} pts | Total: ${newTotalPoints} pts)`
+      );
       logAdminAction(
         "TEAM_POINTS_ADJUSTED",
-        `Adjusted points for team "${team.name}" by ${delta > 0 ? `+${delta}` : delta} (New: ${newPoints} Pts)`,
-        { teamId: team.id, teamName: team.name, delta, previousPoints: currentPoints, newPoints }
+        `Adjusted ${teamAdjustmentZoneFilter} points for team "${team.name}" by ${delta > 0 ? `+${delta}` : delta} (Zone: ${newZonePoints}, Total: ${newTotalPoints} Pts)`,
+        {
+          teamId: team.id,
+          teamName: team.name,
+          zone: teamAdjustmentZoneFilter,
+          zoneKey,
+          delta,
+          previousZonePoints: currentZonePoints,
+          newZonePoints,
+          previousTotal: currentTotal,
+          newTotalPoints,
+        }
       );
     } else {
       showToast(`Failed to update points for ${team.name}`);
@@ -1854,28 +1975,60 @@ export function AdminConsoleClient({
     if (adjustmentHistory.length === 0) return;
     const lastAdj = adjustmentHistory[adjustmentHistory.length - 1];
 
-    const targetTeam = teams.find((t) => t.id === lastAdj.teamId || t.name.toLowerCase() === lastAdj.teamName.toLowerCase());
+    const targetTeam = teams.find(
+      (t) => t.id === lastAdj.teamId || t.name.toLowerCase() === lastAdj.teamName.toLowerCase()
+    );
     if (!targetTeam) return;
 
-    const restoredPoints = lastAdj.previousPoints;
+    const restoredTotal = lastAdj.previousPoints;
+    const restoredPub =
+      typeof lastAdj.previousPublishedScore === "number"
+        ? lastAdj.previousPublishedScore
+        : restoredTotal;
+
+    const restoredZonePoints: ZonePoints = lastAdj.previousZonePointsMap
+      ? { ...lastAdj.previousZonePointsMap }
+      : {
+          HI_ZONE_CAMPUS: Number(targetTeam.zone_points?.HI_ZONE_CAMPUS) || 0,
+          HI_ZONE_INTER: Number(targetTeam.zone_points?.HI_ZONE_INTER) || 0,
+          D_ZONE: Number(targetTeam.zone_points?.D_ZONE) || 0,
+          P_ZONE: Number(targetTeam.zone_points?.P_ZONE) || 0,
+          GENERAL: Number((targetTeam.zone_points as any)?.GENERAL) || 0,
+        };
+
+    if (lastAdj.zoneKey && lastAdj.previousZonePoints !== undefined) {
+      (restoredZonePoints as any)[lastAdj.zoneKey] = lastAdj.previousZonePoints;
+    }
 
     setTeams((prev) =>
-      prev.map((t) => (t.id === targetTeam.id ? { ...t, total_points: restoredPoints } : t))
+      prev.map((t) =>
+        t.id === targetTeam.id
+          ? {
+              ...t,
+              zone_points: restoredZonePoints,
+              total_points: restoredTotal,
+              published_score: restoredPub,
+            }
+          : t
+      )
     );
 
     setAdjustmentHistory((prev) => prev.slice(0, -1));
 
     const success = await updateTeamPoints(
       targetTeam.id || targetTeam.name,
-      restoredPoints,
+      restoredTotal,
       undefined,
       undefined,
       undefined,
-      targetTeam.zone_points
+      restoredZonePoints,
+      restoredPub
     );
 
     if (success) {
-      showToast(`Reverted ${lastAdj.teamName} points back to ${restoredPoints} Pts.`);
+      showToast(
+        `Reverted ${lastAdj.teamName} [${lastAdj.zoneLabel || "Points"}] back to previous score.`
+      );
     } else {
       showToast(`Failed to revert points for ${lastAdj.teamName}`);
       await reloadData();
@@ -4784,19 +4937,19 @@ export function AdminConsoleClient({
               </div>
 
               <div className="flex flex-wrap items-center gap-2 font-mono text-xs bg-black p-3 rounded-xl border border-zinc-800">
-                <span className="text-zinc-400 font-bold uppercase text-[10px] mr-1">Filter Table View:</span>
-                {["overall", "Hi zone", "D zone", "P zone"].map((zOpt) => (
+                <span className="text-zinc-400 font-bold uppercase text-[10px] mr-1">Filter Category:</span>
+                {TEAM_ADJUSTMENT_ZONES.map((zOpt) => (
                   <button
                     key={zOpt}
-                    onClick={() => setTeamPointsZoneFilter(zOpt)}
+                    onClick={() => setTeamAdjustmentZoneFilter(zOpt)}
                     className={cn(
-                      "px-3 py-1.5 rounded-lg font-bold capitalize transition-all border cursor-pointer",
-                      teamPointsZoneFilter === zOpt
+                      "px-3 py-1.5 rounded-lg font-bold transition-all border cursor-pointer",
+                      teamAdjustmentZoneFilter === zOpt
                         ? "bg-[#86f5f6]/10 text-[#86f5f6] border-[#86f5f6]/40"
                         : "bg-zinc-900 text-zinc-400 border-zinc-800 hover:text-white"
                     )}
                   >
-                    {zOpt === "overall" ? "Overall" : zOpt}
+                    {zOpt}
                   </button>
                 ))}
               </div>
@@ -4808,7 +4961,7 @@ export function AdminConsoleClient({
                       <th className="py-2.5 px-4 text-center">Rank</th>
                       <th className="py-2.5 px-4 text-left">Team / House</th>
                       <th className="py-2.5 px-4 text-left">Code & Zone</th>
-                      <th className="py-2.5 px-4 text-right">Total Points</th>
+                      <th className="py-2.5 px-4 text-right">{teamAdjustmentZoneFilter} Points</th>
                       <th className="py-2.5 px-4 text-right">Manual Adjust (+/-)</th>
                     </tr>
                   </thead>
@@ -4816,8 +4969,8 @@ export function AdminConsoleClient({
                     {(() => {
                       let curDenseRank = 0;
                       let prevPts: number | null = null;
-                      return filterTeamsByZone(sortedTeams, teamPointsZoneFilter).map((t) => {
-                        const pts = getPublicTeamScore(t, teamPointsZoneFilter);
+                      return teamAdjustmentSortedTeams.map((t) => {
+                        const pts = getTeamAdjustmentZoneScore(t, teamAdjustmentZoneFilter);
                         if (prevPts === null || Math.abs(pts - prevPts) >= 0.001) {
                           curDenseRank += 1;
                           prevPts = pts;
@@ -4868,6 +5021,8 @@ export function AdminConsoleClient({
                                           ? "D Zone"
                                           : z === "P_ZONE"
                                           ? "P Zone"
+                                          : z === "GENERAL"
+                                          ? "General"
                                           : z
                                       )
                                       .join(", ")
@@ -4875,20 +5030,25 @@ export function AdminConsoleClient({
                               </strong>
                             </td>
                             <td className="py-2.5 px-4 text-right">
-                              <span
-                                className={cn(
-                                  "text-sm font-black font-mono",
-                                  rank === 1
-                                    ? "text-[#f5f8a9]"
-                                    : rank === 2
-                                    ? "text-slate-200"
-                                    : rank === 3
-                                    ? "text-amber-400"
-                                    : "text-zinc-300"
-                                )}
-                              >
-                                {getPublicTeamScore(t, teamPointsZoneFilter)} pts
-                              </span>
+                              <div className="flex flex-col items-end">
+                                <span
+                                  className={cn(
+                                    "text-sm font-black font-mono",
+                                    rank === 1
+                                      ? "text-[#f5f8a9]"
+                                      : rank === 2
+                                      ? "text-slate-200"
+                                      : rank === 3
+                                      ? "text-amber-400"
+                                      : "text-zinc-300"
+                                  )}
+                                >
+                                  {pts} pts
+                                </span>
+                                <span className="text-[10px] text-zinc-500 font-mono">
+                                  Total: {t.total_points || 0} pts
+                                </span>
+                              </div>
                             </td>
                             <td className="py-2.5 px-4 text-right">
                               <div className="flex items-center justify-end gap-2">
