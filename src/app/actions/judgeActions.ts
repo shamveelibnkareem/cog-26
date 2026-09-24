@@ -2,6 +2,7 @@
 
 import { createClient } from "@supabase/supabase-js";
 import { revalidatePath } from "next/cache";
+import { assertRole } from "@/app/actions/authActions";
 
 function getAdminSupabaseClient() {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
@@ -33,6 +34,7 @@ export async function submitJudgeRawScoresAction(
   remarks?: string
 ): Promise<{ success: boolean; error?: string }> {
   try {
+    await assertRole(["judge", "admin"]);
     const supabase = getAdminSupabaseClient();
 
     // 1. Fetch existing persisted judge scores for this event from system_settings
@@ -321,6 +323,7 @@ export async function setJudgeSlotStatusAction(
   status: "evaluating" | "submitted" | "available" | "ready" | "closed"
 ): Promise<{ success: boolean; error?: string }> {
   try {
+    await assertRole(["judge", "admin"]);
     const pNum = Number(panelNumber) || 1;
     const supabase = getAdminSupabaseClient();
     await setJudgeSlotStatusInternal(supabase, eventId, pNum, status);
@@ -349,6 +352,7 @@ export async function toggleJudgePanelOpenStateAction(
   isOpen: boolean
 ): Promise<{ success: boolean; error?: string }> {
   try {
+    await assertRole(["judge", "admin"]);
     const pNum = Number(panelNumber) || 1;
     const status = isOpen ? "ready" : "closed";
     const supabase = getAdminSupabaseClient();

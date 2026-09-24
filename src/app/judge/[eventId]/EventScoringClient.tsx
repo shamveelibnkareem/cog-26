@@ -753,6 +753,12 @@ export function EventScoringClient({
   const [showConfirmModal, setShowConfirmModal] = useState<boolean>(false);
   const [showSuccessToast, setShowSuccessToast] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [toastMessage, setToastMessage] = useState<string>("");
+
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(""), 4000);
+  };
 
   const isGroupEvent = event?.event_type === "Group" || event?.is_group_event === true;
 
@@ -956,62 +962,67 @@ export function EventScoringClient({
 
   // Submit Final Scores strictly for this Judge Panel
   const handleFinalSubmission = async () => {
-    if (!event) return;
+    if (!event || isSubmitting) return;
     setIsSubmitting(true);
 
-    const payload = candidatesWithCodeLetters.map((cand) => {
-      const isAbsent = checkIsAbsent(cand);
-      const key = cand.id || cand.candidate_id;
-      const rawScoreVal = panelDraftScores[key];
-      const scoreNum = isAbsent ? 0 : (typeof rawScoreVal === "number" ? rawScoreVal : 0);
+    try {
+      const payload = candidatesWithCodeLetters.map((cand) => {
+        const isAbsent = checkIsAbsent(cand);
+        const key = cand.id || cand.candidate_id;
+        const rawScoreVal = panelDraftScores[key];
+        const scoreNum = isAbsent ? 0 : (typeof rawScoreVal === "number" ? rawScoreVal : 0);
+        const panelNum = Math.max(1, Math.min(3, Number(activeJudgePanel) || 1));
+        return {
+          id: cand.id,
+          candidate_id: cand.candidate_id,
+          chest_number: cand.chest_number,
+          rawScore: scoreNum,
+          judgePanel: panelNum,
+          isAbsent,
+        };
+      });
+
       const panelNum = Math.max(1, Math.min(3, Number(activeJudgePanel) || 1));
-      return {
-        id: cand.id,
-        candidate_id: cand.candidate_id,
-        chest_number: cand.chest_number,
-        rawScore: scoreNum,
-        judgePanel: panelNum,
-        isAbsent,
-      };
-    });
+      const remarksToSubmit = overallRemarks.trim();
+      await submitJudgeRawScores(event.id, payload, remarksToSubmit);
 
-    const panelNum = Math.max(1, Math.min(3, Number(activeJudgePanel) || 1));
-    const remarksToSubmit = overallRemarks.trim();
-    await submitJudgeRawScores(event.id, payload, remarksToSubmit);
+      // Clean up local draft cache upon successful submission
+      if (typeof window !== "undefined") {
+        try {
+          localStorage.removeItem(`cognizium_draft_${event.id}_panel_${panelNum}`);
+          localStorage.removeItem(`cognizium_draft_remarks_${event.id}_panel_${panelNum}`);
+        } catch {}
+      }
+      locallyEditedKeysRef.current.clear();
 
-    // Clean up local draft cache upon successful submission
-    if (typeof window !== "undefined") {
-      try {
-        localStorage.removeItem(`cognizium_draft_${event.id}_panel_${panelNum}`);
-        localStorage.removeItem(`cognizium_draft_remarks_${event.id}_panel_${panelNum}`);
-      } catch {}
-    }
-    locallyEditedKeysRef.current.clear();
-
-    setIsSubmitted(true);
-    setEvent((prev) => {
-      if (!prev) return null;
-      return {
-        ...prev,
-        [`j${panelNum}_status`]: "SUBMITTED",
-        [`judge_${panelNum}_status`]: "SUBMITTED",
-        [`j${panelNum}_remarks`]: remarksToSubmit || null,
-        [`judge_${panelNum}_remarks`]: remarksToSubmit || null,
-        judge_status: {
-          ...(prev.judge_status || {}),
-          [String(panelNum)]: {
-            ...(prev.judge_status?.[String(panelNum)] || {}),
-            status: "submitted",
-            remarks: remarksToSubmit || undefined,
-            updated_at: new Date().toISOString(),
+      setIsSubmitted(true);
+      setEvent((prev) => {
+        if (!prev) return null;
+        return {
+          ...prev,
+          [`j${panelNum}_status`]: "SUBMITTED",
+          [`judge_${panelNum}_status`]: "SUBMITTED",
+          [`j${panelNum}_remarks`]: remarksToSubmit || null,
+          [`judge_${panelNum}_remarks`]: remarksToSubmit || null,
+          judge_status: {
+            ...(prev.judge_status || {}),
+            [String(panelNum)]: {
+              ...(prev.judge_status?.[String(panelNum)] || {}),
+              status: "submitted",
+              remarks: remarksToSubmit || undefined,
+              updated_at: new Date().toISOString(),
+            },
           },
-        },
-      };
-    });
-    setIsSubmitting(false);
-    setShowConfirmModal(false);
-    setShowSuccessToast(true);
-    setTimeout(() => setShowSuccessToast(false), 4000);
+        };
+      });
+      setShowConfirmModal(false);
+      showToast(`Scores for Judge ${panelNum} submitted successfully!`);
+    } catch (err: any) {
+      console.error("[handleFinalSubmission] Score submission failed:", err);
+      showToast(`Submission failed: ${err?.message || "Please check your network and try again."}`);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   if (isLoading || !event) {
@@ -1555,6 +1566,11 @@ export function EventScoringClient({
           </div>
         </div>
       </main>
+
+      {/* Dark Toast notification */}
+      <div className="print:hidden">
+        <DarkToast message={toastMessage} />
+      </div>
     </div>
   );
 }

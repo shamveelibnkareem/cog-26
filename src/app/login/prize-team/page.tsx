@@ -8,7 +8,7 @@ import Link from "next/link";
 import { Navbar } from "@/components/layout/Navbar";
 import { Gift, Lock, ArrowRight, AlertCircle, CheckCircle2, ArrowLeft } from "lucide-react";
 import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
-import { MOCK_USER_CREDENTIALS } from "@/lib/types";
+import { verifyRolePasswordAction } from "@/app/actions/authActions";
 
 function PrizeTeamLoginForm() {
   const searchParams = useSearchParams();
@@ -19,22 +19,19 @@ function PrizeTeamLoginForm() {
   const [errorMessage, setErrorMessage] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
 
-  const prizeCred = MOCK_USER_CREDENTIALS["prize-team"];
-
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage("");
     setSuccessMessage("");
     setIsSubmitting(true);
 
-    if (passcode.trim() !== prizeCred.password) {
-      setErrorMessage("Invalid prize team passcode. Please check your credentials.");
+    const res = await verifyRolePasswordAction("prize-team", passcode);
+
+    if (!res.success) {
+      setErrorMessage(res.error || "Invalid prize team passcode. Please check your credentials.");
       setIsSubmitting(false);
       return;
     }
-
-    document.cookie = `mock_auth_role=prize-team; path=/; max-age=86400; SameSite=Lax`;
-    document.cookie = `mock_auth_authenticated=true; path=/; max-age=86400; SameSite=Lax`;
 
     setSuccessMessage("Passcode verified. Redirecting to Prize Ceremonies Desk...");
 

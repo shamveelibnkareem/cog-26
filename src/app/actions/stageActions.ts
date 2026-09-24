@@ -3,6 +3,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { revalidatePath } from "next/cache";
 import { StageItem } from "@/lib/types";
+import { assertRole } from "@/app/actions/authActions";
 
 const ADMIN_STAGES_SETTING_KEY = "admin_stages";
 
@@ -67,6 +68,7 @@ export async function saveStageAction(
   oldStageName?: string
 ): Promise<{ success: boolean; error?: string }> {
   try {
+    await assertRole(["admin"]);
     const adminSupabase = getAdminClient();
 
     try {
@@ -143,6 +145,7 @@ export async function deleteStageAction(
   stageName: string
 ): Promise<{ success: boolean; error?: string }> {
   try {
+    await assertRole(["admin"]);
     const adminSupabase = getAdminClient();
 
     if (stageName) {
@@ -197,6 +200,7 @@ export async function deleteStageAction(
 
 export async function clearAllStagesAction(): Promise<{ success: boolean; error?: string }> {
   try {
+    await assertRole(["admin"]);
     const adminSupabase = getAdminClient();
 
     // 1. Attempt deletion from 'stages' table if it exists

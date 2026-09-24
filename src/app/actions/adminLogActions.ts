@@ -2,6 +2,7 @@
 
 import { createClient } from "@supabase/supabase-js";
 import { AdminLogItem } from "@/lib/types";
+import { assertRole } from "@/app/actions/authActions";
 
 const ADMIN_LOGS_FALLBACK_SETTING_KEY = "admin_logs_history";
 
@@ -174,6 +175,7 @@ export async function fetchAdminLogsAction(limit: number = 50): Promise<AdminLog
  */
 export async function clearAdminLogsAction(): Promise<{ success: boolean; error?: string }> {
   try {
+    await assertRole(["admin"]);
     const supabase = getAdminClient();
 
     try {

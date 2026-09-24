@@ -4,6 +4,7 @@ import { createServerClient } from "@supabase/ssr";
 import { createClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
+import { assertRole } from "@/app/actions/authActions";
 
 const PORTAL_LOCK_KEY = "is_tl_portal_locked";
 
@@ -15,6 +16,7 @@ export async function togglePortalLockServerAction(
   isLocked: boolean
 ): Promise<{ success: boolean; error?: string }> {
   try {
+    await assertRole(["admin"]);
     const cookieStore = await cookies();
 
     // 1. SSR Client to check session / cookies
@@ -156,6 +158,7 @@ export async function revokeResultsServerAction(
   eventId: string
 ): Promise<{ success: boolean; error?: string }> {
   try {
+    await assertRole(["admin"]);
     const { revalidatePath } = await import("next/cache");
     const { revokeEventPublication } = await import("@/lib/supabaseData");
 
@@ -190,6 +193,7 @@ export async function unlockEventServerAction(
   eventId: string
 ): Promise<{ success: boolean; error?: string }> {
   try {
+    await assertRole(["admin"]);
     const { revalidatePath } = await import("next/cache");
     const { unlockEventForJudging } = await import("@/lib/supabaseData");
 
@@ -221,6 +225,7 @@ export async function resetEventAction(
   eventId: string
 ): Promise<{ success: boolean; error?: string }> {
   try {
+    await assertRole(["admin"]);
     const { revalidatePath } = await import("next/cache");
     const { resetEventForJudging } = await import("@/lib/supabaseData");
 
@@ -260,6 +265,7 @@ export async function updateEventConfigAction(
   }
 ): Promise<{ success: boolean; error?: string }> {
   try {
+    await assertRole(["admin"]);
     const { createClient } = await import("@supabase/supabase-js");
     const { revalidatePath } = await import("next/cache");
 
@@ -387,6 +393,7 @@ export async function resetEventJudgeSlotsAction(
   panelNumber?: number
 ): Promise<{ success: boolean; error?: string }> {
   try {
+    await assertRole(["admin"]);
     const { createClient } = await import("@supabase/supabase-js");
     const { revalidatePath } = await import("next/cache");
 
@@ -499,6 +506,7 @@ export async function saveLastPublishedTelemetryAction(
   timestamp?: string
 ): Promise<{ success: boolean; error?: string }> {
   try {
+    await assertRole(["admin"]);
     const ts = timestamp || new Date().toISOString();
     const payload = JSON.stringify({ timestamp: ts, event_count: eventCount });
 
@@ -554,6 +562,7 @@ export async function recalculateAndSyncTeamPointsAction(): Promise<{
   error?: string;
 }> {
   try {
+    await assertRole(["admin"]);
     const { recalculateAndSyncTeamPoints } = await import("@/lib/supabaseData");
     const result = await recalculateAndSyncTeamPoints();
     if (!result.success) {
@@ -619,6 +628,7 @@ export async function stageEventResultServerAction(
   }>
 ): Promise<{ success: boolean; error?: string }> {
   try {
+    await assertRole(["admin"]);
     const { stageEventResult } = await import("@/lib/supabaseData");
     const ok = await stageEventResult(eventId, candidateCalculatedResults);
     if (!ok) return { success: false, error: "Failed to stage event result" };
@@ -643,6 +653,7 @@ export async function unstageEventResultServerAction(
   eventId: string
 ): Promise<{ success: boolean; error?: string }> {
   try {
+    await assertRole(["admin"]);
     const { unstageEventResult } = await import("@/lib/supabaseData");
     const ok = await unstageEventResult(eventId);
     if (!ok) return { success: false, error: "Failed to unstage event result" };
@@ -667,6 +678,7 @@ export async function publishBasketResultsServerAction(
   eventIds: string[]
 ): Promise<{ success: boolean; count?: number; error?: string }> {
   try {
+    await assertRole(["admin"]);
     const { publishBasketResults } = await import("@/lib/supabaseData");
     const ok = await publishBasketResults(eventIds);
     if (!ok) return { success: false, error: "Failed to publish basket results" };
@@ -742,6 +754,7 @@ export async function revertEventApprovalServerAction(
   eventId: string
 ): Promise<{ success: boolean; error?: string }> {
   try {
+    await assertRole(["admin"]);
     const serviceRoleKey =
       process.env.SUPABASE_SERVICE_ROLE_KEY ||
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
@@ -820,6 +833,7 @@ export async function approveEventServerAction(
   approvedBy = "Admin"
 ): Promise<{ success: boolean; error?: string }> {
   try {
+    await assertRole(["admin"]);
     const serviceRoleKey =
       process.env.SUPABASE_SERVICE_ROLE_KEY ||
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
@@ -884,6 +898,7 @@ export async function updateEventScheduleAction(
   }
 ): Promise<{ success: boolean; error?: string }> {
   try {
+    await assertRole(["admin"]);
     const { updateEventScheduleInDb } = await import("@/lib/supabaseData");
     const ok = await updateEventScheduleInDb(eventId, schedule);
 
@@ -916,6 +931,7 @@ export async function bulkUploadEventScheduleAction(
   }>
 ): Promise<{ success: boolean; count: number; error?: string }> {
   try {
+    await assertRole(["admin"]);
     const { bulkUpdateEventSchedulesInDb } = await import("@/lib/supabaseData");
     const res = await bulkUpdateEventSchedulesInDb(schedules);
 
@@ -991,6 +1007,7 @@ export async function toggleScheduleLockAction(
   isLocked: boolean
 ): Promise<{ success: boolean; isLocked: boolean; lockedAt: string | null; error?: string }> {
   try {
+    await assertRole(["admin"]);
     const serviceRoleKey =
       process.env.SUPABASE_SERVICE_ROLE_KEY ||
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
@@ -1056,6 +1073,7 @@ export async function updateCheckinStatusServerAction(
   assignedCodeLetter?: string
 ): Promise<{ success: boolean; secret_code?: string; error?: string }> {
   try {
+    await assertRole(["invigilator", "admin"]);
     const serviceRoleKey =
       process.env.SUPABASE_SERVICE_ROLE_KEY ||
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
@@ -1223,6 +1241,7 @@ export async function finalizeEventAttendanceServerAction(
   absentCandidateIds: string[] = []
 ): Promise<{ success: boolean; effectiveAbsentIds: string[]; error?: string }> {
   try {
+    await assertRole(["invigilator", "admin"]);
     const serviceRoleKey =
       process.env.SUPABASE_SERVICE_ROLE_KEY ||
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
@@ -1409,6 +1428,7 @@ export async function batchUpdateGroupCheckinStatusServerAction(
   candidateIds?: string[]
 ): Promise<{ success: boolean; count?: number; error?: string }> {
   try {
+    await assertRole(["invigilator", "admin"]);
     const serviceRoleKey =
       process.env.SUPABASE_SERVICE_ROLE_KEY ||
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
@@ -1487,6 +1507,7 @@ export async function assignCodeLettersServerAction(
   forceReassignAll: boolean = false
 ): Promise<{ success: boolean; count?: number; error?: string }> {
   try {
+    await assertRole(["invigilator", "admin"]);
     const serviceRoleKey =
       process.env.SUPABASE_SERVICE_ROLE_KEY ||
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
@@ -1632,6 +1653,7 @@ export async function updateTeamZonePointsServerAction(
   publishedScore?: number
 ): Promise<{ success: boolean; error?: string }> {
   try {
+    await assertRole(["admin"]);
     const serviceRoleKey =
       process.env.SUPABASE_SERVICE_ROLE_KEY ||
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;

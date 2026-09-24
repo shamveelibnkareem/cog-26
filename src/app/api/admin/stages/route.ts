@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { createServerClient } from "@supabase/ssr";
+import { cookies } from "next/headers";
 import { StageItem } from "@/lib/types";
+import { verifySignedRoleToken, ROLE_COOKIE_NAME } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +24,31 @@ function getAdminClient() {
       },
     }
   );
+}
+
+async function isAuthorizedAdmin(): Promise<boolean> {
+  try {
+    const cookieStore = await cookies();
+    const token = cookieStore.get(ROLE_COOKIE_NAME)?.value;
+    const role = await verifySignedRoleToken(token);
+    if (role === "admin") return true;
+
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    if (supabaseUrl && anonKey) {
+      const ssrSupabase = createServerClient(supabaseUrl, anonKey, {
+        cookies: {
+          getAll() {
+            return cookieStore.getAll();
+          },
+          setAll() {},
+        },
+      });
+      const { data: { user } } = await ssrSupabase.auth.getUser();
+      if (user) return true;
+    }
+  } catch {}
+  return false;
 }
 
 // GET: Fetch all stages
@@ -76,6 +104,13 @@ export async function GET() {
 // POST: Save or update stage
 export async function POST(request: Request) {
   try {
+    if (!(await isAuthorizedAdmin())) {
+      return NextResponse.json(
+        { success: false, error: "Unauthorized: Admin privileges required." },
+        { status: 401 }
+      );
+    }
+
     const body = await request.json();
     const { stage, oldStageName } = body as { stage: StageItem; oldStageName?: string };
 
@@ -164,6 +199,13 @@ export async function POST(request: Request) {
 // DELETE: Remove stage or clear all
 export async function DELETE(request: Request) {
   try {
+    if (!(await isAuthorizedAdmin())) {
+      return NextResponse.json(
+        { success: false, error: "Unauthorized: Admin privileges required." },
+        { status: 401 }
+      );
+    }
+
     const body = await request.json();
     const adminSupabase = getAdminClient();
 

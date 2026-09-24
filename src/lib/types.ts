@@ -200,7 +200,6 @@ export interface AdminLogItem {
 export interface MockUserCredential {
   role: 'admin' | 'judge' | 'invigilator' | 'prize-team' | 'media';
   roleName: string;
-  password: string;
   portalPath: string;
   description: string;
 }
@@ -209,35 +208,30 @@ export const MOCK_USER_CREDENTIALS: Record<string, MockUserCredential> = {
   admin: {
     role: "admin",
     roleName: "Festival Admin",
-    password: process.env.ADMIN_PASSWORD || "admin123",
     portalPath: "/admin",
     description: "Director controls & manual publishing",
   },
   judge: {
     role: "judge",
     roleName: "Digital Judge",
-    password: process.env.NEXT_PUBLIC_JUDGE_PASSWORD || "judge126",
     portalPath: "/judge",
     description: "Tablet score entry & evaluation",
   },
   invigilator: {
     role: "invigilator",
     roleName: "Venue Invigilator",
-    password: process.env.NEXT_PUBLIC_INVIGILATOR_PASSWORD || "invigilator126",
     portalPath: "/invigilator",
     description: "Desk check-in & QR pass scanner",
   },
   "prize-team": {
     role: "prize-team",
     roleName: "Prize & Ceremonies Team",
-    password: process.env.NEXT_PUBLIC_PRIZE_PASSWORD || "prize126",
     portalPath: "/prize-team",
     description: "Prize claims & winner logistics",
   },
   media: {
     role: "media",
     roleName: "Media Team",
-    password: process.env.NEXT_PUBLIC_MEDIA_PASSWORD || "cog/media56",
     portalPath: "/media-console",
     description: "Event photography & festival media management",
   },

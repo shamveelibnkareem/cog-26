@@ -8,7 +8,7 @@ import Link from "next/link";
 import { Navbar } from "@/components/layout/Navbar";
 import { ClipboardCheck, Lock, ArrowRight, AlertCircle, CheckCircle2, ArrowLeft } from "lucide-react";
 import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
-import { MOCK_USER_CREDENTIALS } from "@/lib/types";
+import { verifyRolePasswordAction } from "@/app/actions/authActions";
 
 function JudgeLoginForm() {
   const searchParams = useSearchParams();
@@ -19,22 +19,19 @@ function JudgeLoginForm() {
   const [errorMessage, setErrorMessage] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
 
-  const judgeCred = MOCK_USER_CREDENTIALS.judge;
-
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage("");
     setSuccessMessage("");
     setIsSubmitting(true);
 
-    if (passcode.trim() !== judgeCred.password) {
-      setErrorMessage("Invalid judge passcode. Please check your credentials.");
+    const res = await verifyRolePasswordAction("judge", passcode);
+
+    if (!res.success) {
+      setErrorMessage(res.error || "Invalid judge passcode. Please check your credentials.");
       setIsSubmitting(false);
       return;
     }
-
-    document.cookie = `mock_auth_role=judge; path=/; max-age=86400; SameSite=Lax`;
-    document.cookie = `mock_auth_authenticated=true; path=/; max-age=86400; SameSite=Lax`;
 
     setSuccessMessage("Passcode verified. Redirecting to Digital Judge Portal...");
 

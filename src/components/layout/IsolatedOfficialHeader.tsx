@@ -2,6 +2,7 @@
 
 import { LogOut } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { logoutRoleAction } from "@/app/actions/authActions";
 
 interface IsolatedOfficialHeaderProps {
   portalTitle: string;
@@ -24,6 +25,9 @@ export function IsolatedOfficialHeader({
     } catch {
       // Ignore errors during sign-out if unauthenticated
     }
+    try {
+      await logoutRoleAction();
+    } catch {}
     document.cookie = "mock_auth_role=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/";
     document.cookie = "mock_auth_authenticated=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/";
     window.location.href = "/login";

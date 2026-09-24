@@ -211,7 +211,7 @@ export function AdminLogDrawer({ isOpen, onClose }: AdminLogDrawerProps) {
       {/* Slide-out Sidebar Drawer */}
       <aside
         className={cn(
-          "fixed top-0 right-0 h-full w-80 sm:w-96 bg-zinc-950 border-l border-zinc-800/90 z-50 shadow-2xl flex flex-col transform transition-transform duration-300 ease-in-out font-sans text-white select-none print:hidden",
+          "fixed top-0 right-0 h-full w-[85vw] max-w-sm sm:w-96 bg-zinc-950 border-l border-zinc-800/90 z-50 shadow-2xl flex flex-col transform transition-transform duration-300 ease-in-out font-sans text-white select-none print:hidden",
           isOpen ? "translate-x-0" : "translate-x-full"
         )}
         role="dialog"

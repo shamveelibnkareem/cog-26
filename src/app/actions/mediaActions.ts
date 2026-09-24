@@ -3,6 +3,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { revalidatePath } from "next/cache";
 import { MediaAsset } from "@/lib/types";
+import { assertRole } from "@/app/actions/authActions";
 
 const FALLBACK_STORE_KEY = "festival_media_assets_store";
 
@@ -66,9 +67,10 @@ export async function fetchMediaAssetsServerAction(): Promise<{
 export async function uploadMediaFileServerAction(
   formData: FormData
 ): Promise<{ success: boolean; publicUrl?: string; error?: string }> {
-  const supabase = getAdminClient();
-
   try {
+    await assertRole(["media", "admin"]);
+    const supabase = getAdminClient();
+
     const file = formData.get("file") as File;
     const filePath = formData.get("filePath") as string;
 
@@ -113,16 +115,17 @@ export async function insertMediaAssetServerAction(asset: {
   data?: MediaAsset;
   error?: string;
 }> {
-  const supabase = getAdminClient();
-
-  const newRecord = {
-    file_url: asset.file_url,
-    caption: asset.caption?.trim() || null,
-    uploaded_by: asset.uploaded_by?.trim() || "Media Team",
-    created_at: new Date().toISOString(),
-  };
-
   try {
+    await assertRole(["media", "admin"]);
+    const supabase = getAdminClient();
+
+    const newRecord = {
+      file_url: asset.file_url,
+      caption: asset.caption?.trim() || null,
+      uploaded_by: asset.uploaded_by?.trim() || "Media Team",
+      created_at: new Date().toISOString(),
+    };
+
     const { data, error } = await supabase
       .from("media_assets")
       .insert(newRecord)
@@ -180,9 +183,9 @@ export async function deleteMediaAssetServerAction(
   id: string,
   fileUrl: string
 ): Promise<{ success: boolean; error?: string }> {
-  const supabase = getAdminClient();
-
   try {
+    await assertRole(["media", "admin"]);
+    const supabase = getAdminClient();
     // 1. Extract bucket file path from public URL
     let storagePath = "";
     if (fileUrl.includes("/festival_media/")) {

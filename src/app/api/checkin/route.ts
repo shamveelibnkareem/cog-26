@@ -1,10 +1,27 @@
 import { NextResponse } from "next/server";
+import { cookies } from "next/headers";
 import { verifyAndCheckinCandidate } from "@/lib/supabaseData";
+import { verifySignedRoleToken, ROLE_COOKIE_NAME } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
   try {
+    const cookieStore = await cookies();
+    const token = cookieStore.get(ROLE_COOKIE_NAME)?.value;
+    const role = await verifySignedRoleToken(token);
+
+    if (!role || (role !== "invigilator" && role !== "admin")) {
+      return NextResponse.json(
+        {
+          success: false,
+          code: "UNAUTHORIZED",
+          message: "Unauthorized: Invigilator credentials required for check-in processing",
+        },
+        { status: 401 }
+      );
+    }
+
     const body = await request.json();
     const { qr_hash, event_id } = body;
 

@@ -3,8 +3,9 @@
 import { createClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
+import { assertRole } from "@/app/actions/authActions";
 
-const ANNOUNCE_PASSWORD = "cog/announce86";
+const ANNOUNCE_PASSWORD = process.env.ANNOUNCE_PASSWORD || "cog/announce86";
 const ANNOUNCE_COOKIE_NAME = "cog_announce_session";
 
 function getAdminClient() {
@@ -41,7 +42,8 @@ export async function verifyAnnouncePasswordAction(
       path: "/",
       maxAge: 60 * 60 * 24 * 7, // 7 days
       sameSite: "lax",
-      httpOnly: false,
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
     });
 
     return { success: true };
@@ -89,9 +91,14 @@ export async function toggleEventAnnouncedStatusAction(
     return { success: false, is_announced: false, announced_at: null, error: "Event ID is required" };
   }
 
-  const announcedAt = isAnnounced ? new Date().toISOString() : null;
-
   try {
+    const cookieStore = await cookies();
+    const isAnnounceAuth = cookieStore.get(ANNOUNCE_COOKIE_NAME)?.value === "authenticated";
+    if (!isAnnounceAuth) {
+      await assertRole(["announce", "admin"]);
+    }
+
+    const announcedAt = isAnnounced ? new Date().toISOString() : null;
     const adminSupabase = getAdminClient();
 
     // 1. Direct update to events table
@@ -162,9 +169,14 @@ export async function batchToggleAnnouncedStatusAction(
     return { success: true };
   }
 
-  const announcedAt = isAnnounced ? new Date().toISOString() : null;
-
   try {
+    const cookieStore = await cookies();
+    const isAnnounceAuth = cookieStore.get(ANNOUNCE_COOKIE_NAME)?.value === "authenticated";
+    if (!isAnnounceAuth) {
+      await assertRole(["announce", "admin"]);
+    }
+
+    const announcedAt = isAnnounced ? new Date().toISOString() : null;
     const adminSupabase = getAdminClient();
 
     // Batch update events table

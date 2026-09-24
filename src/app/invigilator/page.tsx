@@ -1408,43 +1408,48 @@ export default function InvigilatorPortalPage() {
     }
 
     setIsFinalizing(true);
+    try {
+      const unverifiedCandidates = enrolledForEvent.filter((c) => c.checkin_status !== "checked_in");
+      const absentCandidateIds = unverifiedCandidates.map((c) => c.candidate_id).filter(Boolean);
+      const absentRowIds = unverifiedCandidates.map((c) => c.id).filter(Boolean);
+      const allAbsentIdentifiers = Array.from(new Set([...absentCandidateIds, ...absentRowIds]));
 
-    const unverifiedCandidates = enrolledForEvent.filter((c) => c.checkin_status !== "checked_in");
-    const absentCandidateIds = unverifiedCandidates.map((c) => c.candidate_id).filter(Boolean);
-    const absentRowIds = unverifiedCandidates.map((c) => c.id).filter(Boolean);
-    const allAbsentIdentifiers = Array.from(new Set([...absentCandidateIds, ...absentRowIds]));
+      // Update local state immediately so all Pending candidates become Absent without waiting or refreshing
+      setCandidateList((prev) =>
+        prev.map((item) =>
+          item.event_id === selectedEventId && item.checkin_status !== "checked_in"
+            ? {
+                ...item,
+                checkin_status: "absent",
+                status: "ABSENT",
+                raw_judge_score: 0,
+                marks_out_of_100: 0,
+                avg_score: 0,
+                points_awarded: 0,
+                grade: undefined,
+                grade_points: 0,
+                position_points: 0,
+                total_calculated_points: 0,
+              }
+            : item
+        )
+      );
 
-    // Update local state immediately so all Pending candidates become Absent without waiting or refreshing
-    setCandidateList((prev) =>
-      prev.map((item) =>
-        item.event_id === selectedEventId && item.checkin_status !== "checked_in"
-          ? {
-              ...item,
-              checkin_status: "absent",
-              status: "ABSENT",
-              raw_judge_score: 0,
-              marks_out_of_100: 0,
-              avg_score: 0,
-              points_awarded: 0,
-              grade: undefined,
-              grade_points: 0,
-              position_points: 0,
-              total_calculated_points: 0,
-            }
-          : item
-      )
-    );
-
-    const success = await finalizeEventAttendance(selectedEventId, allAbsentIdentifiers);
-    if (success) {
-      setIsAttendanceFinalized(true);
-      setAttendanceFinalizedAt(new Date().toISOString());
-      setIsFinalizeModalOpen(false);
-      showToast(`Attendance finalized! ${unverifiedCandidates.length} candidate(s) marked ABSENT.`);
-    } else {
-      showToast("Failed to finalize attendance. Please try again.");
+      const success = await finalizeEventAttendance(selectedEventId, allAbsentIdentifiers);
+      if (success) {
+        setIsAttendanceFinalized(true);
+        setAttendanceFinalizedAt(new Date().toISOString());
+        setIsFinalizeModalOpen(false);
+        showToast(`Attendance finalized! ${unverifiedCandidates.length} candidate(s) marked ABSENT.`);
+      } else {
+        showToast("Failed to finalize attendance. Please try again.");
+      }
+    } catch (err: any) {
+      console.error("Error finalizing attendance:", err);
+      showToast(err?.message || "Failed to finalize attendance due to network error.");
+    } finally {
+      setIsFinalizing(false);
     }
-    setIsFinalizing(false);
   };
 
   const showToast = (msg: string) => {
@@ -2485,6 +2490,9 @@ export default function InvigilatorPortalPage() {
           </div>
         </div>
       </main>
+
+      {/* Action Notification Toast */}
+      <DarkToast message={toastMessage} />
     </div>
   );
 }

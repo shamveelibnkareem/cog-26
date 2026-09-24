@@ -8,7 +8,7 @@ import Link from "next/link";
 import { Navbar } from "@/components/layout/Navbar";
 import { Camera, Lock, ArrowRight, AlertCircle, CheckCircle2, ArrowLeft } from "lucide-react";
 import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
-import { MOCK_USER_CREDENTIALS } from "@/lib/types";
+import { verifyRolePasswordAction } from "@/app/actions/authActions";
 
 function MediaLoginForm() {
   const searchParams = useSearchParams();
@@ -19,22 +19,19 @@ function MediaLoginForm() {
   const [errorMessage, setErrorMessage] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
 
-  const mediaCred = MOCK_USER_CREDENTIALS.media;
-
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage("");
     setSuccessMessage("");
     setIsSubmitting(true);
 
-    if (passcode.trim() !== mediaCred.password) {
-      setErrorMessage("Invalid Media Team PIN / passcode. Please check your credentials.");
+    const res = await verifyRolePasswordAction("media", passcode);
+
+    if (!res.success) {
+      setErrorMessage(res.error || "Invalid Media Team PIN / passcode. Please check your credentials.");
       setIsSubmitting(false);
       return;
     }
-
-    document.cookie = `mock_auth_role=media; path=/; max-age=86400; SameSite=Lax`;
-    document.cookie = `mock_auth_authenticated=true; path=/; max-age=86400; SameSite=Lax`;
 
     setSuccessMessage("Credentials verified. Redirecting to Media Console...");
 
