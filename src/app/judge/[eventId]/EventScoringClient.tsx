@@ -38,6 +38,19 @@ import {
 import { cn } from "@/lib/utils";
 import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
 
+export function normalizeSecretCode(code?: string | null): string {
+  return (code || "").replace(/^Code\s*/i, "").trim().toUpperCase();
+}
+
+export function compareSecretCodes(a?: string | null, b?: string | null): number {
+  const cleanA = normalizeSecretCode(a);
+  const cleanB = normalizeSecretCode(b);
+  if (cleanA.length !== cleanB.length) {
+    return cleanA.length - cleanB.length;
+  }
+  return cleanA.localeCompare(cleanB);
+}
+
 interface CandidateScoringRowProps {
   cand: EventCandidate;
   scoreVal: number | "";
@@ -57,7 +70,7 @@ const CandidateScoringRow = memo(function CandidateScoringRow({
 }: CandidateScoringRowProps) {
   const chestNo = cand.chest_number || (isGroupEvent ? "Group" : "COG4011");
   const rawCode = cand.secret_code || "A";
-  const codeLetter = rawCode.replace(/^Code\s*/i, "").trim() || "A";
+  const codeLetter = normalizeSecretCode(rawCode) || "A";
 
   return (
     <tr
@@ -816,7 +829,7 @@ export function EventScoringClient({
 
     candidatesWithCodeLetters.forEach((cand) => {
       // Key by distinct sub-group Code Letter (e.g. "Code A", "Code B", "Code C") or team_name
-      const groupKey = cand.secret_code || cand.team_name || "Group";
+      const groupKey = (cand.secret_code ? normalizeSecretCode(cand.secret_code) : cand.team_name) || "Group";
       const existing = groupMap.get(groupKey);
       if (!existing) {
         groupMap.set(groupKey, {
@@ -943,11 +956,7 @@ export function EventScoringClient({
   const sortedDisplayCandidates = useMemo(() => {
     const list = [...displayCandidates];
     if (sortBy === "code") {
-      return list.sort((a, b) => {
-        const codeA = (a.secret_code || "").toLowerCase();
-        const codeB = (b.secret_code || "").toLowerCase();
-        return codeA.localeCompare(codeB);
-      });
+      return list.sort((a, b) => compareSecretCodes(a.secret_code, b.secret_code));
     } else {
       // Sort by snapshot scores so typing does not re-order rows while typing
       return list.sort((a, b) => {
@@ -1265,7 +1274,7 @@ export function EventScoringClient({
                   const rawChest = cand.chest_number || (cand as any).chest_no;
                   const chestNo = rawChest && String(rawChest).trim().length > 0 ? String(rawChest).trim() : "[No Chest No]";
                   const rawCode = cand.secret_code || "A";
-                  const codeLetter = rawCode.replace(/^Code\s*/i, "").trim() || "A";
+                  const codeLetter = normalizeSecretCode(rawCode) || "A";
 
                   return (
                     <div
