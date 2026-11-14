@@ -10,7 +10,7 @@ export default function PrizeTeamPortalPage() {
       <IsolatedOfficialHeader
         portalTitle="Prize Distribution Operations"
         roleBadge="Prize Team Portal"
-        badgeColor="amber"
+        badgeColor="prize"
         icon={Gift}
       />
 

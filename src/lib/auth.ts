@@ -5,21 +5,29 @@
  * Compatible with Next.js 15 App Router, Server Actions, Server Components, and Edge Middleware.
  */
 
-const AUTH_SECRET =
-  process.env.AUTH_SECRET ||
-  process.env.SUPABASE_SERVICE_ROLE_KEY ||
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
-  "cognizium-26-rbac-secret-auth-key-v1";
+const AUTH_SECRET = process.env.AUTH_SECRET;
+if (typeof window === "undefined" && !AUTH_SECRET) {
+  throw new Error(
+    "FATAL: AUTH_SECRET env var is required. Generate one with: openssl rand -hex 32"
+  );
+}
 
 export const ROLE_PASSWORDS: Record<string, string> = {
-  admin: process.env.ADMIN_PASSWORD || "admin123",
-  judge: process.env.JUDGE_PASSWORD || "judge126",
-  invigilator: process.env.INVIGILATOR_PASSWORD || "invigilator126",
-  "prize-team": process.env.PRIZE_PASSWORD || "prize126",
-  media: process.env.MEDIA_PASSWORD || "cog/media56",
-  announce: process.env.ANNOUNCE_PASSWORD || "cog/announce86",
-  teamleader: process.env.TEAM_LEADER_PASSWORD || "team126",
+  admin: process.env.ADMIN_PASSWORD!,
+  judge: process.env.JUDGE_PASSWORD!,
+  invigilator: process.env.INVIGILATOR_PASSWORD!,
+  "prize-team": process.env.PRIZE_PASSWORD!,
+  media: process.env.MEDIA_PASSWORD!,
+  announce: process.env.ANNOUNCE_PASSWORD!,
+  teamleader: process.env.TEAM_LEADER_PASSWORD!,
 };
+
+if (typeof window === "undefined" && Object.values(ROLE_PASSWORDS).some((p) => !p)) {
+  throw new Error(
+    "FATAL: portal passwords missing. Set JUDGE_PASSWORD, INVIGILATOR_PASSWORD, " +
+    "PRIZE_PASSWORD, MEDIA_PASSWORD, ANNOUNCE_PASSWORD, TEAM_LEADER_PASSWORD (and ADMIN_PASSWORD)."
+  );
+}
 
 export const ROLE_COOKIE_NAME = "cog_role_session";
 export const ANNOUNCE_COOKIE_NAME = "cog_announce_session";

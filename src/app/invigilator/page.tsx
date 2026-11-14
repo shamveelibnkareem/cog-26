@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef, useMemo } from "react";
+import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { IsolatedOfficialHeader } from "@/components/layout/IsolatedOfficialHeader";
 import { DarkToast } from "@/components/ui/DarkToast";
@@ -104,18 +104,9 @@ export default function InvigilatorPortalPage() {
   const html5QrCodeRef = useRef<Html5Qrcode | null>(null);
   const autoDismissTimerRef = useRef<NodeJS.Timeout | null>(null);
   const cooldownTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const handleSimulateScanRef = useRef<((hash: string) => Promise<void>) | null>(null);
 
-  const dismissSuccessModal = () => {
-    if (autoDismissTimerRef.current) {
-      clearTimeout(autoDismissTimerRef.current);
-      autoDismissTimerRef.current = null;
-    }
-    setScannedSuccessData(null);
-
-    unlockScanner(1000);
-  };
-
-  const unlockScanner = (delayMs = 1200) => {
+  const unlockScanner = useCallback((delayMs = 1200) => {
     if (cooldownTimerRef.current) {
       clearTimeout(cooldownTimerRef.current);
     }
@@ -128,7 +119,17 @@ export default function InvigilatorPortalPage() {
         }
       } catch (_) {}
     }, delayMs);
-  };
+  }, []);
+
+  const dismissSuccessModal = useCallback(() => {
+    if (autoDismissTimerRef.current) {
+      clearTimeout(autoDismissTimerRef.current);
+      autoDismissTimerRef.current = null;
+    }
+    setScannedSuccessData(null);
+
+    unlockScanner(1000);
+  }, [unlockScanner]);
 
   // Auto-dismiss after 2.5s and listen for keyboard shortcuts (Space, Enter, Escape)
   useEffect(() => {
@@ -153,7 +154,7 @@ export default function InvigilatorPortalPage() {
       }
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [scannedSuccessData]);
+  }, [scannedSuccessData, dismissSuccessModal]);
 
   // Clean up cooldown timer on unmount
   useEffect(() => {
@@ -273,7 +274,7 @@ export default function InvigilatorPortalPage() {
                 } catch (_) {}
 
                 // 4. Trigger candidate identification & draw modal
-                handleSimulateScan(decodedText);
+                handleSimulateScanRef.current?.(decodedText);
               },
               () => {}
             )
@@ -665,7 +666,7 @@ export default function InvigilatorPortalPage() {
       }
     }
     loadLockStatus();
-  }, [selectedEventId]);
+  }, [selectedEventId, events]);
 
   // Real-time synchronization for attendance finalization, registrations, & check-ins
   useEffect(() => {
@@ -797,6 +798,12 @@ export default function InvigilatorPortalPage() {
     };
   }, [selectedEventId]);
 
+  const handleCancelBlindDraw = useCallback(() => {
+    if (blindDrawState?.isRevealing) return;
+    setBlindDrawState(null);
+    unlockScanner(600);
+  }, [blindDrawState, unlockScanner]);
+
   // Keyboard shortcut listener to cancel Blind Draw on Escape
   useEffect(() => {
     if (!blindDrawState || blindDrawState.isRevealing) return;
@@ -810,13 +817,7 @@ export default function InvigilatorPortalPage() {
     return () => {
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [blindDrawState]);
-
-  const handleCancelBlindDraw = () => {
-    if (blindDrawState?.isRevealing) return;
-    setBlindDrawState(null);
-    unlockScanner(600);
-  };
+  }, [blindDrawState, handleCancelBlindDraw]);
 
   const handleStartGroupBlindDraw = async (group: {
     key?: string;
@@ -1378,6 +1379,10 @@ export default function InvigilatorPortalPage() {
     }
   };
 
+  // Keep the latest handleSimulateScan in a ref so the camera effect can call it
+  // without re-subscribing the scanner on every render.
+  handleSimulateScanRef.current = handleSimulateScan;
+
   const verifiedCount = enrolledForEvent.filter((c) => c.checkin_status === "checked_in").length;
   const absentCount = enrolledForEvent.filter(
     (c) =>
@@ -1475,7 +1480,7 @@ export default function InvigilatorPortalPage() {
         <IsolatedOfficialHeader
           portalTitle="Venue Invigilator & QR Pass Desk"
           roleBadge="Invigilator Portal"
-          badgeColor="emerald"
+          badgeColor="invigilator"
           icon={QrCode}
         />
         <div className="flex-1 flex items-center justify-center p-6">
@@ -1490,7 +1495,7 @@ export default function InvigilatorPortalPage() {
       <IsolatedOfficialHeader
         portalTitle="Venue Invigilator & QR Pass Desk"
         roleBadge="Invigilator Portal"
-        badgeColor="emerald"
+        badgeColor="invigilator"
         icon={QrCode}
       />
 

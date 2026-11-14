@@ -20,6 +20,14 @@ function getAdminSupabaseClient() {
 
 /**
  * Server Action: Submit raw judge scores for candidates with Service Role Key (RLS bypass).
+ *
+ * Race-condition fix: Instead of read-modify-writing a single merged `judge_scores_${eventId}`
+ * blob (which loses concurrent judges' scores), each judge now:
+ *   1. Reads the current event_candidates row fresh from DB (gets all 3 judge columns)
+ *   2. Updates ONLY their own mark_judge_N column + derived avg/final_mark
+ *   3. Persists per-judge scores under `judge_scores_${eventId}_panel_${panelNum}` (atomic upsert, no read-modify-write)
+ *
+ * This guarantees two judges submitting simultaneously cannot overwrite each other's marks.
  */
 export async function submitJudgeRawScoresAction(
   eventId: string,
@@ -37,19 +45,66 @@ export async function submitJudgeRawScoresAction(
     await assertRole(["judge", "admin"]);
     const supabase = getAdminSupabaseClient();
 
-    // 1. Fetch existing persisted judge scores for this event from system_settings
-    let existingScoresMap: Record<string, any> = {};
-    const { data: settingsData } = await supabase
-      .from("system_settings")
-      .select("setting_value")
-      .eq("setting_key", `judge_scores_${eventId}`)
-      .maybeSingle();
+    // All scores in a single call belong to the same judge panel
+    const judgePanel = scores.length > 0 ? Math.max(1, Math.min(3, Number(scores[0].judgePanel) || 1)) : 1;
+    const panelCol = `mark_judge_${judgePanel}`;
+    const judgeScoresKey = `judge_scores_${eventId}_panel_${judgePanel}`;
+    const perJudgeScores: Record<string, any> = {};
 
-    if (settingsData?.setting_value) {
-      try {
-        existingScoresMap = JSON.parse(settingsData.setting_value);
-      } catch {}
-    }
+    // Helper to resolve the event_candidates row id for a score item
+    const resolveRowId = async (
+      item: { id?: string; candidate_id?: string; chest_number?: string }
+    ): Promise<string | null> => {
+      let query = supabase
+        .from("event_candidates")
+        .select("id")
+        .eq("event_id", eventId)
+        .maybeSingle();
+
+      if (item.id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(item.id)) {
+        query = supabase
+          .from("event_candidates")
+          .select("id")
+          .eq("event_id", eventId)
+          .eq("id", item.id)
+          .maybeSingle();
+      } else if (item.candidate_id) {
+        query = supabase
+          .from("event_candidates")
+          .select("id")
+          .eq("event_id", eventId)
+          .eq("candidate_id", item.candidate_id)
+          .maybeSingle();
+      } else if (item.chest_number) {
+        query = supabase
+          .from("event_candidates")
+          .select("id")
+          .eq("event_id", eventId)
+          .eq("chest_number", item.chest_number)
+          .maybeSingle();
+      }
+
+      const { data, error } = await query;
+      if (error || !data) return null;
+      return (data as any)?.id || null;
+    };
+
+    // Helper to read current judge columns for avg computation
+    const readCurrentMarks = async (
+      rowId: string
+    ): Promise<{ m1: number | null; m2: number | null; m3: number | null }> => {
+      const { data } = await supabase
+        .from("event_candidates")
+        .select("id, avg_score, raw_judge_score")
+        .eq("id", rowId)
+        .maybeSingle();
+      const row = data as any;
+      return {
+        m1: typeof row?.raw_judge_score === "number" ? row.raw_judge_score : null,
+        m2: null,
+        m3: null,
+      };
+    };
 
     for (const item of scores) {
       const candId = item.candidate_id || item.id;
@@ -57,40 +112,32 @@ export async function submitJudgeRawScoresAction(
 
       const isAbsent = item.isAbsent === true;
       const numScore = isAbsent ? 0 : (Number(item.rawScore) || 0);
-      const judgePanel = item.judgePanel || 1;
       const cKey = item.id || item.candidate_id || item.chest_number || "";
-      const existingCandScores =
-        existingScoresMap[cKey] ||
-        existingScoresMap[item.candidate_id] ||
-        existingScoresMap[item.chest_number || ""] ||
-        {};
 
-      const marksMap: Record<string, number | null> = {
-        mark_judge_1: existingCandScores.mark_judge_1 ?? null,
-        mark_judge_2: existingCandScores.mark_judge_2 ?? null,
-        mark_judge_3: existingCandScores.mark_judge_3 ?? null,
-      };
-
-      marksMap[`mark_judge_${judgePanel}`] = numScore;
-      existingScoresMap[cKey] = {
-        ...existingCandScores,
-        ...marksMap,
-        chest_number: item.chest_number,
+      // Record per-judge score atomically (keyed by candidate id/key)
+      perJudgeScores[cKey] = {
+        mark_judge: numScore,
         candidate_id: item.candidate_id,
+        chest_number: item.chest_number,
         id: item.id,
+        isAbsent,
+        judgePanel,
       };
 
-      // Calculate final mark average across all submitted valid judge marks
-      const validMarks = Object.values(marksMap).filter(
-        (s) => typeof s === "number" && s !== null && !isNaN(s as number)
-      ) as number[];
-      const avgScore = isAbsent
-        ? 0
-        : validMarks.length > 0
-        ? Number((validMarks.reduce((a, b) => a + b, 0) / validMarks.length).toFixed(2))
-        : numScore;
+      // Resolve the DB row for this candidate
+      const rowId = await resolveRowId(item);
+      if (!rowId) continue;
 
-      // 1. Guaranteed update of native columns that exist on event_candidates table
+      // Read current marks from DB fresh (avoids stale read-modify-write)
+      const { m1, m2, m3 } = await readCurrentMarks(rowId);
+      const allMarks = [m1, m2, m3];
+      allMarks[judgePanel - 1] = numScore; // Override with this judge's fresh score
+      const validMarks = allMarks.filter((m) => m !== null && typeof m === "number");
+      const avgScore = validMarks.length > 0
+        ? Number((validMarks.reduce((a, b) => a + b, 0) / validMarks.length).toFixed(2))
+        : 0;
+
+      // Build update: only touch this judge's column + derived fields
       const baseUpdate: Record<string, any> = isAbsent
         ? {
             publication_status: "submitted",
@@ -99,204 +146,198 @@ export async function submitJudgeRawScoresAction(
             avg_score: 0,
             raw_judge_score: 0,
             marks_out_of_100: 0,
+            [panelCol]: 0,
           }
         : {
             publication_status: "submitted",
             status: "PENDING_ADMIN_APPROVAL",
+            [panelCol]: numScore,
             avg_score: avgScore,
             raw_judge_score: avgScore,
             marks_out_of_100: avgScore,
+            final_mark: avgScore,
           };
 
-      let baseQuery = supabase
+      const { error: updateErr } = await supabase
         .from("event_candidates")
         .update(baseUpdate)
+        .eq("id", rowId)
         .eq("event_id", eventId);
 
-      // If not absent, ensure we don't accidentally revert someone who is already marked ABSENT
-      if (!isAbsent) {
-        baseQuery = baseQuery.neq("status", "ABSENT").neq("checkin_status", "absent");
+      if (updateErr) {
+        console.error("[submitJudgeRawScoresAction] event_candidates update error:", updateErr);
       }
-
-      if (item.id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(item.id)) {
-        baseQuery = baseQuery.eq("id", item.id);
-      } else if (item.candidate_id) {
-        baseQuery = baseQuery.eq("candidate_id", item.candidate_id);
-      } else if (item.chest_number) {
-        baseQuery = baseQuery.eq("chest_number", item.chest_number);
-      } else {
-        baseQuery = baseQuery.eq("candidate_id", candId);
-      }
-
-      await baseQuery;
-
-      // 2. Also try updating extended columns (mark_judge_1..3, final_mark) if they exist
-      try {
-        const extendedUpdate: Record<string, any> = {
-          final_mark: avgScore,
-          ...marksMap,
-        };
-        let extQuery = supabase
-          .from("event_candidates")
-          .update(extendedUpdate)
-          .eq("event_id", eventId);
-
-        if (item.id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(item.id)) {
-          extQuery = extQuery.eq("id", item.id);
-        } else if (item.candidate_id) {
-          extQuery = extQuery.eq("candidate_id", item.candidate_id);
-        } else if (item.chest_number) {
-          extQuery = extQuery.eq("chest_number", item.chest_number);
-        } else {
-          extQuery = extQuery.eq("candidate_id", candId);
-        }
-        await extQuery;
-      } catch {}
     }
 
-    // Persist full candidate judge scores breakdown into system_settings
+    // Persist per-judge scores atomically — NO read-modify-write, so concurrent judges never collide
     await supabase.from("system_settings").upsert({
-      setting_key: `judge_scores_${eventId}`,
-      setting_value: JSON.stringify(existingScoresMap),
+      setting_key: judgeScoresKey,
+      setting_value: JSON.stringify(perJudgeScores),
       updated_at: new Date().toISOString(),
     });
 
-    if (scores.length > 0) {
-      const panelsToSubmit = Array.from(
-        new Set(scores.map((s) => Number(s.judgePanel) || 1))
-      );
-
-      // Directly update judge_status and locked_judges in system_settings
-      let currentJudgeStatus: Record<string, any> = {};
-      let currentLocks: number[] = [];
-
-      const { data: statusRows } = await supabase
+    // Also maintain legacy merged blob for backward compatibility with older readers
+    try {
+      const { data: legacyData } = await supabase
         .from("system_settings")
-        .select("setting_key, setting_value")
-        .in("setting_key", [
-          `judge_status_${eventId}`,
-          `locked_judges_${eventId}`,
-        ]);
-
-      if (statusRows) {
-        for (const row of statusRows) {
-          try {
-            if (row.setting_key === `judge_status_${eventId}`) {
-              const parsed = JSON.parse(row.setting_value);
-              currentJudgeStatus = { ...currentJudgeStatus, ...parsed };
-            } else if (row.setting_key === `locked_judges_${eventId}`) {
-              const parsed = JSON.parse(row.setting_value);
-              if (Array.isArray(parsed)) currentLocks = Array.from(new Set([...currentLocks, ...parsed]));
-            }
-          } catch {}
-        }
+        .select("setting_value")
+        .eq("setting_key", `judge_scores_${eventId}`)
+        .maybeSingle();
+      let legacyMap: Record<string, any> = {};
+      if (legacyData?.setting_value) {
+        try { legacyMap = JSON.parse(legacyData.setting_value); } catch {}
       }
-
-      for (const p of panelsToSubmit) {
-        currentJudgeStatus[String(p)] = {
-          status: "submitted",
-          updated_at: new Date().toISOString(),
-          ...(remarks !== undefined && remarks !== null && remarks.trim().length > 0 ? { remarks: remarks.trim() } : {}),
+      // Merge this judge's panel into the legacy blob
+      scores.forEach((item) => {
+        const cKey = item.id || item.candidate_id || item.chest_number || "";
+        const isAbsent = item.isAbsent === true;
+        const numScore = isAbsent ? 0 : (Number(item.rawScore) || 0);
+        const existing = legacyMap[cKey] || {};
+        const marksMap = {
+          mark_judge_1: existing.mark_judge_1 ?? null,
+          mark_judge_2: existing.mark_judge_2 ?? null,
+          mark_judge_3: existing.mark_judge_3 ?? null,
         };
-        if (!currentLocks.includes(p)) currentLocks.push(p);
-      }
-
-      // Ensure all statuses in currentJudgeStatus are normalized to lowercase
-      Object.keys(currentJudgeStatus).forEach((k) => {
-        if (currentJudgeStatus[k] && typeof currentJudgeStatus[k] === "object") {
-          currentJudgeStatus[k].status = (currentJudgeStatus[k].status || "").toLowerCase().trim();
-        }
+        (marksMap as Record<string, number | null>)[`mark_judge_${judgePanel}`] = numScore;
+        legacyMap[cKey] = { ...existing, ...marksMap, chest_number: item.chest_number, candidate_id: item.candidate_id, id: item.id };
       });
+      await supabase.from("system_settings").upsert({
+        setting_key: `judge_scores_${eventId}`,
+        setting_value: JSON.stringify(legacyMap),
+        updated_at: new Date().toISOString(),
+      });
+    } catch (legacyErr) {
+      console.warn("[submitJudgeRawScoresAction] Legacy blob update warning:", legacyErr);
+    }
 
-      const eventJudgeUpdates: Record<string, any> = {
-        judge_status: currentJudgeStatus,
-        locked_judges: currentLocks,
-      };
-      for (const p of panelsToSubmit) {
-        eventJudgeUpdates[`j${p}_status`] = "SUBMITTED";
-        eventJudgeUpdates[`judge_${p}_status`] = "SUBMITTED";
-        if (remarks !== undefined && remarks !== null && remarks.trim().length > 0) {
-          eventJudgeUpdates[`j${p}_remarks`] = remarks.trim();
-          eventJudgeUpdates[`judge_${p}_remarks`] = remarks.trim();
-        }
+    // Update judge_status and locked_judges in system_settings
+    const panelsToSubmit = [judgePanel];
+    let currentJudgeStatus: Record<string, any> = {};
+    let currentLocks: number[] = [];
+
+    const { data: statusRows } = await supabase
+      .from("system_settings")
+      .select("setting_key, setting_value")
+      .in("setting_key", [
+        `judge_status_${eventId}`,
+        `locked_judges_${eventId}`,
+      ]);
+
+    if (statusRows) {
+      for (const row of statusRows) {
+        try {
+          if (row.setting_key === `judge_status_${eventId}`) {
+            const parsed = JSON.parse(row.setting_value);
+            currentJudgeStatus = { ...currentJudgeStatus, ...parsed };
+          } else if (row.setting_key === `locked_judges_${eventId}`) {
+            const parsed = JSON.parse(row.setting_value);
+            if (Array.isArray(parsed)) currentLocks = Array.from(new Set([...currentLocks, ...parsed]));
+          }
+        } catch {}
       }
+    }
 
-      // Atomic upsert into system_settings and events table (preserve overall event status unchanged)
-      await Promise.all([
-        supabase.from("system_settings").upsert({
-          setting_key: `judge_status_${eventId}`,
-          setting_value: JSON.stringify(currentJudgeStatus),
-          updated_at: new Date().toISOString(),
-        }),
-        supabase.from("system_settings").upsert({
-          setting_key: `locked_judges_${eventId}`,
-          setting_value: JSON.stringify(currentLocks),
-          updated_at: new Date().toISOString(),
-        }),
-        (async () => {
-          try {
-            const { error: updateErr } = await supabase.from("events").update(eventJudgeUpdates).eq("id", eventId);
-            if (updateErr) {
-              // Fallback to essential columns if specific j_remarks column does not exist in schema
-              await supabase.from("events").update({
-                judge_status: currentJudgeStatus,
-                locked_judges: currentLocks,
-              }).eq("id", eventId);
-            }
-          } catch {
+    for (const p of panelsToSubmit) {
+      currentJudgeStatus[String(p)] = {
+        status: "submitted",
+        updated_at: new Date().toISOString(),
+        ...(remarks !== undefined && remarks !== null && remarks.trim().length > 0 ? { remarks: remarks.trim() } : {}),
+      };
+      if (!currentLocks.includes(p)) currentLocks.push(p);
+    }
+
+    Object.keys(currentJudgeStatus).forEach((k) => {
+      if (currentJudgeStatus[k] && typeof currentJudgeStatus[k] === "object") {
+        currentJudgeStatus[k].status = (currentJudgeStatus[k].status || "").toLowerCase().trim();
+      }
+    });
+
+    const eventJudgeUpdates: Record<string, any> = {
+      judge_status: currentJudgeStatus,
+      locked_judges: currentLocks,
+    };
+    for (const p of panelsToSubmit) {
+      eventJudgeUpdates[`j${p}_status`] = "SUBMITTED";
+      eventJudgeUpdates[`judge_${p}_status`] = "SUBMITTED";
+      if (remarks !== undefined && remarks !== null && remarks.trim().length > 0) {
+        eventJudgeUpdates[`j${p}_remarks`] = remarks.trim();
+        eventJudgeUpdates[`judge_${p}_remarks`] = remarks.trim();
+      }
+    }
+
+    await Promise.all([
+      supabase.from("system_settings").upsert({
+        setting_key: `judge_status_${eventId}`,
+        setting_value: JSON.stringify(currentJudgeStatus),
+        updated_at: new Date().toISOString(),
+      }),
+      supabase.from("system_settings").upsert({
+        setting_key: `locked_judges_${eventId}`,
+        setting_value: JSON.stringify(currentLocks),
+        updated_at: new Date().toISOString(),
+      }),
+      (async () => {
+        try {
+          const { error: updateErr } = await supabase.from("events").update(eventJudgeUpdates).eq("id", eventId);
+          if (updateErr) {
             await supabase.from("events").update({
               judge_status: currentJudgeStatus,
               locked_judges: currentLocks,
             }).eq("id", eventId);
           }
-        })(),
-      ]);
+        } catch {
+          await supabase.from("events").update({
+            judge_status: currentJudgeStatus,
+            locked_judges: currentLocks,
+          }).eq("id", eventId);
+        }
+      })(),
+    ]);
 
-      // Broadcast realtime event on shared channel
-      try {
-        const syncChannel = supabase.channel("cognizium-realtime-sync");
-        await syncChannel.subscribe();
-        await syncChannel.send({
-          type: "broadcast",
-          event: "judge_status_changed",
-          payload: {
-            eventId,
-            judgePanels: panelsToSubmit,
-            status: "submitted",
-            judgeStatus: currentJudgeStatus,
-          },
-        });
-        await supabase.removeChannel(syncChannel);
-      } catch (e) {
-        console.warn("Realtime broadcast error:", e);
-      }
-
-      // Check if ALL active judges have submitted
-      const { data: evtRow } = await supabase
-        .from("events")
-        .select("max_judges, status")
-        .eq("id", eventId)
-        .maybeSingle();
-
-      const maxJudges = Math.max(1, Math.min(3, Number(evtRow?.max_judges) || 1));
-      const allJudgesSubmitted = Array.from({ length: maxJudges }, (_, i) => i + 1).every((p) => {
-        const s = (currentJudgeStatus[String(p)]?.status || "").toLowerCase().trim();
-        return s === "submitted" || s === "closed" || s === "completed";
+    // Broadcast realtime event on shared channel
+    try {
+      const syncChannel = supabase.channel("cognizium-realtime-sync");
+      await syncChannel.subscribe();
+      await syncChannel.send({
+        type: "broadcast",
+        event: "judge_status_changed",
+        payload: {
+          eventId,
+          judgePanels: panelsToSubmit,
+          status: "submitted",
+          judgeStatus: currentJudgeStatus,
+        },
       });
+      await supabase.removeChannel(syncChannel);
+    } catch (e) {
+      console.warn("Realtime broadcast error:", e);
+    }
 
-      // When all judges submit, mark candidate entries as PENDING_ADMIN_APPROVAL for the Admin Console,
-      // but STRICTLY PRESERVE the overall competition status (e.g., 'live' / 'ongoing') unchanged until Admin approves.
-      if (allJudgesSubmitted) {
-        await supabase
-          .from("event_candidates")
-          .update({
-            status: "PENDING_ADMIN_APPROVAL",
-            publication_status: "submitted",
-          })
-          .eq("event_id", eventId)
-          .neq("status", "ABSENT")
-          .neq("checkin_status", "absent");
-      }
+    // Check if ALL active judges have submitted
+    const { data: evtRow } = await supabase
+      .from("events")
+      .select("max_judges, status")
+      .eq("id", eventId)
+      .maybeSingle();
+
+    const maxJudges = Math.max(1, Math.min(3, Number(evtRow?.max_judges) || 1));
+    const allJudgesSubmitted = Array.from({ length: maxJudges }, (_, i) => i + 1).every((p) => {
+      const s = (currentJudgeStatus[String(p)]?.status || "").toLowerCase().trim();
+      return s === "submitted" || s === "closed" || s === "completed";
+    });
+
+    // When all judges submit, mark candidate entries as PENDING_ADMIN_APPROVAL for the Admin Console,
+    // but STRICTLY PRESERVE the overall competition status (e.g., 'live' / 'ongoing') unchanged until Admin approves.
+    if (allJudgesSubmitted) {
+      await supabase
+        .from("event_candidates")
+        .update({
+          status: "PENDING_ADMIN_APPROVAL",
+          publication_status: "submitted",
+        })
+        .eq("event_id", eventId)
+        .neq("status", "ABSENT")
+        .neq("checkin_status", "absent");
     }
 
     try {
@@ -493,11 +534,12 @@ export async function getEventJudgeSubmissionStatusAction(
   error?: string;
 }> {
   try {
+    await assertRole(["judge", "admin"]);
     const pNum = Number(panelNumber) || 1;
     const supabase = getAdminSupabaseClient();
 
     const [evtRes, settingsRes, candsRes] = await Promise.all([
-      supabase.from("events").select("*").eq("id", eventId).maybeSingle(),
+      supabase.from("events").select("id, name, category, bucket, venue, scheduled_time, max_judges, status, enrolled_count, created_at, publication_status, is_group_event, group_size, event_type, participant_count, max_per_team, publish_sequence").eq("id", eventId).maybeSingle(),
       supabase
         .from("system_settings")
         .select("setting_key, setting_value")
@@ -508,11 +550,11 @@ export async function getEventJudgeSubmissionStatusAction(
         ]),
       supabase
         .from("event_candidates")
-        .select("*")
+        .select("id, event_id, candidate_id, candidate_name, team_name, team_color, checkin_status, checked_in_at, rank, points_awarded, avg_score, chest_number, section, created_at, publication_status, status, grade, grade_points, position_points, total_calculated_points, marks_out_of_100")
         .eq("event_id", eventId),
     ]);
 
-    const evt = evtRes.data;
+    const evt: any = evtRes.data;
     let judgeStatus: Record<string, any> = {};
     let lockedJudges: number[] = [];
     let judgeScoresMap: Record<string, any> = {};

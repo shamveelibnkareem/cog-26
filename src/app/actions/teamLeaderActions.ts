@@ -6,6 +6,7 @@ import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { EventCandidate, getTeamThemeColor } from "@/lib/types";
 import { getOrAssignSecretCode } from "@/lib/supabaseData";
+import { assertRole } from "@/app/actions/authActions";
 
 export interface EnrollCandidatePayload {
   id?: string;
@@ -43,6 +44,9 @@ export async function enrollCandidateServerAction(
         error: "Supabase database environment variables are not configured.",
       };
     }
+
+    // Authorization guard: only a verified team leader (or admin) may enroll candidates
+    await assertRole(["teamleader"]);
 
     // Use Service Role Key client if available to bypass RLS restrictions on server side,
     // otherwise fallback to anon key server client.
@@ -171,7 +175,7 @@ export async function enrollCandidateServerAction(
     let { data, error } = await supabase
       .from("event_candidates")
       .insert([insertPayload])
-      .select("*")
+      .select("id, event_id, candidate_id, candidate_name, team_name, team_color, checkin_status, checked_in_at, rank, points_awarded, avg_score, chest_number, section, created_at, publication_status, status, grade, grade_points, position_points, total_calculated_points, marks_out_of_100")
       .single();
 
     // If Supabase fails because secret_code column is not in schema cache, fallback to insert without secret_code
@@ -181,7 +185,7 @@ export async function enrollCandidateServerAction(
       const retryRes = await supabase
         .from("event_candidates")
         .insert([insertPayload])
-        .select("*")
+        .select("id, event_id, candidate_id, candidate_name, team_name, team_color, checkin_status, checked_in_at, rank, points_awarded, avg_score, chest_number, section, created_at, publication_status, status, grade, grade_points, position_points, total_calculated_points, marks_out_of_100")
         .single();
       data = retryRes.data;
       error = retryRes.error;
@@ -252,6 +256,9 @@ export async function unassignCandidateServerAction(
     if (!supabaseUrl || !anonKey || supabaseUrl.includes("your-supabase-project-ref")) {
       return { success: true };
     }
+
+    // Authorization guard: only a verified team leader (or admin) may unassign candidates
+    await assertRole(["teamleader"]);
 
     let supabase: any;
     if (serviceRoleKey && !serviceRoleKey.includes("your-supabase")) {

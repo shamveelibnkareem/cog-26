@@ -67,7 +67,7 @@ export function MediaConsole() {
       const supabase = createClient();
       const { data, error } = await supabase
         .from("media_assets")
-        .select("*")
+        .select("id, file_url, caption, uploaded_by, created_at")
         .order("created_at", { ascending: false });
 
       if (!error && Array.isArray(data)) {
@@ -353,7 +353,7 @@ export function MediaConsole() {
       <IsolatedOfficialHeader
         portalTitle="Official Media Operations"
         roleBadge="Media Team Portal"
-        badgeColor="indigo"
+        badgeColor="media"
         icon={Camera}
       />
 

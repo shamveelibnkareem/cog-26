@@ -4,8 +4,11 @@ import { createClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { assertRole } from "@/app/actions/authActions";
+import {
+  createSignedRoleToken,
+  verifySignedRoleToken,
+} from "@/lib/auth";
 
-const ANNOUNCE_PASSWORD = process.env.ANNOUNCE_PASSWORD || "cog/announce86";
 const ANNOUNCE_COOKIE_NAME = "cog_announce_session";
 
 function getAdminClient() {
@@ -26,19 +29,24 @@ function getAdminClient() {
 }
 
 /**
- * Server Action: Verify the stage announcer password strictly against "cog/announce86"
- * and persist session using a secure HTTP cookie.
+ * Server Action: Verify the stage announcer password and issue an HMAC-signed
+ * announce session cookie. Fails closed if ANNOUNCE_PASSWORD is not configured.
  */
 export async function verifyAnnouncePasswordAction(
   password: string
 ): Promise<{ success: boolean; error?: string }> {
   try {
-    if (!password || password.trim() !== ANNOUNCE_PASSWORD) {
+    const expectedPassword = process.env.ANNOUNCE_PASSWORD;
+    if (!expectedPassword) {
+      return { success: false, error: "Announcer password not configured." };
+    }
+    if (!password || password.trim() !== expectedPassword.trim()) {
       return { success: false, error: "Incorrect stage announcer password. Please enter the valid credential." };
     }
 
     const cookieStore = await cookies();
-    cookieStore.set(ANNOUNCE_COOKIE_NAME, "authenticated", {
+    const token = await createSignedRoleToken("announce");
+    cookieStore.set(ANNOUNCE_COOKIE_NAME, token, {
       path: "/",
       maxAge: 60 * 60 * 24 * 7, // 7 days
       sameSite: "lax",
@@ -68,12 +76,13 @@ export async function logoutAnnounceAction(): Promise<{ success: boolean }> {
 }
 
 /**
- * Server Action: Check if announcer session cookie is active.
+ * Server Action: Check if announcer session cookie is active and cryptographically valid.
  */
 export async function checkAnnounceSessionAction(): Promise<boolean> {
   try {
     const cookieStore = await cookies();
-    return cookieStore.get(ANNOUNCE_COOKIE_NAME)?.value === "authenticated";
+    const token = cookieStore.get(ANNOUNCE_COOKIE_NAME)?.value;
+    return (await verifySignedRoleToken(token)) === "announce";
   } catch {
     return false;
   }
@@ -93,7 +102,8 @@ export async function toggleEventAnnouncedStatusAction(
 
   try {
     const cookieStore = await cookies();
-    const isAnnounceAuth = cookieStore.get(ANNOUNCE_COOKIE_NAME)?.value === "authenticated";
+    const token = cookieStore.get(ANNOUNCE_COOKIE_NAME)?.value;
+    const isAnnounceAuth = (await verifySignedRoleToken(token)) === "announce";
     if (!isAnnounceAuth) {
       await assertRole(["announce", "admin"]);
     }
@@ -171,7 +181,8 @@ export async function batchToggleAnnouncedStatusAction(
 
   try {
     const cookieStore = await cookies();
-    const isAnnounceAuth = cookieStore.get(ANNOUNCE_COOKIE_NAME)?.value === "authenticated";
+    const token = cookieStore.get(ANNOUNCE_COOKIE_NAME)?.value;
+    const isAnnounceAuth = (await verifySignedRoleToken(token)) === "announce";
     if (!isAnnounceAuth) {
       await assertRole(["announce", "admin"]);
     }

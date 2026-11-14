@@ -2,21 +2,21 @@
 
 import { useState, useEffect, useMemo, useCallback } from "react";
 import {
+  IndianRupee,
   Gift,
   Award,
-  CheckCircle2,
   Search,
   Clock,
-  Trophy,
+  Trophy as TrophyIcon,
   RefreshCw,
   Sparkles,
   Trash2,
   ChevronDown,
   ChevronRight,
-  IndianRupee,
   Printer,
-  Users,
+  Users as UsersIcon,
   Building2,
+  Flame,
 } from "lucide-react";
 import {
   PrizeClaim,
@@ -33,11 +33,21 @@ import {
   fetchTeams,
 } from "@/lib/supabaseData";
 import { calculateIndividualStandings } from "@/lib/pointCalculator";
+import { calculateTeamPrizesSummary } from "@/lib/prizeLogic";
+import { Button } from "@/components/ui/Button";
+import { Input } from "@/components/ui/Input";
 import {
-  calculateTeamPrizesSummary,
-} from "@/lib/prizeLogic";
-import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
+  Card,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+  CardContent,
+  CardFooter,
+} from "@/components/ui/Card";
+import { Badge } from "@/components/ui/Badge";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { DarkToast } from "@/components/ui/DarkToast";
+import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
 import { cn } from "@/lib/utils";
 
 interface PrizePanelProps {
@@ -64,7 +74,7 @@ export function PrizePanel({
   const [lastSyncTime, setLastSyncTime] = useState<string>("");
   const [isPurging, setIsPurging] = useState<boolean>(false);
 
-  const showToast = useCallback((msg: string) => {
+  const showToast = useCallback((msg: string, type: "success" | "warning" | "error" = "success") => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(""), 3500);
   }, []);
@@ -88,7 +98,7 @@ export function PrizePanel({
       setLastSyncTime(new Date().toLocaleTimeString());
     } catch (err) {
       console.error("Error loading prize data:", err);
-      showToast("Error refreshing live data from database");
+      showToast("Error refreshing live data from database", "error");
     } finally {
       setIsLoading(false);
       setIsRefreshing(false);
@@ -96,7 +106,6 @@ export function PrizePanel({
   }, [showToast]);
 
   useEffect(() => {
-    // Force Clean: Purge any lingering client-side cache keys from storage
     try {
       if (typeof window !== "undefined") {
         const cacheKeys = [
@@ -111,16 +120,14 @@ export function PrizePanel({
           sessionStorage.removeItem(k);
         });
       }
-    } catch {
-      // Safe fallback for restricted storage environments
-    }
+    } catch {}
     loadAllData();
   }, [loadAllData]);
 
   const handlePurgeClaims = async () => {
     if (
       !window.confirm(
-        "Are you sure you want to FORCE PURGE all prize claims in Supabase? This will clear all records and return a 100% clean slate."
+        "Are you sure you want to FORCE PURGE all prize claims? This will clear all records and cannot be undone."
       )
     ) {
       return;
@@ -131,30 +138,22 @@ export function PrizePanel({
       const success = await truncatePrizeClaims();
       if (success) {
         setClaims([]);
-        try {
-          if (typeof window !== "undefined") {
-            localStorage.removeItem("cognizium_prize_claims");
-            sessionStorage.removeItem("cognizium_prize_claims");
-          }
-        } catch {}
-        showToast("Database Purged: 100% clean slate active (0 claims).");
+        showToast("Database purged — clean slate active (0 claims).", "success");
       } else {
-        showToast("Failed to truncate prize claims. Please run migration 12 SQL.");
+        showToast("Failed to truncate prize claims.", "error");
       }
     } catch (err) {
       console.error("Purge error:", err);
-      showToast("Error occurred during database purge.");
+      showToast("Error occurred during database purge.", "error");
     } finally {
       setIsPurging(false);
     }
   };
 
-  // Automated Team Prize Distribution Summaries
   const teamPrizeSummaries = useMemo(() => {
     return calculateTeamPrizesSummary(registrations, events, teams);
   }, [registrations, events, teams]);
 
-  // Overall Prize Metrics
   const totalPrizePurse = useMemo(() => {
     return teamPrizeSummaries.reduce((sum, t) => sum + t.totalPrizeAmount, 0);
   }, [teamPrizeSummaries]);
@@ -171,7 +170,6 @@ export function PrizePanel({
     return teamsWithPrizes.reduce((sum, t) => sum + t.winningEventsCount, 0);
   }, [teamsWithPrizes]);
 
-  // Expand / Collapse team rows
   const toggleTeamExpand = (teamId: string) => {
     setExpandedTeams((prev) => ({
       ...prev,
@@ -191,21 +189,16 @@ export function PrizePanel({
     setExpandedTeams({});
   };
 
-  // Filtered Team Summaries for Prize Distribution Tab
   const filteredTeamSummaries = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
 
     return teamPrizeSummaries
       .filter((team) => {
-        // Dropdown team filter
         if (selectedTeamFilter !== "All" && team.teamName !== selectedTeamFilter) {
           return false;
         }
-
-        // If no text search query, show all teams that match dropdown
         if (!q) return true;
 
-        // Matches team name or code
         if (
           team.teamName.toLowerCase().includes(q) ||
           team.teamCode.toLowerCase().includes(q)
@@ -213,7 +206,6 @@ export function PrizePanel({
           return true;
         }
 
-        // Matches candidate name, chest number, or winning event name
         return team.candidates.some(
           (c) =>
             c.candidateName.toLowerCase().includes(q) ||
@@ -227,7 +219,6 @@ export function PrizePanel({
         );
       })
       .map((team) => {
-        // If searching, also filter candidates inside the team to matching ones
         if (!q) return team;
         if (
           team.teamName.toLowerCase().includes(q) ||
@@ -255,12 +246,10 @@ export function PrizePanel({
       });
   }, [teamPrizeSummaries, searchQuery, selectedTeamFilter]);
 
-  // Derived Individual Standings using robust calculateIndividualStandings
   const individualStandings = useMemo(() => {
     return calculateIndividualStandings(registrations, events);
   }, [registrations, events]);
 
-  // Major Fest Championship Titles
   const starWinners = useMemo(() => {
     return individualStandings.filter(
       (s) => s.badge?.text.includes("Star of the Fest") || s.badge?.text.includes("Star & Pen")
@@ -273,7 +262,6 @@ export function PrizePanel({
     );
   }, [individualStandings]);
 
-  // Filtered physical prize claims
   const filteredClaims = useMemo(() => {
     return claims.filter((item) => {
       const matchesFilter = statusFilter === "All" || item.status === statusFilter;
@@ -288,19 +276,6 @@ export function PrizePanel({
     });
   }, [claims, statusFilter, searchQuery]);
 
-  // Filtered individual honors
-  const filteredHonors = useMemo(() => {
-    if (!searchQuery.trim()) return individualStandings;
-    const q = searchQuery.toLowerCase().trim();
-    return individualStandings.filter(
-      (s) =>
-        s.name.toLowerCase().includes(q) ||
-        s.team.toLowerCase().includes(q) ||
-        s.zone.toLowerCase().includes(q) ||
-        (s.badge?.text && s.badge.text.toLowerCase().includes(q))
-    );
-  }, [individualStandings, searchQuery]);
-
   const handleUpdateStatus = async (claimId: string, newStatus: "Achieved" | "Claimed") => {
     setClaims((prev) =>
       prev.map((item) =>
@@ -309,11 +284,12 @@ export function PrizePanel({
           : item
       )
     );
+
     const success = await updatePrizeStatus(claimId, newStatus);
     if (success) {
-      showToast(`Prize marked as ${newStatus}!`);
+      showToast(`Prize marked as ${newStatus}!`, "success");
     } else {
-      showToast(`Updated locally (database sync will retry)`);
+      showToast("Updated locally — database sync will retry", "warning");
     }
   };
 
@@ -321,223 +297,205 @@ export function PrizePanel({
   const totalClaimed = claims.filter((c) => c.status === "Claimed").length;
   const totalPending = claims.filter((c) => c.status === "Pending").length;
 
+  // Determine which content to render
+  const showEmptyState = totalPrizePurse === 0;
+  const showNoResults = !showEmptyState && filteredTeamSummaries.length === 0;
+
   if (isLoading) {
     return (
       <div className="py-24 flex flex-col items-center justify-center">
-        <LoadingSpinner size="lg" label="Connecting to live prize database..." />
+        <LoadingSpinner size="lg" label="Connecting to live prize database..." fullScreen />
       </div>
     );
   }
 
   return (
     <div className="w-full space-y-8 font-sans">
-      <DarkToast message={toastMessage} />
+      <DarkToast message={toastMessage} portal="prize" />
 
-      {/* Header & Live Status */}
+      {/* Header */}
       {showTitleHeader && (
-        <div className="bg-zinc-950/80 p-6 md:p-8 rounded-2xl border border-white/[0.08] flex flex-col md:flex-row justify-between items-start md:items-center gap-6 shadow-sm print:hidden">
-          <div>
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-[#86f5f6] text-xs font-mono uppercase tracking-wider mb-2 font-bold">
-              <Gift className="w-3.5 h-3.5 text-[#86f5f6]" /> Prize & Ceremony Operations
+        <div className={cn("bg-black/80 backdrop-blur-xl border border-white/[0.06] p-6 md:p-8 rounded-2xl shadow-card", "glass-card-prize")}>
+          <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
+            <div>
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 text-xs font-mono uppercase tracking-wider mb-2 font-bold">
+                <Gift className="w-3.5 h-3.5 text-emerald-400" /> Prize & Ceremony Operations
+              </div>
+              <h1 className="text-3xl md:text-4xl font-black tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-[#86f5f6] via-white to-[#f5f8a9]">
+                Prize & Results Operations
+              </h1>
+              <p className="text-sm text-zinc-400 mt-1 font-normal max-w-2xl">
+                Automated cash prize disbursement roster, team distribution breakdown, and certified championship honors.
+              </p>
             </div>
-            <h1 className="text-3xl md:text-4xl font-black tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-[#86f5f6] via-white to-[#f5f8a9]">
-              Prize & Results Operations Panel
-            </h1>
-            <p className="text-sm text-zinc-400 mt-1 font-normal max-w-2xl">
-              Automated cash prize disbursement roster, team distribution breakdown, and certified championship honors.
-            </p>
-          </div>
 
-          <div className="flex items-center gap-3 shrink-0 flex-wrap">
-            <span className="text-xs text-zinc-400 flex items-center gap-2 bg-black px-3.5 py-2 rounded-xl border border-white/[0.08] font-mono">
-              <span className="w-2 h-2 rounded-full bg-[#86f5f6] animate-pulse" />
-              <span>Sync: {lastSyncTime || "Connected"}</span>
-            </span>
+            <div className="flex items-center gap-3 shrink-0 flex-wrap">
+              <span className="text-xs text-zinc-400 flex items-center gap-2 bg-black px-3.5 py-2 rounded-xl border border-white/[0.08] font-mono">
+                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                <span>Sync: {lastSyncTime || "Connected"}</span>
+              </span>
 
-            {activeTab === "claims" && (
-              <button
-                onClick={handlePurgeClaims}
-                disabled={isPurging}
-                title="Force Purge all prize claims in Supabase to start with a 100% clean slate"
-                className="inline-flex items-center gap-1.5 text-xs font-mono font-bold px-3.5 py-2.5 rounded-xl bg-zinc-900 hover:bg-rose-950/40 text-zinc-400 hover:text-rose-300 border border-white/[0.08] hover:border-rose-500/40 transition-all cursor-pointer min-h-[44px]"
-              >
-                <Trash2 className={cn("w-3.5 h-3.5", isPurging && "animate-spin")} />
-                <span>{isPurging ? "Purging..." : "Purge Claims"}</span>
-              </button>
-            )}
+              {activeTab === "claims" && (
+                <Button variant="destructive" size="sm" onClick={handlePurgeClaims} disabled={isPurging} loading={isPurging} className="text-xs">
+                  <Trash2 className={cn("w-3.5 h-3.5", isPurging && "animate-spin")} />
+                  {isPurging ? "Purging..." : "Purge Claims"}
+                </Button>
+              )}
 
-            <button
-              onClick={() => loadAllData(true)}
-              disabled={isRefreshing}
-              className="inline-flex items-center gap-2 text-xs font-bold px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black hover:opacity-90 transition-all hover:scale-[1.02] active:scale-[0.98] disabled:opacity-50 min-h-[44px]"
-            >
-              <RefreshCw className={cn("w-3.5 h-3.5 text-black", isRefreshing && "animate-spin")} />
-              <span>{isRefreshing ? "Syncing..." : "Refresh Data"}</span>
-            </button>
+              <Button variant="outline" size="sm" onClick={() => loadAllData(true)} disabled={isRefreshing} loading={isRefreshing}>
+                <RefreshCw className={cn("w-3.5 h-3.5", isRefreshing && "animate-spin")} />
+                {isRefreshing ? "Syncing..." : "Refresh Data"}
+              </Button>
+            </div>
           </div>
         </div>
       )}
 
-      {/* Main Mode Navigation Tabs */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 print:hidden">
-        <div className="flex items-center gap-1.5 p-1.5 bg-zinc-950 rounded-xl border border-white/[0.08] overflow-x-auto scrollbar-none" role="tablist">
-          {/* TAB 1: Prize Money Distribution */}
+      {/* Tab Navigation */}
+      <div className={cn("flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 print:hidden", "bg-black/40 backdrop-blur-sm border border-white/[0.04] rounded-2xl p-1")}>
+        <div className="flex items-center gap-0.5 p-0.5 overflow-x-auto scrollbar-none" role="tablist">
           <button
             role="tab"
             aria-selected={activeTab === "prizes"}
             onClick={() => setActiveTab("prizes")}
             className={cn(
-              "flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-xs font-bold font-mono transition-all min-h-[40px] whitespace-nowrap",
-              activeTab === "prizes"
-                ? "bg-[#86f5f6] text-black shadow-md shadow-[#86f5f6]/10"
-                : "text-zinc-400 hover:text-white"
+              "flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold font-mono transition-all duration-200 min-h-[40px] whitespace-nowrap",
+              activeTab === "prizes" ? "bg-emerald-500 text-black shadow-glow-emerald" : "text-zinc-400 hover:text-white hover:bg-white/[0.03]"
             )}
           >
             <IndianRupee className="w-4 h-4" />
-            <span>Prize Money Distribution</span>
-            <span
-              className={cn(
-                "text-[10px] px-1.5 py-0.5 rounded-full font-bold",
-                activeTab === "prizes" ? "bg-black/20 text-black font-extrabold" : "bg-zinc-900 text-zinc-400"
-              )}
-            >
+            <span>Prize Money</span>
+            <span className={cn("text-[10px] px-1.5 py-0.5 rounded-full font-bold", activeTab === "prizes" ? "bg-black/20 text-black font-extrabold" : "bg-zinc-900 text-zinc-400")}>
               ₹{totalPrizePurse.toLocaleString("en-IN")}
             </span>
           </button>
 
-          {/* TAB 2: Physical Prize Claims */}
           <button
             role="tab"
             aria-selected={activeTab === "claims"}
             onClick={() => setActiveTab("claims")}
             className={cn(
-              "flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-xs font-bold font-mono transition-all min-h-[40px] whitespace-nowrap",
-              activeTab === "claims"
-                ? "bg-[#86f5f6] text-black shadow-md shadow-[#86f5f6]/10"
-                : "text-zinc-400 hover:text-white"
+              "flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold font-mono transition-all duration-200 min-h-[40px] whitespace-nowrap",
+              activeTab === "claims" ? "bg-emerald-500 text-black shadow-glow-emerald" : "text-zinc-400 hover:text-white hover:bg-white/[0.03]"
             )}
           >
             <Gift className="w-4 h-4" />
-            <span>Physical Prize Claims</span>
-            <span
-              className={cn(
-                "text-[10px] px-1.5 py-0.5 rounded-full",
-                activeTab === "claims" ? "bg-black/20 text-black font-extrabold" : "bg-zinc-900 text-zinc-400"
-              )}
-            >
+            <span>Claims</span>
+            <span className={cn("text-[10px] px-1.5 py-0.5 rounded-full font-bold", activeTab === "claims" ? "bg-black/20 text-black font-extrabold" : "bg-zinc-900 text-zinc-400")}>
               {claims.length}
             </span>
           </button>
 
-          {/* TAB 3: Individual Honors */}
           <button
             role="tab"
             aria-selected={activeTab === "honors"}
             onClick={() => setActiveTab("honors")}
             className={cn(
-              "flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-xs font-bold font-mono transition-all min-h-[40px] whitespace-nowrap",
-              activeTab === "honors"
-                ? "bg-[#f5f8a9] text-black shadow-md shadow-[#f5f8a9]/10"
-                : "text-zinc-400 hover:text-white"
+              "flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold font-mono transition-all duration-200 min-h-[40px] whitespace-nowrap",
+              activeTab === "honors" ? "bg-emerald-500 text-black shadow-glow-emerald" : "text-zinc-400 hover:text-white hover:bg-white/[0.03]"
             )}
           >
-            <Trophy className="w-4 h-4" />
-            <span>Individual Top Scorers</span>
-            <span
-              className={cn(
-                "text-[10px] px-1.5 py-0.5 rounded-full",
-                activeTab === "honors" ? "bg-black/20 text-black font-extrabold" : "bg-zinc-900 text-zinc-400"
-              )}
-            >
+            <TrophyIcon className="w-4 h-4" />
+            <span>Honors</span>
+            <span className={cn("text-[10px] px-1.5 py-0.5 rounded-full font-bold", activeTab === "honors" ? "bg-black/20 text-black font-extrabold" : "bg-zinc-900 text-zinc-400")}>
               {individualStandings.length}
             </span>
           </button>
         </div>
 
-        {/* Global Search Input */}
-        <div className="relative w-full sm:w-80">
+        <div className="relative w-full sm:w-96 mt-2 sm:mt-0">
           <Search className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="text"
-            placeholder={
-              activeTab === "prizes"
-                ? "Search candidate, chest no, team..."
-                : activeTab === "claims"
-                ? "Search candidate, chest no..."
-                : "Search top scorers, teams..."
-            }
+          <Input
+            placeholder={activeTab === "prizes" ? "Search candidate, chest no, team..." : activeTab === "claims" ? "Search candidate, chest no..." : "Search top scorers, teams..."}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full bg-zinc-950 border border-white/[0.08] text-white text-xs rounded-xl pl-10 pr-4 py-2.5 focus:outline-none focus:border-[#86f5f6]/50 font-mono transition-colors min-h-[40px]"
+            className="w-full bg-zinc-950 border border-white/[0.08] text-white text-sm rounded-xl pl-10 pr-4 py-2.5 focus:outline-none focus:border-emerald-400 focus:ring-emerald-400/20 font-mono transition-all min-h-[40px] portal-prize"
+            portal="prize"
           />
         </div>
       </div>
 
-      {/* ========================================================================= */}
-      {/* TAB 1: AUTOMATED PRIZE MONEY DISTRIBUTION (₹) */}
-      {/* ========================================================================= */}
+      {/* TAB 1: Prize Money Distribution */}
       {activeTab === "prizes" && (
         <div className="space-y-6">
-          {/* Top Metrics Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 print:grid-cols-4">
-            <div className="bg-zinc-950/80 p-5 rounded-2xl border border-white/[0.08] flex items-center space-x-4">
-              <div className="w-12 h-12 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shrink-0">
-                <IndianRupee className="w-6 h-6" />
-              </div>
-              <div>
-                <span className="text-xs text-zinc-400 uppercase font-bold block font-mono">Total Prize Purse</span>
-                <span className="text-2xl font-black font-mono text-emerald-400">
+          {/* Metrics Cards */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <Card portal="prize" padding="md" hoverable={false}>
+              <CardHeader className="flex flex-row items-start justify-between gap-4">
+                <div>
+                  <CardTitle className="text-xs">Total Prize Purse</CardTitle>
+                </div>
+                <div className="w-10 h-10 rounded-xl bg-emerald-500/10 flex items-center justify-center">
+                  <IndianRupee className="w-5 h-5 text-emerald-400" />
+                </div>
+              </CardHeader>
+              <CardContent>
+                <div className="text-3xl font-black font-mono text-emerald-400">
                   ₹{totalPrizePurse.toLocaleString("en-IN")}
-                </span>
-              </div>
-            </div>
+                </div>
+              </CardContent>
+            </Card>
 
-            <div className="bg-zinc-950/80 p-5 rounded-2xl border border-white/[0.08] flex items-center space-x-4">
-              <div className="w-12 h-12 rounded-xl bg-[#86f5f6]/10 border border-[#86f5f6]/30 flex items-center justify-center text-[#86f5f6] shrink-0">
-                <Building2 className="w-6 h-6" />
-              </div>
-              <div>
-                <span className="text-xs text-zinc-400 uppercase font-bold block font-mono">Payout Teams</span>
-                <span className="text-2xl font-black font-mono text-[#86f5f6]">
-                  {teamsWithPrizes.length} <span className="text-xs font-normal text-zinc-500">of {teamPrizeSummaries.length}</span>
-                </span>
-              </div>
-            </div>
+            <Card portal="prize" padding="md" hoverable={false}>
+              <CardHeader className="flex flex-row items-start justify-between gap-4">
+                <div>
+                  <CardTitle className="text-xs">Payout Teams</CardTitle>
+                </div>
+                <div className="w-10 h-10 rounded-xl bg-[#86f5f6]/10 flex items-center justify-center">
+                  <Building2 className="w-5 h-5 text-[#86f5f6]" />
+                </div>
+              </CardHeader>
+              <CardContent>
+                <div className="text-3xl font-black font-mono text-[#86f5f6]">
+                  {teamsWithPrizes.length}
+                  <span className="text-xs font-normal text-zinc-500 ml-1">of {teamPrizeSummaries.length}</span>
+                </div>
+              </CardContent>
+            </Card>
 
-            <div className="bg-zinc-950/80 p-5 rounded-2xl border border-white/[0.08] flex items-center space-x-4">
-              <div className="w-12 h-12 rounded-xl bg-[#f5f8a9]/10 border border-[#f5f8a9]/30 flex items-center justify-center text-[#f5f8a9] shrink-0">
-                <Users className="w-6 h-6" />
-              </div>
-              <div>
-                <span className="text-xs text-zinc-400 uppercase font-bold block font-mono">Cash Awardees</span>
-                <span className="text-2xl font-black font-mono text-[#f5f8a9]">
-                  {totalWinningCandidates} <span className="text-xs font-normal text-zinc-500">Candidates</span>
-                </span>
-              </div>
-            </div>
+            <Card portal="prize" padding="md" hoverable={false}>
+              <CardHeader className="flex flex-row items-start justify-between gap-4">
+                <div>
+                  <CardTitle className="text-xs">Cash Awardees</CardTitle>
+                </div>
+                <div className="w-10 h-10 rounded-xl bg-[#f5f8a9]/10 flex items-center justify-center">
+                  <UsersIcon className="w-5 h-5 text-[#f5f8a9]" />
+                </div>
+              </CardHeader>
+              <CardContent>
+                <div className="text-3xl font-black font-mono text-[#f5f8a9]">
+                  {totalWinningCandidates}
+                  <span className="text-xs font-normal text-zinc-500 ml-1">Candidates</span>
+                </div>
+              </CardContent>
+            </Card>
 
-            <div className="bg-zinc-950/80 p-5 rounded-2xl border border-white/[0.08] flex items-center space-x-4">
-              <div className="w-12 h-12 rounded-xl bg-purple-500/10 border border-purple-500/30 flex items-center justify-center text-purple-400 shrink-0">
-                <Trophy className="w-6 h-6" />
-              </div>
-              <div>
-                <span className="text-xs text-zinc-400 uppercase font-bold block font-mono">Winning Entries</span>
-                <span className="text-2xl font-black font-mono text-purple-400">
-                  {totalWinningEntries} <span className="text-xs font-normal text-zinc-500">Events</span>
-                </span>
-              </div>
-            </div>
+            <Card portal="prize" padding="md" hoverable={false}>
+              <CardHeader className="flex flex-row items-start justify-between gap-4">
+                <div>
+                  <CardTitle className="text-xs">Winning Entries</CardTitle>
+                </div>
+                <div className="w-10 h-10 rounded-xl bg-purple-500/10 flex items-center justify-center">
+                  <Flame className="w-5 h-5 text-purple-400" />
+                </div>
+              </CardHeader>
+              <CardContent>
+                <div className="text-3xl font-black font-mono text-purple-400">
+                  {totalWinningEntries}
+                  <span className="text-xs font-normal text-zinc-500 ml-1">Events</span>
+                </div>
+              </CardContent>
+            </Card>
           </div>
 
-          {/* Controls Bar: Team Filter, Expand/Collapse, Print */}
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-zinc-950/80 p-4 rounded-xl border border-white/[0.08] font-mono text-xs print:hidden">
+          {/* Controls */}
+          <div className={cn("flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-black/40 backdrop-blur-sm border border-white/[0.04] rounded-2xl p-4 font-mono text-xs print:hidden")}>
             <div className="flex items-center gap-2 flex-wrap">
               <span className="text-zinc-400 font-bold uppercase tracking-wider">Filter Team:</span>
               <select
                 value={selectedTeamFilter}
                 onChange={(e) => setSelectedTeamFilter(e.target.value)}
-                aria-label="Filter Team"
-                className="bg-zinc-900 border border-white/[0.1] text-white text-xs rounded-lg px-3 py-1.5 focus:outline-none focus:border-[#86f5f6]"
+                className="bg-zinc-900 border border-white/[0.1] text-white text-sm rounded-lg px-3 py-1.5 focus:outline-none focus:border-emerald-400 focus:ring-emerald-400/20"
               >
                 <option value="All">All Teams ({teamPrizeSummaries.length})</option>
                 {teamPrizeSummaries.map((t) => (
@@ -550,7 +508,7 @@ export function PrizePanel({
               {selectedTeamFilter !== "All" && (
                 <button
                   onClick={() => setSelectedTeamFilter("All")}
-                  className="text-[11px] text-[#86f5f6] underline hover:text-white ml-1"
+                  className="text-[11px] text-emerald-400 underline hover:text-emerald-300 ml-1"
                 >
                   Reset
                 </button>
@@ -581,60 +539,54 @@ export function PrizePanel({
             </div>
           </div>
 
-          {/* Tabular Distribution Content */}
-          {totalPrizePurse === 0 ? (
-            /* Pristine Clean Empty State when no results published yet */
-            <div className="bg-zinc-950/80 rounded-2xl border border-white/[0.08] p-12 sm:p-16 text-center space-y-4 font-mono shadow-sm">
-              <div className="w-16 h-16 rounded-2xl bg-zinc-900 border border-white/[0.08] flex items-center justify-center mx-auto text-[#86f5f6] shadow-inner">
-                <IndianRupee className="w-8 h-8" />
-              </div>
-              <div className="space-y-2 max-w-md mx-auto">
-                <h4 className="font-bold text-white text-lg">Awaiting published results for prize money distribution</h4>
-                <p className="text-xs text-zinc-400 leading-relaxed font-sans">
-                  Prize money is calculated automatically for 1st and 2nd rank winners once competition scorecards are officially published. Review individual event status in the Results desk.
-                </p>
-              </div>
-              <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
-                <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-zinc-900 border border-white/[0.08] text-[11px] text-zinc-400 font-mono">
+          {/* Empty States */}
+          {showEmptyState && (
+            <Card portal="prize" padding="lg" hoverable={false}>
+              <CardContent className="text-center space-y-4">
+                <div className="w-16 h-16 rounded-2xl bg-zinc-900 border border-white/[0.08] flex items-center justify-center mx-auto text-[#86f5f6]">
+                  <IndianRupee className="w-8 h-8" />
+                </div>
+                <CardTitle className="text-lg">Awaiting published results</CardTitle>
+                <CardDescription>
+                  Prize money is calculated automatically for 1st and 2nd rank winners once competition scorecards are officially published.
+                </CardDescription>
+                <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-zinc-900 border border-white/[0.08] text-[11px] text-zinc-400 font-mono">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
                   <span>Payout Engine: Active (Individual up to ₹230, Group up to ₹160)</span>
-                </span>
-              </div>
-            </div>
-          ) : filteredTeamSummaries.length === 0 ? (
-            /* Filter Search Empty State */
-            <div className="bg-zinc-950/80 rounded-2xl border border-white/[0.08] p-10 text-center space-y-3 font-mono">
-              <p className="text-zinc-400 text-sm">
-                No team or candidate records found matching &ldquo;{searchQuery}&rdquo;.
-              </p>
-              <button
-                onClick={() => {
-                  setSearchQuery("");
-                  setSelectedTeamFilter("All");
-                }}
-                className="px-4 py-2 rounded-xl bg-zinc-900 text-xs font-bold text-[#86f5f6] hover:bg-zinc-800 transition-colors"
-              >
-                Reset Filters
-              </button>
-            </div>
-          ) : (
-            /* Tabular Layout Grouped By Team */
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {showNoResults && (
+            <Card portal="prize" padding="lg" hoverable={false}>
+              <CardContent className="text-center space-y-3">
+                <p className="text-zinc-400 text-sm">
+                  No team or candidate records found matching &quot;{searchQuery}&quot;.
+                </p>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setSearchQuery("");
+                    setSelectedTeamFilter("All");
+                  }}
+                >
+                  Reset Filters
+                </Button>
+              </CardContent>
+            </Card>
+          )}
+
+          {/* Team Prize Tables */}
+          {!showEmptyState && !showNoResults && (
             <div className="space-y-4">
               {filteredTeamSummaries.map((team) => {
                 const isExpanded = expandedTeams[team.teamId] ?? false;
                 const hasPrizes = team.totalPrizeAmount > 0;
 
                 return (
-                  <div
-                    key={team.teamId}
-                    className={cn(
-                      "bg-zinc-950/90 rounded-2xl border transition-all overflow-hidden shadow-sm",
-                      hasPrizes
-                        ? "border-white/[0.08] hover:border-white/[0.15]"
-                        : "border-white/[0.04] opacity-75"
-                    )}
-                  >
-                    {/* Team Summary Row Header */}
+                  <Card key={team.teamId} portal="prize" padding="none" hoverable>
                     <div
                       onClick={() => toggleTeamExpand(team.teamId)}
                       className="p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 cursor-pointer hover:bg-white/[0.02] transition-colors select-none"
@@ -642,11 +594,11 @@ export function PrizePanel({
                       <div className="flex items-center gap-3.5">
                         <button
                           type="button"
-                          className="w-8 h-8 rounded-lg bg-zinc-900 border border-white/[0.08] flex items-center justify-center text-zinc-400 hover:text-white shrink-0"
+                          className="w-8 h-8 rounded-lg bg-zinc-900 border border-white/[0.08] flex items-center justify-center text-zinc-400 hover:text-white shrink-0 transition-transform"
                           aria-label={isExpanded ? "Collapse team details" : "Expand team details"}
                         >
                           {isExpanded ? (
-                            <ChevronDown className="w-4 h-4 text-[#86f5f6]" />
+                            <ChevronDown className="w-4 h-4 text-emerald-400" />
                           ) : (
                             <ChevronRight className="w-4 h-4" />
                           )}
@@ -684,8 +636,7 @@ export function PrizePanel({
                         </div>
                       </div>
 
-                      {/* Team Total Prize Payable */}
-                      <div className="flex items-center justify-between sm:justify-end gap-6 w-full sm:w-auto font-mono">
+                      <div className="flex items-center justify-between gap-6 w-full sm:w-auto font-mono">
                         <div className="text-left sm:text-right">
                           <span className="text-[10px] text-zinc-400 uppercase font-bold block">
                             Team Total Payable
@@ -704,7 +655,7 @@ export function PrizePanel({
                           className={cn(
                             "text-xs px-3 py-1 rounded-xl border font-bold uppercase tracking-wider shrink-0",
                             hasPrizes
-                              ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/30"
+                              ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/30"
                               : "bg-zinc-900 text-zinc-500 border-white/[0.08]"
                           )}
                         >
@@ -713,9 +664,8 @@ export function PrizePanel({
                       </div>
                     </div>
 
-                    {/* Expandable Candidate Level Drill-Down */}
                     {isExpanded && (
-                      <div className="border-t border-white/[0.08] bg-black/40 p-4 sm:p-6 space-y-4">
+                      <div className="border-t border-white/[0.08] bg-black/30 p-4 sm:p-6 space-y-4">
                         {team.candidates.length === 0 ? (
                           <p className="text-xs text-zinc-500 font-mono italic text-center py-4">
                             No published prize winners found for {team.teamName}.
@@ -726,10 +676,9 @@ export function PrizePanel({
                               <span className="font-bold uppercase tracking-wider text-zinc-300">
                                 Itemized Candidate Cash Awards ({team.candidates.length} Winners)
                               </span>
-                              <span>Click candidate details to verify competition scorecard</span>
+                              <span>Click candidate details to verify scorecard</span>
                             </div>
 
-                            {/* Candidate Table */}
                             <div className="overflow-x-auto rounded-xl border border-white/[0.08] bg-zinc-950">
                               <table className="w-full text-left border-collapse font-mono text-xs">
                                 <thead>
@@ -739,11 +688,11 @@ export function PrizePanel({
                                     <th className="py-3 px-4 text-center">Type</th>
                                     <th className="py-3 px-4 text-center">Rank</th>
                                     <th className="py-3 px-4 text-center">Grade</th>
-                                    <th className="py-3 px-right text-right">Prize (₹)</th>
+                                    <th className="py-3 px-4 text-right">Prize (₹)</th>
                                   </tr>
                                 </thead>
                                 <tbody className="divide-y divide-white/[0.06]">
-                                  {team.candidates.map((cand) => (
+                                  {team.candidates.map((cand) =>
                                     cand.winnings.map((item, winIdx) => (
                                       <tr
                                         key={`${cand.candidateId}-${item.eventId}-${winIdx}`}
@@ -774,11 +723,9 @@ export function PrizePanel({
                                             <span className="text-zinc-600 pl-4">↳ (same candidate)</span>
                                           )}
                                         </td>
-
                                         <td className="py-3 px-4 text-left font-sans font-medium text-zinc-200">
                                           {item.eventName}
                                         </td>
-
                                         <td className="py-3 px-4 text-center">
                                           <span
                                             className={cn(
@@ -791,7 +738,6 @@ export function PrizePanel({
                                             {item.eventType}
                                           </span>
                                         </td>
-
                                         <td className="py-3 px-4 text-center">
                                           <span
                                             className={cn(
@@ -803,7 +749,7 @@ export function PrizePanel({
                                           >
                                             {item.rank === 1 ? (
                                               <>
-                                                <Trophy className="w-3 h-3 text-[#f5f8a9]" />
+                                                <TrophyIcon className="w-3 h-3 text-[#f5f8a9]" />
                                                 <span>1st Rank</span>
                                               </>
                                             ) : (
@@ -814,13 +760,11 @@ export function PrizePanel({
                                             )}
                                           </span>
                                         </td>
-
                                         <td className="py-3 px-4 text-center">
                                           <span className="text-xs font-bold px-2 py-0.5 rounded bg-zinc-900 text-zinc-300 border border-white/[0.08]">
                                             {item.grade}
                                           </span>
                                         </td>
-
                                         <td className="py-3 px-4 text-right">
                                           <span className="text-sm font-black text-emerald-400 font-mono">
                                             ₹{item.prizeAmount}
@@ -828,7 +772,7 @@ export function PrizePanel({
                                         </td>
                                       </tr>
                                     ))
-                                  ))}
+                                  )}
                                 </tbody>
                                 <tfoot>
                                   <tr className="bg-zinc-900/80 border-t border-white/[0.08] font-bold">
@@ -846,7 +790,7 @@ export function PrizePanel({
                         )}
                       </div>
                     )}
-                  </div>
+                  </Card>
                 );
               })}
             </div>
@@ -854,66 +798,81 @@ export function PrizePanel({
         </div>
       )}
 
-      {/* ========================================================================= */}
-      {/* TAB 2: PHYSICAL PRIZE CLAIMS */}
-      {/* ========================================================================= */}
+      {/* TAB 2: Physical Prize Claims */}
       {activeTab === "claims" && (
         <div className="space-y-6">
           {claims.length === 0 ? (
-            /* Pristine Clean Empty State when no results published yet */
-            <div className="bg-zinc-950/80 rounded-2xl border border-white/[0.08] p-12 sm:p-16 text-center space-y-4 font-mono shadow-sm">
-              <div className="w-16 h-16 rounded-2xl bg-zinc-900 border border-white/[0.08] flex items-center justify-center mx-auto text-[#86f5f6] shadow-inner">
-                <Gift className="w-8 h-8" />
-              </div>
-              <div className="space-y-2 max-w-md mx-auto">
-                <h4 className="font-bold text-white text-lg">Results will be published soon</h4>
-                <p className="text-xs text-zinc-400 leading-relaxed font-sans">
+            <Card portal="prize" padding="lg" hoverable={false}>
+              <CardContent className="text-center space-y-4">
+                <div className="w-16 h-16 rounded-2xl bg-zinc-900 border border-white/[0.08] flex items-center justify-center mx-auto text-[#86f5f6]">
+                  <Gift className="w-8 h-8" />
+                </div>
+                <CardTitle className="text-lg">Results will be published soon</CardTitle>
+                <CardDescription>
                   Awaiting final scores from competition event judges. Once official scorecards are approved and published, physical prize eligibility and prize claim records will appear here automatically.
-                </p>
-              </div>
-              <div className="pt-2 flex items-center justify-center gap-3">
-                <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-zinc-900 border border-white/[0.08] text-[11px] text-zinc-400 font-mono">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                  <span>Database Status: Active Syncing (0 Records)</span>
-                </span>
-              </div>
-            </div>
+                </CardDescription>
+                <div className="flex items-center justify-center gap-3">
+                  <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-zinc-900 border border-white/[0.08] text-[11px] text-zinc-400 font-mono">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                    <span>Database Status: Active Syncing (0 Records)</span>
+                  </span>
+                </div>
+              </CardContent>
+            </Card>
           ) : (
             <>
               {/* Logistics Metrics */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div className="bg-zinc-950/80 p-5 rounded-2xl border border-white/[0.08] flex items-center space-x-4">
-                  <div className="w-12 h-12 rounded-xl bg-[#86f5f6]/10 border border-[#86f5f6]/30 flex items-center justify-center text-[#86f5f6] shrink-0">
-                    <Clock className="w-6 h-6" />
-                  </div>
-                  <div>
-                    <span className="text-xs text-zinc-400 uppercase font-bold block font-mono">Pending Preparation</span>
-                    <span className="text-2xl font-black font-mono text-[#86f5f6]">{totalPending} Candidates</span>
-                  </div>
-                </div>
+                <Card portal="prize" padding="md" hoverable={false}>
+                  <CardHeader className="flex flex-row items-start justify-between gap-4">
+                    <div>
+                      <CardTitle className="text-xs">Pending Preparation</CardTitle>
+                    </div>
+                    <div className="w-10 h-10 rounded-xl bg-[#86f5f6]/10 flex items-center justify-center">
+                      <Clock className="w-5 h-5 text-[#86f5f6]" />
+                    </div>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="text-3xl font-black font-mono text-[#86f5f6]">
+                      {totalPending} Candidates
+                    </div>
+                  </CardContent>
+                </Card>
 
-                <div className="bg-zinc-950/80 p-5 rounded-2xl border border-white/[0.08] flex items-center space-x-4">
-                  <div className="w-12 h-12 rounded-xl bg-[#f5f8a9]/10 border border-[#f5f8a9]/30 flex items-center justify-center text-[#f5f8a9] shrink-0">
-                    <Trophy className="w-6 h-6" />
-                  </div>
-                  <div>
-                    <span className="text-xs text-zinc-400 uppercase font-bold block font-mono">Prize Achieved</span>
-                    <span className="text-2xl font-black font-mono text-[#f5f8a9]">{totalAchieved} Ready</span>
-                  </div>
-                </div>
+                <Card portal="prize" padding="md" hoverable={false}>
+                  <CardHeader className="flex flex-row items-start justify-between gap-4">
+                    <div>
+                      <CardTitle className="text-xs">Prize Achieved</CardTitle>
+                    </div>
+                    <div className="w-10 h-10 rounded-xl bg-[#f5f8a9]/10 flex items-center justify-center">
+                      <TrophyIcon className="w-5 h-5 text-[#f5f8a9]" />
+                    </div>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="text-3xl font-black font-mono text-[#f5f8a9]">
+                      {totalAchieved} Ready
+                    </div>
+                  </CardContent>
+                </Card>
 
-                <div className="bg-zinc-950/80 p-5 rounded-2xl border border-white/[0.08] flex items-center space-x-4">
-                  <div className="w-12 h-12 rounded-xl bg-black border border-white/[0.08] flex items-center justify-center text-white shrink-0">
-                    <CheckCircle2 className="w-6 h-6 text-[#86f5f6]" />
-                  </div>
-                  <div>
-                    <span className="text-xs text-zinc-400 uppercase font-bold block font-mono">Handed Over / Claimed</span>
-                    <span className="text-2xl font-black font-mono text-white">{totalClaimed} Claimed</span>
-                  </div>
-                </div>
+                <Card portal="prize" padding="md" hoverable={false}>
+                  <CardHeader className="flex flex-row items-start justify-between gap-4">
+                    <div>
+                      <CardTitle className="text-xs">Handed Over / Claimed</CardTitle>
+                    </div>
+                    <div className="w-10 h-10 rounded-xl bg-black border border-white/[0.08] flex items-center justify-center">
+                      <Award className="w-5 h-5 text-white" />
+                    </div>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="text-3xl font-black font-mono text-white">
+                      {totalClaimed} Claimed
+                    </div>
+                  </CardContent>
+                </Card>
               </div>
 
-              {/* Status Filter Sub-Bar */}
+              {/* Status Filter */}
               <div className="flex overflow-x-auto gap-2 scrollbar-none pb-1">
                 {(["All", "Pending", "Achieved", "Claimed"] as const).map((st) => (
                   <button
@@ -922,7 +881,7 @@ export function PrizePanel({
                     className={cn(
                       "px-4 py-2 rounded-xl text-xs font-bold font-mono whitespace-nowrap transition-all min-h-[38px]",
                       statusFilter === st
-                        ? "bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold"
+                        ? "bg-gradient-to-r from-emerald-500 to-emerald-600 text-black font-extrabold shadow-glow-emerald"
                         : "bg-zinc-950 text-zinc-300 border border-white/[0.08] hover:border-white/[0.2] hover:text-white"
                     )}
                   >
@@ -931,9 +890,9 @@ export function PrizePanel({
                 ))}
               </div>
 
-              {/* Candidate Prize List Container */}
-              <div className="bg-zinc-950/80 rounded-2xl border border-white/[0.08] overflow-hidden shadow-sm">
-                <div className="p-5 border-b border-white/[0.08] flex justify-between items-center bg-zinc-900/40">
+              {/* Claims List */}
+              <div className={cn("bg-black/40 backdrop-blur-sm border border-white/[0.04] rounded-2xl overflow-hidden shadow-card", "glass-card-prize")}>
+                <div className="p-5 border-b border-white/[0.06] flex justify-between items-center bg-zinc-900/40">
                   <h3 className="font-bold text-white text-base font-mono">Official Physical Prize Roster</h3>
                   <span className="text-xs text-zinc-400 font-mono">
                     Showing: {filteredClaims.length} of {claims.length} Records
@@ -941,21 +900,21 @@ export function PrizePanel({
                 </div>
 
                 {filteredClaims.length === 0 ? (
-                  /* Search Filter Empty State */
                   <div className="p-10 text-center space-y-3 font-mono">
                     <p className="text-zinc-400 text-sm">
-                      No candidate claims found matching &ldquo;{searchQuery}&rdquo;
-                      {statusFilter !== "All" && ` with status "${statusFilter}"`}.
+                      No candidate claims found matching &quot;{searchQuery}&quot;.{" "}
+                      {statusFilter !== "All" && `with status &quot;${statusFilter}&quot;`}
                     </p>
-                    <button
+                    <Button
+                      variant="outline"
+                      size="sm"
                       onClick={() => {
                         setSearchQuery("");
                         setStatusFilter("All");
                       }}
-                      className="px-4 py-2 rounded-xl bg-zinc-900 text-xs font-bold text-[#86f5f6] hover:bg-zinc-800 transition-colors"
                     >
                       Reset Filters
-                    </button>
+                    </Button>
                   </div>
                 ) : (
                   <div className="divide-y divide-white/[0.06]">
@@ -970,7 +929,9 @@ export function PrizePanel({
                         >
                           <div className="space-y-1.5">
                             <div className="flex items-center gap-3">
-                              <h4 className="font-bold text-white text-lg">{item.candidate_name}</h4>
+                              <h4 className="font-bold text-white text-lg">
+                                {item.candidate_name}
+                              </h4>
                               <span
                                 className="text-[10px] font-bold px-2 py-0.5 rounded text-white font-mono"
                                 style={{ backgroundColor: item.team_color }}
@@ -990,13 +951,12 @@ export function PrizePanel({
                             </div>
 
                             <div className="pt-1">
-                              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-mono font-bold bg-[#86f5f6]/10 border border-[#86f5f6]/30 text-[#86f5f6]">
+                              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-mono font-bold bg-emerald-500/10 border border-emerald-500/20 text-emerald-300">
                                 <Award className="w-3.5 h-3.5" /> Tier: {item.prize_tier}
                               </span>
                             </div>
                           </div>
 
-                          {/* Actions & Status Badge */}
                           <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 w-full md:w-auto justify-end font-mono">
                             <span
                               className={cn(
@@ -1013,21 +973,19 @@ export function PrizePanel({
 
                             <div className="flex items-center gap-2">
                               {!isAchieved && !isClaimed && (
-                                <button
+                                <Button
+                                  variant="outline"
+                                  size="sm"
                                   onClick={() => handleUpdateStatus(item.id, "Achieved")}
-                                  className="min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold bg-zinc-900 hover:bg-zinc-800 text-zinc-300 hover:text-white border border-white/[0.08] transition-all cursor-pointer"
                                 >
                                   Mark Achieved
-                                </button>
+                                </Button>
                               )}
 
                               {!isClaimed && (
-                                <button
-                                  onClick={() => handleUpdateStatus(item.id, "Claimed")}
-                                  className="min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-extrabold bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black transition-all hover:scale-[1.02] cursor-pointer shadow-sm"
-                                >
+                                <Button size="sm" onClick={() => handleUpdateStatus(item.id, "Claimed")}>
                                   Mark Claimed
-                                </button>
+                                </Button>
                               )}
 
                               {isClaimed && (
@@ -1048,183 +1006,132 @@ export function PrizePanel({
         </div>
       )}
 
-      {/* ========================================================================= */}
-      {/* TAB 3: INDIVIDUAL STANDINGS & MAJOR HONORS */}
-      {/* ========================================================================= */}
+      {/* TAB 3: Individual Standings & Honors */}
       {activeTab === "honors" && (
         <div className="space-y-6">
           {individualStandings.length === 0 ? (
-            /* Pristine Clean Empty State when no results published */
-            <div className="bg-zinc-950/80 rounded-2xl border border-white/[0.08] p-12 sm:p-16 text-center space-y-4 font-mono shadow-sm">
-              <div className="w-16 h-16 rounded-2xl bg-zinc-900 border border-white/[0.08] flex items-center justify-center mx-auto text-[#f5f8a9] shadow-inner">
-                <Trophy className="w-8 h-8" />
-              </div>
-              <div className="space-y-2 max-w-md mx-auto">
-                <h4 className="font-bold text-white text-lg">Awaiting final scores</h4>
-                <p className="text-xs text-zinc-400 leading-relaxed font-sans">
-                  Individual candidate leaderboard and major fest honors (&ldquo;Star of the Fest&rdquo;, &ldquo;Pen of the Fest&rdquo;) will be computed dynamically as individual event scorecards are published.
-                </p>
-              </div>
-              <div className="pt-2 flex items-center justify-center gap-3">
-                <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-zinc-900 border border-white/[0.08] text-[11px] text-zinc-400 font-mono">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                  <span>Championship Engine: Ready for Certification</span>
-                </span>
-              </div>
-            </div>
+            <Card portal="prize" padding="lg" hoverable={false}>
+              <CardContent className="text-center space-y-4">
+                <div className="w-16 h-16 rounded-2xl bg-zinc-900 border border-white/[0.08] flex items-center justify-center mx-auto text-[#86f5f6]">
+                  <TrophyIcon className="w-8 h-8" />
+                </div>
+                <CardTitle className="text-lg">Awaiting published results</CardTitle>
+                <CardDescription>
+                  Championship honors are calculated once individual event results are published by judges.
+                </CardDescription>
+              </CardContent>
+            </Card>
           ) : (
             <>
-              <div className="p-4 rounded-xl bg-zinc-950/80 border border-white/[0.08] flex items-center justify-between font-mono text-xs text-zinc-400">
-                <span>
-                  Per festival regulations, individual championship profiles strictly aggregate published individual events.
-                </span>
-                <span className="text-[#86f5f6] font-bold">Group events award points exclusively to teams.</span>
-              </div>
-
-              {/* Major Fest Championship Titles Spotlight Cards */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 font-mono">
-                {/* Star of the Fest Spotlight */}
-                <div className="bg-zinc-950/90 rounded-2xl border border-[#86f5f6]/30 p-5 space-y-3 relative overflow-hidden shadow-sm">
-                  <div className="absolute top-0 right-0 w-32 h-32 bg-[#86f5f6]/5 rounded-full blur-2xl pointer-events-none" />
-                  <div className="flex items-center justify-between">
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/30 uppercase tracking-wider">
-                      <Sparkles className="w-3.5 h-3.5 text-[#86f5f6]" /> Star of the Fest
-                    </span>
-                    <span className="text-[11px] text-zinc-400">Stage Championship</span>
-                  </div>
-                  {starWinners.length === 0 ? (
-                    <p className="text-xs text-zinc-500 italic">Awaiting published Stage event results</p>
-                  ) : (
+              {/* Star & Pen Badges */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <Card portal="prize" padding="md" hoverable={false}>
+                  <CardHeader className="flex flex-row items-start justify-between gap-4">
+                    <div>
+                      <CardTitle className="text-xs uppercase tracking-wider">Star of the Fest</CardTitle>
+                    </div>
+                    <div className="w-10 h-10 rounded-xl bg-[#86f5f6]/10 flex items-center justify-center">
+                      <Flame className="w-5 h-5 text-[#86f5f6]" />
+                    </div>
+                  </CardHeader>
+                  <CardContent>
                     <div className="space-y-2">
-                      {starWinners.map((winner, i) => (
-                        <div key={i} className="flex items-center justify-between bg-black/60 p-3 rounded-xl border border-white/[0.06]">
-                          <div>
-                            <span className="text-base font-black text-white block">{winner.name}</span>
-                            <span className="text-xs text-zinc-400 flex items-center gap-2 mt-0.5">
-                              <strong className="text-zinc-200">{winner.team}</strong>
-                              <span>•</span>
-                              <span>{winner.zone}</span>
-                              {winner.chest_number && (
-                                <>
-                                  <span>•</span>
-                                  <span className="text-zinc-300">Chest: {winner.chest_number}</span>
-                                </>
-                              )}
-                            </span>
-                          </div>
-                          <div className="text-right">
-                            <span className="text-xl font-black text-[#86f5f6] block">{winner.stage}</span>
-                            <span className="text-[10px] text-zinc-400 uppercase font-bold">Stage Pts</span>
-                          </div>
+                      {starWinners.slice(0, 3).map((winner) => (
+                        <div key={winner.name} className="flex items-center gap-2">
+                          <span className="w-2 h-2 rounded-full bg-[#86f5f6] animate-pulse" />
+                          <span className="text-sm font-medium text-zinc-200">{winner.name}</span>
+                          <span className="ml-auto text-xs text-emerald-400 font-mono">{winner.total} pts</span>
                         </div>
                       ))}
                     </div>
-                  )}
-                  <p className="text-[11px] text-zinc-400 font-sans">
-                    Awarded strictly to the candidate with highest total points earned in Stage competitions.
-                  </p>
-                </div>
+                  </CardContent>
+                </Card>
 
-                {/* Pen of the Fest Spotlight */}
-                <div className="bg-zinc-950/90 rounded-2xl border border-[#f5f8a9]/30 p-5 space-y-3 relative overflow-hidden shadow-sm">
-                  <div className="absolute top-0 right-0 w-32 h-32 bg-[#f5f8a9]/5 rounded-full blur-2xl pointer-events-none" />
-                  <div className="flex items-center justify-between">
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black bg-[#f5f8a9]/10 text-[#f5f8a9] border border-[#f5f8a9]/30 uppercase tracking-wider">
-                      <Award className="w-3.5 h-3.5 text-[#f5f8a9]" /> Pen of the Fest
-                    </span>
-                    <span className="text-[11px] text-zinc-400">Off-Stage Championship</span>
-                  </div>
-                  {penWinners.length === 0 ? (
-                    <p className="text-xs text-zinc-500 italic">Awaiting published Off-Stage event results</p>
-                  ) : (
+                <Card portal="prize" padding="md" hoverable={false}>
+                  <CardHeader className="flex flex-row items-start justify-between gap-4">
+                    <div>
+                      <CardTitle className="text-xs uppercase tracking-wider">Pen of the Fest</CardTitle>
+                    </div>
+                    <div className="w-10 h-10 rounded-xl bg-[#f5f8a9]/10 flex items-center justify-center">
+                      <UsersIcon className="w-5 h-5 text-[#f5f8a9]" />
+                    </div>
+                  </CardHeader>
+                  <CardContent>
                     <div className="space-y-2">
-                      {penWinners.map((winner, i) => (
-                        <div key={i} className="flex items-center justify-between bg-black/60 p-3 rounded-xl border border-white/[0.06]">
-                          <div>
-                            <span className="text-base font-black text-white block">{winner.name}</span>
-                            <span className="text-xs text-zinc-400 flex items-center gap-2 mt-0.5">
-                              <strong className="text-zinc-200">{winner.team}</strong>
-                              <span>•</span>
-                              <span>{winner.zone}</span>
-                              {winner.chest_number && (
-                                <>
-                                  <span>•</span>
-                                  <span className="text-zinc-300">Chest: {winner.chest_number}</span>
-                                </>
-                              )}
-                            </span>
-                          </div>
-                          <div className="text-right">
-                            <span className="text-xl font-black text-[#f5f8a9] block">{winner.offstage}</span>
-                            <span className="text-[10px] text-zinc-400 uppercase font-bold">Off-Stage Pts</span>
-                          </div>
+                      {penWinners.slice(0, 3).map((winner) => (
+                        <div key={winner.name} className="flex items-center gap-2">
+                          <span className="w-2 h-2 rounded-full bg-[#f5f8a9] animate-pulse" />
+                          <span className="text-sm font-medium text-zinc-200">{winner.name}</span>
+                          <span className="ml-auto text-xs text-[#f5f8a9] font-mono">{winner.total} pts</span>
                         </div>
                       ))}
                     </div>
-                  )}
-                  <p className="text-[11px] text-zinc-400 font-sans">
-                    Awarded strictly to the candidate with highest total points earned in Off-Stage competitions.
-                  </p>
-                </div>
+                  </CardContent>
+                </Card>
               </div>
 
-              <div className="bg-zinc-950/80 rounded-2xl border border-white/[0.08] overflow-hidden shadow-sm">
-                <div className="p-5 border-b border-white/[0.08] flex justify-between items-center bg-zinc-900/40">
-                  <h3 className="font-bold text-white text-base font-mono flex items-center gap-2">
-                    <Sparkles className="w-4 h-4 text-[#f5f8a9]" /> Certified Individual Top Scorers
-                  </h3>
-                  <span className="text-xs text-zinc-400 font-mono">
-                    {filteredHonors.length} Performers
-                  </span>
-                </div>
-
-                {filteredHonors.length === 0 ? (
-                  <div className="p-10 text-center text-zinc-500 font-mono text-xs">
-                    No top performers found matching &ldquo;{searchQuery}&rdquo;.
-                  </div>
-                ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left border-collapse font-mono text-sm">
+              {/* Standings Table */}
+              <Card portal="prize" padding="none" hoverable={false}>
+                <CardContent className="p-0">
+                  <div className="overflow-x-auto rounded-xl border border-white/[0.08] bg-zinc-950">
+                    <table className="w-full text-left border-collapse font-mono text-xs">
                       <thead>
-                        <tr className="bg-zinc-900/60 border-b border-white/[0.08] text-zinc-400 font-semibold text-xs uppercase tracking-wider">
-                          <th className="py-3 px-4 text-left">Rank & Candidate</th>
+                        <tr className="bg-zinc-900/60 border-b border-white/[0.08] text-zinc-400 font-bold uppercase tracking-wider text-[11px]">
+                          <th className="py-3 px-4 text-left">#</th>
+                          <th className="py-3 px-4 text-left">Candidate</th>
                           <th className="py-3 px-4 text-left">Team</th>
                           <th className="py-3 px-4 text-left">Zone</th>
-                          <th className="py-3 px-4 text-right">Off-Stage</th>
                           <th className="py-3 px-4 text-right">Stage</th>
-                          <th className="py-3 px-4 text-right">Total Points</th>
+                          <th className="py-3 px-4 text-right">Off-Stage</th>
+                          <th className="py-3 px-4 text-right">Total</th>
+                          <th className="py-3 px-4 text-center">Honor</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-white/[0.06]">
-                        {filteredHonors.map((s, idx) => (
-                          <tr key={idx} className="hover:bg-white/[0.02] transition-colors">
-                            <td className="py-3 px-4 text-left">
-                              <div className="flex items-center gap-3">
-                                <span className="w-7 h-7 rounded-lg bg-zinc-900 border border-white/[0.08] flex items-center justify-center text-xs font-bold text-zinc-400">
-                                  #{idx + 1}
-                                </span>
-                                <div>
-                                  <span className="font-bold text-white block text-sm">{s.name}</span>
-                                  {s.badge && (
-                                    <span className={cn("text-[9px] font-black uppercase px-2 py-0.5 rounded-md border shrink-0 font-mono inline-block mt-0.5", s.badge.colorStyle)}>
-                                      {s.badge.text}
-                                    </span>
-                                  )}
-                                </div>
-                              </div>
-                            </td>
-                            <td className="py-3 px-4 text-left text-zinc-300 font-semibold">{s.team}</td>
-                            <td className="py-3 px-4 text-left text-zinc-400">{s.zone}</td>
-                            <td className="py-3 px-4 text-right text-zinc-300 font-bold">{s.offstage}</td>
-                            <td className="py-3 px-4 text-right text-zinc-300 font-bold">{s.stage}</td>
-                            <td className="py-3 px-4 text-right text-[#86f5f6] font-black text-base">{s.total}</td>
-                          </tr>
-                        ))}
+                        {individualStandings.slice(0, 20).map((standing, idx) => {
+                          const honor = standing.badge?.text;
+                          return (
+                            <tr key={standing.name} className="hover:bg-white/[0.02] transition-colors">
+                              <td className="py-3 px-4 text-left">
+                                <span className="font-bold text-zinc-400">{idx + 1}</span>
+                              </td>
+                              <td className="py-3 px-4 text-left font-medium text-zinc-200">
+                                {standing.name}
+                              </td>
+                              <td className="py-3 px-4 text-left">
+                                <span className="text-xs text-zinc-300 font-mono">{standing.team}</span>
+                              </td>
+                              <td className="py-3 px-4 text-left">
+                                <Badge variant="outline" className="text-[10px]">
+                                  {standing.zone}
+                                </Badge>
+                              </td>
+                              <td className="py-3 px-4 text-right">
+                                <span className="text-zinc-300">{standing.stage}</span>
+                              </td>
+                              <td className="py-3 px-4 text-right">
+                                <span className="text-zinc-300">{standing.offstage}</span>
+                              </td>
+                              <td className="py-3 px-4 text-right">
+                                <span className="font-bold text-emerald-400">{standing.total}</span>
+                              </td>
+                              <td className="py-3 px-4 text-center">
+                                {honor ? (
+                                  <Badge variant="success" className="text-[10px]">
+                                    {honor}
+                                  </Badge>
+                                ) : (
+                                  <span className="text-zinc-500 text-[10px]">—</span>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>
-                )}
-              </div>
+                </CardContent>
+              </Card>
             </>
           )}
         </div>

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useEffect, useMemo, useRef, Fragment } from "react";
+import { useState, useEffect, useMemo, useRef, useCallback, Fragment } from "react";
 import { IsolatedOfficialHeader } from "@/components/layout/IsolatedOfficialHeader";
 import { DarkToast } from "@/components/ui/DarkToast";
 import {
@@ -471,7 +471,7 @@ export function AdminConsoleClient({
   initialStages = [],
 }: AdminConsoleClientProps) {
   const router = useRouter();
-  const supabase = createClient();
+  const supabase = useMemo(() => createClient(), []);
 
   const [events, setEvents] = useState<CompetitionEvent[]>(initialEvents);
   const [teams, setTeams] = useState<Team[]>(initialTeams);
@@ -1639,7 +1639,7 @@ export function AdminConsoleClient({
   const isReloadingRef = useRef(false);
   const reloadDebounceTimerRef = useRef<NodeJS.Timeout | null>(null);
 
-  const reloadData = async () => {
+  const reloadData = useCallback(async () => {
     if (isReloadingRef.current) return;
     isReloadingRef.current = true;
     try {
@@ -1674,16 +1674,16 @@ export function AdminConsoleClient({
     } finally {
       isReloadingRef.current = false;
     }
-  };
+  }, [supabase]);
 
-  const debouncedReloadData = (delay = 400) => {
+  const debouncedReloadData = useCallback((delay = 400) => {
     if (reloadDebounceTimerRef.current) {
       clearTimeout(reloadDebounceTimerRef.current);
     }
     reloadDebounceTimerRef.current = setTimeout(() => {
       reloadData();
     }, delay);
-  };
+  }, [reloadData]);
 
   useEffect(() => {
     let isMounted = true;
@@ -1775,7 +1775,7 @@ export function AdminConsoleClient({
       if (unsubEvents) unsubEvents();
       if (unsubRegs) unsubRegs();
     };
-  }, []);
+  }, [reloadData, debouncedReloadData, supabase]);
 
   const handleTogglePortalLock = async () => {
     setIsTogglingLock(true);
@@ -1835,14 +1835,14 @@ export function AdminConsoleClient({
     if (initialEvents.length > 0 && !selectedEventId) {
       setSelectedEventId(initialEvents[0].id);
     }
-  }, [initialEvents, initialTeams, initialCandidates, initialRegistrations, initialPrizeClaims, initialPortalLocked]);
+  }, [initialEvents, initialTeams, initialCandidates, initialRegistrations, initialPrizeClaims, initialPortalLocked, selectedEventId]);
 
   // Auto-refresh results data when admin opens or views the Results/Publish tab
   useEffect(() => {
     if (activeTab === "publish") {
       reloadData();
     }
-  }, [activeTab]);
+  }, [activeTab, reloadData]);
 
   const selectedEvent = events.find((e) => e.id === (managingEventId || selectedEventId));
   const eventCandidates = registrations.filter((r) => r.event_id === (managingEventId || selectedEventId));
@@ -2607,7 +2607,7 @@ export function AdminConsoleClient({
       <IsolatedOfficialHeader
         portalTitle="Official Director Operations"
         roleBadge="Admin Console ERP"
-        badgeColor="indigo"
+        badgeColor="judge"
         icon={Settings}
         actions={
           <button

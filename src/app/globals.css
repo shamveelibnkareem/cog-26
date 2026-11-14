@@ -3,10 +3,17 @@
 @tailwind utilities;
 
 :root {
-  --background: #000000;
+  --background: #0a0a0a;
   --foreground: #ffffff;
   --brand-cyan: #86f5f6;
   --brand-yellow: #f5f8a9;
+
+  /* Portal semantic colors */
+  --portal-admin: #f59e0b;
+  --portal-judge: #6366f1;
+  --portal-prize: #10b981;
+  --portal-invigilator: #f43f5e;
+  --portal-announce: #22d3ee;
 }
 
 @font-face {
@@ -44,7 +51,7 @@
 body {
   color: var(--foreground);
   background: var(--background);
-  font-family: var(--font-aguda), 'Aguda', sans-serif !important;
+  font-family: var(--font-aguda), 'Aguda', system-ui, sans-serif !important;
   min-height: 100vh;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -77,7 +84,7 @@ body {
   background: #3f3f46;
 }
 
-/* Subtle precision grid pattern without heavy glow */
+/* Precision grid pattern */
 .bg-precision-grid {
   background-image: linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
                     linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
@@ -89,7 +96,7 @@ body {
   -webkit-mask-image: radial-gradient(circle at center, black 60%, transparent 100%);
 }
 
-/* Flat, modern precision panel & card helpers */
+/* Glassmorphism panel & card system */
 .glass-panel {
   background: rgba(10, 10, 12, 0.88);
   backdrop-filter: blur(16px);
@@ -104,7 +111,33 @@ body {
   border: 1px solid rgba(255, 255, 255, 0.06);
 }
 
-/* Precision hairline border helpers */
+.glass-card-hover {
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.glass-card-hover:hover {
+  border-color: rgba(255, 255, 255, 0.16);
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-card-hover);
+}
+
+/* Portal-themed glass cards */
+.glass-card-admin {
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.05) 0%, rgba(9, 9, 11, 0.75) 100%);
+  border: 1px solid rgba(245, 158, 11, 0.15);
+}
+
+.glass-card-judge {
+  background: linear-gradient(135deg, rgba(99, 102, 241, 0.05) 0%, rgba(9, 9, 11, 0.75) 100%);
+  border: 1px solid rgba(99, 102, 241, 0.15);
+}
+
+.glass-card-prize {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.05) 0%, rgba(9, 9, 11, 0.75) 100%);
+  border: 1px solid rgba(16, 185, 129, 0.15);
+}
+
+/* Border helpers */
 .border-hairline {
   border: 1px solid rgba(255, 255, 255, 0.08);
 }
@@ -113,157 +146,65 @@ body {
   border: 1px solid rgba(134, 245, 246, 0.25);
 }
 
-/* Smooth continuous floating animations for abstract hero composition */
+/* Floating animations for hero */
 @keyframes floatDown {
-  0% {
-    transform: translateY(-16px) rotate(0deg);
-  }
-  50% {
-    transform: translateY(16px) rotate(2deg);
-  }
-  100% {
-    transform: translateY(-16px) rotate(0deg);
-  }
+  0% { transform: translateY(-16px) rotate(0deg); }
+  50% { transform: translateY(16px) rotate(2deg); }
+  100% { transform: translateY(-16px) rotate(0deg); }
 }
 
 @keyframes floatUp {
-  0% {
-    transform: translateY(16px) rotate(0deg);
-  }
-  50% {
-    transform: translateY(-16px) rotate(-2deg);
-  }
-  100% {
-    transform: translateY(16px) rotate(0deg);
-  }
+  0% { transform: translateY(16px) rotate(0deg); }
+  50% { transform: translateY(-16px) rotate(-2deg); }
+  100% { transform: translateY(16px) rotate(0deg); }
 }
 
 @keyframes floatDrift {
-  0% {
-    transform: translateY(0px) translateX(0px);
-  }
-  33% {
-    transform: translateY(-12px) translateX(8px);
-  }
-  66% {
-    transform: translateY(12px) translateX(-8px);
-  }
-  100% {
-    transform: translateY(0px) translateX(0px);
-  }
+  0% { transform: translateY(0px) translateX(0px); }
+  33% { transform: translateY(-12px) translateX(8px); }
+  66% { transform: translateY(12px) translateX(-8px); }
+  100% { transform: translateY(0px) translateX(0px); }
 }
 
-.animate-float-down {
-  animation: floatDown 7s ease-in-out infinite;
-}
+.animate-float-down { animation: floatDown 7s ease-in-out infinite; }
+.animate-float-up { animation: floatUp 8s ease-in-out infinite; }
+.animate-float-drift { animation: floatDrift 10s ease-in-out infinite; }
 
-.animate-float-up {
-  animation: floatUp 8s ease-in-out infinite;
-}
-
-.animate-float-drift {
-  animation: floatDrift 10s ease-in-out infinite;
-}
-
-/* Continuous Horizontal Marquee Animation */
+/* Marquee */
 @keyframes marquee {
-  0% {
-    transform: translateX(0%);
-  }
-  100% {
-    transform: translateX(-50%);
-  }
+  0% { transform: translateX(0%); }
+  100% { transform: translateX(-50%); }
 }
-
 .animate-marquee {
   display: flex;
   width: max-content;
   animation: marquee 35s linear infinite;
   will-change: transform;
 }
+.animate-marquee:hover { animation-play-state: paused; }
 
-.animate-marquee:hover {
-  animation-play-state: paused;
-}
-
-/* Precision Astrolabe & Radar Rotation Keyframes */
-@keyframes spinReverse {
-  from {
-    transform: rotate(360deg);
-  }
-  to {
-    transform: rotate(0deg);
-  }
-}
-
-.animate-spin-slow {
-  animation: spin 60s linear infinite;
-}
-
-.animate-spin-reverse-slow {
-  animation: spinReverse 45s linear infinite;
-}
-
-/* Staggered Initial Page Load Entrance Keyframes */
+/* Portal entrance animations */
 @keyframes slideDownNavbar {
-  0% {
-    opacity: 0;
-    transform: translateY(-30px);
-  }
-  100% {
-    opacity: 1;
-    transform: translateY(0);
-  }
+  0% { opacity: 0; transform: translateY(-30px); }
+  100% { opacity: 1; transform: translateY(0); }
 }
-
 @keyframes slideUpHeroText {
-  0% {
-    opacity: 0;
-    transform: translateY(35px);
-  }
-  100% {
-    opacity: 1;
-    transform: translateY(0);
-  }
+  0% { opacity: 0; transform: translateY(35px); }
+  100% { opacity: 1; transform: translateY(0); }
 }
-
 @keyframes fadeInGraphic {
-  0% {
-    opacity: 0;
-    transform: scale(0.92);
-  }
-  100% {
-    opacity: 1;
-    transform: scale(1);
-  }
+  0% { opacity: 0; transform: scale(0.92); }
+  100% { opacity: 1; transform: scale(1); }
 }
 
-.animate-slide-down-navbar {
-  animation: slideDownNavbar 0.4s ease-out 0s both;
-}
+.animate-slide-down-navbar { animation: slideDownNavbar 0.4s ease-out both; }
+.animate-slide-up-hero-text { animation: slideUpHeroText 0.5s ease-out both; }
+.animate-fade-in-graphic { animation: fadeInGraphic 0.4s ease-out both; }
 
-.animate-slide-down-ticker {
-  animation: slideDownNavbar 0.4s ease-out 0s both;
-}
-
-.animate-slide-up-hero-text {
-  animation: slideUpHeroText 0.5s ease-out 0s both;
-}
-
-.animate-fade-in-graphic {
-  animation: fadeInGraphic 0.4s ease-out 0s both;
-}
-
-/* Desktop Left Slide-In Entrance Keyframes for Hero Text Column */
+/* Desktop left slide-in */
 @keyframes slideInLeftDesktop {
-  0% {
-    opacity: 0;
-    transform: translateX(-48px);
-  }
-  100% {
-    opacity: 1;
-    transform: translateX(0);
-  }
+  0% { opacity: 0; transform: translateX(-48px); }
+  100% { opacity: 1; transform: translateX(0); }
 }
 
 @media (min-width: 1024px) {
@@ -281,102 +222,57 @@ body {
   }
 }
 
-/* ==========================================================================
-   NDC2014 Geometric Tech Loading Spinner Keyframes & Classes
-   ========================================================================== */
+/* NDC2014 Geometric Tech Loading Spinner */
 @keyframes ndc-outer-spin {
-  0% {
-    stroke-dasharray: 4 251.3;
-    stroke-dashoffset: 0;
-    transform: rotate(0deg);
-  }
-  50% {
-    stroke-dasharray: 175 251.3;
-    stroke-dashoffset: -40;
-    transform: rotate(360deg);
-  }
-  100% {
-    stroke-dasharray: 4 251.3;
-    stroke-dashoffset: -251.3;
-    transform: rotate(720deg);
-  }
+  0% { stroke-dasharray: 4 251.3; stroke-dashoffset: 0; transform: rotate(0deg); }
+  50% { stroke-dasharray: 175 251.3; stroke-dashoffset: -40; transform: rotate(360deg); }
+  100% { stroke-dasharray: 4 251.3; stroke-dashoffset: -251.3; transform: rotate(720deg); }
 }
-
 @keyframes ndc-inner-spin {
-  0% {
-    stroke-dasharray: 12 157.1;
-    stroke-dashoffset: 0;
-    transform: rotate(0deg);
-  }
-  50% {
-    stroke-dasharray: 70 157.1;
-    stroke-dashoffset: -25;
-    transform: rotate(-180deg);
-  }
-  100% {
-    stroke-dasharray: 12 157.1;
-    stroke-dashoffset: -157.1;
-    transform: rotate(-360deg);
-  }
+  0% { stroke-dasharray: 12 157.1; stroke-dashoffset: 0; transform: rotate(0deg); }
+  50% { stroke-dasharray: 70 157.1; stroke-dashoffset: -25; transform: rotate(-180deg); }
+  100% { stroke-dasharray: 12 157.1; stroke-dashoffset: -157.1; transform: rotate(-360deg); }
 }
-
 @keyframes ndc-core-pulse {
-  0%, 100% {
-    transform: scale(0.85);
-    opacity: 0.65;
-  }
-  50% {
-    transform: scale(1.25);
-    opacity: 1;
-  }
+  0%, 100% { transform: scale(0.85); opacity: 0.65; }
+  50% { transform: scale(1.25); opacity: 1; }
 }
 
-.ndc-outer-arc {
-  transform-origin: 50px 50px;
-  animation: ndc-outer-spin 2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+/* Skeleton loading */
+@keyframes shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
 }
 
-.ndc-inner-arc {
-  transform-origin: 50px 50px;
-  animation: ndc-inner-spin 1.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+.skeleton {
+  background: linear-gradient(90deg, #171719 0%, #27272a 50%, #171719 100%);
+  background-size: 200% 100%;
+  animation: shimmer 1.5s infinite;
+  border-radius: 8px;
 }
 
-.ndc-core {
-  transform-origin: 50px 50px;
-  animation: ndc-core-pulse 1.5s ease-in-out infinite;
-}
-
-
-
-@media (min-width: 768px) {
-  .hero-container {
-    display: flex;
-    justify-content: space-between;
-    gap: 40px;
+/* Reduced motion accessibility */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
 
-/* Print optimization for official certificates, call lists, and reports */
+/* Print optimization */
 @media print {
-  html,
-  body {
+  html, body {
     overflow: visible !important;
     height: auto !important;
     min-height: 0 !important;
     background: #ffffff !important;
     color: #000000 !important;
   }
-
-  header,
-  aside,
-  nav,
-  footer,
-  button,
-  .no-print,
-  .print\:hidden {
+  header, aside, nav, footer, button, .no-print, .print\:hidden {
     display: none !important;
   }
-
   main {
     margin: 0 !important;
     padding: 0 !important;
@@ -387,7 +283,6 @@ body {
     display: block !important;
     border: none !important;
   }
-
   #certificate-print-area {
     border: 2px solid #000000 !important;
     background: #ffffff !important;
@@ -395,21 +290,8 @@ body {
     box-shadow: none !important;
     page-break-inside: avoid;
   }
-
   #certificate-print-area * {
     color: #000000 !important;
     text-shadow: none !important;
-  }
-}
-
-/* Reduced motion accessibility */
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
   }
 }

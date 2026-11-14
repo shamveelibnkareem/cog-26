@@ -108,7 +108,7 @@ export function getCandidateMarks(cand: any): number {
 
   if (jMarks.length > 0) {
     const avg = Number((jMarks.reduce((a, b) => a + b, 0) / jMarks.length).toFixed(2));
-    if (avg > 0) return avg;
+    return avg; // A valid score of 0 is still a valid score — do not skip it
   }
 
   if (typeof cand?.final_mark === "number" && !isNaN(cand.final_mark) && cand.final_mark > 0) return cand.final_mark;
@@ -282,6 +282,8 @@ export function calculateTeamTotalsFromCandidates<
     rank?: number | null;
     isGroupEntry?: boolean;
     group_size?: number;
+    secret_code?: string;
+    code_letter?: string;
   },
   E extends {
     id: string;
@@ -332,7 +334,10 @@ export function calculateTeamTotalsFromCandidates<
     }
 
     if (isGroup) {
-      const groupKey = `${eventId}::${rawTeamName.toLowerCase()}`;
+      const rawCode = ((cand as any).secret_code || (cand as any).code_letter || "").toString().replace(/^Code\s*/i, "").trim().toUpperCase();
+      const groupKey = rawCode
+        ? `${eventId}::${rawTeamName.toLowerCase()}::${rawCode}`
+        : `${eventId}::${rawTeamName.toLowerCase()}`;
       if (processedGroupTeamEvents.has(groupKey)) {
         return;
       }
@@ -384,6 +389,8 @@ export function calculateLivePreviewPointsMap<
     section?: string;
     isGroupEntry?: boolean;
     group_size?: number;
+    secret_code?: string;
+    code_letter?: string;
   },
   E extends {
     id: string;
@@ -482,7 +489,10 @@ export function calculateLivePreviewPointsMap<
     }
 
     if (isGroup) {
-      const groupKey = `${r.event_id}::${rawTeamName.toLowerCase()}`;
+      const rawCode = ((r as any).secret_code || (r as any).code_letter || "").toString().replace(/^Code\s*/i, "").trim().toUpperCase();
+      const groupKey = rawCode
+        ? `${r.event_id}::${rawTeamName.toLowerCase()}::${rawCode}`
+        : `${r.event_id}::${rawTeamName.toLowerCase()}`;
       if (processedGroupTeamEvents.has(groupKey)) {
         return;
       }

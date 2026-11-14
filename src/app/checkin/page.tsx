@@ -415,7 +415,7 @@ export default function QrCheckinPage() {
         <IsolatedOfficialHeader
           portalTitle="Venue Invigilator & QR Pass Desk"
           roleBadge="QR Checkin Portal"
-          badgeColor="emerald"
+          badgeColor="invigilator"
           icon={QrCode}
         />
         <div className="flex-1 flex items-center justify-center p-6">
@@ -430,7 +430,7 @@ export default function QrCheckinPage() {
       <IsolatedOfficialHeader
         portalTitle="Venue Invigilator & QR Pass Desk"
         roleBadge="QR Checkin Portal"
-        badgeColor="emerald"
+        badgeColor="invigilator"
         icon={QrCode}
       />
 

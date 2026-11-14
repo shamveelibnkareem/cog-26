@@ -9,6 +9,7 @@ import { Navbar } from "@/components/layout/Navbar";
 import { Shield, Lock, ArrowRight, AlertCircle, CheckCircle2, ArrowLeft } from "lucide-react";
 import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
 import { createClient } from "@/lib/supabase/client";
+import { setAdminSessionAction } from "@/app/actions/authActions";
 
 function AdminLoginForm() {
   const searchParams = useSearchParams();
@@ -48,9 +49,9 @@ function AdminLoginForm() {
       return;
     }
 
-    // Set fallback cookies for UI role state
-    document.cookie = `mock_auth_role=admin; path=/; max-age=86400; SameSite=Lax`;
-    document.cookie = `mock_auth_authenticated=true; path=/; max-age=86400; SameSite=Lax`;
+    // Issue the signed admin role session cookie (server-verified; requires the
+    // Supabase Auth user to have app_metadata.role === "admin").
+    await setAdminSessionAction();
 
     setSuccessMessage("Authentication successful. Redirecting to Admin Portal...");
 

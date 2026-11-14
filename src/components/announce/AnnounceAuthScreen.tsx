@@ -32,9 +32,6 @@ export function AnnounceAuthScreen({ onSuccess }: AnnounceAuthScreenProps) {
         return;
       }
 
-      // Also set client-side cookie fallback for immediate synchronization
-      document.cookie = `cog_announce_session=authenticated; path=/; max-age=604800; SameSite=Lax`;
-
       setSuccessMessage("Credentials verified. Initializing Stage Announcer Console...");
 
       setTimeout(() => {

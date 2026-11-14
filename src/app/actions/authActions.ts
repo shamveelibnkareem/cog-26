@@ -31,27 +31,10 @@ export async function verifyRolePasswordAction(
     const token = await createSignedRoleToken(cleanRole);
     const cookieStore = await cookies();
 
-    // 1. Set the cryptographically signed httpOnly session cookie
+    // Set the cryptographically signed httpOnly session cookie (the only auth evidence used by assertRole)
     cookieStore.set(ROLE_COOKIE_NAME, token, {
       path: "/",
       maxAge: 60 * 60 * 24 * 7, // 7 days
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-    });
-
-    // 2. Set non-sensitive UI indicators (httpOnly for security)
-    cookieStore.set("mock_auth_role", cleanRole, {
-      path: "/",
-      maxAge: 60 * 60 * 24 * 7,
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-    });
-
-    cookieStore.set("mock_auth_authenticated", "true", {
-      path: "/",
-      maxAge: 60 * 60 * 24 * 7,
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
       sameSite: "lax",
@@ -95,14 +78,61 @@ export async function getRoleSessionAction(): Promise<string | null> {
 }
 
 /**
+ * Server Action: Set cryptographically signed admin role session after successful admin login.
+ */
+export async function setAdminSessionAction(): Promise<{ success: boolean }> {
+  try {
+    const cookieStore = await cookies();
+
+    // 1. Require a live Supabase Auth session before issuing any admin role token
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    if (!supabaseUrl || !anonKey) return { success: false };
+
+    const ssrSupabase = createServerClient(supabaseUrl, anonKey, {
+      cookies: {
+        getAll() {
+          return cookieStore.getAll();
+        },
+        setAll() {},
+      },
+    });
+    const { data: { user } } = await ssrSupabase.auth.getUser();
+    if (!user) return { success: false };
+
+    // 2. Require the user to be flagged as an admin in Supabase Auth metadata
+    const userRole =
+      user.app_metadata?.role ??
+      user.user_metadata?.role ??
+      (user as any)?.raw_user_meta_data?.role;
+    if (userRole !== "admin") return { success: false };
+
+    // 3. Issue only the cryptographically signed, httpOnly role cookie
+    const token = await createSignedRoleToken("admin");
+    cookieStore.set(ROLE_COOKIE_NAME, token, {
+      path: "/",
+      maxAge: 60 * 60 * 24 * 7, // 7 days
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+    });
+
+    return { success: true };
+  } catch (err) {
+    console.error("[setAdminSessionAction] Error:", err);
+    return { success: false };
+  }
+}
+
+/**
  * Server Action Guard: Asserts that the current request has one of the allowed roles.
- * Checks both the HMAC-signed role session cookie and the Supabase Auth session.
+ * Trusts only the HMAC-signed role session cookie (and, for admin, a verified Supabase admin session).
  * Throws an Error if unauthorized.
  */
 export async function assertRole(allowedRoles: string[]): Promise<string> {
   const cookieStore = await cookies();
 
-  // 1. Check cryptographically signed role cookie
+  // 1. Only the HMAC-signed role cookie counts as auth evidence
   const token = cookieStore.get(ROLE_COOKIE_NAME)?.value;
   const verifiedRole = await verifySignedRoleToken(token);
 
@@ -112,7 +142,7 @@ export async function assertRole(allowedRoles: string[]): Promise<string> {
     }
   }
 
-  // 2. If 'admin' is in allowedRoles, also check Supabase Auth session
+  // 2. If 'admin' is required, additionally accept a verified Supabase admin session
   if (allowedRoles.includes("admin")) {
     try {
       const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -130,7 +160,12 @@ export async function assertRole(allowedRoles: string[]): Promise<string> {
           data: { user },
         } = await ssrSupabase.auth.getUser();
 
-        if (user) {
+        if (
+          user &&
+          (user.app_metadata?.role === "admin" ||
+            user.user_metadata?.role === "admin" ||
+            (user as any)?.raw_user_meta_data?.role === "admin")
+        ) {
           return "admin";
         }
       }
@@ -145,3 +180,4 @@ export async function assertRole(allowedRoles: string[]): Promise<string> {
     )}.`
   );
 }
+

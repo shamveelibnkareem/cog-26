@@ -120,6 +120,7 @@ export async function togglePortalLockServerAction(
  */
 export async function fetchPortalLockStatusServerAction(): Promise<boolean> {
   try {
+    await assertRole(["admin"]);
     const serviceRoleKey =
       process.env.SUPABASE_SERVICE_ROLE_KEY ||
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
@@ -704,6 +705,7 @@ export async function fetchLastPublishedTelemetryAction(): Promise<{
   eventCount: number;
 }> {
   try {
+    await assertRole(["admin"]);
     const serviceRoleKey =
       process.env.SUPABASE_SERVICE_ROLE_KEY ||
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
@@ -958,6 +960,7 @@ export async function fetchScheduleLockStatusAction(): Promise<{
   lockedAt: string | null;
 }> {
   try {
+    await assertRole(["admin"]);
     const serviceRoleKey =
       process.env.SUPABASE_SERVICE_ROLE_KEY ||
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
@@ -1096,7 +1099,7 @@ export async function updateCheckinStatusServerAction(
     if (registrationId) {
       const { data: byId } = await adminSupabase
         .from("event_candidates")
-        .select("*")
+        .select("id, event_id, candidate_id, candidate_name, team_name, team_color, checkin_status, checked_in_at, rank, points_awarded, avg_score, chest_number, section, created_at, raw_judge_score, admin_override_score, publication_status, status, grade, grade_points, position_points, total_calculated_points, marks_out_of_100, secret_code")
         .eq("id", registrationId)
         .maybeSingle();
       currentReg = byId;
@@ -1105,7 +1108,7 @@ export async function updateCheckinStatusServerAction(
     if (!currentReg) {
       const { data: byCand } = await adminSupabase
         .from("event_candidates")
-        .select("*")
+        .select("id, event_id, candidate_id, candidate_name, team_name, team_color, checkin_status, checked_in_at, rank, points_awarded, avg_score, chest_number, section, created_at, raw_judge_score, admin_override_score, publication_status, status, grade, grade_points, position_points, total_calculated_points, marks_out_of_100, secret_code")
         .eq("event_id", eventId)
         .eq("candidate_id", candidateId)
         .maybeSingle();
@@ -1597,6 +1600,9 @@ export async function fetchEventAssignedSecretCodesAction(
     if (!eventId) {
       return { success: false, assignedCodes: [], error: "Missing eventId" };
     }
+
+    // Authorization guard: only invigilators or admins may view assigned attendance codes
+    await assertRole(["invigilator", "admin"]);
 
     const serviceRoleKey =
       process.env.SUPABASE_SERVICE_ROLE_KEY ||

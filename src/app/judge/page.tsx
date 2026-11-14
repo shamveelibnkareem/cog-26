@@ -257,7 +257,7 @@ export default function JudgePortalPage() {
         <IsolatedOfficialHeader
           portalTitle="Judges Scoring Console"
           roleBadge="Judge Portal"
-          badgeColor="indigo"
+          badgeColor="judge"
           icon={ClipboardCheck}
         />
         <div className="flex-1 flex items-center justify-center p-6">
@@ -272,7 +272,7 @@ export default function JudgePortalPage() {
       <IsolatedOfficialHeader
         portalTitle="Judges Scoring Console"
         roleBadge="Judge Portal"
-        badgeColor="indigo"
+        badgeColor="judge"
         icon={ClipboardCheck}
       />
 

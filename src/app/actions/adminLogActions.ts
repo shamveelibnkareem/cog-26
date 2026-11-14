@@ -34,6 +34,7 @@ export async function logAdminAction(
   admin_user_id: string = "admin"
 ): Promise<{ success: boolean; log?: AdminLogItem; error?: string }> {
   try {
+    await assertRole(["admin"]);
     const supabase = getAdminClient();
     const newLogItem: AdminLogItem = {
       id: crypto.randomUUID(),
@@ -132,6 +133,7 @@ export async function logAdminAction(
  */
 export async function fetchAdminLogsAction(limit: number = 50): Promise<AdminLogItem[]> {
   try {
+    await assertRole(["admin"]);
     const supabase = getAdminClient();
 
     // 1. Try public.admin_logs table

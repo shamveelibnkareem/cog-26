@@ -28,7 +28,7 @@ export async function fetchMediaAssetsServerAction(): Promise<{
   try {
     const { data, error } = await supabase
       .from("media_assets")
-      .select("*")
+      .select("id, file_url, caption, uploaded_by, created_at")
       .order("created_at", { ascending: false });
 
     if (!error && Array.isArray(data)) {
@@ -129,7 +129,7 @@ export async function insertMediaAssetServerAction(asset: {
     const { data, error } = await supabase
       .from("media_assets")
       .insert(newRecord)
-      .select()
+      .select("id, file_url, caption, uploaded_by, created_at")
       .single();
 
     if (!error && data) {

@@ -31,6 +31,12 @@ import {
   calculateLivePreviewPointsMap,
 } from "@/lib/pointCalculator";
 
+export const CANDIDATES_PUBLIC_SELECT =
+  "id, name, team_id, team_name, team_color, class_grade, total_points, created_at, chest_number, chest_no, zone, place";
+
+export const EVENT_CANDIDATES_PUBLIC_SELECT =
+  "id, event_id, candidate_id, candidate_name, team_name, team_color, checkin_status, checked_in_at, rank, points_awarded, avg_score, chest_number, section, created_at, publication_status, status, grade, grade_points, position_points, total_calculated_points, marks_out_of_100";
+
 let anonNativeClient: any = null;
 
 export function createPublicAnonClient(): any {
@@ -645,7 +651,7 @@ export async function fetchRegistrations(): Promise<EventCandidate[]> {
         const [cRes, sRes] = await Promise.all([
           supabase
             .from("event_candidates")
-            .select("*")
+            .select(EVENT_CANDIDATES_PUBLIC_SELECT)
             .order("created_at", { ascending: false }),
           supabase
             .from("system_settings")
@@ -927,7 +933,7 @@ export async function fetchCandidateEnrolledEvents(
   if (isSupabaseConfigured()) {
     try {
       const supabase = createClient();
-      let query = supabase.from("event_candidates").select("*");
+      let query = supabase.from("event_candidates").select(EVENT_CANDIDATES_PUBLIC_SELECT);
 
       if (cleanId && cleanChest) {
         query = query.or(`candidate_id.eq.${cleanId},chest_number.eq.${cleanChest},id.eq.${cleanId},candidate_id.eq.${cleanChest}`);
@@ -1004,7 +1010,9 @@ export async function fetchTeams(): Promise<Team[]> {
 
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
-        const res = await supabaseClient.from("teams").select("*");
+        const res = await supabaseClient
+          .from("teams")
+          .select("id, name, code, team_index, color_hex, logo_symbol, logo_url, zone, participating_zones, zone_points, total_points, created_at, published_score");
         if (!res.error && res.data && res.data.length > 0) {
           data = res.data;
           error = null;
@@ -1119,7 +1127,7 @@ export async function fetchEvents(): Promise<CompetitionEvent[]> {
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
         const [eRes, cRes, sRes] = await Promise.all([
-          supabase.from("events").select("*"),
+          supabase.from("events").select("id, name, category, bucket, venue, scheduled_time, max_judges, status, enrolled_count, created_at, publication_status, is_group_event, group_size, event_type, participant_count, max_per_team, publish_sequence"),
           supabase.from("event_candidates").select("event_id"),
           supabase
             .from("system_settings")
@@ -1279,7 +1287,7 @@ export async function fetchCandidates(): Promise<Candidate[]> {
   if (isSupabaseConfigured()) {
     try {
       const supabase = createClient();
-      const { data, error } = await supabase.from("candidates").select("*");
+      const { data, error } = await supabase.from("candidates").select(CANDIDATES_PUBLIC_SELECT);
       if (!error && data && data.length > 0) {
         const mappedCandidates = data.map((c: any) => ({
           id: String(c.id),
@@ -1406,7 +1414,7 @@ export async function insertCandidate(cand: {
       const { data, error } = await supabase
         .from("candidates")
         .insert([payload])
-        .select("*");
+        .select(CANDIDATES_PUBLIC_SELECT);
 
       if (error) {
         console.error(
@@ -1491,116 +1499,14 @@ export async function deleteCandidate(candidateId: string, chestNumber?: string)
  * Update candidate profile and sync across candidates and event_candidates tables.
  */
 export async function updateCandidate(
-  candidateId: string,
-  chestNumber: string,
-  updates: {
-    name?: string;
-    place?: string;
-    chest_number?: string;
-    team_name?: string;
-    team_color?: string;
-    section?: "Hizone" | "Pzone" | "Dzone" | string;
-    bio?: string;
-    instagram_url?: string;
-    linkedin_url?: string;
-    portfolio_url?: string;
-    github_url?: string;
-    twitter_url?: string;
-  }
+  _candidateId?: string,
+  _chestNumber?: string,
+  _updates?: any
 ): Promise<boolean> {
-  const syncCache = () => {
-    if (cachedCandidates.length > 0) {
-      cachedCandidates = cachedCandidates.map((cand) => {
-        const isMatch =
-          (candidateId && cand.id === candidateId) ||
-          (chestNumber && cand.chest_number && cand.chest_number.trim().toLowerCase() === chestNumber.trim().toLowerCase());
-        if (isMatch) {
-          return {
-            ...cand,
-            ...(updates.name ? { name: updates.name } : {}),
-            ...(updates.place !== undefined ? { place: updates.place } : {}),
-            ...(updates.chest_number ? { chest_number: updates.chest_number } : {}),
-            ...(updates.team_name ? { team_name: updates.team_name } : {}),
-            ...(updates.team_color ? { team_color: updates.team_color } : {}),
-            ...(updates.section ? { section: updates.section as any } : {}),
-            ...(updates.bio !== undefined ? { bio: updates.bio } : {}),
-            ...(updates.instagram_url !== undefined ? { instagram_url: updates.instagram_url } : {}),
-            ...(updates.linkedin_url !== undefined ? { linkedin_url: updates.linkedin_url } : {}),
-            ...(updates.portfolio_url !== undefined ? { portfolio_url: updates.portfolio_url } : {}),
-            ...(updates.github_url !== undefined ? { github_url: updates.github_url } : {}),
-            ...(updates.twitter_url !== undefined ? { twitter_url: updates.twitter_url } : {}),
-          };
-        }
-        return cand;
-      });
-    }
-  };
-
-  if (!isSupabaseConfigured()) {
-    syncCache();
-    return true;
-  }
-
-  try {
-    const supabase = createClient();
-    const candPayload: any = {};
-    if (updates.name) candPayload.name = updates.name;
-    if (updates.place !== undefined) candPayload.place = updates.place;
-    if (updates.chest_number) {
-      candPayload.chest_no = updates.chest_number;
-      candPayload.chest_number = updates.chest_number;
-    }
-    if (updates.team_name) candPayload.team_name = updates.team_name;
-    if (updates.team_color) candPayload.team_color = updates.team_color;
-    if (updates.section) candPayload.zone = updates.section;
-    if (updates.bio !== undefined) candPayload.bio = updates.bio;
-    if (updates.instagram_url !== undefined) candPayload.instagram_url = updates.instagram_url;
-    if (updates.linkedin_url !== undefined) candPayload.linkedin_url = updates.linkedin_url;
-    if (updates.portfolio_url !== undefined) candPayload.portfolio_url = updates.portfolio_url;
-    if (updates.github_url !== undefined) candPayload.github_url = updates.github_url;
-    if (updates.twitter_url !== undefined) candPayload.twitter_url = updates.twitter_url;
-
-    let candQuery = supabase.from("candidates").update(candPayload);
-    if (candidateId && chestNumber) {
-      candQuery = candQuery.or(`id.eq.${candidateId},chest_no.eq.${chestNumber},chest_number.eq.${chestNumber}`);
-    } else if (chestNumber) {
-      candQuery = candQuery.or(`chest_no.eq.${chestNumber},chest_number.eq.${chestNumber}`);
-    } else {
-      candQuery = candQuery.eq("id", candidateId);
-    }
-    const { error: err1 } = await candQuery;
-    if (err1) {
-      console.error("[Supabase Update Error (candidates)]:", err1.message);
-    }
-
-    const regPayload: any = {};
-    if (updates.name) regPayload.candidate_name = updates.name;
-    if (updates.place !== undefined) regPayload.place = updates.place;
-    if (updates.chest_number) regPayload.chest_number = updates.chest_number;
-    if (updates.team_name) regPayload.team_name = updates.team_name;
-    if (updates.team_color) regPayload.team_color = updates.team_color;
-    if (updates.section) regPayload.section = updates.section;
-
-    let regQuery = supabase.from("event_candidates").update(regPayload);
-    if (candidateId && chestNumber) {
-      regQuery = regQuery.or(`candidate_id.eq.${candidateId},chest_number.eq.${chestNumber}`);
-    } else if (chestNumber) {
-      regQuery = regQuery.eq("chest_number", chestNumber);
-    } else {
-      regQuery = regQuery.eq("candidate_id", candidateId);
-    }
-    const { error: err2 } = await regQuery;
-    if (err2) {
-      console.error("[Supabase Update Error (event_candidates)]:", err2.message);
-    }
-
-    syncCache();
-    return true;
-  } catch (err: any) {
-    console.error("Error updating candidate:", err?.message || err);
-    syncCache();
-    return false;
-  }
+  console.warn(
+    "[updateCandidate] Client-side candidate profile writes are retired. All candidate registration data is managed by Festize."
+  );
+  return false;
 }
 
 /**
@@ -1869,7 +1775,7 @@ export async function insertRegistration(reg: EventCandidate): Promise<{ success
     let { data, error } = await supabase
       .from("event_candidates")
       .insert([payload])
-      .select("*")
+      .select(EVENT_CANDIDATES_PUBLIC_SELECT)
       .single();
 
     if (error && (error.message?.includes("secret_code") || error.details?.includes("secret_code") || error.code === "PGRST204")) {
@@ -1878,7 +1784,7 @@ export async function insertRegistration(reg: EventCandidate): Promise<{ success
       const retryRes = await supabase
         .from("event_candidates")
         .insert([payload])
-        .select("*")
+        .select(EVENT_CANDIDATES_PUBLIC_SELECT)
         .single();
       data = retryRes.data;
       error = retryRes.error;
@@ -2064,7 +1970,7 @@ export async function updateCheckinStatus(
     // Query candidate details to check existing team_name and secret_code
     let query = supabase
       .from("event_candidates")
-      .select("*")
+      .select(EVENT_CANDIDATES_PUBLIC_SELECT)
       .eq("event_id", eventId);
 
     if (registrationId) {
@@ -2497,7 +2403,7 @@ export async function fetchEventAttendanceLock(
     try {
       const { data, error } = await supabase
         .from("events")
-        .select("id, status, attendance_finalized, attendance_finalized_at")
+        .select("id, status")
         .eq("id", eventId)
         .maybeSingle();
 
@@ -2621,7 +2527,7 @@ export async function fetchEventAttendanceLock(
 export interface CheckinVerificationResult {
   success: boolean;
   message: string;
-  code: 'SUCCESS' | 'NOT_FOUND' | 'NOT_REGISTERED' | 'ALREADY_CHECKED_IN' | 'SERVER_ERROR';
+  code: 'SUCCESS' | 'NOT_FOUND' | 'NOT_REGISTERED' | 'ALREADY_CHECKED_IN' | 'SERVER_ERROR' | 'ATTENDANCE_FINALIZED';
   candidate?: {
     id: string;
     name: string;
@@ -2638,7 +2544,7 @@ export interface CheckinVerificationResult {
  */
 export async function verifyAndCheckinCandidate(
   qrHash: string,
-  eventId?: string
+  eventId: string
 ): Promise<CheckinVerificationResult> {
   const cleanHash = (qrHash || "").trim();
   if (!cleanHash) {
@@ -2649,6 +2555,26 @@ export async function verifyAndCheckinCandidate(
     };
   }
 
+  // M3: QR injection guard — only allow alphanumeric, dash, underscore, colon characters
+  if (!/^[A-Za-z0-9\-_:]{1,128}$/.test(cleanHash)) {
+    return {
+      success: false,
+      code: "NOT_FOUND",
+      message: "Invalid QR format.",
+    };
+  }
+
+  // M2: eventId is required — never check into an unspecified event
+  if (!eventId || !eventId.trim()) {
+    return {
+      success: false,
+      code: "SERVER_ERROR",
+      message: "event_id is required for check-in.",
+    };
+  }
+
+  const trimmedEventId = eventId.trim();
+
   if (isSupabaseConfigured()) {
     try {
       const supabase = createClient();
@@ -2656,7 +2582,7 @@ export async function verifyAndCheckinCandidate(
       let candidateData: any = null;
       const { data: candRes } = await supabase
         .from("candidates")
-        .select("*")
+        .select(CANDIDATES_PUBLIC_SELECT)
         .or(`qr_hash.eq.${cleanHash},chest_number.eq.${cleanHash},id.eq.${cleanHash}`)
         .maybeSingle();
 
@@ -2665,7 +2591,7 @@ export async function verifyAndCheckinCandidate(
       } else {
         const { data: regRes } = await supabase
           .from("event_candidates")
-          .select("*")
+          .select(EVENT_CANDIDATES_PUBLIC_SELECT)
           .or(`chest_number.eq.${cleanHash},candidate_id.eq.${cleanHash},id.eq.${cleanHash}`)
           .limit(1);
 
@@ -2699,14 +2625,12 @@ export async function verifyAndCheckinCandidate(
         qr_hash: candidateData.qr_hash || cleanHash,
       };
 
-      let regQuery = supabase.from("event_candidates").select("*");
-      if (eventId) {
-        regQuery = regQuery.eq("event_id", eventId);
-      }
-      
-      const { data: regsData } = await regQuery.or(
-        `candidate_id.eq.${candidateObj.id},chest_number.eq.${candidateObj.chest_number}`
-      );
+      // M2: strictly scope to the specific event — never match across events
+      const { data: regsData } = await supabase
+        .from("event_candidates")
+        .select(EVENT_CANDIDATES_PUBLIC_SELECT)
+        .eq("event_id", trimmedEventId)
+        .or(`candidate_id.eq.${candidateObj.id},chest_number.eq.${candidateObj.chest_number}`);
 
       if (!regsData || regsData.length === 0) {
         return {
@@ -2739,6 +2663,26 @@ export async function verifyAndCheckinCandidate(
             section: matchingReg.section,
           },
         };
+      }
+
+      // M1: Reject check-in if attendance has been finalized for this event
+      const { data: attendanceSettings } = await supabase
+        .from("system_settings")
+        .select("setting_value")
+        .eq("setting_key", `attendance_finalized_${trimmedEventId}`)
+        .maybeSingle();
+      if (attendanceSettings?.setting_value) {
+        try {
+          const parsed = JSON.parse(attendanceSettings.setting_value);
+          if (parsed && parsed.finalized === true) {
+            return {
+              success: false,
+              code: "ATTENDANCE_FINALIZED",
+              message: "Attendance is finalized for this event. Check-in is closed.",
+              candidate: candidateObj,
+            };
+          }
+        } catch {}
       }
 
       const checkinTime = new Date().toISOString();
@@ -2849,10 +2793,11 @@ export async function verifyAndCheckinCandidate(
   }
 
   const registrations = await fetchRegistrations();
+  // M2 (offline fallback): strictly scope to the specific event
   const matchingReg = registrations.find(
     (r) =>
       (r.candidate_id === matchedCand.id || r.chest_number === matchedCand.chest_number) &&
-      (!eventId || r.event_id === eventId)
+      r.event_id === trimmedEventId
   );
 
   if (!matchingReg) {
@@ -2975,7 +2920,14 @@ export async function updateTeamPoints(
       // Fallback to direct client
     }
 
-    const supabase = createClient();
+    let supabase = createClient();
+    if (typeof window === "undefined" && process.env.SUPABASE_SERVICE_ROLE_KEY && process.env.NEXT_PUBLIC_SUPABASE_URL) {
+      supabase = createClientNative(
+        process.env.NEXT_PUBLIC_SUPABASE_URL,
+        process.env.SUPABASE_SERVICE_ROLE_KEY,
+        { auth: { persistSession: false, autoRefreshToken: false } }
+      );
+    }
     const updatePayload: any = {
       total_points: typeof total_points === "number" ? total_points : (Number(total_points) || 0),
       published_score: typeof published_score === "number" ? published_score : (Number(total_points) || 0),
@@ -3278,7 +3230,7 @@ export async function insertEvent(event: CompetitionEvent): Promise<CompetitionE
     const { data, error } = await supabase
       .from("events")
       .insert([payload])
-      .select("*")
+      .select("id, name, category, bucket, venue, scheduled_time, max_judges, status, enrolled_count, created_at, publication_status, is_group_event, group_size, event_type, participant_count, max_per_team, publish_sequence")
       .single();
 
     if (error) {
@@ -3481,7 +3433,11 @@ export function subscribeToEventJudgeUpdates(eventId: string, onChange: (event: 
           if (payload.new?.setting_value) {
             try {
               const js = JSON.parse(payload.new.setting_value);
-              const { data: ev } = await supabase.from("events").select("*").eq("id", eventId).maybeSingle();
+              const { data: ev } = await supabase
+                .from("events")
+                .select("id, name, category, bucket, venue, scheduled_time, max_judges, status, enrolled_count, created_at, publication_status, is_group_event, group_size, event_type, participant_count, max_per_team, publish_sequence")
+                .eq("id", eventId)
+                .maybeSingle();
               onChange({ ...(ev || {}), judge_status: js });
             } catch {}
           }
@@ -3494,7 +3450,11 @@ export function subscribeToEventJudgeUpdates(eventId: string, onChange: (event: 
           if (payload.new?.setting_value) {
             try {
               const lk = JSON.parse(payload.new.setting_value);
-              const { data: ev } = await supabase.from("events").select("*").eq("id", eventId).maybeSingle();
+              const { data: ev } = await supabase
+                .from("events")
+                .select("id, name, category, bucket, venue, scheduled_time, max_judges, status, enrolled_count, created_at, publication_status, is_group_event, group_size, event_type, participant_count, max_per_team, publish_sequence")
+                .eq("id", eventId)
+                .maybeSingle();
               onChange({ ...(ev || {}), locked_judges: lk });
             } catch {}
           }
@@ -3963,7 +3923,7 @@ export async function publishEventResults(
     const topWinners = candidateCalculatedResults.filter((c) => c.rank && c.rank <= 3);
     const { data: eventRegs } = await supabase
       .from("event_candidates")
-      .select("*")
+      .select(EVENT_CANDIDATES_PUBLIC_SELECT)
       .eq("event_id", eventId);
 
     if (eventRegs && topWinners.length > 0) {
@@ -4162,7 +4122,7 @@ export async function publishBasketResults(eventIds: string[]): Promise<boolean>
       // 3. Upsert top 3 winners into prize_claims
       const { data: topWinners } = await supabase
         .from("event_candidates")
-        .select("*")
+        .select(EVENT_CANDIDATES_PUBLIC_SELECT)
         .eq("event_id", eventId)
         .in("rank", [1, 2, 3]);
 
@@ -4270,13 +4230,20 @@ export async function recalculateAndSyncTeamPoints(): Promise<{
   }
 
   try {
-    const supabase = createClient();
+    let supabase = createClient();
+    if (typeof window === "undefined" && process.env.SUPABASE_SERVICE_ROLE_KEY && process.env.NEXT_PUBLIC_SUPABASE_URL) {
+      supabase = createClientNative(
+        process.env.NEXT_PUBLIC_SUPABASE_URL,
+        process.env.SUPABASE_SERVICE_ROLE_KEY,
+        { auth: { persistSession: false, autoRefreshToken: false } }
+      );
+    }
 
     const [{ data: events, error: evtErr }, { data: registrations, error: regErr }, { data: teams, error: teamErr }] =
       await Promise.all([
-        supabase.from("events").select("*"),
-        supabase.from("event_candidates").select("*"),
-        supabase.from("teams").select("*"),
+        supabase.from("events").select("id, name, category, bucket, venue, scheduled_time, max_judges, status, enrolled_count, created_at, publication_status, is_group_event, group_size, event_type, participant_count, max_per_team, publish_sequence"),
+        supabase.from("event_candidates").select(EVENT_CANDIDATES_PUBLIC_SELECT),
+        supabase.from("teams").select("id, name, code, team_index, color_hex, logo_symbol, logo_url, zone, participating_zones, zone_points, total_points, created_at, published_score"),
       ]);
 
     if (evtErr) throw evtErr;
@@ -4300,8 +4267,8 @@ export async function recalculateAndSyncTeamPoints(): Promise<{
 
     // 2. Fetch fresh events and candidates after promotion
     const [{ data: freshEvts }, { data: freshCands }] = await Promise.all([
-      supabase.from("events").select("*"),
-      supabase.from("event_candidates").select("*"),
+      supabase.from("events").select("id, name, category, bucket, venue, scheduled_time, max_judges, status, enrolled_count, created_at, publication_status, is_group_event, group_size, event_type, participant_count, max_per_team, publish_sequence"),
+      supabase.from("event_candidates").select(EVENT_CANDIDATES_PUBLIC_SELECT),
     ]);
 
     const activeEvents = freshEvts || events || [];
@@ -4490,7 +4457,7 @@ export async function unlockEventForJudging(eventId: string): Promise<boolean> {
 
     // 2. Fetch current judge configuration from events and system_settings
     const [evtRes, settingRes] = await Promise.all([
-      supabase.from("events").select("id, status, max_judges, judge_status, locked_judges").eq("id", eventId).maybeSingle(),
+      supabase.from("events").select("id, status, max_judges").eq("id", eventId).maybeSingle(),
       supabase.from("system_settings").select("setting_value").eq("setting_key", `judge_status_${eventId}`).maybeSingle(),
     ]);
 
@@ -5299,7 +5266,7 @@ export async function fetchLatestMediaAssets(limit: number = 8): Promise<MediaAs
     const supabase = createClient();
     const { data, error } = await supabase
       .from("media_assets")
-      .select("*")
+      .select("id, file_url, caption, uploaded_by, created_at")
       .order("created_at", { ascending: false })
       .limit(limit);
 

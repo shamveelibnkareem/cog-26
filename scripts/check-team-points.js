@@ -1,3 +1,4 @@
+process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
 const fs = require("fs");
 const { createClient } = require("d:/Documents/cognizium 26/node_modules/@supabase/supabase-js");
 
@@ -14,7 +15,8 @@ const supabase = createClient(
 );
 
 async function run() {
-    const { data: teams, error } = await supabase.from("teams").select("name, total_points");
+    const { data: teams, error } = await supabase.from("teams").select("name, total_points").order("total_points", { ascending: false });
+    if (error) console.error("Error querying teams:", error);
     console.log(teams);
 }
 run();

@@ -343,12 +343,8 @@ export function EventScoringClient({
     return isSubmitted;
   }, [
     isSubmitted,
-    event?.status,
-    event?.publication_status,
-    event?.judge_status,
-    initialEvent?.status,
-    initialEvent?.publication_status,
-    initialEvent?.judge_status,
+    event,
+    initialEvent,
     activeJudgePanel,
     hasCandidateMarksForActivePanel,
   ]);
@@ -520,7 +516,7 @@ export function EventScoringClient({
         setShowProfileGatewayModal(true);
       }
     }
-  }, [eventId, initialJudgePanel, isSubmitted, isCurrentJudgeSubmitted]);
+  }, [eventId, initialJudgePanel, isSubmitted, isCurrentJudgeSubmitted, event, initialEvent, initialEventCandidates]);
 
   // Real-time synchronization of event configuration and judge presence
   useEffect(() => {
@@ -566,7 +562,7 @@ export function EventScoringClient({
     return () => {
       unsubscribe();
     };
-  }, [eventId, activeJudgePanel]);
+  }, [eventId, activeJudgePanel, event, initialEvent, initialEventCandidates]);
 
   // Real-time synchronization of candidates (checkin status, attendance) and attendance finalization
   useEffect(() => {
@@ -903,11 +899,6 @@ export function EventScoringClient({
     }
   }, [activeJudgePanel, eventId, initialEventCandidates]);
 
-  // Synchronize candidate list state from background updates
-  useEffect(() => {
-    setEventCandidates(initialEventCandidates);
-  }, [initialEventCandidates]);
-
   // Helper: Update score input for candidate on this tablet (strictly for activeJudgePanel)
   const handleScoreChange = useCallback(
     (cand: EventCandidate, valueStr: string) => {
@@ -1040,7 +1031,7 @@ export function EventScoringClient({
         <IsolatedOfficialHeader
           portalTitle="Judging Console"
           roleBadge="Judge Portal"
-          badgeColor="indigo"
+          badgeColor="judge"
           icon={ClipboardCheck}
         />
         <div className="flex-1 flex items-center justify-center p-6">
@@ -1062,7 +1053,7 @@ export function EventScoringClient({
       <IsolatedOfficialHeader
         portalTitle={`Judging: ${event.name}`}
         roleBadge={`Judge ${activeJudgePanel} Tablet`}
-        badgeColor="indigo"
+        badgeColor="judge"
         icon={ClipboardCheck}
       />
 
