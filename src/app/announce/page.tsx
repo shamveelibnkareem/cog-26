@@ -1,8 +1,8 @@
 export const dynamic = "force-dynamic";
 
-import { cookies } from "next/headers";
 import { fetchEvents, fetchRegistrations } from "@/lib/supabaseData";
 import { AnnounceAuthScreen } from "@/components/announce/AnnounceAuthScreen";
+import { checkAnnounceSessionAction } from "@/app/actions/announceActions";
 import { AnnounceClient } from "./AnnounceClient";
 import { Metadata } from "next";
 
@@ -12,8 +12,7 @@ export const metadata: Metadata = {
 };
 
 export default async function AnnouncePage() {
-  const cookieStore = await cookies();
-  const isAuth = cookieStore.get("cog_announce_session")?.value === "authenticated";
+  const isAuth = await checkAnnounceSessionAction();
 
   // If not authenticated via cookie, display strict password protection screen
   if (!isAuth) {
