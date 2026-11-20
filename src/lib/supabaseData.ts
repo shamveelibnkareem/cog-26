@@ -5274,6 +5274,18 @@ export async function fetchLatestMediaAssets(limit: number = 8): Promise<MediaAs
       return data as MediaAsset[];
     }
 
+    // P0 Fix: If column hd_drive_url does not exist in schema (PostgreSQL error 42703), fetch legacy columns
+    if (error && (error.code === "42703" || error.message?.includes("hd_drive_url"))) {
+      const { data: legacyData, error: legacyErr } = await supabase
+        .from("media_assets")
+        .select("id, file_url, caption, uploaded_by, created_at")
+        .order("created_at", { ascending: false })
+        .limit(limit);
+      if (!legacyErr && Array.isArray(legacyData) && legacyData.length > 0) {
+        return legacyData.map((row: any) => ({ ...row, hd_drive_url: null })) as MediaAsset[];
+      }
+    }
+
     // Fallback via server action
     const { fetchMediaAssetsServerAction } = await import("@/app/actions/mediaActions");
     const res = await fetchMediaAssetsServerAction();

@@ -50,7 +50,7 @@ async function runVerification() {
     success: categoriesResult.success,
     isStale: categoriesResult.isStale,
     itemCount: categoriesResult.data?.items?.length,
-    generatedAt: categoriesResult.data?.generatedAt,
+    generatedAt: (categoriesResult.data as any)?.generatedAt,
     lastSyncTime: categoriesResult.lastSyncTime,
   });
 

@@ -17,9 +17,12 @@ function getAdminClient() {
 }
 
 /**
- * Fetch all media assets from media_assets table, with fallback to system_settings
+ * Fetch media assets from media_assets table, with support for active/archived/published filtering
  */
-export async function fetchMediaAssetsServerAction(): Promise<{
+export async function fetchMediaAssetsServerAction(options?: {
+  view?: "active" | "archived" | "all";
+  publishedOnly?: boolean;
+}): Promise<{
   success: boolean;
   data: MediaAsset[];
   error?: string;
@@ -27,13 +30,58 @@ export async function fetchMediaAssetsServerAction(): Promise<{
   const supabase = getAdminClient();
 
   try {
-    const { data, error } = await supabase
+    let query = supabase
       .from("media_assets")
-      .select("id, file_url, caption, uploaded_by, created_at, hd_drive_url")
+      .select("id, file_url, caption, uploaded_by, created_at, hd_drive_url, is_published, is_archived, display_order");
+
+    if (options?.publishedOnly) {
+      query = query.eq("is_published", true).eq("is_archived", false);
+    } else if (options?.view === "active") {
+      query = query.eq("is_archived", false);
+    } else if (options?.view === "archived") {
+      query = query.eq("is_archived", true);
+    }
+
+    const { data, error } = await query
+      .order("display_order", { ascending: true })
       .order("created_at", { ascending: false });
 
     if (!error && Array.isArray(data)) {
       return { success: true, data: data as MediaAsset[] };
+    }
+
+    // P0/Legacy Schema Fallback: If publication columns or hd_drive_url do not exist yet (PostgreSQL error 42703)
+    if (
+      error &&
+      (error.code === "42703" ||
+        error.message?.includes("hd_drive_url") ||
+        error.message?.includes("is_published") ||
+        error.message?.includes("is_archived") ||
+        error.message?.includes("display_order"))
+    ) {
+      // If caller specifically requested published-only or active-only, historical unmigrated rows must be excluded
+      if (options?.publishedOnly || options?.view === "active") {
+        return { success: true, data: [] };
+      }
+
+      // Query legacy base columns
+      const { data: legacyData, error: legacyErr } = await supabase
+        .from("media_assets")
+        .select("id, file_url, caption, uploaded_by, created_at")
+        .order("created_at", { ascending: false });
+
+      if (!legacyErr && Array.isArray(legacyData)) {
+        // Under legacy schema, existing historical photos are safely normalized as archived historical items
+        const normalized = legacyData.map((row: any) => ({
+          ...row,
+          hd_drive_url: null,
+          is_published: false,
+          is_archived: true,
+          display_order: 0,
+        })) as MediaAsset[];
+
+        return { success: true, data: normalized };
+      }
     }
 
     // If table doesn't exist yet (PGRST205), fallback to system_settings
@@ -48,7 +96,15 @@ export async function fetchMediaAssetsServerAction(): Promise<{
         try {
           const parsed = JSON.parse(settingData.setting_value);
           if (Array.isArray(parsed)) {
-            return { success: true, data: parsed };
+            let filtered = parsed;
+            if (options?.publishedOnly) {
+              filtered = parsed.filter((p: any) => p.is_published && !p.is_archived);
+            } else if (options?.view === "active") {
+              filtered = parsed.filter((p: any) => !p.is_archived);
+            } else if (options?.view === "archived") {
+              filtered = parsed.filter((p: any) => p.is_archived);
+            }
+            return { success: true, data: filtered };
           }
         } catch {}
       }
@@ -154,6 +210,44 @@ export async function insertMediaAssetServerAction(asset: {
       return { success: true, data: data as MediaAsset };
     }
 
+    // P0/P3 Fix: Handle PostgreSQL error 42703 (undefined_column hd_drive_url)
+    if (error && (error.code === "42703" || error.message?.includes("hd_drive_url"))) {
+      if (cleanHdUrl) {
+        // If an HD URL was specified but column does not exist in schema, reject with actionable error
+        return {
+          success: false,
+          error:
+            "Database migration required: The 'hd_drive_url' column has not been added to public.media_assets yet. Please run migration 25 in Supabase SQL editor before saving HD links.",
+        };
+      }
+
+      // If no HD URL was specified, insert with legacy schema columns
+      const legacyRecord = {
+        file_url: asset.file_url,
+        caption: asset.caption?.trim() || null,
+        uploaded_by: asset.uploaded_by?.trim() || "Media Team",
+        created_at: newRecord.created_at,
+      };
+
+      const { data: legacyData, error: legacyErr } = await supabase
+        .from("media_assets")
+        .insert(legacyRecord)
+        .select("id, file_url, caption, uploaded_by, created_at")
+        .single();
+
+      if (!legacyErr && legacyData) {
+        revalidatePath("/media");
+        revalidatePath("/media-console");
+        revalidatePath("/gallery");
+        return {
+          success: true,
+          data: { ...legacyData, hd_drive_url: null } as MediaAsset,
+        };
+      }
+
+      return { success: false, error: legacyErr?.message };
+    }
+
     // Fallback store if table isn't created in schema cache yet
     if (error && error.code === "PGRST205") {
       const id = "media_" + Date.now() + "_" + Math.random().toString(36).substring(2, 9);
@@ -245,6 +339,39 @@ export async function updateMediaAssetServerAction(asset: {
       revalidatePath("/media-console");
       revalidatePath("/gallery");
       return { success: true, data: data as MediaAsset };
+    }
+
+    // P0/P3 Fix: Handle PostgreSQL error 42703 (undefined_column hd_drive_url)
+    if (error && (error.code === "42703" || error.message?.includes("hd_drive_url"))) {
+      if (asset.hd_drive_url !== undefined && cleanHdUrl !== null) {
+        return {
+          success: false,
+          error:
+            "Database migration required: The 'hd_drive_url' column has not been added to public.media_assets yet. Please run migration 25 in Supabase SQL editor before saving HD links.",
+        };
+      }
+
+      // If only caption is being updated (or hd_drive_url is null/cleared)
+      if (asset.caption !== undefined) {
+        const { data: legacyData, error: legacyErr } = await supabase
+          .from("media_assets")
+          .update({ caption: updateFields.caption })
+          .eq("id", asset.id)
+          .select("id, file_url, caption, uploaded_by, created_at")
+          .single();
+
+        if (!legacyErr && legacyData) {
+          revalidatePath("/media");
+          revalidatePath("/media-console");
+          revalidatePath("/gallery");
+          return {
+            success: true,
+            data: { ...legacyData, hd_drive_url: null } as MediaAsset,
+          };
+        }
+
+        return { success: false, error: legacyErr?.message };
+      }
     }
 
     // Fallback store update if table is in fallback mode

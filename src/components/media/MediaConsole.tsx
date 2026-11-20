@@ -44,6 +44,8 @@ interface QueuedFile {
   id: string;
   file: File;
   previewUrl: string;
+  caption: string;
+  hdDriveUrl: string;
 }
 
 export type MediaConsoleTab =
@@ -61,8 +63,6 @@ export function MediaConsole() {
 
   // Upload state
   const [queuedFiles, setQueuedFiles] = useState<QueuedFile[]>([]);
-  const [captionInput, setCaptionInput] = useState<string>("");
-  const [driveUrlInput, setDriveUrlInput] = useState<string>("");
   const [isDragging, setIsDragging] = useState<boolean>(false);
   const [isUploading, setIsUploading] = useState<boolean>(false);
   const [uploadProgressText, setUploadProgressText] = useState<string>("");
@@ -97,6 +97,19 @@ export function MediaConsole() {
       if (!error && Array.isArray(data)) {
         setMediaList(data as MediaAsset[]);
         return;
+      }
+
+      // P0 Fix: If column hd_drive_url doesn't exist yet (PostgreSQL error 42703), fetch legacy columns
+      if (error && (error.code === "42703" || error.message?.includes("hd_drive_url"))) {
+        const { data: legacyData, error: legacyErr } = await supabase
+          .from("media_assets")
+          .select("id, file_url, caption, uploaded_by, created_at")
+          .order("created_at", { ascending: false });
+
+        if (!legacyErr && Array.isArray(legacyData)) {
+          setMediaList(legacyData.map((row: any) => ({ ...row, hd_drive_url: null })));
+          return;
+        }
       }
 
       // Fallback via server action
@@ -145,10 +158,24 @@ export function MediaConsole() {
       id: `${f.name}_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
       file: f,
       previewUrl: URL.createObjectURL(f),
+      caption: "",
+      hdDriveUrl: "",
     }));
 
     setQueuedFiles((prev) => [...prev, ...newQueued]);
     setStatusMessage(null);
+  };
+
+  const updateQueuedItemCaption = (id: string, caption: string) => {
+    setQueuedFiles((prev) =>
+      prev.map((item) => (item.id === id ? { ...item, caption } : item))
+    );
+  };
+
+  const updateQueuedItemHdUrl = (id: string, hdDriveUrl: string) => {
+    setQueuedFiles((prev) =>
+      prev.map((item) => (item.id === id ? { ...item, hdDriveUrl } : item))
+    );
   };
 
   const removeQueuedFile = (id: string) => {
@@ -164,8 +191,6 @@ export function MediaConsole() {
   const clearQueue = () => {
     queuedFiles.forEach((f) => URL.revokeObjectURL(f.previewUrl));
     setQueuedFiles([]);
-    setCaptionInput("");
-    setDriveUrlInput("");
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
     }
@@ -247,11 +272,14 @@ export function MediaConsole() {
   const handleUploadAll = async () => {
     if (queuedFiles.length === 0) return;
 
-    const trimmedDriveUrl = driveUrlInput.trim();
-    if (trimmedDriveUrl && !isValidGoogleDriveUrl(trimmedDriveUrl)) {
+    // Pre-validate all queued files for Google Drive URLs
+    const invalidItem = queuedFiles.find(
+      (qf) => qf.hdDriveUrl.trim() && !isValidGoogleDriveUrl(qf.hdDriveUrl.trim())
+    );
+    if (invalidItem) {
       setStatusMessage({
         type: "error",
-        text: "Invalid Google Drive link. Please enter a valid drive.google.com URL or leave the field blank.",
+        text: `Invalid Google Drive link for "${invalidItem.file.name}". Please enter a valid drive.google.com URL or leave the field blank.`,
       });
       return;
     }
@@ -305,14 +333,17 @@ export function MediaConsole() {
           }
         }
 
-        // 3. Insert row into media_assets table (with server action fallback)
+        const itemCaption = qf.caption.trim() || null;
+        const itemHdUrl = qf.hdDriveUrl.trim() || null;
+
+        // 2. Insert row into media_assets table (with server action fallback)
         let inserted = false;
         try {
           const { error: insertErr } = await supabase.from("media_assets").insert({
             file_url: publicUrl,
-            caption: captionInput.trim() || null,
+            caption: itemCaption,
             uploaded_by: "Media Team",
-            hd_drive_url: trimmedDriveUrl || null,
+            hd_drive_url: itemHdUrl,
           });
           if (!insertErr) {
             inserted = true;
@@ -320,12 +351,17 @@ export function MediaConsole() {
         } catch {}
 
         if (!inserted) {
-          await insertMediaAssetServerAction({
+          const res = await insertMediaAssetServerAction({
             file_url: publicUrl,
-            caption: captionInput.trim() || null,
+            caption: itemCaption,
             uploaded_by: "Media Team",
-            hd_drive_url: trimmedDriveUrl || null,
+            hd_drive_url: itemHdUrl,
           });
+          if (!res.success) {
+            console.error(`Insert failed for ${file.name}:`, res.error);
+            failedCount++;
+            continue;
+          }
         }
 
         uploadedCount++;
@@ -909,96 +945,129 @@ export function MediaConsole() {
             </div>
           </div>
 
-          {/* Queued Photos Previews */}
+          {/* Queued Photos List with Individual 1-to-1 Metadata */}
           {queuedFiles.length > 0 && (
             <div className="space-y-4 pt-2">
-              <div className="flex items-center justify-between text-xs font-mono text-zinc-400">
-                <span>Queued for upload ({queuedFiles.length} files):</span>
-              </div>
-
-              <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-3 max-h-60 overflow-y-auto pr-1">
-                {queuedFiles.map((qf) => (
-                  <div
-                    key={qf.id}
-                    className="relative group rounded-2xl overflow-hidden border border-zinc-800 bg-zinc-900 aspect-square shadow"
-                  >
-                    <img
-                      src={qf.previewUrl}
-                      alt={qf.file.name}
-                      className="w-full h-full object-cover"
-                    />
-                    <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center p-2">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          removeQueuedFile(qf.id);
-                        }}
-                        className="p-1.5 rounded-lg bg-rose-500 text-white hover:bg-rose-600 transition-colors"
-                        title="Remove from queue"
-                      >
-                        <X className="w-4 h-4" />
-                      </button>
-                    </div>
-                    <span className="absolute bottom-1 left-1 right-1 text-[0.5625rem] font-mono text-zinc-300 truncate bg-black/80 px-1 py-0.5 rounded">
-                      {qf.file.name}
-                    </span>
-                  </div>
-                ))}
-              </div>
-
-              {/* Caption & Tags Text Input */}
-              <div className="space-y-2 pt-2">
-                <label className="text-xs font-bold text-zinc-300 flex items-center gap-1.5 font-mono">
-                  <Tag className="w-3.5 h-3.5 text-[#86f5f6]" /> Optional Caption / Tags
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g. Stage 1 - Western Vocal Finals • #Stage1 #Finals"
-                  value={captionInput}
-                  onChange={(e) => setCaptionInput(e.target.value)}
-                  disabled={isUploading}
-                  className="w-full bg-black border border-zinc-800 text-white rounded-xl px-4 py-2.5 text-xs sm:text-sm focus:outline-none focus:border-[#86f5f6]/50 font-mono placeholder:text-zinc-600"
-                />
-              </div>
-
-              {/* Google Drive HD Link (Optional) */}
-              <div className="space-y-2 pt-1">
-                <div className="flex items-center justify-between">
-                  <label className="text-xs font-bold text-zinc-300 flex items-center gap-1.5 font-mono">
-                    <HardDrive className="w-3.5 h-3.5 text-[#86f5f6]" /> Google Drive HD Link (Optional)
-                  </label>
-                  {driveUrlInput.trim() && (
-                    isValidGoogleDriveUrl(driveUrlInput) ? (
-                      <span className="text-[0.625rem] font-mono text-emerald-400 flex items-center gap-1">
-                        <Check className="w-3 h-3" /> Valid Drive link
-                      </span>
-                    ) : (
-                      <span className="text-[0.625rem] font-mono text-rose-400 flex items-center gap-1">
-                        <AlertCircle className="w-3 h-3" /> Must be drive.google.com link
-                      </span>
-                    )
-                  )}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-zinc-800/80 pb-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-mono font-bold text-zinc-300">
+                    Queued for upload ({queuedFiles.length} {queuedFiles.length === 1 ? "photo" : "photos"}):
+                  </span>
+                  <span className="text-[0.6875rem] font-mono text-zinc-500">
+                    Each photo has its own independent caption and dedicated Google Drive HD link.
+                  </span>
                 </div>
-                <input
-                  type="url"
-                  placeholder="e.g. https://drive.google.com/file/d/1a2b3c.../view?usp=sharing"
-                  value={driveUrlInput}
-                  onChange={(e) => setDriveUrlInput(e.target.value)}
+                <button
+                  type="button"
+                  onClick={clearQueue}
                   disabled={isUploading}
-                  className={`w-full bg-black border text-white rounded-xl px-4 py-2.5 text-xs sm:text-sm focus:outline-none font-mono placeholder:text-zinc-600 ${
-                    driveUrlInput.trim() && !isValidGoogleDriveUrl(driveUrlInput)
-                      ? "border-rose-500/60 focus:border-rose-500"
-                      : "border-zinc-800 focus:border-[#86f5f6]/50"
-                  }`}
-                />
-                <p className="text-[0.6875rem] text-zinc-500 font-mono">
-                  Link to the original high-resolution photo on Google Drive. Visitors who click &quot;Download HD&quot; in the gallery will open this original.
-                </p>
+                  className="self-start sm:self-auto text-[0.6875rem] font-mono text-zinc-400 hover:text-rose-400 transition-colors flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                >
+                  <Trash2 className="w-3 h-3" /> Clear Queue
+                </button>
+              </div>
+
+              {/* Individual Item Cards */}
+              <div className="space-y-3 max-h-[35rem] overflow-y-auto pr-1">
+                {queuedFiles.map((qf, index) => {
+                  const trimmedUrl = qf.hdDriveUrl.trim();
+                  const isHdUrlValid = trimmedUrl ? isValidGoogleDriveUrl(trimmedUrl) : null;
+                  const sizeKb = (qf.file.size / 1024).toFixed(0);
+
+                  return (
+                    <div
+                      key={qf.id}
+                      className="bg-black/60 rounded-2xl border border-zinc-800/80 p-3.5 sm:p-4 flex flex-col md:flex-row gap-4 items-start transition-all hover:border-zinc-700/80"
+                    >
+                      {/* Thumbnail & File Details */}
+                      <div className="flex items-center md:flex-col gap-3 w-full md:w-[7.5rem] shrink-0">
+                        <div className="relative w-20 h-20 md:w-[7.5rem] md:h-[7.5rem] rounded-xl overflow-hidden border border-zinc-800 bg-zinc-900 shrink-0">
+                          <img
+                            src={qf.previewUrl}
+                            alt={qf.file.name}
+                            className="w-full h-full object-cover"
+                          />
+                          <span className="absolute top-1 left-1 bg-black/80 text-[0.5625rem] font-mono text-[#86f5f6] px-1.5 py-0.5 rounded">
+                            #{index + 1}
+                          </span>
+                        </div>
+                        <div className="flex-1 md:w-full overflow-hidden">
+                          <p className="text-xs font-mono font-medium text-zinc-200 truncate" title={qf.file.name}>
+                            {qf.file.name}
+                          </p>
+                          <p className="text-[0.6875rem] font-mono text-zinc-500">
+                            {sizeKb} KB
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => removeQueuedFile(qf.id)}
+                            disabled={isUploading}
+                            className="mt-1 md:mt-2 text-[0.6875rem] font-mono text-rose-400 hover:text-rose-300 transition-colors flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                          >
+                            <X className="w-3 h-3" /> Remove
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Inputs: Caption and HD Drive URL */}
+                      <div className="flex-1 w-full space-y-3">
+                        {/* Caption */}
+                        <div className="space-y-1">
+                          <label className="text-[0.75rem] font-bold text-zinc-300 flex items-center gap-1.5 font-mono">
+                            <Tag className="w-3 h-3 text-[#86f5f6]" /> Caption / Tags (Optional)
+                          </label>
+                          <input
+                            type="text"
+                            placeholder="e.g. Stage 1 - Western Vocal Finals • #Stage1 #Finals"
+                            value={qf.caption}
+                            onChange={(e) => updateQueuedItemCaption(qf.id, e.target.value)}
+                            disabled={isUploading}
+                            className="w-full bg-zinc-950 border border-zinc-800 text-white rounded-xl px-3.5 py-2 text-xs focus:outline-none focus:border-[#86f5f6]/50 font-mono placeholder:text-zinc-600"
+                          />
+                        </div>
+
+                        {/* Dedicated HD Link */}
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between">
+                            <label className="text-[0.75rem] font-bold text-zinc-300 flex items-center gap-1.5 font-mono">
+                              <HardDrive className="w-3 h-3 text-[#86f5f6]" /> Dedicated Google Drive HD Link (Optional)
+                            </label>
+                            {trimmedUrl && (
+                              isHdUrlValid ? (
+                                <span className="text-[0.625rem] font-mono text-emerald-400 flex items-center gap-1">
+                                  <Check className="w-3 h-3" /> Valid Drive link
+                                </span>
+                              ) : (
+                                <span className="text-[0.625rem] font-mono text-rose-400 flex items-center gap-1">
+                                  <AlertCircle className="w-3 h-3" /> Must be drive.google.com link
+                                </span>
+                              )
+                            )}
+                          </div>
+                          <input
+                            type="url"
+                            placeholder="https://drive.google.com/file/d/1.../view?usp=sharing"
+                            value={qf.hdDriveUrl}
+                            onChange={(e) => updateQueuedItemHdUrl(qf.id, e.target.value)}
+                            disabled={isUploading}
+                            className={`w-full bg-zinc-950 border text-white rounded-xl px-3.5 py-2 text-xs focus:outline-none font-mono placeholder:text-zinc-600 ${
+                              trimmedUrl && !isHdUrlValid
+                                ? "border-rose-500/60 focus:border-rose-500"
+                                : "border-zinc-800 focus:border-[#86f5f6]/50"
+                            }`}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
 
               {/* Submit Upload Button */}
-              <div className="flex justify-end pt-2">
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2">
+                <p className="text-[0.6875rem] text-zinc-500 font-mono">
+                  Each photo is stored with its own dedicated Google Drive HD link for high-resolution gallery downloads.
+                </p>
                 <button
                   type="button"
                   onClick={handleUploadAll}

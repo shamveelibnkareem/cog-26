@@ -187,6 +187,9 @@ export interface MediaAsset {
   uploaded_by?: string | null;
   created_at: string;
   hd_drive_url?: string | null;
+  is_published?: boolean;
+  is_archived?: boolean;
+  display_order?: number;
 }
 
 export type VideoPlatform = "youtube" | "instagram" | "other";

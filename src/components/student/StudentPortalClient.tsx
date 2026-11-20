@@ -31,6 +31,23 @@ export function StudentPortalClient() {
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [notFound, setNotFound] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [cooldownSeconds, setCooldownSeconds] = useState<number>(0);
+
+  // Active countdown timer for rate limit cooldown
+  useEffect(() => {
+    if (cooldownSeconds <= 0) return;
+    const interval = setInterval(() => {
+      setCooldownSeconds((prev) => {
+        if (prev <= 1) {
+          clearInterval(interval);
+          setErrorMessage((curr) => (curr?.includes("Too many requests") ? null : curr));
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [cooldownSeconds]);
 
   const lookupParticipant = useCallback(async (chestToQuery: string) => {
     const cleanChest = chestToQuery.trim().toUpperCase();
@@ -39,7 +56,6 @@ export function StudentPortalClient() {
     setIsLoading(true);
     setNotFound(false);
     setErrorMessage(null);
-    setParticipant(null);
 
     try {
       const res = await fetch(`/api/festize/participants/${encodeURIComponent(cleanChest)}`);
@@ -47,7 +63,14 @@ export function StudentPortalClient() {
 
       if (res.ok && json.success && json.data) {
         setParticipant(json.data);
+      } else if (res.status === 429 || json.rateLimited) {
+        // FIND-02: Rate limit response handling
+        const retryHeader = res.headers.get("Retry-After");
+        const cooldown = retryHeader ? parseInt(retryHeader, 10) : (json.retryAfter || 60);
+        setCooldownSeconds(cooldown > 0 ? cooldown : 60);
+        setErrorMessage(json.error || "Too many requests. Please try again shortly.");
       } else if (res.status === 404 || json.notFound) {
+        setParticipant(null);
         setNotFound(true);
       } else {
         setErrorMessage(json.error || "Student profile service is temporarily unavailable.");
@@ -162,10 +185,16 @@ export function StudentPortalClient() {
             )}
             <button
               type="submit"
-              disabled={isLoading || !chestInput.trim()}
+              disabled={isLoading || cooldownSeconds > 0 || !chestInput.trim()}
               className="absolute right-2 px-4 py-2 rounded-xl bg-[#86f5f6] text-black font-mono font-bold text-xs hover:bg-[#86f5f6]/90 transition-all disabled:opacity-50"
             >
-              {isLoading ? <RefreshCw className="w-4 h-4 animate-spin" /> : "Lookup"}
+              {isLoading ? (
+                <RefreshCw className="w-4 h-4 animate-spin" />
+              ) : cooldownSeconds > 0 ? (
+                `Wait ${cooldownSeconds}s`
+              ) : (
+                "Lookup"
+              )}
             </button>
           </form>
           <span className="text-[0.6875rem] font-mono text-zinc-500 mt-2 block text-center">
@@ -173,8 +202,30 @@ export function StudentPortalClient() {
           </span>
         </div>
 
+        {/* Rate Limit Cooldown State (FIND-02 Remediation) */}
+        {cooldownSeconds > 0 && (
+          <div className="p-6 sm:p-8 text-center space-y-3 bg-zinc-950 border border-amber-500/30 rounded-2xl max-w-md mx-auto shadow-2xl animate-fadeIn">
+            <div className="w-12 h-12 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center mx-auto text-amber-400 shadow-inner">
+              <Clock className="w-6 h-6 text-amber-400" />
+            </div>
+            <div className="space-y-1">
+              <h3 className="text-base font-black uppercase text-amber-300 font-mono">
+                Rate Limit Cooldown Active
+              </h3>
+              <p className="text-xs text-zinc-400 font-mono leading-relaxed">
+                Too many lookups from your network. Please wait <span className="text-amber-300 font-bold">{cooldownSeconds}s</span> before looking up another student.
+              </p>
+            </div>
+            <div className="pt-2">
+              <span className="inline-block px-3 py-1 rounded-full bg-zinc-900 border border-zinc-800 text-[0.6875rem] font-mono text-zinc-400">
+                Cooldown remaining: {cooldownSeconds}s
+              </span>
+            </div>
+          </div>
+        )}
+
         {/* Not Found State */}
-        {notFound && (
+        {notFound && cooldownSeconds === 0 && (
           <div className="p-8 sm:p-12 text-center space-y-4 bg-zinc-950 border border-zinc-800 rounded-2xl max-w-md mx-auto shadow-2xl">
             <div className="w-12 h-12 rounded-2xl bg-zinc-900 border border-zinc-800 flex items-center justify-center mx-auto text-amber-400 shadow-inner">
               <AlertCircle className="w-6 h-6 text-amber-400" />
@@ -194,7 +245,7 @@ export function StudentPortalClient() {
         )}
 
         {/* Server Error State */}
-        {errorMessage && (
+        {errorMessage && cooldownSeconds === 0 && (
           <div className="p-8 sm:p-12 text-center space-y-4 bg-zinc-950 border border-zinc-800 rounded-2xl max-w-md mx-auto shadow-2xl">
             <div className="w-12 h-12 rounded-2xl bg-zinc-900 border border-zinc-800 flex items-center justify-center mx-auto text-rose-400 shadow-inner">
               <AlertCircle className="w-6 h-6 text-rose-400" />

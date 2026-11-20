@@ -6,3 +6,4 @@
 export * from "./festize/types";
 export * from "./festize/cache";
 export * from "./festize/client";
+export * from "./festize/rateLimiter";
