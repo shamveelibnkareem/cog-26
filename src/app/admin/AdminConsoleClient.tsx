@@ -327,7 +327,7 @@ function RenderJudgeFeedback({ event }: { event: any }) {
       <div className="flex items-center gap-2 text-xs font-mono font-bold text-cyan-400">
         <MessageSquareQuote className="w-4 h-4 text-cyan-400 shrink-0" />
         <span className="uppercase tracking-wider">Judge Feedback</span>
-        <span className="text-[10px] text-zinc-500 font-normal">({remarksList.length} submitted)</span>
+        <span className="text-[0.625rem] text-zinc-500 font-normal">({remarksList.length} submitted)</span>
       </div>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
         {remarksList.map(({ panel, remarks }) => (
@@ -335,7 +335,7 @@ function RenderJudgeFeedback({ event }: { event: any }) {
             key={panel}
             className="rounded-lg bg-zinc-900/60 border border-zinc-800/60 p-3 relative space-y-1"
           >
-            <span className="text-[11px] font-mono font-bold text-zinc-300 block">
+            <span className="text-[0.6875rem] font-mono font-bold text-zinc-300 block">
               Judge {panel}:
             </span>
             <blockquote className="border-l-2 border-cyan-500 pl-3 italic text-xs text-zinc-400 font-sans leading-relaxed">
@@ -444,7 +444,7 @@ function TeamRadarChart({ data }: { data: Record<string, number> }) {
                 y={labelCoord.y}
                 textAnchor="middle"
                 dominantBaseline="middle"
-                className="fill-zinc-400 text-[9px] font-mono font-bold"
+                className="fill-zinc-400 text-[0.5625rem] font-mono font-bold"
               >
                 {teamName.length > 10 ? teamName.substring(0, 8) + "…" : teamName}
               </text>
@@ -453,7 +453,7 @@ function TeamRadarChart({ data }: { data: Record<string, number> }) {
         })}
       </svg>
       {isAllZero && (
-        <span className="text-[10px] text-zinc-500 font-mono mt-1">
+        <span className="text-[0.625rem] text-zinc-500 font-mono mt-1">
           Awaiting Registrations (0 Candidates)
         </span>
       )}
@@ -2659,7 +2659,7 @@ export function AdminConsoleClient({
 
             {/* Sidebar Navigation Items */}
             <div className="space-y-1">
-              <div className="px-3 text-[10px] font-mono uppercase font-bold text-zinc-500 tracking-wider mb-2">
+              <div className="px-3 text-[0.625rem] font-mono uppercase font-bold text-zinc-500 tracking-wider mb-2">
                 Management Modules
               </div>
 
@@ -2694,7 +2694,7 @@ export function AdminConsoleClient({
                     {item.badge && (
                       <span
                         className={cn(
-                          "text-[10px] font-extrabold font-mono px-2 py-0.5 rounded-full border",
+                          "text-[0.625rem] font-extrabold font-mono px-2 py-0.5 rounded-full border",
                           isActive
                             ? "bg-black/20 text-black border-black/30"
                             : item.id === "publish"
@@ -2718,7 +2718,7 @@ export function AdminConsoleClient({
             {/* TL Portal Lock Quick Widget */}
             <div className="p-3.5 rounded-xl bg-black border border-zinc-900 space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-[10px] font-mono font-bold uppercase text-zinc-400 flex items-center gap-1.5">
+                <span className="text-[0.625rem] font-mono font-bold uppercase text-zinc-400 flex items-center gap-1.5">
                   {isTlPortalLocked ? (
                     <Lock className="w-3 h-3 text-rose-400" />
                   ) : (
@@ -2728,7 +2728,7 @@ export function AdminConsoleClient({
                 </span>
                 <span
                   className={cn(
-                    "text-[9px] font-extrabold font-mono uppercase px-1.5 py-0.5 rounded",
+                    "text-[0.5625rem] font-extrabold font-mono uppercase px-1.5 py-0.5 rounded",
                     isTlPortalLocked ? "bg-rose-500/20 text-rose-400" : "bg-emerald-500/20 text-emerald-400"
                   )}
                 >
@@ -2740,7 +2740,7 @@ export function AdminConsoleClient({
                 onClick={handleTogglePortalLock}
                 disabled={isTogglingLock}
                 className={cn(
-                  "w-full py-1.5 rounded-lg font-mono text-[10px] font-bold transition-all flex items-center justify-center gap-1 border",
+                  "w-full py-1.5 rounded-lg font-mono text-[0.625rem] font-bold transition-all flex items-center justify-center gap-1 border",
                   isTlPortalLocked
                     ? "bg-emerald-500/10 text-emerald-300 border-emerald-500/30 hover:bg-emerald-500/20"
                     : "bg-rose-500/10 text-rose-300 border-rose-500/30 hover:bg-rose-500/20"
@@ -2757,7 +2757,7 @@ export function AdminConsoleClient({
             </div>
 
             {/* Version Footer */}
-            <div className="text-[10px] font-mono text-zinc-600 text-center">
+            <div className="text-[0.625rem] font-mono text-zinc-600 text-center">
               Cognizium Engine v2.4 • Admin Console
             </div>
           </div>
@@ -2797,7 +2797,7 @@ export function AdminConsoleClient({
                   className="bg-zinc-950 border border-zinc-800 rounded-2xl p-4 space-y-2 relative overflow-hidden group hover:border-[#86f5f6]/40 transition-all cursor-pointer"
                 >
                   <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-bold font-mono uppercase tracking-wider text-zinc-400">
+                    <span className="text-[0.625rem] font-bold font-mono uppercase tracking-wider text-zinc-400">
                       PARTICIPANTS
                     </span>
                     <div className="w-7 h-7 rounded-lg bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-400 shrink-0">
@@ -2808,7 +2808,7 @@ export function AdminConsoleClient({
                     <div className="text-2xl font-extrabold text-white font-mono">
                       {unifiedCandidates.length}
                     </div>
-                    <div className="text-[10px] text-zinc-400 font-mono">
+                    <div className="text-[0.625rem] text-zinc-400 font-mono">
                       Registered
                     </div>
                   </div>
@@ -2816,7 +2816,7 @@ export function AdminConsoleClient({
 
                 <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-4 space-y-2 relative overflow-hidden group hover:border-purple-500/40 transition-all">
                   <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-bold font-mono uppercase tracking-wider text-zinc-400">
+                    <span className="text-[0.625rem] font-bold font-mono uppercase tracking-wider text-zinc-400">
                       COMPETITIONS
                     </span>
                     <div className="w-7 h-7 rounded-lg bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-400 shrink-0">
@@ -2827,7 +2827,7 @@ export function AdminConsoleClient({
                     <div className="text-2xl font-extrabold text-white font-mono">
                       {events.length}
                     </div>
-                    <div className="text-[10px] text-zinc-400 font-mono truncate">
+                    <div className="text-[0.625rem] text-zinc-400 font-mono truncate">
                       {liveEventsCount} Active / {publishedEventsCount} Final
                     </div>
                   </div>
@@ -2835,7 +2835,7 @@ export function AdminConsoleClient({
 
                 <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-4 space-y-2 relative overflow-hidden group hover:border-emerald-500/40 transition-all">
                   <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-bold font-mono uppercase tracking-wider text-zinc-400">
+                    <span className="text-[0.625rem] font-bold font-mono uppercase tracking-wider text-zinc-400">
                       TEAMS
                     </span>
                     <div className="w-7 h-7 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 shrink-0">
@@ -2846,7 +2846,7 @@ export function AdminConsoleClient({
                     <div className="text-2xl font-extrabold text-white font-mono">
                       {teams.length}
                     </div>
-                    <div className="text-[10px] text-zinc-400 font-mono">
+                    <div className="text-[0.625rem] text-zinc-400 font-mono">
                       Participating
                     </div>
                   </div>
@@ -2854,7 +2854,7 @@ export function AdminConsoleClient({
 
                 <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-4 space-y-2 relative overflow-hidden group hover:border-orange-500/40 transition-all">
                   <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-bold font-mono uppercase tracking-wider text-zinc-400">
+                    <span className="text-[0.625rem] font-bold font-mono uppercase tracking-wider text-zinc-400">
                       ZONES
                     </span>
                     <div className="w-7 h-7 rounded-lg bg-orange-500/10 border border-orange-500/20 flex items-center justify-center text-orange-400 shrink-0">
@@ -2865,7 +2865,7 @@ export function AdminConsoleClient({
                     <div className="text-2xl font-extrabold text-white font-mono">
                       3
                     </div>
-                    <div className="text-[10px] text-zinc-400 font-mono">
+                    <div className="text-[0.625rem] text-zinc-400 font-mono">
                       Hi / D / P zones
                     </div>
                   </div>
@@ -2873,7 +2873,7 @@ export function AdminConsoleClient({
 
                 <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-4 space-y-2 relative overflow-hidden group hover:border-amber-500/40 transition-all">
                   <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-bold font-mono uppercase tracking-wider text-zinc-400">
+                    <span className="text-[0.625rem] font-bold font-mono uppercase tracking-wider text-zinc-400">
                       STAGES
                     </span>
                     <div className="w-7 h-7 rounded-lg bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 shrink-0">
@@ -2884,7 +2884,7 @@ export function AdminConsoleClient({
                     <div className="text-2xl font-extrabold text-white font-mono">
                       {stagesList.length}
                     </div>
-                    <div className="text-[10px] text-zinc-400 font-mono">
+                    <div className="text-[0.625rem] text-zinc-400 font-mono">
                       Active venues
                     </div>
                   </div>
@@ -2922,7 +2922,7 @@ export function AdminConsoleClient({
                             <div key={zoneName} className="space-y-1.5">
                               <div className="flex items-center justify-between text-xs font-bold">
                                 <span className="text-zinc-300">{zoneName}</span>
-                                <span className={cn("px-2 py-0.5 rounded text-[10px]", style.bgTint, style.text)}>
+                                <span className={cn("px-2 py-0.5 rounded text-[0.625rem]", style.bgTint, style.text)}>
                                   {count} Candidates
                                 </span>
                               </div>
@@ -2955,7 +2955,7 @@ export function AdminConsoleClient({
 
                       <span
                         className={cn(
-                          "text-[10px] font-bold font-mono px-2.5 py-0.5 rounded-full border",
+                          "text-[0.625rem] font-bold font-mono px-2.5 py-0.5 rounded-full border",
                           pendingApprovalEvents.length > 0
                             ? "bg-amber-500/10 text-amber-300 border-amber-500/30"
                             : "bg-emerald-500/10 text-emerald-400 border-emerald-500/30"
@@ -2984,7 +2984,7 @@ export function AdminConsoleClient({
                               <div className="min-w-0 font-mono">
                                 <div className="flex items-center gap-2">
                                   <span className="font-bold text-white text-xs truncate">{evt.name}</span>
-                                  <span className="text-[9px] bg-amber-500/20 text-amber-300 border border-amber-500/30 px-1.5 py-0.5 rounded font-bold uppercase shrink-0">
+                                  <span className="text-[0.5625rem] bg-amber-500/20 text-amber-300 border border-amber-500/30 px-1.5 py-0.5 rounded font-bold uppercase shrink-0">
                                     {getZoneFromCandidateOrEvent(evt)}
                                   </span>
                                 </div>
@@ -2996,7 +2996,7 @@ export function AdminConsoleClient({
                                   setManagingEventId(evt.id);
                                   setActiveTab("publish");
                                 }}
-                                className="px-3 py-1 rounded-lg bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black text-[11px] font-extrabold shrink-0 hover:scale-105 transition-all flex items-center gap-1 shadow-md"
+                                className="px-3 py-1 rounded-lg bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black text-[0.6875rem] font-extrabold shrink-0 hover:scale-105 transition-all flex items-center gap-1 shadow-md"
                               >
                                 Review <ChevronRight className="w-3 h-3" />
                               </button>
@@ -3018,7 +3018,7 @@ export function AdminConsoleClient({
                             Team Leaderboard
                           </h3>
                         </div>
-                        <span className="text-[10px] text-zinc-400 font-mono">
+                        <span className="text-[0.625rem] text-zinc-400 font-mono">
                           Points from published results
                         </span>
                       </div>
@@ -3052,7 +3052,7 @@ export function AdminConsoleClient({
                                 <div className="flex items-center gap-2.5 min-w-0">
                                   <div
                                     className={cn(
-                                      "w-6 h-6 rounded-lg flex items-center justify-center text-[10px] font-mono font-black shrink-0 border",
+                                      "w-6 h-6 rounded-lg flex items-center justify-center text-[0.625rem] font-mono font-black shrink-0 border",
                                       rank === 1
                                         ? "bg-[#f5f8a9] text-black border-[#f5f8a9]"
                                         : rank === 2
@@ -3066,7 +3066,7 @@ export function AdminConsoleClient({
                                   </div>
 
                                   <div
-                                    className="w-6 h-6 rounded-md flex items-center justify-center font-bold text-white text-[10px] shrink-0"
+                                    className="w-6 h-6 rounded-md flex items-center justify-center font-bold text-white text-[0.625rem] shrink-0"
                                     style={{ backgroundColor: t.color_hex }}
                                   >
                                     {t.logo_symbol}
@@ -3540,7 +3540,7 @@ export function AdminConsoleClient({
                   >
                     <CheckCircle2 className={cn("w-4 h-4", resultsSubTab === "approvals" ? "text-black" : "text-[#86f5f6]")} />
                     <span>1. Pending Approvals</span>
-                    <span className={cn("px-2 py-0.5 rounded-md text-[10px] font-extrabold font-mono", resultsSubTab === "approvals" ? "bg-black/20 text-black" : "bg-zinc-800 text-zinc-300")}>
+                    <span className={cn("px-2 py-0.5 rounded-md text-[0.625rem] font-extrabold font-mono", resultsSubTab === "approvals" ? "bg-black/20 text-black" : "bg-zinc-800 text-zinc-300")}>
                       {submittedEventsList.length}
                     </span>
                   </button>
@@ -3556,7 +3556,7 @@ export function AdminConsoleClient({
                   >
                     <UploadCloud className={cn("w-4 h-4", resultsSubTab === "publish" ? "text-black" : "text-[#86f5f6]")} />
                     <span>2. Publish Center</span>
-                    <span className={cn("px-2 py-0.5 rounded-md text-[10px] font-extrabold font-mono flex items-center gap-1", resultsSubTab === "publish" ? "bg-black/20 text-black" : "bg-zinc-800 text-zinc-300")}>
+                    <span className={cn("px-2 py-0.5 rounded-md text-[0.625rem] font-extrabold font-mono flex items-center gap-1", resultsSubTab === "publish" ? "bg-black/20 text-black" : "bg-zinc-800 text-zinc-300")}>
                       <span>{approvedEventsList.length}</span>
                       {stagedEventsList.length > 0 && (
                         <span className="text-amber-400 font-black">+{stagedEventsList.length}</span>
@@ -3584,7 +3584,7 @@ export function AdminConsoleClient({
                     <h4 className="text-xs font-bold text-zinc-300 uppercase tracking-wider flex items-center gap-2">
                       Live Judging & Pending Approvals ({submittedEventsList.length})
                     </h4>
-                    <span className="text-[10px] text-zinc-400">
+                    <span className="text-[0.625rem] text-zinc-400">
                       Step 1: Monitor live judge evaluations and verify submitted marks before publishing
                     </span>
                   </div>
@@ -3704,7 +3704,7 @@ export function AdminConsoleClient({
                                             <span className="font-bold text-zinc-200 uppercase tracking-wider block text-xs">
                                               Candidate Marks &amp; Rulebook Point Breakdown ({calculated.length})
                                             </span>
-                                            <span className="text-[11px] text-zinc-400">
+                                            <span className="text-[0.6875rem] text-zinc-400">
                                               Venue: {evt.venue || "Main Stage"} • Type: {evt.event_type || "Individual"}
                                             </span>
                                           </div>
@@ -3798,7 +3798,7 @@ export function AdminConsoleClient({
                                                               {rawScoresList.map((score, sIdx) => (
                                                                 <span
                                                                   key={sIdx}
-                                                                  className="bg-zinc-900 px-1.5 py-0.5 rounded border border-zinc-800 text-[11px] text-zinc-400 whitespace-nowrap"
+                                                                  className="bg-zinc-900 px-1.5 py-0.5 rounded border border-zinc-800 text-[0.6875rem] text-zinc-400 whitespace-nowrap"
                                                                 >
                                                                   {score}
                                                                 </span>
@@ -3812,7 +3812,7 @@ export function AdminConsoleClient({
                                                         <div className="flex flex-col items-end">
                                                           <span className="text-[#f5f8a9] font-bold text-sm">+{cand.positionPoints}</span>
                                                           {cand.totalPoints > 0 && (
-                                                            <span className="text-[10px] text-zinc-400 font-mono" title={`Total: ${cand.totalPoints} Pts`}>
+                                                            <span className="text-[0.625rem] text-zinc-400 font-mono" title={`Total: ${cand.totalPoints} Pts`}>
                                                               {cand.totalPoints} Pts
                                                             </span>
                                                           )}
@@ -3849,7 +3849,7 @@ export function AdminConsoleClient({
                                                          disabled={isUpdating}
                                                          onClick={() => handleQuickUpdateMaxJudges(evt.id, num)}
                                                          className={cn(
-                                                           "px-2 py-0.5 rounded text-[10px] font-bold font-mono transition-all flex items-center justify-center min-w-[20px]",
+                                                           "px-2 py-0.5 rounded text-[0.625rem] font-bold font-mono transition-all flex items-center justify-center min-w-[20px]",
                                                            isUpdating ? "cursor-not-allowed opacity-60" : "cursor-pointer",
                                                            isSelected
                                                              ? "bg-[#86f5f6] text-black shadow font-extrabold"
@@ -3892,7 +3892,7 @@ export function AdminConsoleClient({
                                                       <span className="font-extrabold text-white">Judge{p}:</span>
                                                       <span
                                                         className={cn(
-                                                          "text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded",
+                                                          "text-[0.625rem] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded",
                                                           isClosed
                                                             ? "bg-rose-500/20 text-rose-300 border border-rose-500/40"
                                                             : isDone
@@ -3911,7 +3911,7 @@ export function AdminConsoleClient({
                                                           type="button"
                                                           onClick={() => handleToggleJudgePanelOpenState(evt.id, p, true)}
                                                           disabled={isBusyToggling}
-                                                          className="text-[10px] font-semibold px-2 py-0.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 transition-all flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                                                          className="text-[0.625rem] font-semibold px-2 py-0.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 transition-all flex items-center gap-1 cursor-pointer disabled:opacity-50"
                                                           title={`Open Judge${p} for judging`}
                                                         >
                                                           {isBusyToggling ? (
@@ -3926,7 +3926,7 @@ export function AdminConsoleClient({
                                                           type="button"
                                                           onClick={() => handleToggleJudgePanelOpenState(evt.id, p, false)}
                                                           disabled={isBusyToggling}
-                                                          className="text-[10px] font-semibold px-2 py-0.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/40 transition-all flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                                                          className="text-[0.625rem] font-semibold px-2 py-0.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/40 transition-all flex items-center gap-1 cursor-pointer disabled:opacity-50"
                                                           title={`Close / Disable Judge${p} slot`}
                                                         >
                                                           {isBusyToggling ? (
@@ -3966,7 +3966,7 @@ export function AdminConsoleClient({
                                                 </button>
                                               ) : (
                                                 <div className="flex items-center gap-2 flex-wrap">
-                                                  <span className="text-[11px] text-amber-400 font-mono flex items-center gap-1.5 bg-amber-500/10 border border-amber-500/20 px-3 py-1.5 rounded-xl">
+                                                  <span className="text-[0.6875rem] text-amber-400 font-mono flex items-center gap-1.5 bg-amber-500/10 border border-amber-500/20 px-3 py-1.5 rounded-xl">
                                                     <Clock className="w-3.5 h-3.5 text-amber-400 animate-pulse" />
                                                     Judging in Progress ({submittedJudgesCount}/{maxJ} Submitted)
                                                   </span>
@@ -4023,7 +4023,7 @@ export function AdminConsoleClient({
                               </h3>
                               <span
                                 className={cn(
-                                  "px-2 py-0.5 rounded-full text-[10px] font-extrabold font-mono border whitespace-nowrap",
+                                  "px-2 py-0.5 rounded-full text-[0.625rem] font-extrabold font-mono border whitespace-nowrap",
                                   stagedEventsList.length > 0
                                     ? "bg-[#86f5f6]/15 text-[#86f5f6] border-[#86f5f6]/40"
                                     : "bg-zinc-900 text-zinc-400 border-zinc-800"
@@ -4032,7 +4032,7 @@ export function AdminConsoleClient({
                                 {stagedEventsList.length} {stagedEventsList.length === 1 ? "Event" : "Events"} ready for publication
                               </span>
                             </div>
-                            <p className="text-[11px] text-zinc-400 mt-0.5">
+                            <p className="text-[0.6875rem] text-zinc-400 mt-0.5">
                               Staged results are held here and kept hidden from the public until master published.
                             </p>
                           </div>
@@ -4044,7 +4044,7 @@ export function AdminConsoleClient({
                         <div className="py-5 px-4 text-center rounded-xl bg-black/40 border border-dashed border-zinc-800 text-zinc-500 text-xs flex flex-col items-center justify-center gap-1">
                           <ShoppingBag className="w-5 h-5 text-zinc-600 mb-0.5" />
                           <span className="font-semibold text-zinc-300">Publication Basket is empty</span>
-                          <span className="text-[11px] text-zinc-500">
+                          <span className="text-[0.6875rem] text-zinc-500">
                             Click &quot;Stage Result&quot; on any approved event below to queue it for release.
                           </span>
                         </div>
@@ -4067,16 +4067,16 @@ export function AdminConsoleClient({
                                     <span className="font-bold text-white text-xs sm:text-sm truncate">
                                       {stagedEvt.name}
                                     </span>
-                                    <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-400 border border-amber-500/30 text-[9px] font-extrabold tracking-wider">
+                                    <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-400 border border-amber-500/30 text-[0.5625rem] font-extrabold tracking-wider">
                                       STAGED
                                     </span>
-                                    <span className="px-1.5 py-0.5 rounded bg-zinc-900 text-zinc-400 border border-zinc-800 text-[10px]">
+                                    <span className="px-1.5 py-0.5 rounded bg-zinc-900 text-zinc-400 border border-zinc-800 text-[0.625rem]">
                                       {getZoneFromCandidateOrEvent(stagedEvt)}
                                     </span>
                                   </div>
 
                                   {topRankers.length > 0 && (
-                                    <div className="flex items-center gap-2 text-[10px] text-zinc-400 flex-wrap">
+                                    <div className="flex items-center gap-2 text-[0.625rem] text-zinc-400 flex-wrap">
                                       {topRankers.map((tr) => (
                                         <span key={tr.candidate_id || tr.team_name} className="flex items-center gap-1 font-mono">
                                           <span className="text-[#f5f8a9] font-bold">
@@ -4114,7 +4114,7 @@ export function AdminConsoleClient({
 
                       {stagedEventsList.length > 0 && (
                         <div className="pt-2.5 border-t border-zinc-800/80 flex flex-col sm:flex-row items-center justify-between gap-2.5">
-                          <span className="text-[10px] text-zinc-400 font-mono">
+                          <span className="text-[0.625rem] text-zinc-400 font-mono">
                             Master publishing commits {stagedEventsList.length} staged event(s) to public leaderboard.
                           </span>
                           <button
@@ -4135,10 +4135,10 @@ export function AdminConsoleClient({
 
                     {/* Approved Results Ready to Stage Header */}
                     <div className="flex items-center gap-2 pt-2">
-                      <h4 className="text-[10px] font-bold text-zinc-300 uppercase tracking-wider">
+                      <h4 className="text-[0.625rem] font-bold text-zinc-300 uppercase tracking-wider">
                         Approved Results Ready to Stage
                       </h4>
-                      <span className="px-1.5 py-0.5 rounded-full bg-[#86f5f6]/15 text-[#86f5f6] border border-[#86f5f6]/30 text-[9px] font-bold font-mono">
+                      <span className="px-1.5 py-0.5 rounded-full bg-[#86f5f6]/15 text-[#86f5f6] border border-[#86f5f6]/30 text-[0.5625rem] font-bold font-mono">
                         {approvedEventsList.length}
                       </span>
                     </div>
@@ -4146,7 +4146,7 @@ export function AdminConsoleClient({
                     <div className="overflow-x-auto rounded-xl border border-zinc-800 bg-zinc-950">
                       <table className="w-full text-left border-collapse font-mono text-xs">
                         <thead>
-                          <tr className="bg-zinc-900/80 border-b border-zinc-800 text-zinc-400 font-semibold text-[11px] uppercase tracking-wider">
+                          <tr className="bg-zinc-900/80 border-b border-zinc-800 text-zinc-400 font-semibold text-[0.6875rem] uppercase tracking-wider">
                             <th className="py-2 px-2 text-center w-7">#</th>
                             <th className="py-2 px-2.5 text-left">Competition</th>
                             <th className="py-2 px-2 text-left w-14 sm:w-16">Zone</th>
@@ -4180,7 +4180,7 @@ export function AdminConsoleClient({
                                       isExpanded && "bg-zinc-900/30"
                                     )}
                                   >
-                                    <td className="py-2 px-2 text-center font-bold text-zinc-400 text-[11px]">{idx + 1}</td>
+                                    <td className="py-2 px-2 text-center font-bold text-zinc-400 text-[0.6875rem]">{idx + 1}</td>
                                     <td className="py-2 px-2.5 text-left font-medium text-zinc-100 min-w-0">
                                       <div className="flex flex-col gap-1 min-w-0">
                                         <span className="font-bold text-zinc-100 text-xs truncate" title={evt.name}>
@@ -4195,7 +4195,7 @@ export function AdminConsoleClient({
                                     </td>
                                     <td className="py-2 px-2 text-left text-zinc-300 text-xs truncate">{evtZone}</td>
                                     <td className="py-2 px-2 text-left">
-                                      <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/30 font-mono whitespace-nowrap">
+                                      <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[0.625rem] font-bold bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/30 font-mono whitespace-nowrap">
                                         Approved
                                       </span>
                                     </td>
@@ -4205,7 +4205,7 @@ export function AdminConsoleClient({
                                           <button
                                             onClick={() => handleStageSingleEvent(evt.id)}
                                             disabled={isSubmitting || processingEventId === evt.id}
-                                            className="px-2 py-1 rounded-lg bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold text-[11px] hover:scale-102 active:scale-98 transition-all shadow-sm flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                                            className="px-2 py-1 rounded-lg bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold text-[0.6875rem] hover:scale-102 active:scale-98 transition-all shadow-sm flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50 whitespace-nowrap"
                                             title="Stage this result into the Publication Basket"
                                           >
                                             {processingEventId === evt.id ? (
@@ -4221,7 +4221,7 @@ export function AdminConsoleClient({
                                               handleRevertApproval(evt.id);
                                             }}
                                             disabled={isSubmitting || processingEventId === evt.id}
-                                            className="px-2 py-0.5 rounded-lg bg-zinc-900/90 hover:bg-zinc-800 border border-zinc-700/80 hover:border-rose-500/50 text-zinc-300 hover:text-rose-200 font-semibold text-[10px] transition-all flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                                            className="px-2 py-0.5 rounded-lg bg-zinc-900/90 hover:bg-zinc-800 border border-zinc-700/80 hover:border-rose-500/50 text-zinc-300 hover:text-rose-200 font-semibold text-[0.625rem] transition-all flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50 whitespace-nowrap"
                                             title="Undo approval and send back to Pending Approvals"
                                           >
                                             {processingEventId === evt.id ? (
@@ -4252,7 +4252,7 @@ export function AdminConsoleClient({
                                                <span className="font-bold text-zinc-200 uppercase tracking-wider block text-xs">
                                                  Candidate Marks &amp; Rulebook Point Breakdown ({calculated.length})
                                                </span>
-                                               <span className="text-[11px] text-zinc-400">
+                                               <span className="text-[0.6875rem] text-zinc-400">
                                                  Venue: {evt.venue || "Main Stage"} • Type: {evt.event_type || "Individual"}
                                                </span>
                                              </div>
@@ -4326,7 +4326,7 @@ export function AdminConsoleClient({
                                                                  {rawScoresList.map((score, sIdx) => (
                                                                    <span
                                                                      key={sIdx}
-                                                                     className="bg-zinc-900 px-1.5 py-0.5 rounded border border-zinc-800 text-[11px] text-zinc-400 whitespace-nowrap"
+                                                                     className="bg-zinc-900 px-1.5 py-0.5 rounded border border-zinc-800 text-[0.6875rem] text-zinc-400 whitespace-nowrap"
                                                                    >
                                                                      {score}
                                                                    </span>
@@ -4342,7 +4342,7 @@ export function AdminConsoleClient({
                                                            <div className="flex flex-col items-end">
                                                              <span className="text-[#f5f8a9] font-bold text-sm">+{cand.positionPoints}</span>
                                                              {cand.totalPoints > 0 && (
-                                                               <span className="text-[10px] text-zinc-400 font-mono" title={`Total: ${cand.totalPoints} Pts`}>
+                                                               <span className="text-[0.625rem] text-zinc-400 font-mono" title={`Total: ${cand.totalPoints} Pts`}>
                                                                  {cand.totalPoints} Pts
                                                                </span>
                                                              )}
@@ -4422,21 +4422,21 @@ export function AdminConsoleClient({
                             <span className="font-bold text-emerald-400 flex items-center gap-1.5">
                               <CheckCircle2 className="w-3.5 h-3.5" /> Published Events ({publishedEventsList.length})
                             </span>
-                            <span className="text-[10px] text-zinc-500">Live in Public Directory & Student Portal</span>
+                            <span className="text-[0.625rem] text-zinc-500">Live in Public Directory & Student Portal</span>
                           </div>
                           <div className="divide-y divide-zinc-800/60 max-h-48 overflow-y-auto pr-1">
                             {publishedEventsList.map((pubEvt) => (
                               <div key={pubEvt.id} className="py-2 flex items-center justify-between gap-2 text-xs">
                                 <div className="flex items-center gap-2 truncate">
                                   <span className="font-semibold text-zinc-200 truncate">{pubEvt.name}</span>
-                                  <span className="text-[10px] text-zinc-500 px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-800">
+                                  <span className="text-[0.625rem] text-zinc-500 px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-800">
                                     {getZoneFromCandidateOrEvent(pubEvt)}
                                   </span>
                                 </div>
                                 <button
                                   onClick={() => handleRevokeResults(pubEvt.id)}
                                   disabled={isSubmitting}
-                                  className="px-2.5 py-1 rounded-lg bg-rose-500/10 text-rose-300 border border-rose-500/30 font-bold text-[10px] hover:bg-rose-500/20 transition-all flex items-center gap-1 shrink-0 cursor-pointer"
+                                  className="px-2.5 py-1 rounded-lg bg-rose-500/10 text-rose-300 border border-rose-500/30 font-bold text-[0.625rem] hover:bg-rose-500/20 transition-all flex items-center gap-1 shrink-0 cursor-pointer"
                                   title="Revoke this published result and return event to submitted status"
                                 >
                                   <RotateCcw className="w-3 h-3 text-rose-400" />
@@ -4461,7 +4461,7 @@ export function AdminConsoleClient({
                                 Dual-Table Point System
                               </span>
                             </div>
-                            <div className="text-[10px] font-mono text-zinc-400 tracking-wider">
+                            <div className="text-[0.625rem] font-mono text-zinc-400 tracking-wider">
                               [LAST PUBLIC SYNC: <span className="text-zinc-200 font-bold">{effectiveLastSync.eventCount}</span> PUBLISHED EVENTS • {formatSyncTimestamp(effectiveLastSync.timestamp) || "05-SEP-2026 @ 07:18 AM"}]
                             </div>
                           </div>
@@ -4512,8 +4512,8 @@ export function AdminConsoleClient({
 
                         {/* Zone Filter Bar */}
                         <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-zinc-900 text-xs">
-                          <div className="flex flex-wrap items-center gap-1.5 font-mono text-[11px]">
-                            <span className="text-zinc-500 font-bold uppercase text-[9px] mr-1">Zone Filter:</span>
+                          <div className="flex flex-wrap items-center gap-1.5 font-mono text-[0.6875rem]">
+                            <span className="text-zinc-500 font-bold uppercase text-[0.5625rem] mr-1">Zone Filter:</span>
                             {["overall", "Hi zone", "D zone", "P zone"].map((zOpt) => (
                               <button
                                 key={zOpt}
@@ -4529,7 +4529,7 @@ export function AdminConsoleClient({
                               </button>
                             ))}
                           </div>
-                          <div className="text-[11px] font-mono text-zinc-400">
+                          <div className="text-[0.6875rem] font-mono text-zinc-400">
                             Count: <span className="text-[#86f5f6] font-bold">{publishedEventsCount}</span> Published
                             {stagedEventsList.length > 0 && (
                               <span className="text-amber-400 font-bold ml-1">
@@ -4561,14 +4561,14 @@ export function AdminConsoleClient({
                                     <h4 className="text-xs sm:text-sm font-black text-white font-mono tracking-wide truncate">
                                       Secret Table
                                     </h4>
-                                    <p className="text-[10px] text-zinc-400 font-mono truncate">
+                                    <p className="text-[0.625rem] text-zinc-400 font-mono truncate">
                                       Live Preview Math
                                     </p>
                                   </div>
                                 </div>
 
                                 <div className="flex flex-col items-stretch gap-1.5 shrink-0">
-                                  <span className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1 rounded-xl bg-amber-500/15 border border-amber-500/30 text-[11px] font-mono font-bold text-amber-300 shadow-sm whitespace-nowrap">
+                                  <span className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1 rounded-xl bg-amber-500/15 border border-amber-500/30 text-[0.6875rem] font-mono font-bold text-amber-300 shadow-sm whitespace-nowrap">
                                     <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
                                     After {publishedEventsCount + stagedEventsList.length} Results ({publishedEventsCount} Pub + {stagedEventsList.length} Staged)
                                   </span>
@@ -4595,7 +4595,7 @@ export function AdminConsoleClient({
                             <div className="overflow-x-auto flex-1">
                               <table className="w-full text-left border-collapse font-mono text-xs">
                                 <thead>
-                                  <tr className="bg-zinc-900/90 border-b border-zinc-800 text-zinc-400 font-semibold uppercase text-[10px] tracking-wider">
+                                  <tr className="bg-zinc-900/90 border-b border-zinc-800 text-zinc-400 font-semibold uppercase text-[0.625rem] tracking-wider">
                                     <th className="py-2.5 px-3 text-center w-10">#</th>
                                     <th className="py-2.5 px-3 text-left">Team</th>
                                     <th className="py-2.5 px-3 text-right">Secret Pts</th>
@@ -4623,13 +4623,13 @@ export function AdminConsoleClient({
                                           key={t.id}
                                           className="hover:bg-zinc-900/40 transition-colors border-b border-zinc-800/40"
                                         >
-                                          <td className="py-2 px-3 text-center font-bold text-zinc-500 text-[11px]">
+                                          <td className="py-2 px-3 text-center font-bold text-zinc-500 text-[0.6875rem]">
                                             #{rank}
                                           </td>
                                           <td className="py-2 px-3 text-left">
                                             <div className="flex items-center gap-2">
                                               <div
-                                                className="w-4 h-4 rounded flex items-center justify-center font-bold text-white text-[8px] shrink-0 shadow-sm"
+                                                className="w-4 h-4 rounded flex items-center justify-center font-bold text-white text-[0.5rem] shrink-0 shadow-sm"
                                                 style={{ backgroundColor: t.color_hex }}
                                               >
                                                 {t.logo_symbol}
@@ -4648,15 +4648,15 @@ export function AdminConsoleClient({
                                           </td>
                                           <td className="py-2 px-3 text-right font-mono">
                                             {diff > 0 ? (
-                                              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                                              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[0.625rem] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
                                                 <TrendingUp className="w-2.5 h-2.5" />+{diff}
                                               </span>
                                             ) : diff < 0 ? (
-                                              <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-500/15 text-rose-400 border border-rose-500/30">
+                                              <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[0.625rem] font-bold bg-rose-500/15 text-rose-400 border border-rose-500/30">
                                                 {diff}
                                               </span>
                                             ) : (
-                                              <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-medium text-zinc-500 bg-zinc-900/80 border border-zinc-800">
+                                              <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[0.5625rem] font-medium text-zinc-500 bg-zinc-900/80 border border-zinc-800">
                                                 Synced
                                               </span>
                                             )}
@@ -4670,7 +4670,7 @@ export function AdminConsoleClient({
                             </div>
 
                             {/* Card Footer Callout */}
-                            <div className="p-3 bg-zinc-900/40 border-t border-zinc-800/80 text-[10px] text-zinc-400 font-mono flex items-start gap-2">
+                            <div className="p-3 bg-zinc-900/40 border-t border-zinc-800/80 text-[0.625rem] text-zinc-400 font-mono flex items-start gap-2">
                               <Eye className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
                               <span>
                                 Staging events updates this table instantly with <strong className="text-zinc-200">zero public leak</strong>. Click &quot;Publish Team Points&quot; above to commit points to the public DB.
@@ -4693,7 +4693,7 @@ export function AdminConsoleClient({
                                     <h4 className="text-xs sm:text-sm font-black text-white font-mono tracking-wide truncate">
                                       Public Table
                                     </h4>
-                                    <p className="text-[10px] text-zinc-400 font-mono truncate">
+                                    <p className="text-[0.625rem] text-zinc-400 font-mono truncate">
                                       Official DB State
                                     </p>
                                   </div>
@@ -4705,7 +4705,7 @@ export function AdminConsoleClient({
                             <div className="overflow-x-auto flex-1">
                               <table className="w-full text-left border-collapse font-mono text-xs">
                                 <thead>
-                                  <tr className="bg-zinc-900/90 border-b border-zinc-800 text-zinc-400 font-semibold uppercase text-[10px] tracking-wider">
+                                  <tr className="bg-zinc-900/90 border-b border-zinc-800 text-zinc-400 font-semibold uppercase text-[0.625rem] tracking-wider">
                                     <th className="py-2.5 px-3 text-center w-10">#</th>
                                     <th className="py-2.5 px-3 text-left">Team</th>
                                     <th className="py-2.5 px-3 text-right">Public Pts</th>
@@ -4729,13 +4729,13 @@ export function AdminConsoleClient({
                                           key={t.id}
                                           className="hover:bg-zinc-900/40 transition-colors border-b border-zinc-800/40"
                                         >
-                                          <td className="py-2 px-3 text-center font-bold text-zinc-500 text-[11px]">
+                                          <td className="py-2 px-3 text-center font-bold text-zinc-500 text-[0.6875rem]">
                                             #{rank}
                                           </td>
                                           <td className="py-2 px-3 text-left">
                                             <div className="flex items-center gap-2">
                                               <div
-                                                className="w-4 h-4 rounded flex items-center justify-center font-bold text-white text-[8px] shrink-0 shadow-sm"
+                                                className="w-4 h-4 rounded flex items-center justify-center font-bold text-white text-[0.5rem] shrink-0 shadow-sm"
                                                 style={{ backgroundColor: t.color_hex }}
                                               >
                                                 {t.logo_symbol}
@@ -4749,7 +4749,7 @@ export function AdminConsoleClient({
                                             <span className="text-zinc-100">{pubScore} Pts</span>
                                           </td>
                                           <td className="py-2 px-3 text-right font-mono">
-                                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-950/60 text-emerald-400 border border-emerald-800/40">
+                                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[0.625rem] font-semibold bg-emerald-950/60 text-emerald-400 border border-emerald-800/40">
                                               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
                                               Live
                                             </span>
@@ -4763,7 +4763,7 @@ export function AdminConsoleClient({
                             </div>
 
                             {/* Card Footer Callout */}
-                            <div className="p-3 bg-zinc-900/40 border-t border-zinc-800/80 text-[10px] text-zinc-400 font-mono flex items-start gap-2">
+                            <div className="p-3 bg-zinc-900/40 border-t border-zinc-800/80 text-[0.625rem] text-zinc-400 font-mono flex items-start gap-2">
                               <Globe className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
                               <span>
                                 Strictly isolated from Staged Basket changes. Standings reflect <strong className="text-emerald-300">After {publishedEventsCount} Published Results</strong>. Only updates when you explicitly click <strong className="text-zinc-200">&quot;Publish Team Points&quot;</strong>.
@@ -4867,7 +4867,7 @@ export function AdminConsoleClient({
                             <div className="flex items-center gap-2">
                               <span className="font-medium text-zinc-100">{s.name}</span>
                               {s.badge && (
-                                <span className={cn("text-[9px] font-black uppercase px-2 py-0.5 rounded-md border shrink-0 font-mono", s.badge.colorStyle)}>
+                                <span className={cn("text-[0.5625rem] font-black uppercase px-2 py-0.5 rounded-md border shrink-0 font-mono", s.badge.colorStyle)}>
                                   {s.badge.text}
                                 </span>
                               )}
@@ -4937,7 +4937,7 @@ export function AdminConsoleClient({
               </div>
 
               <div className="flex flex-wrap items-center gap-2 font-mono text-xs bg-black p-3 rounded-xl border border-zinc-800">
-                <span className="text-zinc-400 font-bold uppercase text-[10px] mr-1">Filter Category:</span>
+                <span className="text-zinc-400 font-bold uppercase text-[0.625rem] mr-1">Filter Category:</span>
                 {TEAM_ADJUSTMENT_ZONES.map((zOpt) => (
                   <button
                     key={zOpt}
@@ -4999,7 +4999,7 @@ export function AdminConsoleClient({
                             <td className="py-2.5 px-4 text-left">
                               <div className="flex items-center gap-2.5">
                                 <div
-                                  className="w-6 h-6 rounded-md flex items-center justify-center font-bold text-white text-[10px] shrink-0"
+                                  className="w-6 h-6 rounded-md flex items-center justify-center font-bold text-white text-[0.625rem] shrink-0"
                                   style={{ backgroundColor: t.color_hex }}
                                 >
                                   {t.logo_symbol}
@@ -5045,7 +5045,7 @@ export function AdminConsoleClient({
                                 >
                                   {pts} pts
                                 </span>
-                                <span className="text-[10px] text-zinc-500 font-mono">
+                                <span className="text-[0.625rem] text-zinc-500 font-mono">
                                   Total: {t.total_points || 0} pts
                                 </span>
                               </div>

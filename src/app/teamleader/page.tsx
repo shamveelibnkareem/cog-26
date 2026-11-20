@@ -1306,7 +1306,7 @@ export default function TeamLeaderPortalPage() {
               />
             </div>
 
-            <span className="text-[10px] text-zinc-500 font-mono block">
+            <span className="text-[0.625rem] text-zinc-500 font-mono block">
               Scan at venue entrance desk for instant invigilator check-in.
             </span>
           </div>
@@ -1370,7 +1370,7 @@ export default function TeamLeaderPortalPage() {
             <div className="space-y-1">
               <h3 className="font-extrabold text-sm text-rose-300 flex items-center gap-2">
                 <span>Time Up: Registrations are now closed.</span>
-                <span className="bg-rose-500/20 border border-rose-500/40 text-rose-300 text-[10px] uppercase px-2.5 py-0.5 rounded-xl font-bold">
+                <span className="bg-rose-500/20 border border-rose-500/40 text-rose-300 text-[0.625rem] uppercase px-2.5 py-0.5 rounded-xl font-bold">
                   Portal Locked
                 </span>
               </h3>
@@ -1392,7 +1392,7 @@ export default function TeamLeaderPortalPage() {
                   <Lock className="w-7 h-7 animate-pulse" />
                 </div>
                 <div className="space-y-1.5">
-                  <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-rose-500/20 text-rose-400 border border-rose-500/30">
+                  <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[0.625rem] font-mono font-bold bg-rose-500/20 text-rose-400 border border-rose-500/30">
                     REGISTRATIONS CLOSED
                   </div>
                   <h3 className="text-xl font-black text-white tracking-tight">Time Up: Registrations are now closed.</h3>
@@ -1498,7 +1498,7 @@ export default function TeamLeaderPortalPage() {
                           Category Zone: <strong className="text-[#86f5f6]">Hi Zone</strong>
                         </span>
                       </div>
-                      <span className="text-[10px] text-zinc-400">
+                      <span className="text-[0.625rem] text-zinc-400">
                         Default for {currentTeam.name}
                       </span>
                     </div>
@@ -1535,7 +1535,7 @@ export default function TeamLeaderPortalPage() {
                 </div>
 
                 <div className="p-4 bg-black rounded-xl border border-[#86f5f6]/30 space-y-2">
-                  <span className="text-[10px] font-black uppercase text-[#86f5f6] tracking-wider block font-mono">
+                  <span className="text-[0.625rem] font-black uppercase text-[#86f5f6] tracking-wider block font-mono">
                     Auto-Generated Smart Encoded Chest Number
                   </span>
                   <div className="text-3xl font-black font-mono text-white tracking-widest bg-zinc-900 p-3 rounded-xl border border-[#86f5f6]/30 text-center">
@@ -1635,9 +1635,9 @@ export default function TeamLeaderPortalPage() {
                           <label className="text-xs font-bold text-zinc-300 block font-mono">
                             1. Select Candidate <span className="text-rose-400">*</span>
                           </label>
-                          <span className="text-[10px] font-mono font-bold text-zinc-400">
+                          <span className="text-[0.625rem] font-mono font-bold text-zinc-400">
                             Assigned Individual Events: <strong className="text-[#86f5f6]">{candidateExistingIndividualRegs.length}/9</strong>
-                            <span className="text-zinc-500 text-[9px] ml-1.5 font-normal">
+                            <span className="text-zinc-500 text-[0.5625rem] ml-1.5 font-normal">
                               (Stage: {candidateExistingStageRegs.length}/4 • Off-Stage: {candidateExistingOffStageOtherRegs.length}/4 • Upanyasam: {isCandidateAssignedUpanyasam ? "✓" : "Auto"})
                             </span>
                           </span>
@@ -1674,7 +1674,7 @@ export default function TeamLeaderPortalPage() {
                           <label className="text-xs font-bold text-zinc-300 block font-mono">
                             2. Select Individual Events ({getSectionLabel(assignSection)}) <span className="text-rose-400">*</span>
                           </label>
-                          <span className="text-[10px] font-mono font-bold text-zinc-400">
+                          <span className="text-[0.625rem] font-mono font-bold text-zinc-400">
                             Selected New: <strong className="text-[#f5f8a9]">{selectedEventIdsForAssign.length}</strong> (Max {Math.max(0, 9 - candidateExistingIndividualRegs.length)} remaining)
                           </span>
                         </div>
@@ -1733,7 +1733,7 @@ export default function TeamLeaderPortalPage() {
                               />
                             </div>
 
-                            <div className="p-2.5 bg-black/80 border-b border-zinc-800 text-[10px] text-zinc-400 flex items-center justify-between">
+                            <div className="p-2.5 bg-black/80 border-b border-zinc-800 text-[0.625rem] text-zinc-400 flex items-center justify-between">
                               <span>Click events to select/unselect</span>
                               <span className="font-bold text-[#86f5f6]">
                                 {candidateExistingIndividualRegs.length + selectedEventIdsForAssign.length}/9 Individual Events Total
@@ -1846,12 +1846,12 @@ export default function TeamLeaderPortalPage() {
                                           <span className="font-bold block flex items-center gap-1.5">
                                             {evt.name}
                                             {isMandatoryUpanyasam && (
-                                              <span className="text-[9px] bg-[#86f5f6]/20 text-[#86f5f6] px-1.5 py-0.5 rounded font-mono font-bold uppercase tracking-wider flex items-center gap-0.5 border border-[#86f5f6]/30">
+                                              <span className="text-[0.5625rem] bg-[#86f5f6]/20 text-[#86f5f6] px-1.5 py-0.5 rounded font-mono font-bold uppercase tracking-wider flex items-center gap-0.5 border border-[#86f5f6]/30">
                                                 <Lock className="w-2.5 h-2.5" /> Mandatory
                                               </span>
                                             )}
                                           </span>
-                                          <span className="text-[10px] text-zinc-400">
+                                          <span className="text-[0.625rem] text-zinc-400">
                                             {isMandatoryUpanyasam
                                               ? "Off-Stage • Individual • Auto-Enrolled for Hi Zone Campus"
                                               : `${evt.category} • Individual • Max: ${maxPerTeam}/team`}
@@ -1860,35 +1860,35 @@ export default function TeamLeaderPortalPage() {
                                       </div>
 
                                       {isMandatoryUpanyasam ? (
-                                        <span className="text-[10px] font-bold text-[#86f5f6] bg-[#86f5f6]/10 px-2 py-0.5 rounded border border-[#86f5f6]/30 flex items-center gap-1 font-mono">
+                                        <span className="text-[0.625rem] font-bold text-[#86f5f6] bg-[#86f5f6]/10 px-2 py-0.5 rounded border border-[#86f5f6]/30 flex items-center gap-1 font-mono">
                                           <Lock className="w-2.5 h-2.5" /> Auto-Assigned
                                         </span>
                                       ) : isAlreadyAssigned ? (
-                                        <span className="text-[10px] font-bold text-zinc-500 bg-zinc-900 px-2 py-0.5 rounded border border-zinc-800 font-mono">
+                                        <span className="text-[0.625rem] font-bold text-zinc-500 bg-zinc-900 px-2 py-0.5 rounded border border-zinc-800 font-mono">
                                           Already Assigned
                                         </span>
                                       ) : isSelectedInBatch ? (
-                                        <span className="text-[10px] font-bold text-[#86f5f6] bg-[#86f5f6]/10 px-2 py-0.5 rounded border border-[#86f5f6]/30 font-mono">
+                                        <span className="text-[0.625rem] font-bold text-[#86f5f6] bg-[#86f5f6]/10 px-2 py-0.5 rounded border border-[#86f5f6]/30 font-mono">
                                           Selected
                                         </span>
                                       ) : isStageLimitReached ? (
-                                        <span className="text-[10px] font-bold text-amber-400 bg-amber-400/10 px-2 py-0.5 rounded border border-amber-400/20 font-mono">
+                                        <span className="text-[0.625rem] font-bold text-amber-400 bg-amber-400/10 px-2 py-0.5 rounded border border-amber-400/20 font-mono">
                                           Stage Max (4/4)
                                         </span>
                                       ) : isOffStageLimitReached ? (
-                                        <span className="text-[10px] font-bold text-amber-400 bg-amber-400/10 px-2 py-0.5 rounded border border-amber-400/20 font-mono">
+                                        <span className="text-[0.625rem] font-bold text-amber-400 bg-amber-400/10 px-2 py-0.5 rounded border border-amber-400/20 font-mono">
                                           Off-Stage Max (4/4)
                                         </span>
                                       ) : isTotalLimitReached ? (
-                                        <span className="text-[10px] font-bold text-amber-400 bg-amber-400/10 px-2 py-0.5 rounded border border-amber-400/20 font-mono">
+                                        <span className="text-[0.625rem] font-bold text-amber-400 bg-amber-400/10 px-2 py-0.5 rounded border border-amber-400/20 font-mono">
                                           Total Max (9/9)
                                         </span>
                                       ) : isQuotaFull ? (
-                                        <span className="text-[10px] font-bold text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/30 font-mono">
+                                        <span className="text-[0.625rem] font-bold text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/30 font-mono">
                                           Quota Full ({currentTeamCount}/{maxPerTeam})
                                         </span>
                                       ) : (
-                                        <span className="text-[10px] text-zinc-500 font-mono">
+                                        <span className="text-[0.625rem] text-zinc-500 font-mono">
                                           {currentTeamCount}/{maxPerTeam} Used
                                         </span>
                                       )}
@@ -1937,11 +1937,11 @@ export default function TeamLeaderPortalPage() {
                             1. Select Group Event ({getSectionLabel(assignSection)}) <span className="text-rose-400">*</span>
                           </label>
                           {isSelectedGroupEventAlreadyRegistered ? (
-                            <span className="text-[10px] font-mono font-bold text-amber-400 bg-amber-400/10 px-2 py-0.5 rounded border border-amber-400/30">
+                            <span className="text-[0.625rem] font-mono font-bold text-amber-400 bg-amber-400/10 px-2 py-0.5 rounded border border-amber-400/30">
                               Already Registered ({maxGroupsAllowed} {maxGroupsAllowed > 1 ? "Groups" : "Group"} Allowed)
                             </span>
                           ) : selectedGroupEventObj && (
-                            <span className="text-[10px] font-mono font-bold text-[#f5f8a9] bg-[#f5f8a9]/10 px-2 py-0.5 rounded border border-[#f5f8a9]/30">
+                            <span className="text-[0.625rem] font-mono font-bold text-[#f5f8a9] bg-[#f5f8a9]/10 px-2 py-0.5 rounded border border-[#f5f8a9]/30">
                               {currentGroupsRegisteredCount > 0 ? `Registered: ${currentGroupsRegisteredCount}/${maxGroupsAllowed} Groups • ` : ""}Required: {groupSizeLimit} Members
                             </span>
                           )}
@@ -1986,7 +1986,7 @@ export default function TeamLeaderPortalPage() {
                           <label className="text-xs font-bold text-zinc-300 block font-mono">
                             2. Select Candidates for &quot;{selectedGroupEventObj?.name || 'Group Event'}&quot; <span className="text-rose-400">*</span>
                           </label>
-                          <span className="text-[10px] font-mono font-bold text-zinc-400">
+                          <span className="text-[0.625rem] font-mono font-bold text-zinc-400">
                             Selected: <strong className="text-[#f5f8a9]">{selectedGroupCandidateIds.length}/{groupSizeLimit}</strong> Members
                           </span>
                         </div>
@@ -2048,7 +2048,7 @@ export default function TeamLeaderPortalPage() {
                               />
                             </div>
 
-                            <div className="p-2.5 bg-black/80 border-b border-zinc-800 text-[10px] text-zinc-400 flex items-center justify-between">
+                            <div className="p-2.5 bg-black/80 border-b border-zinc-800 text-[0.625rem] text-zinc-400 flex items-center justify-between">
                               <span>Select exactly {groupSizeLimit} candidates</span>
                               <span className="font-bold text-[#f5f8a9]">
                                 {selectedGroupCandidateIds.length}/{groupSizeLimit} Selected
@@ -2097,17 +2097,17 @@ export default function TeamLeaderPortalPage() {
                                         <div>
                                           <span className="font-bold block">{itemLabel}</span>
                                           {c.place && (
-                                            <span className="text-[10px] text-zinc-400 font-mono">Place: {c.place}</span>
+                                            <span className="text-[0.625rem] text-zinc-400 font-mono">Place: {c.place}</span>
                                           )}
                                         </div>
                                       </div>
 
                                       {isAlreadyAssigned ? (
-                                        <span className="text-[10px] font-bold text-zinc-500 bg-zinc-900 px-2 py-0.5 rounded border border-zinc-800">
+                                        <span className="text-[0.625rem] font-bold text-zinc-500 bg-zinc-900 px-2 py-0.5 rounded border border-zinc-800">
                                           Already in Group
                                         </span>
                                       ) : isSelected ? (
-                                        <span className="text-[10px] font-bold text-[#f5f8a9] bg-[#f5f8a9]/10 px-2 py-0.5 rounded border border-[#f5f8a9]/30">
+                                        <span className="text-[0.625rem] font-bold text-[#f5f8a9] bg-[#f5f8a9]/10 px-2 py-0.5 rounded border border-[#f5f8a9]/30">
                                           Selected
                                         </span>
                                       ) : null}
@@ -2187,7 +2187,7 @@ export default function TeamLeaderPortalPage() {
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs border-collapse font-mono">
               <thead>
-                <tr className="border-b border-zinc-800 bg-zinc-900/50 text-zinc-400 font-bold uppercase tracking-wider text-[11px]">
+                <tr className="border-b border-zinc-800 bg-zinc-900/50 text-zinc-400 font-bold uppercase tracking-wider text-[0.6875rem]">
                   <th className="py-3.5 px-4">Chest Number</th>
                   <th className="py-3.5 px-4">Candidate Name</th>
                   <th className="py-3.5 px-4">Category Zone</th>
@@ -2240,7 +2240,7 @@ export default function TeamLeaderPortalPage() {
                                       <span
                                         key={`${evt.registrationId || evt.eventId}-${index}`}
                                         className={cn(
-                                          "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] border font-mono",
+                                          "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[0.6875rem] border font-mono",
                                           isMandatoryUp
                                             ? "bg-[#86f5f6]/10 border-[#86f5f6]/30 text-[#86f5f6] font-bold"
                                             : "bg-zinc-900 border-zinc-800 text-zinc-200"
@@ -2249,7 +2249,7 @@ export default function TeamLeaderPortalPage() {
                                         {isMandatoryUp && <Lock className="w-3 h-3 text-[#86f5f6]" />}
                                         <span>{evt.eventName}</span>
                                         {isMandatoryUp ? (
-                                          <span className="text-[9px] bg-[#86f5f6]/20 text-[#86f5f6] px-1.5 py-0.5 rounded uppercase font-bold tracking-wider">Auto</span>
+                                          <span className="text-[0.5625rem] bg-[#86f5f6]/20 text-[#86f5f6] px-1.5 py-0.5 rounded uppercase font-bold tracking-wider">Auto</span>
                                         ) : (
                                           <button
                                             onClick={() => handleUnassignEvent(evt.registrationId, cand.name, evt.eventName, evt.eventId)}
@@ -2265,7 +2265,7 @@ export default function TeamLeaderPortalPage() {
                                   })}
                                 </div>
                               )}
-                              <div className="flex items-center justify-between text-[10px]">
+                              <div className="flex items-center justify-between text-[0.625rem]">
                                 <span className="text-zinc-500 font-mono">
                                   {cand.mappedEvents.length} Events ({indivCount}/9 Individual)
                                 </span>
@@ -2305,12 +2305,12 @@ export default function TeamLeaderPortalPage() {
                                     >
                                       {isMandatoryUp && <Lock className="w-2.5 h-2.5 text-[#86f5f6]" />}
                                       <span>{evt.eventName}</span>
-                                      {isMandatoryUp && <span className="text-[9px] text-[#86f5f6]/70 uppercase font-mono tracking-wider ml-0.5">(Auto)</span>}
+                                      {isMandatoryUp && <span className="text-[0.5625rem] text-[#86f5f6]/70 uppercase font-mono tracking-wider ml-0.5">(Auto)</span>}
                                     </span>
                                   );
                                 })}
                               </div>
-                              <span className="text-[10px] text-zinc-500 block font-mono">
+                              <span className="text-[0.625rem] text-zinc-500 block font-mono">
                                 {cand.mappedEvents.length} Events ({indivCount}/9 Individual)
                               </span>
                             </div>

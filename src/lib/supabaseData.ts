@@ -1504,7 +1504,7 @@ export async function updateCandidate(
   _updates?: any
 ): Promise<boolean> {
   console.warn(
-    "[updateCandidate] Client-side candidate profile writes are retired. All candidate registration data is managed by Festize."
+    "[updateCandidate] Client-side candidate profile writes are retired. All candidate registration data is managed externally."
   );
   return false;
 }

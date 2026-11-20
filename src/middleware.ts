@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { updateSession } from '@/lib/supabase/middleware'
 
 /**
- * Routes retired following Festize migration.
+ * Routes retired following external management migration.
  * These routes are permanently closed and redirected to the home page ("/") for all visitors.
  */
 const CLOSED_EXACT_ROUTES = new Set([

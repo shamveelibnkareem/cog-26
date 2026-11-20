@@ -23,17 +23,17 @@ export function TelemetryTicker() {
         <React.Fragment key={idx}>
           <span className="flex items-center gap-2">
             {segment.startsWith("[SYS") ? (
-              <span className="inline-block w-1.5 h-1.5 rounded-full bg-[#86f5f6] animate-pulse" />
+              <span className="inline-block w-1.5 h-1.5 rounded-full bg-[#B4D3D9] animate-pulse" />
             ) : (
-              <span className="text-zinc-600 text-[10px]">•</span>
+              <span className="text-zinc-600 text-[0.625rem]">•</span>
             )}
             <span
               className={
                 segment.startsWith("[SYS")
-                  ? "text-[#86f5f6] font-bold"
+                  ? "text-[#B4D3D9] font-bold"
                   : segment.includes("10⁻⁹")
-                  ? "text-[#f5f8a9] font-bold"
-                  : "text-[#86f5f6]/80"
+                  ? "text-[#9B8EC7] font-bold"
+                  : "text-[#B4D3D9]/80"
               }
             >
               {segment}

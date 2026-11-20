@@ -742,10 +742,10 @@ export function ScheduleManagerClient({
                   <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
                 )}
                 <div className="flex flex-col text-left">
-                  <span className="text-[10px] font-extrabold tracking-wide uppercase text-emerald-300">
+                  <span className="text-[0.625rem] font-extrabold tracking-wide uppercase text-emerald-300">
                     Schedule Locked
                   </span>
-                  <span className="text-[9px] text-emerald-400/80 -mt-0.5">
+                  <span className="text-[0.5625rem] text-emerald-400/80 -mt-0.5">
                     Verified (0 Clashes)
                   </span>
                 </div>
@@ -773,10 +773,10 @@ export function ScheduleManagerClient({
                   <Lock className="w-4 h-4 text-amber-400 shrink-0" />
                 )}
                 <div className="flex flex-col text-left">
-                  <span className="text-[10px] font-extrabold tracking-wide uppercase">
+                  <span className="text-[0.625rem] font-extrabold tracking-wide uppercase">
                     Lock Schedule
                   </span>
-                  <span className="text-[9px] text-zinc-400 -mt-0.5">
+                  <span className="text-[0.5625rem] text-zinc-400 -mt-0.5">
                     {clashResult.candidateClashes.length > 0
                       ? `Resolve ${clashResult.candidateClashes.length} clashes`
                       : "0 Conflicts • Ready"}
@@ -830,13 +830,13 @@ export function ScheduleManagerClient({
         {/* Summary Telemetry Cards */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 font-mono text-xs">
           <div className="p-4 rounded-xl bg-zinc-900/60 border border-zinc-800 space-y-1">
-            <span className="text-zinc-500 uppercase tracking-wider text-[10px]">Total Competitions</span>
+            <span className="text-zinc-500 uppercase tracking-wider text-[0.625rem]">Total Competitions</span>
             <div className="text-2xl font-bold text-white font-mono">{events.length}</div>
-            <span className="text-zinc-400 text-[10px]">Active Fest Lineup</span>
+            <span className="text-zinc-400 text-[0.625rem]">Active Fest Lineup</span>
           </div>
 
           <div className="p-4 rounded-xl bg-zinc-900/60 border border-zinc-800 space-y-1">
-            <span className="text-zinc-500 uppercase tracking-wider text-[10px]">Scheduled Events</span>
+            <span className="text-zinc-500 uppercase tracking-wider text-[0.625rem]">Scheduled Events</span>
             <div className="text-2xl font-bold text-[#86f5f6] font-mono">
               {scheduledEventsCount} <span className="text-sm font-normal text-zinc-500">/ {events.length}</span>
             </div>
@@ -849,9 +849,9 @@ export function ScheduleManagerClient({
           </div>
 
           <div className="p-4 rounded-xl bg-zinc-900/60 border border-zinc-800 space-y-1">
-            <span className="text-zinc-500 uppercase tracking-wider text-[10px]">Active Venues</span>
+            <span className="text-zinc-500 uppercase tracking-wider text-[0.625rem]">Active Venues</span>
             <div className="text-2xl font-bold text-zinc-100 font-mono">{allVenues.length}</div>
-            <span className="text-zinc-400 text-[10px]">
+            <span className="text-zinc-400 text-[0.625rem]">
               {clashResult.venueClashes.length > 0 ? (
                 <span className="text-rose-400">{clashResult.venueClashes.length} Venue Overlaps</span>
               ) : (
@@ -871,7 +871,7 @@ export function ScheduleManagerClient({
               if (clashResult.candidateClashes.length > 0) setIsClashModalOpen(true);
             }}
           >
-            <span className="text-zinc-500 uppercase tracking-wider text-[10px]">Candidate Clashes</span>
+            <span className="text-zinc-500 uppercase tracking-wider text-[0.625rem]">Candidate Clashes</span>
             <div
               className={cn(
                 "text-2xl font-bold font-mono",
@@ -880,7 +880,7 @@ export function ScheduleManagerClient({
             >
               {clashResult.candidateClashes.length}
             </div>
-            <span className="text-[10px] text-zinc-400">
+            <span className="text-[0.625rem] text-zinc-400">
               {clashResult.candidateClashes.length > 0 ? "Click to view overlap audit" : "All clear & conflict free"}
             </span>
           </div>
@@ -1047,7 +1047,7 @@ export function ScheduleManagerClient({
                           <td className="py-3 px-4 text-left">
                             <div className="flex flex-col gap-0.5">
                               <span className="font-semibold text-zinc-100 text-sm">{evt.name}</span>
-                              <div className="flex items-center gap-2 text-[11px] text-zinc-400">
+                              <div className="flex items-center gap-2 text-[0.6875rem] text-zinc-400">
                                 <span className="px-1.5 py-0.2 rounded bg-zinc-900 border border-zinc-800 text-zinc-300">
                                   {evt.bucket?.replace(/_/g, " ") || "Hi-Zone"}
                                 </span>
@@ -1067,7 +1067,7 @@ export function ScheduleManagerClient({
                                 <span>{venueLabel}</span>
                               </span>
                             ) : (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-zinc-900/60 text-zinc-500 text-[11px] border border-zinc-800/60">
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-zinc-900/60 text-zinc-500 text-[0.6875rem] border border-zinc-800/60">
                                 <AlertCircle className="w-3 h-3" /> Unassigned
                               </span>
                             )}
@@ -1082,7 +1082,7 @@ export function ScheduleManagerClient({
                                   <span>{formatTimestampToDisplay(new Date(startDisplay!).getTime())}</span>
                                 </div>
                                 {endDisplay && (
-                                  <div className="text-[11px] text-zinc-400 pl-5">
+                                  <div className="text-[0.6875rem] text-zinc-400 pl-5">
                                     → {formatTimestampToDisplay(new Date(endDisplay).getTime())}
                                   </div>
                                 )}
@@ -1137,7 +1137,7 @@ export function ScheduleManagerClient({
                                 <span>No Conflicts</span>
                               </span>
                             ) : (
-                              <span className="text-zinc-600 text-[11px]">Unscheduled</span>
+                              <span className="text-zinc-600 text-[0.6875rem]">Unscheduled</span>
                             )}
                           </td>
 
@@ -1167,14 +1167,14 @@ export function ScheduleManagerClient({
                                     </span>
                                   </div>
                                   <div className="flex items-center gap-2 flex-wrap">
-                                    <span className="text-[11px] text-zinc-400">Quick Shift Timing:</span>
+                                    <span className="text-[0.6875rem] text-zinc-400">Quick Shift Timing:</span>
                                     {[15, 30, 60].map((mins) => (
                                       <button
                                         key={mins}
                                         type="button"
                                         onClick={() => handleQuickShift(evt, mins)}
                                         disabled={isScheduleLocked}
-                                        className="px-2 py-1 rounded-md bg-zinc-800 hover:bg-zinc-700 text-zinc-200 hover:text-white border border-zinc-700 text-[11px] font-bold transition-all flex items-center gap-1 disabled:opacity-40 cursor-pointer"
+                                        className="px-2 py-1 rounded-md bg-zinc-800 hover:bg-zinc-700 text-zinc-200 hover:text-white border border-zinc-700 text-[0.6875rem] font-bold transition-all flex items-center gap-1 disabled:opacity-40 cursor-pointer"
                                         title={`Shift start & end time by +${mins} minutes`}
                                       >
                                         <span>+{mins < 60 ? `${mins}m` : "1h"} Shift</span>
@@ -1183,12 +1183,12 @@ export function ScheduleManagerClient({
 
                                     {/* Quick Stage Swap */}
                                     <div className="flex items-center gap-1.5 pl-2 border-l border-zinc-800">
-                                      <span className="text-[11px] text-zinc-400">Stage:</span>
+                                      <span className="text-[0.6875rem] text-zinc-400">Stage:</span>
                                       <select
                                         value={evt.venue_name || evt.venue || ""}
                                         onChange={(e) => handleQuickVenueChange(evt, e.target.value)}
                                         disabled={isScheduleLocked}
-                                        className="bg-zinc-900 border border-zinc-700 text-zinc-200 rounded-md px-2 py-1 text-[11px] focus:outline-none focus:border-[#86f5f6] disabled:opacity-40"
+                                        className="bg-zinc-900 border border-zinc-700 text-zinc-200 rounded-md px-2 py-1 text-[0.6875rem] focus:outline-none focus:border-[#86f5f6] disabled:opacity-40"
                                       >
                                         <option value="">Choose Stage</option>
                                         {allVenues.map((v) => (
@@ -1202,7 +1202,7 @@ export function ScheduleManagerClient({
                                     <button
                                       type="button"
                                       onClick={() => handleOpenManualModal(evt)}
-                                      className="px-2 py-1 rounded-md bg-zinc-800 text-[#86f5f6] border border-zinc-700 text-[11px] font-bold hover:bg-zinc-700 transition-all flex items-center gap-1 cursor-pointer"
+                                      className="px-2 py-1 rounded-md bg-zinc-800 text-[#86f5f6] border border-zinc-700 text-[0.6875rem] font-bold hover:bg-zinc-700 transition-all flex items-center gap-1 cursor-pointer"
                                     >
                                       <Pencil className="w-3 h-3" />
                                       <span>Edit Schedule</span>
@@ -1223,7 +1223,7 @@ export function ScheduleManagerClient({
 
                                   return (
                                     <div className="space-y-2">
-                                      <span className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider block">
+                                      <span className="text-[0.6875rem] font-bold text-zinc-400 uppercase tracking-wider block">
                                         Affected Candidates ({evtClashes.length})
                                       </span>
                                       <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
@@ -1237,26 +1237,26 @@ export function ScheduleManagerClient({
                                               <div className="flex items-center justify-between">
                                                 <div className="flex items-center gap-1.5">
                                                   <span className="font-bold text-white">{c.candidateName}</span>
-                                                  <span className="px-1.5 py-0.2 rounded bg-zinc-800 text-zinc-300 font-mono text-[10px]">
+                                                  <span className="px-1.5 py-0.2 rounded bg-zinc-800 text-zinc-300 font-mono text-[0.625rem]">
                                                     {c.chestNumber}
                                                   </span>
-                                                  <span className="px-1.5 py-0.2 rounded bg-blue-500/20 text-blue-300 text-[10px]">
+                                                  <span className="px-1.5 py-0.2 rounded bg-blue-500/20 text-blue-300 text-[0.625rem]">
                                                     {c.teamName}
                                                   </span>
                                                 </div>
-                                                <span className="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 text-[10px] font-bold">
+                                                <span className="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 text-[0.625rem] font-bold">
                                                   {c.overlapDurationMinutes}m overlap
                                                 </span>
                                               </div>
 
-                                              <div className="text-[11px] text-zinc-400 flex items-center gap-1.5">
+                                              <div className="text-[0.6875rem] text-zinc-400 flex items-center gap-1.5">
                                                 <span>Overlaps with:</span>
                                                 <strong className="text-zinc-200">{otherEvent.name}</strong>
                                                 <span className="text-zinc-500">at</span>
                                                 <span className="text-[#86f5f6]">{otherEvent.venue}</span>
                                               </div>
 
-                                              <div className="flex items-center justify-between text-[10px] text-zinc-500 pt-1 border-t border-zinc-900">
+                                              <div className="flex items-center justify-between text-[0.625rem] text-zinc-500 pt-1 border-t border-zinc-900">
                                                 <span>Window: {c.overlapWindow}</span>
                                                 <button
                                                   type="button"
@@ -1300,7 +1300,7 @@ export function ScheduleManagerClient({
                   Multi-Stage Operations Matrix — Simultaneous events across stages without participant clashes
                 </span>
               </div>
-              <span className="text-[11px] text-zinc-400">
+              <span className="text-[0.6875rem] text-zinc-400">
                 {parallelSlots.length} Parallel Time Block{parallelSlots.length === 1 ? "" : "s"}
               </span>
             </div>
@@ -1350,24 +1350,24 @@ export function ScheduleManagerClient({
                             <span className="font-bold text-white text-sm">
                               {slot.slotLabel} → {formatTimestampToDisplay(slot.endMs)}
                             </span>
-                            <span className="text-[11px] text-zinc-400 block">
+                            <span className="text-[0.6875rem] text-zinc-400 block">
                               Duration: {Math.max(1, Math.round((slot.endMs - slot.startMs) / (60 * 1000)))} mins
                             </span>
                           </div>
                         </div>
 
                         <div className="flex items-center gap-2 flex-wrap">
-                          <span className="px-2.5 py-1 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-300 text-[11px] font-semibold">
+                          <span className="px-2.5 py-1 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-300 text-[0.6875rem] font-semibold">
                             {slot.events.length} Parallel Event{slot.events.length === 1 ? "" : "s"} across {activeStagesCount} Stage{activeStagesCount === 1 ? "" : "s"}
                           </span>
 
                           {hasCandidateClash ? (
-                            <span className="px-2.5 py-1 rounded-lg bg-rose-500/20 border border-rose-500/40 text-rose-300 font-bold text-[11px] flex items-center gap-1.5 animate-pulse">
+                            <span className="px-2.5 py-1 rounded-lg bg-rose-500/20 border border-rose-500/40 text-rose-300 font-bold text-[0.6875rem] flex items-center gap-1.5 animate-pulse">
                               <AlertTriangle className="w-3.5 h-3.5 text-rose-400" />
                               <span>Candidate Overlap Alert</span>
                             </span>
                           ) : (
-                            <span className="px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 font-bold text-[11px] flex items-center gap-1">
+                            <span className="px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 font-bold text-[0.6875rem] flex items-center gap-1">
                               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
                               <span>0 Conflicts (Parallel OK)</span>
                             </span>
@@ -1400,7 +1400,7 @@ export function ScheduleManagerClient({
                                     <MapPin className="w-3 h-3 text-[#86f5f6]" />
                                     <span>{venueLabel}</span>
                                   </span>
-                                  <span className="text-[10px] text-zinc-400 px-1.5 py-0.5 rounded bg-zinc-950 border border-zinc-800">
+                                  <span className="text-[0.625rem] text-zinc-400 px-1.5 py-0.5 rounded bg-zinc-950 border border-zinc-800">
                                     {evt.category || "General"}
                                   </span>
                                 </div>
@@ -1408,13 +1408,13 @@ export function ScheduleManagerClient({
                                 {/* Event Name */}
                                 <div>
                                   <h5 className="font-bold text-white text-sm">{evt.name}</h5>
-                                  <span className="text-[11px] text-zinc-400">
+                                  <span className="text-[0.6875rem] text-zinc-400">
                                     {evt.bucket?.replace(/_/g, " ") || "Hi-Zone"} • {candCount} Candidates
                                   </span>
                                 </div>
 
                                 {/* Timings */}
-                                <div className="text-[11px] text-zinc-300 flex items-center gap-1.5">
+                                <div className="text-[0.6875rem] text-zinc-300 flex items-center gap-1.5">
                                   <Clock className="w-3 h-3 text-amber-400 shrink-0" />
                                   <span>
                                     {formatTimestampToDisplay(new Date(evt.start_time || evt.scheduled_time!).getTime())}
@@ -1434,14 +1434,14 @@ export function ScheduleManagerClient({
                                     <button
                                       type="button"
                                       onClick={() => setExpandedClashEventId(isExpanded ? null : evt.id)}
-                                      className="text-[11px] font-bold text-[#86f5f6] hover:underline flex items-center gap-1 cursor-pointer"
+                                      className="text-[0.6875rem] font-bold text-[#86f5f6] hover:underline flex items-center gap-1 cursor-pointer"
                                     >
                                       <Eye className="w-3 h-3" />
                                       <span>{isExpanded ? "Hide Details" : "View Clashing Candidates"}</span>
                                     </button>
                                   </div>
                                 ) : (
-                                  <div className="px-2 py-1 rounded-md bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-[11px] flex items-center gap-1">
+                                  <div className="px-2 py-1 rounded-md bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-[0.6875rem] flex items-center gap-1">
                                     <CheckCircle2 className="w-3 h-3" />
                                     <span>✓ Parallel Running (0 Candidate Overlaps)</span>
                                   </div>
@@ -1449,13 +1449,13 @@ export function ScheduleManagerClient({
 
                                 {/* Clashing candidate breakdown when expanded */}
                                 {isExpanded && clashCount > 0 && (
-                                  <div className="p-2 rounded-lg bg-zinc-950 border border-zinc-800 space-y-1 text-[11px]">
+                                  <div className="p-2 rounded-lg bg-zinc-950 border border-zinc-800 space-y-1 text-[0.6875rem]">
                                     {getClashesForEvent(evt.id, clashResult.candidateClashes).map((c) => {
                                       const other = c.eventA.id === evt.id ? c.eventB : c.eventA;
                                       return (
                                         <div key={c.id} className="pb-1 border-b border-zinc-900 last:border-0">
                                           <div className="font-bold text-white">{c.candidateName} ({c.chestNumber})</div>
-                                          <div className="text-zinc-400 text-[10px]">
+                                          <div className="text-zinc-400 text-[0.625rem]">
                                             Also in {other.name} ({other.venue})
                                           </div>
                                         </div>
@@ -1466,16 +1466,16 @@ export function ScheduleManagerClient({
                               </div>
 
                               {/* Card Actions / Quick Shifts */}
-                              <div className="pt-2 border-t border-zinc-800 flex items-center justify-between gap-1 flex-wrap text-[11px]">
+                              <div className="pt-2 border-t border-zinc-800 flex items-center justify-between gap-1 flex-wrap text-[0.6875rem]">
                                 <div className="flex items-center gap-1">
-                                  <span className="text-[10px] text-zinc-500">Shift:</span>
+                                  <span className="text-[0.625rem] text-zinc-500">Shift:</span>
                                   {[15, 30, 60].map((mins) => (
                                     <button
                                       key={mins}
                                       type="button"
                                       onClick={() => handleQuickShift(evt, mins)}
                                       disabled={isScheduleLocked}
-                                      className="px-1.5 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-white border border-zinc-700 text-[10px] font-bold disabled:opacity-40 cursor-pointer"
+                                      className="px-1.5 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-white border border-zinc-700 text-[0.625rem] font-bold disabled:opacity-40 cursor-pointer"
                                       title={`Shift by +${mins}m`}
                                     >
                                       +{mins < 60 ? `${mins}m` : "1h"}
@@ -1486,7 +1486,7 @@ export function ScheduleManagerClient({
                                 <button
                                   type="button"
                                   onClick={() => handleOpenManualModal(evt)}
-                                  className="px-2 py-1 rounded-lg bg-zinc-800 text-zinc-200 hover:text-white border border-zinc-700 text-[10px] font-bold flex items-center gap-1 cursor-pointer"
+                                  className="px-2 py-1 rounded-lg bg-zinc-800 text-zinc-200 hover:text-white border border-zinc-700 text-[0.625rem] font-bold flex items-center gap-1 cursor-pointer"
                                 >
                                   <Pencil className="w-3 h-3 text-[#86f5f6]" />
                                   <span>Edit</span>
@@ -1595,7 +1595,7 @@ export function ScheduleManagerClient({
                 <label className="text-zinc-400 font-semibold flex items-center gap-1">
                   <Clock className="w-3.5 h-3.5 text-amber-400" /> End Date & Time
                 </label>
-                <div className="flex items-center gap-1 text-[10px]">
+                <div className="flex items-center gap-1 text-[0.625rem]">
                   <span className="text-zinc-500">Duration:</span>
                   {[30, 45, 60, 90].map((m) => (
                     <button
@@ -1635,7 +1635,7 @@ export function ScheduleManagerClient({
                         Conflict Warning: {manualModalConflicts.length} Candidate Overlap{manualModalConflicts.length === 1 ? "" : "s"} Detected!
                       </span>
                     </div>
-                    <ul className="text-[11px] list-disc list-inside space-y-0.5 pl-1">
+                    <ul className="text-[0.6875rem] list-disc list-inside space-y-0.5 pl-1">
                       {manualModalConflicts.slice(0, 3).map((c, i) => (
                         <li key={i}>
                           <strong>{c.candidateName}</strong> ({c.chestNumber}) is also in{" "}
@@ -1706,7 +1706,7 @@ export function ScheduleManagerClient({
                   <span className="font-semibold text-zinc-200 text-xs block">
                     Upload Spreadsheet File (.csv)
                   </span>
-                  <span className="text-[11px] text-zinc-400 block">
+                  <span className="text-[0.6875rem] text-zinc-400 block">
                     Columns: Event Name, Start Time, End Time, Venue
                   </span>
                 </div>
@@ -1736,7 +1736,7 @@ export function ScheduleManagerClient({
                 <div className="font-bold text-zinc-200 text-xs">
                   {csvFileName ? csvFileName : "Click to browse or drop CSV file here"}
                 </div>
-                <span className="text-[11px] text-zinc-500 mt-1 block">
+                <span className="text-[0.6875rem] text-zinc-500 mt-1 block">
                   Automatically maps event names and standardizes dates
                 </span>
               </div>
@@ -1749,11 +1749,11 @@ export function ScheduleManagerClient({
                       Import Preview: {parsedResult.rows.length} Total Rows Parsed
                     </span>
                     <div className="flex items-center gap-2">
-                      <span className="px-2 py-0.5 rounded bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 font-bold text-[10px]">
+                      <span className="px-2 py-0.5 rounded bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 font-bold text-[0.625rem]">
                         {parsedResult.matchedCount} Valid & Matched
                       </span>
                       {parsedResult.unmatchedCount > 0 && (
-                        <span className="px-2 py-0.5 rounded bg-rose-500/20 border border-rose-500/40 text-rose-400 font-bold text-[10px]">
+                        <span className="px-2 py-0.5 rounded bg-rose-500/20 border border-rose-500/40 text-rose-400 font-bold text-[0.625rem]">
                           {parsedResult.unmatchedCount} Unmatched
                         </span>
                       )}
@@ -1761,7 +1761,7 @@ export function ScheduleManagerClient({
                   </div>
 
                   <div className="overflow-x-auto rounded-xl border border-zinc-800 bg-zinc-950 max-h-56 overflow-y-auto">
-                    <table className="w-full text-left border-collapse text-[11px]">
+                    <table className="w-full text-left border-collapse text-[0.6875rem]">
                       <thead>
                         <tr className="bg-zinc-900/90 border-b border-zinc-800 text-zinc-400 uppercase tracking-wider sticky top-0">
                           <th className="py-2 px-3">Row</th>
@@ -1855,7 +1855,7 @@ export function ScheduleManagerClient({
                     <Users className="w-4 h-4 text-rose-400" />
                     Candidate Overlaps ({clashResult.candidateClashes.length})
                   </span>
-                  <span className="text-[11px] text-zinc-500">
+                  <span className="text-[0.6875rem] text-zinc-500">
                     Same candidate scheduled across overlapping time slots
                   </span>
                 </div>
@@ -1874,20 +1874,20 @@ export function ScheduleManagerClient({
                         <div className="flex items-center justify-between flex-wrap gap-2">
                           <div className="flex items-center gap-2">
                             <span className="font-bold text-white text-sm">{clash.candidateName}</span>
-                            <span className="px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-300 font-mono text-[10px]">
+                            <span className="px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-300 font-mono text-[0.625rem]">
                               {clash.chestNumber}
                             </span>
-                            <span className="px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-300 border border-blue-500/30 text-[10px]">
+                            <span className="px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-300 border border-blue-500/30 text-[0.625rem]">
                               {clash.teamName}
                             </span>
                           </div>
 
-                          <span className="px-2 py-0.5 rounded bg-rose-500/20 border border-rose-500/40 text-rose-300 text-[11px] font-bold">
+                          <span className="px-2 py-0.5 rounded bg-rose-500/20 border border-rose-500/40 text-rose-300 text-[0.6875rem] font-bold">
                             {clash.overlapDurationMinutes} min overlap
                           </span>
                         </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] pt-1 border-t border-zinc-800/80">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[0.6875rem] pt-1 border-t border-zinc-800/80">
                           {/* Event A */}
                           <div className="p-2 rounded-lg bg-zinc-950/80 border border-zinc-800 space-y-1">
                             <div className="font-bold text-zinc-200">{clash.eventA.name}</div>
@@ -1905,7 +1905,7 @@ export function ScheduleManagerClient({
                                   handleOpenManualModal(ev);
                                 }
                               }}
-                              className="mt-1 text-[10px] text-[#86f5f6] hover:underline font-bold"
+                              className="mt-1 text-[0.625rem] text-[#86f5f6] hover:underline font-bold"
                             >
                               Reschedule Event A →
                             </button>
@@ -1928,7 +1928,7 @@ export function ScheduleManagerClient({
                                   handleOpenManualModal(ev);
                                 }
                               }}
-                              className="mt-1 text-[10px] text-[#86f5f6] hover:underline font-bold"
+                              className="mt-1 text-[0.625rem] text-[#86f5f6] hover:underline font-bold"
                             >
                               Reschedule Event B →
                             </button>
@@ -1948,7 +1948,7 @@ export function ScheduleManagerClient({
                       <MapPin className="w-4 h-4 text-amber-400" />
                       Venue Overlaps ({clashResult.venueClashes.length})
                     </span>
-                    <span className="text-[11px] text-zinc-500">
+                    <span className="text-[0.6875rem] text-zinc-500">
                       Two competitions scheduled at the same stage simultaneously
                     </span>
                   </div>
@@ -1961,9 +1961,9 @@ export function ScheduleManagerClient({
                       >
                         <div className="flex items-center justify-between">
                           <span className="font-bold text-amber-300">Venue: {vc.venueName}</span>
-                          <span className="text-[10px] text-zinc-400">{vc.overlapWindow}</span>
+                          <span className="text-[0.625rem] text-zinc-400">{vc.overlapWindow}</span>
                         </div>
-                        <div className="text-zinc-300 text-[11px]">
+                        <div className="text-zinc-300 text-[0.6875rem]">
                           <strong>{vc.eventA.name}</strong> overlaps with <strong>{vc.eventB.name}</strong>
                         </div>
                       </div>

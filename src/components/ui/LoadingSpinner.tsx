@@ -217,7 +217,7 @@ export function LoadingSpinner({
             <p className={cn("text-xs font-bold font-mono tracking-wider uppercase text-white", labelClassName)}>
               {label}
             </p>
-            <p className="text-[11px] text-zinc-500 font-mono">
+            <p className="text-[0.6875rem] text-zinc-500 font-mono">
               Synchronizing with Cognizium 26 Inter-Campus Fest...
             </p>
           </div>

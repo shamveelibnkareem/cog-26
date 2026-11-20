@@ -434,7 +434,7 @@ export default function JudgePortalPage() {
                           <h4 className="font-extrabold text-white text-base">
                             <span className="text-emerald-400">Review J{panel} (Judge {panel})</span>
                           </h4>
-                          <p className="text-[11px] text-zinc-400">
+                          <p className="text-[0.6875rem] text-zinc-400">
                             Inspect candidate scores & entered marks • Strictly Read-Only
                           </p>
                         </div>
@@ -498,7 +498,7 @@ export default function JudgePortalPage() {
                             <span>Select Judge {panel} (J{panel})</span>
                           )}
                         </h4>
-                        <p className="text-[11px] text-zinc-400">
+                        <p className="text-[0.6875rem] text-zinc-400">
                           {isClosed
                             ? "Panel is currently closed by the administration"
                             : isEvaluating
@@ -634,7 +634,7 @@ export default function JudgePortalPage() {
                   >
                     <div className="space-y-3">
                       <div className="flex items-center justify-between">
-                        <span className="px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold uppercase tracking-wider bg-zinc-900 text-[#86f5f6] border border-[#86f5f6]/30">
+                        <span className="px-2.5 py-1 rounded-lg text-[0.6875rem] font-mono font-bold uppercase tracking-wider bg-zinc-900 text-[#86f5f6] border border-[#86f5f6]/30">
                           {evt.category}
                         </span>
 
@@ -667,7 +667,7 @@ export default function JudgePortalPage() {
 
                         {/* Live Judge Presence Badges */}
                         <div className="flex items-center gap-2 pt-1 border-t border-zinc-900/60 flex-wrap">
-                          <span className="text-[11px] text-zinc-500 font-semibold">Judges ({assignedJudgesCount}):</span>
+                          <span className="text-[0.6875rem] text-zinc-500 font-semibold">Judges ({assignedJudgesCount}):</span>
                           {Array.from({ length: assignedJudgesCount }, (_, i) => i + 1).map((p) => {
                             const st = evt.judge_status?.[String(p)]?.status;
                             const isLck = evt.locked_judges?.includes(p);
@@ -675,7 +675,7 @@ export default function JudgePortalPage() {
                               <span
                                 key={p}
                                 className={cn(
-                                  "px-1.5 py-0.5 rounded text-[10px] font-extrabold uppercase tracking-tight font-mono border",
+                                  "px-1.5 py-0.5 rounded text-[0.625rem] font-extrabold uppercase tracking-tight font-mono border",
                                   st === "submitted"
                                     ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/30"
                                     : st === "evaluating" || isLck

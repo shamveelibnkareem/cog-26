@@ -377,7 +377,7 @@ export function CandidateIdCardsSubportal({
                   key={sec}
                   onClick={() => setSelectedSection(sec)}
                   className={cn(
-                    "px-3 py-1 rounded-lg font-bold text-[11px] transition-all",
+                    "px-3 py-1 rounded-lg font-bold text-[0.6875rem] transition-all",
                     selectedSection === sec
                       ? "bg-[#86f5f6] text-black"
                       : "text-zinc-400 hover:text-white"
@@ -464,7 +464,7 @@ export function CandidateIdCardsSubportal({
                       )}
 
                       {/* Official Pass & Zone Pill */}
-                      <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#86f5f6]/10 border border-[#86f5f6]/25 text-[#86f5f6] text-[8.5px] font-mono font-bold tracking-[0.2em] uppercase mt-1 shrink-0">
+                      <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#86f5f6]/10 border border-[#86f5f6]/25 text-[#86f5f6] text-[0.53125rem] font-mono font-bold tracking-[0.2em] uppercase mt-1 shrink-0">
                         <span>OFFICIAL PASS</span>
                         {card.section && (
                           <>
@@ -479,19 +479,19 @@ export function CandidateIdCardsSubportal({
                     <div className="w-full flex flex-col items-center px-1 my-auto shrink-0 py-1">
                       {/* Candidate Name & Place - Bounding box stabilized with leading-normal, vertical padding, and no clipping */}
                       <div className="w-full flex items-center justify-center pt-1.5 pb-0.5 px-1">
-                        <h3 className="font-black text-[14px] text-white tracking-tight leading-normal uppercase text-center break-words max-w-full">
+                        <h3 className="font-black text-[0.875rem] text-white tracking-tight leading-normal uppercase text-center break-words max-w-full">
                           {displayNameWithPlace}
                         </h3>
                       </div>
 
                       {/* Team Name */}
-                      <div className="text-[11px] font-mono font-extrabold text-[#f5f8a9] uppercase tracking-wider mt-0.5">
+                      <div className="text-[0.6875rem] font-mono font-extrabold text-[#f5f8a9] uppercase tracking-wider mt-0.5">
                         {card.teamName}
                       </div>
 
                       {/* Chest Number Credential Pill */}
                       <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-zinc-900/90 border border-zinc-700/70 text-xs font-mono mt-1.5 shadow-sm shrink-0">
-                        <span className="text-zinc-400 text-[10px] uppercase tracking-wider font-semibold">Chest:</span>
+                        <span className="text-zinc-400 text-[0.625rem] uppercase tracking-wider font-semibold">Chest:</span>
                         <span className="text-white font-black tracking-widest text-xs">{card.chestNumber}</span>
                       </div>
                     </div>
@@ -507,7 +507,7 @@ export function CandidateIdCardsSubportal({
                         />
                       </div>
 
-                      <div className="text-[8px] font-mono text-zinc-500 uppercase tracking-widest mt-1.5">
+                      <div className="text-[0.5rem] font-mono text-zinc-500 uppercase tracking-widest mt-1.5">
                         Scan for Venue Check-in
                       </div>
                     </div>

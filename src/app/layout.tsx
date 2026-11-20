@@ -36,9 +36,9 @@ export const metadata: Metadata = {
   title: "COGNIZIUM | Zarrah Horizon",
   description: "Official Digital Platform for Cognizium 26 - Zarrah Horizon.",
   icons: {
-    icon: "/icon.png",
-    shortcut: "/favicon.ico",
-    apple: "/apple-icon.png",
+    icon: "/letterO.png",
+    shortcut: "/letterO.png",
+    apple: "/letterO.png",
   },
 };
 

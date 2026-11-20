@@ -8,7 +8,7 @@ export default function AdminLoading() {
         <h3 className="text-xs font-bold font-mono tracking-widest uppercase text-white">
           ADMIN SECURE CONSOLE
         </h3>
-        <p className="text-[11px] text-zinc-500 font-mono">
+        <p className="text-[0.6875rem] text-zinc-500 font-mono">
           Loading Festival Controls & Telemetry...
         </p>
       </div>

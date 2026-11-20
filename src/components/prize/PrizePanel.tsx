@@ -365,7 +365,7 @@ export function PrizePanel({
           >
             <IndianRupee className="w-4 h-4" />
             <span>Prize Money</span>
-            <span className={cn("text-[10px] px-1.5 py-0.5 rounded-full font-bold", activeTab === "prizes" ? "bg-black/20 text-black font-extrabold" : "bg-zinc-900 text-zinc-400")}>
+            <span className={cn("text-[0.625rem] px-1.5 py-0.5 rounded-full font-bold", activeTab === "prizes" ? "bg-black/20 text-black font-extrabold" : "bg-zinc-900 text-zinc-400")}>
               ₹{totalPrizePurse.toLocaleString("en-IN")}
             </span>
           </button>
@@ -381,7 +381,7 @@ export function PrizePanel({
           >
             <Gift className="w-4 h-4" />
             <span>Claims</span>
-            <span className={cn("text-[10px] px-1.5 py-0.5 rounded-full font-bold", activeTab === "claims" ? "bg-black/20 text-black font-extrabold" : "bg-zinc-900 text-zinc-400")}>
+            <span className={cn("text-[0.625rem] px-1.5 py-0.5 rounded-full font-bold", activeTab === "claims" ? "bg-black/20 text-black font-extrabold" : "bg-zinc-900 text-zinc-400")}>
               {claims.length}
             </span>
           </button>
@@ -397,7 +397,7 @@ export function PrizePanel({
           >
             <TrophyIcon className="w-4 h-4" />
             <span>Honors</span>
-            <span className={cn("text-[10px] px-1.5 py-0.5 rounded-full font-bold", activeTab === "honors" ? "bg-black/20 text-black font-extrabold" : "bg-zinc-900 text-zinc-400")}>
+            <span className={cn("text-[0.625rem] px-1.5 py-0.5 rounded-full font-bold", activeTab === "honors" ? "bg-black/20 text-black font-extrabold" : "bg-zinc-900 text-zinc-400")}>
               {individualStandings.length}
             </span>
           </button>
@@ -508,7 +508,7 @@ export function PrizePanel({
               {selectedTeamFilter !== "All" && (
                 <button
                   onClick={() => setSelectedTeamFilter("All")}
-                  className="text-[11px] text-emerald-400 underline hover:text-emerald-300 ml-1"
+                  className="text-[0.6875rem] text-emerald-400 underline hover:text-emerald-300 ml-1"
                 >
                   Reset
                 </button>
@@ -550,7 +550,7 @@ export function PrizePanel({
                 <CardDescription>
                   Prize money is calculated automatically for 1st and 2nd rank winners once competition scorecards are officially published.
                 </CardDescription>
-                <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-zinc-900 border border-white/[0.08] text-[11px] text-zinc-400 font-mono">
+                <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-zinc-900 border border-white/[0.08] text-[0.6875rem] text-zinc-400 font-mono">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
                   <span>Payout Engine: Active (Individual up to ₹230, Group up to ₹160)</span>
                 </div>
@@ -615,7 +615,7 @@ export function PrizePanel({
                                 {team.teamName}
                               </h3>
                               <span
-                                className="text-[10px] font-mono font-bold px-2 py-0.5 rounded text-white"
+                                className="text-[0.625rem] font-mono font-bold px-2 py-0.5 rounded text-white"
                                 style={{ backgroundColor: team.teamColor }}
                               >
                                 {team.teamCode}
@@ -638,7 +638,7 @@ export function PrizePanel({
 
                       <div className="flex items-center justify-between gap-6 w-full sm:w-auto font-mono">
                         <div className="text-left sm:text-right">
-                          <span className="text-[10px] text-zinc-400 uppercase font-bold block">
+                          <span className="text-[0.625rem] text-zinc-400 uppercase font-bold block">
                             Team Total Payable
                           </span>
                           <span
@@ -682,7 +682,7 @@ export function PrizePanel({
                             <div className="overflow-x-auto rounded-xl border border-white/[0.08] bg-zinc-950">
                               <table className="w-full text-left border-collapse font-mono text-xs">
                                 <thead>
-                                  <tr className="bg-zinc-900/60 border-b border-white/[0.08] text-zinc-400 font-bold uppercase tracking-wider text-[11px]">
+                                  <tr className="bg-zinc-900/60 border-b border-white/[0.08] text-zinc-400 font-bold uppercase tracking-wider text-[0.6875rem]">
                                     <th className="py-3 px-4 text-left">Candidate & Chest</th>
                                     <th className="py-3 px-4 text-left">Event Name</th>
                                     <th className="py-3 px-4 text-center">Type</th>
@@ -706,14 +706,14 @@ export function PrizePanel({
                                               </span>
                                               <div className="flex items-center gap-2 mt-0.5">
                                                 {cand.chestNumber ? (
-                                                  <span className="text-zinc-400 text-[11px]">
+                                                  <span className="text-zinc-400 text-[0.6875rem]">
                                                     Chest: <strong className="text-zinc-200">{cand.chestNumber}</strong>
                                                   </span>
                                                 ) : (
-                                                  <span className="text-zinc-500 text-[11px]">No Chest</span>
+                                                  <span className="text-zinc-500 text-[0.6875rem]">No Chest</span>
                                                 )}
                                                 {cand.winnings.length > 1 && (
-                                                  <span className="text-[10px] px-1.5 py-0.2 rounded bg-zinc-900 text-zinc-300 border border-white/[0.08]">
+                                                  <span className="text-[0.625rem] px-1.5 py-0.2 rounded bg-zinc-900 text-zinc-300 border border-white/[0.08]">
                                                     Subtotal: ₹{cand.totalPrize}
                                                   </span>
                                                 )}
@@ -729,7 +729,7 @@ export function PrizePanel({
                                         <td className="py-3 px-4 text-center">
                                           <span
                                             className={cn(
-                                              "text-[10px] font-bold px-2 py-0.5 rounded-full border",
+                                              "text-[0.625rem] font-bold px-2 py-0.5 rounded-full border",
                                               item.eventType === "Group"
                                                 ? "bg-purple-500/10 text-purple-300 border-purple-500/30"
                                                 : "bg-[#86f5f6]/10 text-[#86f5f6] border-[#86f5f6]/30"
@@ -741,7 +741,7 @@ export function PrizePanel({
                                         <td className="py-3 px-4 text-center">
                                           <span
                                             className={cn(
-                                              "text-[10px] font-bold px-2 py-0.5 rounded-full border inline-flex items-center gap-1",
+                                              "text-[0.625rem] font-bold px-2 py-0.5 rounded-full border inline-flex items-center gap-1",
                                               item.rank === 1
                                                 ? "bg-[#f5f8a9]/10 text-[#f5f8a9] border-[#f5f8a9]/30"
                                                 : "bg-zinc-400/10 text-zinc-300 border-zinc-400/30"
@@ -776,7 +776,7 @@ export function PrizePanel({
                                 </tbody>
                                 <tfoot>
                                   <tr className="bg-zinc-900/80 border-t border-white/[0.08] font-bold">
-                                    <td colSpan={5} className="py-3 px-4 text-right text-zinc-400 uppercase text-[11px]">
+                                    <td colSpan={5} className="py-3 px-4 text-right text-zinc-400 uppercase text-[0.6875rem]">
                                       {team.teamName} Total Disbursement:
                                     </td>
                                     <td className="py-3 px-4 text-right text-base text-emerald-400 font-black font-mono">
@@ -812,7 +812,7 @@ export function PrizePanel({
                   Awaiting final scores from competition event judges. Once official scorecards are approved and published, physical prize eligibility and prize claim records will appear here automatically.
                 </CardDescription>
                 <div className="flex items-center justify-center gap-3">
-                  <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-zinc-900 border border-white/[0.08] text-[11px] text-zinc-400 font-mono">
+                  <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-zinc-900 border border-white/[0.08] text-[0.6875rem] text-zinc-400 font-mono">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
                     <span>Database Status: Active Syncing (0 Records)</span>
                   </span>
@@ -933,7 +933,7 @@ export function PrizePanel({
                                 {item.candidate_name}
                               </h4>
                               <span
-                                className="text-[10px] font-bold px-2 py-0.5 rounded text-white font-mono"
+                                className="text-[0.625rem] font-bold px-2 py-0.5 rounded text-white font-mono"
                                 style={{ backgroundColor: item.team_color }}
                               >
                                 {item.team_name}
@@ -1076,7 +1076,7 @@ export function PrizePanel({
                   <div className="overflow-x-auto rounded-xl border border-white/[0.08] bg-zinc-950">
                     <table className="w-full text-left border-collapse font-mono text-xs">
                       <thead>
-                        <tr className="bg-zinc-900/60 border-b border-white/[0.08] text-zinc-400 font-bold uppercase tracking-wider text-[11px]">
+                        <tr className="bg-zinc-900/60 border-b border-white/[0.08] text-zinc-400 font-bold uppercase tracking-wider text-[0.6875rem]">
                           <th className="py-3 px-4 text-left">#</th>
                           <th className="py-3 px-4 text-left">Candidate</th>
                           <th className="py-3 px-4 text-left">Team</th>
@@ -1102,7 +1102,7 @@ export function PrizePanel({
                                 <span className="text-xs text-zinc-300 font-mono">{standing.team}</span>
                               </td>
                               <td className="py-3 px-4 text-left">
-                                <Badge variant="outline" className="text-[10px]">
+                                <Badge variant="outline" className="text-[0.625rem]">
                                   {standing.zone}
                                 </Badge>
                               </td>
@@ -1117,11 +1117,11 @@ export function PrizePanel({
                               </td>
                               <td className="py-3 px-4 text-center">
                                 {honor ? (
-                                  <Badge variant="success" className="text-[10px]">
+                                  <Badge variant="success" className="text-[0.625rem]">
                                     {honor}
                                   </Badge>
                                 ) : (
-                                  <span className="text-zinc-500 text-[10px]">—</span>
+                                  <span className="text-zinc-500 text-[0.625rem]">—</span>
                                 )}
                               </td>
                             </tr>

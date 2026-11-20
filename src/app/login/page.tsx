@@ -97,7 +97,7 @@ export default function LoginPage() {
                     <div className="w-10 h-10 rounded-xl bg-black border border-zinc-800 flex items-center justify-center group-hover:border-[#86f5f6]/40 transition-colors">
                       <Icon className={`w-5 h-5 ${portal.accent}`} />
                     </div>
-                    <span className="text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-black border border-zinc-800 text-zinc-400 group-hover:text-white transition-colors">
+                    <span className="text-[0.625rem] font-mono font-bold px-2.5 py-0.5 rounded-full bg-black border border-zinc-800 text-zinc-400 group-hover:text-white transition-colors">
                       {portal.badge}
                     </span>
                   </div>

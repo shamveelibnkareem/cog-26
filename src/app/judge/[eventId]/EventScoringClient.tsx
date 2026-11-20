@@ -86,7 +86,7 @@ const CandidateScoringRow = memo(function CandidateScoringRow({
         <div className="flex items-center gap-2">
           <span>{chestNo}</span>
           {isAbsent && (
-            <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30 uppercase tracking-wider">
+            <span className="px-2 py-0.5 rounded text-[0.625rem] font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30 uppercase tracking-wider">
               Absent
             </span>
           )}
@@ -1180,7 +1180,7 @@ export function EventScoringClient({
                             <span>Select Judge {panel} (J{panel})</span>
                           )}
                         </h4>
-                        <p className="text-[11px] text-zinc-400">
+                        <p className="text-[0.6875rem] text-zinc-400">
                           {isClosed
                             ? "Panel is closed by administration"
                             : isEvaluating
@@ -1280,13 +1280,13 @@ export function EventScoringClient({
                           {chestNo} (Code {codeLetter})
                         </span>
                         {isAbsent && (
-                          <span className="px-1.5 py-0.5 text-[9px] font-bold rounded bg-rose-500/20 text-rose-400 border border-rose-500/30">
+                          <span className="px-1.5 py-0.5 text-[0.5625rem] font-bold rounded bg-rose-500/20 text-rose-400 border border-rose-500/30">
                             ABSENT
                           </span>
                         )}
                       </div>
                       {isAbsent ? (
-                        <span className="font-bold px-2.5 py-1 rounded bg-rose-500/10 border border-rose-500/30 text-rose-400 text-[11px] font-mono">
+                        <span className="font-bold px-2.5 py-1 rounded bg-rose-500/10 border border-rose-500/30 text-rose-400 text-[0.6875rem] font-mono">
                           ABSENT - Excluded
                         </span>
                       ) : (
@@ -1301,7 +1301,7 @@ export function EventScoringClient({
 
               {overallRemarks.trim().length > 0 && (
                 <div className="p-3.5 rounded-xl bg-black/60 border border-zinc-800 space-y-1">
-                  <span className="text-[10px] font-mono font-bold text-[#86f5f6] uppercase tracking-wider block flex items-center gap-1.5">
+                  <span className="text-[0.625rem] font-mono font-bold text-[#86f5f6] uppercase tracking-wider block flex items-center gap-1.5">
                     <MessageSquare className="w-3 h-3" /> Overall Remarks Preview
                   </span>
                   <p className="text-xs text-zinc-300 italic font-sans">
@@ -1370,7 +1370,7 @@ export function EventScoringClient({
                   <span
                     key={p}
                     className={cn(
-                      "px-2 py-1 rounded-lg text-[10px] font-extrabold uppercase font-mono border",
+                      "px-2 py-1 rounded-lg text-[0.625rem] font-extrabold uppercase font-mono border",
                       isPanelSubmitted
                         ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/30"
                         : st === "evaluating" || isLck
@@ -1438,7 +1438,7 @@ export function EventScoringClient({
                       ? `Review Mode • Event Completed • Judge ${activeJudgePanel} Scores`
                       : `Review Mode • Judge ${activeJudgePanel} Scores Submitted`}
                   </span>
-                  <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-mono font-bold border border-emerald-500/30">
+                  <span className="text-[0.625rem] px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-mono font-bold border border-emerald-500/30">
                     Locked
                   </span>
                 </h4>
@@ -1541,7 +1541,7 @@ export function EventScoringClient({
                 Overall Remarks (Optional)
               </label>
               {(isCurrentJudgeSubmitted || isSubmitted) && (
-                <span className="text-[10px] font-mono text-emerald-400 font-bold bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded">
+                <span className="text-[0.625rem] font-mono text-emerald-400 font-bold bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded">
                   Locked (Submitted)
                 </span>
               )}

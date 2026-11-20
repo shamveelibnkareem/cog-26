@@ -1,13 +1,13 @@
-export const dynamic = "force-dynamic";
-
-import { fetchEvents, fetchRegistrations } from "@/lib/supabaseData";
+import type { Metadata } from "next";
 import { ResultsClient } from "./ResultsClient";
 
-export default async function ResultsPage() {
-  const [evtData, candData] = await Promise.all([
-    fetchEvents(),
-    fetchRegistrations(),
-  ]);
+export const dynamic = "force-dynamic";
 
-  return <ResultsClient initialEvents={evtData} initialCandidates={candData} />;
+export const metadata: Metadata = {
+  title: "Official Results | Cognizium 2026",
+  description: "Official competition results and event scorecards for Cognizium 2026 Zarrah Horizon.",
+};
+
+export default function ResultsPage() {
+  return <ResultsClient />;
 }

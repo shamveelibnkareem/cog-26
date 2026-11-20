@@ -1559,7 +1559,7 @@ export default function InvigilatorPortalPage() {
                           {blindDrawState.groupDisplayName || `Team ${blindDrawState.teamName}`}
                         </span>
                       </div>
-                      <span className="px-2 py-0.5 rounded bg-zinc-800 text-[#86f5f6] font-bold text-[11px]">
+                      <span className="px-2 py-0.5 rounded bg-zinc-800 text-[#86f5f6] font-bold text-[0.6875rem]">
                         {blindDrawState.teamMembers?.length || 0} Members
                       </span>
                     </div>
@@ -1567,7 +1567,7 @@ export default function InvigilatorPortalPage() {
                       {blindDrawState.teamMembers?.map((m, idx) => (
                         <span
                           key={m.id || idx}
-                          className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-zinc-950 border border-zinc-800 text-zinc-300 text-[11px]"
+                          className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-zinc-950 border border-zinc-800 text-zinc-300 text-[0.6875rem]"
                         >
                           <span className="font-bold text-white">{m.candidate_name}</span>
                           <span className="text-[#86f5f6] font-bold">[{m.chest_number}]</span>
@@ -1581,7 +1581,7 @@ export default function InvigilatorPortalPage() {
                       <span className="font-bold text-white text-sm">
                         {blindDrawState.candidate.name}
                       </span>
-                      <span className="px-2 py-0.5 rounded bg-zinc-800 text-zinc-300 font-bold text-[11px]">
+                      <span className="px-2 py-0.5 rounded bg-zinc-800 text-zinc-300 font-bold text-[0.6875rem]">
                         {blindDrawState.candidate.team_name || blindDrawState.registration.team_name}
                       </span>
                     </div>
@@ -1597,7 +1597,7 @@ export default function InvigilatorPortalPage() {
 
               {/* Cards Grid Container */}
               <div className="space-y-2">
-                <div className="flex items-center justify-between text-[11px] font-mono text-zinc-500 px-1">
+                <div className="flex items-center justify-between text-[0.6875rem] font-mono text-zinc-500 px-1">
                   <span>{blindDrawState.cards.length} Mystery Cards in Shuffle Pool</span>
                   <span>{blindDrawState.selectedCardIdx !== null ? "Card Selected" : "Tap Any Mystery Card"}</span>
                 </div>
@@ -1649,7 +1649,7 @@ export default function InvigilatorPortalPage() {
                             )}
                             style={{ backfaceVisibility: "hidden" }}
                           >
-                            <div className="w-full flex justify-between items-center text-[10px] font-mono text-zinc-500 font-bold">
+                            <div className="w-full flex justify-between items-center text-[0.625rem] font-mono text-zinc-500 font-bold">
                               <span>#{idx + 1}</span>
                               <Sparkles className="w-3 h-3 text-[#86f5f6]/40 group-hover:text-[#86f5f6] transition-colors" />
                             </div>
@@ -1660,7 +1660,7 @@ export default function InvigilatorPortalPage() {
                               </span>
                             </div>
 
-                            <span className="text-[9px] font-mono uppercase tracking-wider text-zinc-500 group-hover:text-[#86f5f6] font-bold transition-colors">
+                            <span className="text-[0.5625rem] font-mono uppercase tracking-wider text-zinc-500 group-hover:text-[#86f5f6] font-bold transition-colors">
                               Draw
                             </span>
                           </div>
@@ -1677,7 +1677,7 @@ export default function InvigilatorPortalPage() {
                               transform: "rotateY(180deg)",
                             }}
                           >
-                            <div className="w-full flex justify-between items-center text-[10px] font-mono text-[#86f5f6] font-bold">
+                            <div className="w-full flex justify-between items-center text-[0.625rem] font-mono text-[#86f5f6] font-bold">
                               <span>CODE</span>
                               <Check className="w-3 h-3 text-emerald-400" />
                             </div>
@@ -1686,12 +1686,12 @@ export default function InvigilatorPortalPage() {
                               <span className="text-3xl sm:text-4xl font-mono font-black text-[#86f5f6] tracking-tight">
                                 {letter}
                               </span>
-                              <span className="text-[9px] font-mono font-bold text-emerald-400 uppercase tracking-wider mt-0.5">
+                              <span className="text-[0.5625rem] font-mono font-bold text-emerald-400 uppercase tracking-wider mt-0.5">
                                 ASSIGNED
                               </span>
                             </div>
 
-                            <span className="text-[9px] font-mono text-zinc-500">
+                            <span className="text-[0.5625rem] font-mono text-zinc-500">
                               Card #{idx + 1}
                             </span>
                           </div>
@@ -1710,12 +1710,12 @@ export default function InvigilatorPortalPage() {
                     <p className="text-xs font-black text-[#86f5f6] uppercase tracking-wider">
                       Assigned Code Letter: {blindDrawState.revealedLetter}
                       {blindDrawState.isGroup && (
-                        <span className="ml-2 text-[11px] text-zinc-300 font-normal">
+                        <span className="ml-2 text-[0.6875rem] text-zinc-300 font-normal">
                           for {blindDrawState.groupDisplayName || `Team ${blindDrawState.teamName}`}
                         </span>
                       )}
                     </p>
-                    <p className="text-[11px] text-zinc-400">
+                    <p className="text-[0.6875rem] text-zinc-400">
                       Synchronizing with Judge scoring panel & recording gate pass...
                     </p>
                   </div>
@@ -1729,7 +1729,7 @@ export default function InvigilatorPortalPage() {
                   >
                     Cancel / Re-scan
                   </button>
-                  <span className="text-[11px] text-zinc-500 font-mono">
+                  <span className="text-[0.6875rem] text-zinc-500 font-mono">
                     Selection is final once tapped
                   </span>
                 </div>
@@ -1818,7 +1818,7 @@ export default function InvigilatorPortalPage() {
               >
                 <Camera className="w-4 h-4" /> Scan Next Candidate
               </button>
-              <p className="text-[11px] text-zinc-500 font-mono">
+              <p className="text-[0.6875rem] text-zinc-500 font-mono">
                 Press <kbd className="px-1.5 py-0.5 bg-zinc-800 border border-zinc-700 rounded text-zinc-300">Space</kbd>, <kbd className="px-1.5 py-0.5 bg-zinc-800 border border-zinc-700 rounded text-zinc-300">Enter</kbd>, or <kbd className="px-1.5 py-0.5 bg-zinc-800 border border-zinc-700 rounded text-zinc-300">Esc</kbd> to continue
               </p>
             </div>
@@ -1853,7 +1853,7 @@ export default function InvigilatorPortalPage() {
               <p className="font-bold text-amber-300">
                 Warning: The following {pendingCount} candidate{pendingCount === 1 ? "" : "s"} have not checked in and will be marked ABSENT.
               </p>
-              <p className="text-zinc-400 text-[11px] leading-relaxed">
+              <p className="text-zinc-400 text-[0.6875rem] leading-relaxed">
                 Do you want to finalize? Once confirmed, this event&apos;s attendance will be securely locked. Absentees cannot be graded and will receive 0 points.
               </p>
             </div>
@@ -1874,7 +1874,7 @@ export default function InvigilatorPortalPage() {
                       >
                         <div className="truncate mr-2">
                           <span className="font-bold text-white mr-1.5">{cand?.name || c.candidate_name}</span>
-                          <span className="text-zinc-500 text-[11px]">({cand?.team_name || c.team_name})</span>
+                          <span className="text-zinc-500 text-[0.6875rem]">({cand?.team_name || c.team_name})</span>
                         </div>
                         <span className="font-bold text-rose-400 shrink-0 font-mono">
                           {cand?.chest_number || c.chest_number}
@@ -1938,14 +1938,14 @@ export default function InvigilatorPortalPage() {
           {/* Real-time Summary Counters */}
           <div className="flex items-center gap-3 bg-zinc-900 p-3 sm:p-4 rounded-xl border border-zinc-800 shrink-0">
             <div className="text-center px-2">
-              <span className="text-[10px] text-zinc-400 uppercase font-bold block font-mono">Enrolled</span>
+              <span className="text-[0.625rem] text-zinc-400 uppercase font-bold block font-mono">Enrolled</span>
               <span className="text-xl sm:text-2xl font-black font-mono text-white">
                 {enrolledForEvent.length}
               </span>
             </div>
             <div className="w-[1px] h-8 bg-zinc-800" />
             <div className="text-center px-2">
-              <span className="text-[10px] text-emerald-400 uppercase font-bold block font-mono">Verified</span>
+              <span className="text-[0.625rem] text-emerald-400 uppercase font-bold block font-mono">Verified</span>
               <span className="text-xl sm:text-2xl font-black font-mono text-emerald-400">
                 {verifiedCount}
               </span>
@@ -1954,7 +1954,7 @@ export default function InvigilatorPortalPage() {
               <>
                 <div className="w-[1px] h-8 bg-zinc-800" />
                 <div className="text-center px-2">
-                  <span className="text-[10px] text-rose-400 uppercase font-bold block font-mono">Absent</span>
+                  <span className="text-[0.625rem] text-rose-400 uppercase font-bold block font-mono">Absent</span>
                   <span className="text-xl sm:text-2xl font-black font-mono text-rose-400">
                     {absentCount}
                   </span>
@@ -1963,7 +1963,7 @@ export default function InvigilatorPortalPage() {
             )}
             <div className="w-[1px] h-8 bg-zinc-800" />
             <div className="text-center px-2">
-              <span className="text-[10px] text-amber-400 uppercase font-bold block font-mono">Pending</span>
+              <span className="text-[0.625rem] text-amber-400 uppercase font-bold block font-mono">Pending</span>
               <span className="text-xl sm:text-2xl font-black font-mono text-amber-400">
                 {pendingCount}
               </span>
@@ -2024,7 +2024,7 @@ export default function InvigilatorPortalPage() {
                         >
                           <div>
                             <span className="font-bold block text-white">{evt.name}</span>
-                            <span className="text-[10px] text-zinc-400 font-mono">{evt.category} • {evt.venue}</span>
+                            <span className="text-[0.625rem] text-zinc-400 font-mono">{evt.category} • {evt.venue}</span>
                           </div>
                           {isSelected && <Check className="w-4 h-4 text-[#86f5f6]" />}
                         </div>
@@ -2038,7 +2038,7 @@ export default function InvigilatorPortalPage() {
 
           <div className="flex items-center gap-4 w-full md:w-auto justify-between md:justify-end">
             <div className="text-left">
-              <span className="text-[10px] text-zinc-400 font-mono font-bold uppercase tracking-wider block">Status</span>
+              <span className="text-[0.625rem] text-zinc-400 font-mono font-bold uppercase tracking-wider block">Status</span>
               <span className="text-sm font-bold text-white flex items-center gap-1.5 font-mono">
                 <Radio className="w-4 h-4 text-[#86f5f6] animate-pulse" />
                 {currentEvent.status.toUpperCase()}
@@ -2144,7 +2144,7 @@ export default function InvigilatorPortalPage() {
                   <label className="text-xs font-bold text-zinc-300 uppercase tracking-wider font-mono block">
                     Manual Gate Check-In
                   </label>
-                  <p className="text-[11px] text-zinc-500 font-mono">
+                  <p className="text-[0.6875rem] text-zinc-500 font-mono">
                     Enter candidate chest number or digital QR pass hash to verify attendance.
                   </p>
                 </div>
@@ -2280,7 +2280,7 @@ export default function InvigilatorPortalPage() {
                                 {group.displayName}
                               </h4>
                             </div>
-                            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-zinc-900 text-zinc-300 border border-zinc-800">
+                            <span className="px-2.5 py-0.5 rounded-full text-[0.6875rem] font-mono font-bold bg-zinc-900 text-zinc-300 border border-zinc-800">
                               {group.members.length} {group.members.length === 1 ? "Member" : "Members"}
                             </span>
                             {isCheckedIn && group.secretCode && (
@@ -2298,7 +2298,7 @@ export default function InvigilatorPortalPage() {
                             {isCheckedIn ? (
                               <div className="flex items-center gap-2">
                                 {group.checkedInAt && (
-                                  <span className="text-emerald-400/80 text-[11px] font-mono hidden sm:inline">
+                                  <span className="text-emerald-400/80 text-[0.6875rem] font-mono hidden sm:inline">
                                     Verified at {new Date(group.checkedInAt).toLocaleTimeString([], {
                                       hour: "2-digit",
                                       minute: "2-digit",
@@ -2336,7 +2336,7 @@ export default function InvigilatorPortalPage() {
                               className="flex items-center justify-between p-2.5 rounded-xl bg-zinc-900/60 border border-zinc-800/80 text-xs font-mono"
                             >
                               <div className="flex items-center gap-2 truncate mr-2">
-                                <span className="w-5 h-5 rounded-full bg-zinc-800 text-zinc-400 text-[10px] font-bold flex items-center justify-center shrink-0">
+                                <span className="w-5 h-5 rounded-full bg-zinc-800 text-zinc-400 text-[0.625rem] font-bold flex items-center justify-center shrink-0">
                                   {mIdx + 1}
                                 </span>
                                 <span className="font-bold text-zinc-200 truncate" title={m.name}>
@@ -2344,7 +2344,7 @@ export default function InvigilatorPortalPage() {
                                 </span>
                               </div>
                               <div className="flex items-center gap-1.5 shrink-0">
-                                <span className="text-zinc-500 text-[10px]">CHEST:</span>
+                                <span className="text-zinc-500 text-[0.625rem]">CHEST:</span>
                                 <span className="font-black text-cyan-400 text-xs bg-zinc-950 px-2 py-0.5 rounded border border-zinc-800">
                                   {m.chestNumber}
                                 </span>
@@ -2391,13 +2391,13 @@ export default function InvigilatorPortalPage() {
                             </span>
                             {isCheckedIn && ec.secret_code && (
                               <span 
-                                className="px-2 py-0.5 rounded text-[10px] font-mono font-extrabold bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/30"
+                                className="px-2 py-0.5 rounded text-[0.625rem] font-mono font-extrabold bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/30"
                                 title="Assigned Code Letter"
                               >
                                 Code {ec.secret_code.replace(/^Code\s*/i, "").trim()}
                               </span>
                             )}
-                            <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-zinc-900 text-zinc-300 border border-zinc-800">
+                            <span className="px-2 py-0.5 rounded text-[0.625rem] font-mono font-bold bg-zinc-900 text-zinc-300 border border-zinc-800">
                               {cand?.team_name || ec.team_name}
                             </span>
                           </div>
@@ -2406,7 +2406,7 @@ export default function InvigilatorPortalPage() {
                               Chest No: <strong className="text-white font-mono">{cand?.chest_number || ec.chest_number}</strong>
                             </span>
                             {isCheckedIn && ec.checked_in_at && (
-                              <span className="text-emerald-400/80 text-[11px]">
+                              <span className="text-emerald-400/80 text-[0.6875rem]">
                                 Verified at {new Date(ec.checked_in_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
                               </span>
                             )}

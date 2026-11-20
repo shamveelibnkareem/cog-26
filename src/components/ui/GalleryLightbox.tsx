@@ -29,27 +29,10 @@ export interface GalleryItem {
 }
 
 /**
- * Fallback Static Showcase Logos:
- * Displayed when no dynamic photos have been uploaded yet by the festival media crew.
+ * Default empty array export for backward compatibility.
+ * Old test images have been retired from the active rendering path.
  */
-export const DEFAULT_GALLERY_IMAGES: GalleryItem[] = [
-  {
-    id: "cognizium-title-banner",
-    src: "/title.webp",
-    alt: "Cognizium 2026 Zarrah Horizon Title Banner",
-    title: "Cognizium 2026 Title Showcase",
-    caption: "Zarrah Horizon Cognizium 2026 Official Festival Identity",
-    isFallback: true,
-  },
-  {
-    id: "hida-official-emblem",
-    src: "/hidalogo.webp",
-    alt: "HIDA Official Festival Emblem",
-    title: "HIDA Official Emblem",
-    caption: "HIDA Grand Emblem & Campus Representation",
-    isFallback: true,
-  },
-];
+export const DEFAULT_GALLERY_IMAGES: GalleryItem[] = [];
 
 interface GalleryLightboxProps {
   initialImages?: GalleryItem[];
@@ -58,41 +41,60 @@ interface GalleryLightboxProps {
 }
 
 export function GalleryLightbox({ initialImages, limit = 8, maxDisplayCount }: GalleryLightboxProps) {
-  const [images, setImages] = useState<GalleryItem[]>(initialImages || DEFAULT_GALLERY_IMAGES);
+  const [images, setImages] = useState<GalleryItem[]>(initialImages || []);
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const [toastMsg, setToastMsg] = useState("");
   const [isCopied, setIsCopied] = useState(false);
   const [mounted, setMounted] = useState(false);
   const [isLoading, setIsLoading] = useState(!initialImages);
+  const [error, setError] = useState<string | null>(null);
   const lightboxContainerRef = useRef<HTMLDivElement>(null);
   const toastTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   const displayedImages = maxDisplayCount ? images.slice(0, maxDisplayCount) : images;
-  const hasMore = !images[0]?.isFallback && Boolean(maxDisplayCount) && images.length > (maxDisplayCount || 4);
+  const hasMore = !isLoading && Boolean(maxDisplayCount) && images.length > (maxDisplayCount || 4);
   const activeImage = selectedIndex !== null ? displayedImages[selectedIndex] : null;
 
   const loadMedia = useCallback(async () => {
     try {
+      setError(null);
       const assets = await fetchLatestMediaAssets(limit);
+      if (!isMountedRef.current) return;
       if (assets && assets.length > 0) {
-        const formatted: GalleryItem[] = assets.map((a) => ({
-          id: a.id,
-          src: a.file_url,
-          alt: a.caption || "Cognizium 2026 Festival Moment",
-          title: a.caption || "Festival Highlight",
-          caption: a.caption,
-          uploaded_by: a.uploaded_by,
-          created_at: a.created_at,
-          isFallback: false,
-        }));
+        const formatted: GalleryItem[] = assets.map((a) => {
+          const cleanCaption = a.caption?.trim() || null;
+          return {
+            id: a.id,
+            src: a.file_url,
+            alt: cleanCaption || "Cognizium 2026 Festival photograph",
+            title: cleanCaption || "",
+            caption: cleanCaption,
+            uploaded_by: a.uploaded_by,
+            created_at: a.created_at,
+            isFallback: false,
+          };
+        });
         setImages(formatted);
       } else {
-        setImages(DEFAULT_GALLERY_IMAGES);
+        setImages([]);
       }
-    } catch {
-      setImages(DEFAULT_GALLERY_IMAGES);
+    } catch (err: any) {
+      if (!isMountedRef.current) return;
+      console.warn("[GalleryLightbox] Failed to load media assets:", err);
+      setError("Unable to load festival photographs.");
+      setImages([]);
     } finally {
-      setIsLoading(false);
+      if (isMountedRef.current) {
+        setIsLoading(false);
+      }
     }
   }, [limit]);
 
@@ -133,14 +135,18 @@ export function GalleryLightbox({ initialImages, limit = 8, maxDisplayCount }: G
   }, []);
 
   const handlePrev = useCallback(() => {
-    if (selectedIndex === null) return;
-    setSelectedIndex((prev) => (prev === null || prev === 0 ? displayedImages.length - 1 : prev - 1));
-  }, [selectedIndex, displayedImages.length]);
+    setSelectedIndex((prev) => {
+      if (prev === null) return null;
+      return prev === 0 ? displayedImages.length - 1 : prev - 1;
+    });
+  }, [displayedImages.length]);
 
   const handleNext = useCallback(() => {
-    if (selectedIndex === null) return;
-    setSelectedIndex((prev) => (prev === null || prev === displayedImages.length - 1 ? 0 : prev + 1));
-  }, [selectedIndex, displayedImages.length]);
+    setSelectedIndex((prev) => {
+      if (prev === null) return null;
+      return prev === displayedImages.length - 1 ? 0 : prev + 1;
+    });
+  }, [displayedImages.length]);
 
   const handleClose = useCallback(() => {
     setSelectedIndex(null);
@@ -188,7 +194,13 @@ export function GalleryLightbox({ initialImages, limit = 8, maxDisplayCount }: G
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = `${item.id || item.title.toLowerCase().replace(/[^a-z0-9]/g, "-")}.jpg`;
+      let ext = "jpg";
+      if (blob.type === "image/webp" || item.src.includes(".webp")) {
+        ext = "webp";
+      } else if (blob.type === "image/png" || item.src.includes(".png")) {
+        ext = "png";
+      }
+      link.download = `${item.id || "festival-photo"}.${ext}`;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -256,42 +268,71 @@ export function GalleryLightbox({ initialImages, limit = 8, maxDisplayCount }: G
     <>
       <DarkToast message={toastMsg} onClose={() => setToastMsg("")} />
 
-      {/* Dynamic Gallery Grid Layout (2 cols with gap-2 on mobile, 4 cols with gap-6 on desktop) */}
-      <div className="w-full grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-6 max-w-7xl mx-auto">
-        {displayedImages.map((item, idx) => {
-          if (item.isFallback) {
-            // Fallback Static Emblem / Logo Card
-            return (
-              <motion.div
-                key={item.id}
-                initial={{ opacity: 0, y: 20 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.5, delay: idx * 0.05, ease: "easeOut" }}
-                viewport={{ once: true, margin: "0px" }}
-                onClick={() => setSelectedIndex(idx)}
-                className="group relative aspect-video w-full h-auto rounded-2xl overflow-hidden bg-zinc-950 border border-zinc-800/80 hover:border-[#86f5f6]/40 cursor-pointer transition-all duration-300 shadow-md transform-gpu will-change-transform flex items-center justify-center p-3 sm:p-8"
-              >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={item.src}
-                  alt={item.alt}
-                  className="max-w-full max-h-full object-contain group-hover:scale-105 transition-transform duration-500 ease-out"
-                  loading="lazy"
-                />
-              </motion.div>
-            );
-          }
+      {/* 1. Loading Skeleton State: Stable dimensions matching real cards, no flashing fallback images */}
+      {isLoading && (
+        <div className="w-full grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-6 max-w-7xl mx-auto">
+          {Array.from({ length: maxDisplayCount || 8 }).map((_, idx) => (
+            <div
+              key={`gallery-skeleton-${idx}`}
+              className="relative aspect-video w-full h-auto rounded-2xl overflow-hidden bg-zinc-950/80 border border-zinc-900/80 animate-pulse flex items-center justify-center"
+            >
+              <div className="w-8 h-8 rounded-full bg-zinc-900/50 flex items-center justify-center text-zinc-800">
+                <Camera className="w-4 h-4 text-zinc-800" />
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
 
-          // Dynamic Uploaded Photo Card
-          return (
+      {/* 2. Error State */}
+      {!isLoading && error && images.length === 0 && (
+        <div className="w-full py-16 px-4 flex flex-col items-center justify-center text-center rounded-2xl border border-zinc-800/60 bg-zinc-950/40 max-w-xl mx-auto space-y-4">
+          <div className="w-12 h-12 rounded-full bg-zinc-900 border border-zinc-800 flex items-center justify-center text-zinc-500">
+            <Camera className="w-6 h-6" />
+          </div>
+          <div className="space-y-1">
+            <p className="text-sm font-medium text-zinc-300">Unable to load festival photographs</p>
+            <p className="text-xs text-zinc-500 max-w-xs leading-relaxed">
+              Please check your connection and try refreshing the gallery.
+            </p>
+          </div>
+          <button
+            onClick={() => {
+              setIsLoading(true);
+              setError(null);
+              loadMedia();
+            }}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700/60 text-xs font-mono text-zinc-300 hover:text-white transition-colors cursor-pointer"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
+      {/* 3. Empty State (Clean empty state when 0 photos uploaded) */}
+      {!isLoading && !error && images.length === 0 && (
+        <div className="w-full py-20 px-4 flex flex-col items-center justify-center text-center rounded-2xl border border-zinc-800/60 bg-zinc-950/40 max-w-xl mx-auto space-y-3">
+          <div className="w-12 h-12 rounded-full bg-zinc-900 border border-zinc-800 flex items-center justify-center text-zinc-500">
+            <Camera className="w-6 h-6" />
+          </div>
+          <p className="text-sm font-medium text-zinc-300">No festival photographs published yet</p>
+          <p className="text-xs text-zinc-500 max-w-xs leading-relaxed">
+            Festival moments will be published here live by the festival media crew.
+          </p>
+        </div>
+      )}
+
+      {/* 4. Resolved Dynamic Gallery Grid */}
+      {!isLoading && images.length > 0 && (
+        <div className="w-full grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-6 max-w-7xl mx-auto">
+          {displayedImages.map((item, idx) => (
             <motion.div
               key={item.id}
-              initial={{ opacity: 0, y: 20 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.5, delay: idx * 0.05, ease: "easeOut" }}
-              viewport={{ once: true, margin: "0px" }}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ duration: 0.35, delay: Math.min(idx * 0.03, 0.25), ease: "easeOut" }}
               onClick={() => setSelectedIndex(idx)}
-              className="group relative aspect-video w-full h-auto rounded-2xl overflow-hidden bg-zinc-950 border border-zinc-800/80 hover:border-[#86f5f6]/50 cursor-pointer transition-all duration-300 shadow-lg transform-gpu will-change-transform flex flex-col justify-end"
+              className="group relative aspect-video w-full h-auto rounded-2xl overflow-hidden bg-zinc-950 border border-zinc-800/80 hover:border-[#B4D3D9]/50 cursor-pointer transition-all duration-300 shadow-lg transform-gpu will-change-transform flex flex-col justify-end"
             >
               {/* Image with object-cover w-full h-full and hover zoom */}
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -302,28 +343,28 @@ export function GalleryLightbox({ initialImages, limit = 8, maxDisplayCount }: G
                 loading="lazy"
               />
 
-              {/* Subtle Dark Gradient Overlay */}
-              <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/25 to-transparent pointer-events-none transition-opacity group-hover:from-black/95" />
-
-              {/* Caption Overlay at the Bottom */}
+              {/* Caption Overlay at the Bottom: Rendered strictly when non-empty */}
               {item.caption && (
-                <div className="relative z-10 p-2 sm:p-4">
-                  <p className="text-[10px] sm:text-xs font-semibold text-white line-clamp-1 sm:line-clamp-2 leading-tight drop-shadow-md">
-                    {item.caption}
-                  </p>
-                </div>
+                <>
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/25 to-transparent pointer-events-none transition-opacity group-hover:from-black/95" />
+                  <div className="relative z-10 p-2 sm:p-4">
+                    <p className="text-[0.625rem] sm:text-xs font-semibold text-white line-clamp-1 sm:line-clamp-2 leading-tight drop-shadow-md">
+                      {item.caption}
+                    </p>
+                  </div>
+                </>
               )}
             </motion.div>
-          );
-        })}
-      </div>
+          ))}
+        </div>
+      )}
 
       {/* "View all" Button when more than 4 photos */}
       {hasMore && (
         <div className="pt-10 sm:pt-14 mt-4 flex justify-start w-full">
           <Link
             href="/gallery"
-            className="group relative overflow-hidden inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold text-xs transition-all hover:scale-[1.02] shadow-sm min-h-[44px]"
+            className="group relative overflow-hidden inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-[image:var(--cognizium-gradient-linear)] text-black font-extrabold text-xs transition-all hover:scale-[1.02] shadow-sm min-h-[44px]"
           >
             <span>View all</span>
             <ChevronRight className="w-4 h-4 text-black group-hover:translate-x-0.5 transition-transform" />
@@ -424,11 +465,11 @@ export function GalleryLightbox({ initialImages, limit = 8, maxDisplayCount }: G
                   onClick={(e) => e.stopPropagation()}
                   className="mt-4 shrink-0 w-full max-w-xl flex flex-col items-center justify-center pointer-events-auto z-[100000]"
                 >
-                  {/* Image Caption */}
-                  {(activeImage.caption || activeImage.title) && (
+                  {/* Image Caption: Rendered only if non-empty, preserving clean captionless design */}
+                  {activeImage.caption && (
                     <div className="text-center px-4 mb-2">
                       <p className="text-xs sm:text-sm font-semibold text-white/90 drop-shadow">
-                        {activeImage.caption || activeImage.title}
+                        {activeImage.caption}
                       </p>
                     </div>
                   )}
@@ -437,7 +478,7 @@ export function GalleryLightbox({ initialImages, limit = 8, maxDisplayCount }: G
                   <div className="flex items-center justify-center gap-1.5 sm:gap-3 flex-wrap px-2">
                     <button
                       onClick={handleFullScreen}
-                      className="px-3 py-1.5 sm:px-4 sm:py-2 bg-white/5 hover:bg-white/10 text-zinc-400 hover:text-white rounded-lg border border-white/5 font-mono text-[11px] sm:text-xs tracking-wider uppercase flex items-center gap-1.5 sm:gap-2 transition-colors cursor-pointer"
+                      className="px-3 py-1.5 sm:px-4 sm:py-2 bg-white/5 hover:bg-white/10 text-zinc-400 hover:text-white rounded-lg border border-white/5 font-mono text-[0.6875rem] sm:text-xs tracking-wider uppercase flex items-center gap-1.5 sm:gap-2 transition-colors cursor-pointer"
                     >
                       <Maximize2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                       <span>FULL SCREEN</span>
@@ -445,7 +486,7 @@ export function GalleryLightbox({ initialImages, limit = 8, maxDisplayCount }: G
 
                     <button
                       onClick={() => handleDownload(activeImage)}
-                      className="px-3 py-1.5 sm:px-4 sm:py-2 bg-white/5 hover:bg-white/10 text-zinc-400 hover:text-white rounded-lg border border-white/5 font-mono text-[11px] sm:text-xs tracking-wider uppercase flex items-center gap-1.5 sm:gap-2 transition-colors cursor-pointer"
+                      className="px-3 py-1.5 sm:px-4 sm:py-2 bg-white/5 hover:bg-white/10 text-zinc-400 hover:text-white rounded-lg border border-white/5 font-mono text-[0.6875rem] sm:text-xs tracking-wider uppercase flex items-center gap-1.5 sm:gap-2 transition-colors cursor-pointer"
                     >
                       <Download className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                       <span>DOWNLOAD</span>
@@ -453,7 +494,7 @@ export function GalleryLightbox({ initialImages, limit = 8, maxDisplayCount }: G
 
                     <button
                       onClick={() => handleShare(activeImage)}
-                      className="px-3 py-1.5 sm:px-4 sm:py-2 bg-white/5 hover:bg-white/10 text-zinc-400 hover:text-white rounded-lg border border-white/5 font-mono text-[11px] sm:text-xs tracking-wider uppercase flex items-center gap-1.5 sm:gap-2 transition-colors cursor-pointer"
+                      className="px-3 py-1.5 sm:px-4 sm:py-2 bg-white/5 hover:bg-white/10 text-zinc-400 hover:text-white rounded-lg border border-white/5 font-mono text-[0.6875rem] sm:text-xs tracking-wider uppercase flex items-center gap-1.5 sm:gap-2 transition-colors cursor-pointer"
                     >
                       {isCopied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Share2 className="w-3.5 h-3.5" />}
                       <span>SHARE</span>

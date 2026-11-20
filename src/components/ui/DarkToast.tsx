@@ -51,7 +51,7 @@ export function DarkToast({
       case "success": return <CheckCircle2 className="w-4 h-4 text-emerald-400" />;
       case "warning": return <AlertTriangle className="w-4 h-4 text-amber-400" />;
       case "error": return <AlertCircle className="w-4 h-4 text-rose-400" />;
-      case "info": return <Info className="w-4 h-4 text-[#86f5f6]" />;
+      case "info": return <Info className="w-4 h-4 text-[#B4D3D9]" />;
       default: return <CheckCircle2 className="w-4 h-4 text-emerald-400" />;
     }
   };
@@ -86,11 +86,11 @@ export function DarkToast({
             </div>
 
             <div className="flex-1 min-w-0">
-              <span className="text-sm sm:text-base font-bold bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] bg-clip-text text-transparent tracking-wide leading-tight">
+              <span className="text-sm sm:text-base font-bold bg-gradient-to-r from-[#B4D3D9] to-[#9B8EC7] bg-clip-text text-transparent tracking-wide leading-tight">
                 {message}
               </span>
               {chestNumber && (
-                <span className="mt-1 inline-flex items-center gap-1 font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-zinc-900 border border-white/[0.06] text-[#86f5f6]">
+                <span className="mt-1 inline-flex items-center gap-1 font-mono text-[0.625rem] font-bold px-2 py-0.5 rounded bg-zinc-900 border border-white/[0.06] text-[#B4D3D9]">
                   Chest: {chestNumber}
                 </span>
               )}
@@ -100,7 +100,7 @@ export function DarkToast({
               <button
                 type="button"
                 onClick={onUndo}
-                className="ml-2 px-3 py-1.5 rounded-xl bg-zinc-900 text-[#86f5f6] hover:bg-zinc-800 border border-zinc-700 text-xs font-mono font-bold transition-all shadow-md shrink-0"
+                className="ml-2 px-3 py-1.5 rounded-xl bg-zinc-900 text-[#B4D3D9] hover:bg-zinc-800 border border-zinc-700 text-xs font-mono font-bold transition-all shadow-md shrink-0"
               >
                 <RefreshCw className="w-3 h-3 mr-1" />
                 {undoLabel}

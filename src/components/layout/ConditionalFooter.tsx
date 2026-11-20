@@ -11,8 +11,10 @@ const hiddenRoutes = [
   "/login",
   "/student",
   "/brochure",
-  "/results",
   "/media",
+  "/results",
+  "/standings",
+  "/leaderboard",
 ];
 
 export function ConditionalFooter() {

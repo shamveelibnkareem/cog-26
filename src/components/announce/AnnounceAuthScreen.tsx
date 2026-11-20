@@ -57,7 +57,7 @@ export function AnnounceAuthScreen({ onSuccess }: AnnounceAuthScreenProps) {
           </div>
 
           <div className="space-y-1">
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-zinc-900 border border-zinc-800 text-zinc-300 text-[11px] font-mono font-bold tracking-widest uppercase">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-zinc-900 border border-zinc-800 text-zinc-300 text-[0.6875rem] font-mono font-bold tracking-widest uppercase">
               <Volume2 className="w-3.5 h-3.5 text-zinc-400" />
               <span>Stage Announcer Desk</span>
             </div>
@@ -65,7 +65,7 @@ export function AnnounceAuthScreen({ onSuccess }: AnnounceAuthScreenProps) {
               Results Announcer Portal
             </h1>
             <p className="text-xs sm:text-sm text-zinc-400 font-mono">
-              Enter official announcer passcode to access published competition scorecards for stage readout.
+              Official result announcements are currently unavailable.
             </p>
           </div>
         </div>

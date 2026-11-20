@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef, useCallback } from "react";
 import Link from "next/link";
-import { motion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import { Navbar } from "@/components/layout/Navbar";
 import {
   Trophy,
@@ -13,26 +13,31 @@ import {
   MapPin,
   Flame,
   Award,
-  ChevronRight,
   Palette,
   Image as ImageIcon,
   ShieldCheck,
   Layers,
   TrendingUp,
   Clock,
+  Compass,
+  Globe,
+  Binary,
 } from "lucide-react";
 import dynamic from "next/dynamic";
 import { cn } from "@/lib/utils";
-import { fetchTeams, fetchRegistrations, fetchEvents } from "@/lib/supabaseData";
-import { getTeamScoreForTab } from "@/lib/types";
-
-const CheckResultsModal = dynamic(
-  () => import("@/components/ui/CheckResultsModal").then((mod) => mod.CheckResultsModal),
-  { ssr: false }
-);
 
 const GalleryLightbox = dynamic(
   () => import("@/components/ui/GalleryLightbox").then((mod) => mod.GalleryLightbox),
+  { ssr: false }
+);
+
+const BeyondTheFrame = dynamic(
+  () => import("@/components/video/BeyondTheFrame").then((mod) => mod.BeyondTheFrame),
+  { ssr: false }
+);
+
+const MomentsInMotion = dynamic(
+  () => import("@/components/video/MomentsInMotion").then((mod) => mod.MomentsInMotion),
   { ssr: false }
 );
 
@@ -42,12 +47,64 @@ const AstrolabeRadar = dynamic(
 );
 
 import ParticleGalaxyHero from "@/components/home/ParticleGalaxyHero";
+import CardFan from "../../cardfan";
+import LineMaskSplit from "@/components/ui/LineMaskSplit";
+import { LatestResultsSection } from "@/components/home/LatestResultsSection";
+import { useScrollGradient } from "@/hooks/useScrollGradient";
+import { ScrollGradientHUD } from "@/components/ui/ScrollGradientHUD";
+
+const FESTIVAL_STAGES = [
+  {
+    num: "01",
+    name: "LOCUS 360",
+    badge: "STAGE 01",
+    icon: Compass,
+    accentBorder: "hover:border-[var(--cognizium-gradient-start)]/50",
+    badgeStyle: "bg-[var(--cognizium-gradient-start)]/10 text-[var(--cognizium-gradient-start)] border-[var(--cognizium-gradient-start)]/25",
+    glowColor: "from-[var(--cognizium-gradient-start)]/5 group-hover:from-[var(--cognizium-gradient-start)]/10",
+    textColor: "group-hover:text-[var(--cognizium-gradient-start)]",
+    iconColor: "text-[var(--cognizium-gradient-start)]",
+  },
+  {
+    num: "02",
+    name: "VERSE SPHERE",
+    badge: "STAGE 02",
+    icon: Globe,
+    accentBorder: "hover:border-[#f5f8a9]/50",
+    badgeStyle: "bg-[#f5f8a9]/10 text-[#f5f8a9] border-[#f5f8a9]/25",
+    glowColor: "from-[#f5f8a9]/5 group-hover:from-[#f5f8a9]/10",
+    textColor: "group-hover:text-[#f5f8a9]",
+    iconColor: "text-[#f5f8a9]",
+  },
+  {
+    num: "03",
+    name: "NEBULA POLE",
+    badge: "STAGE 03",
+    icon: Sparkles,
+    accentBorder: "hover:border-[var(--cognizium-gradient-start)]/50",
+    badgeStyle: "bg-[var(--cognizium-gradient-start)]/10 text-[var(--cognizium-gradient-start)] border-[var(--cognizium-gradient-start)]/25",
+    glowColor: "from-[var(--cognizium-gradient-start)]/5 group-hover:from-[var(--cognizium-gradient-start)]/10",
+    textColor: "group-hover:text-[var(--cognizium-gradient-start)]",
+    iconColor: "text-[var(--cognizium-gradient-start)]",
+  },
+  {
+    num: "04",
+    name: "LEXICON 0.1",
+    badge: "STAGE 04",
+    icon: Binary,
+    accentBorder: "hover:border-[#f5f8a9]/50",
+    badgeStyle: "bg-[#f5f8a9]/10 text-[#f5f8a9] border-[#f5f8a9]/25",
+    glowColor: "from-[#f5f8a9]/5 group-hover:from-[#f5f8a9]/10",
+    textColor: "group-hover:text-[#f5f8a9]",
+    iconColor: "text-[#f5f8a9]",
+  },
+];
 
 export default function Home() {
+  useScrollGradient();
+  const prefersReducedMotion = useReducedMotion();
   const [showHeroText, setShowHeroText] = useState(false);
   const [showChrome, setShowChrome] = useState(false);
-  const [showFloatingButton, setShowFloatingButton] = useState(false);
-  const [isResultsModalOpen, setIsResultsModalOpen] = useState(false);
   const [teamCount, setTeamCount] = useState(10);
   const [eventCount, setEventCount] = useState(40);
 
@@ -79,108 +136,9 @@ export default function Home() {
     };
   }, []);
 
-  // Floating button scroll listener (> window.innerHeight)
-  useEffect(() => {
-    const handleScroll = () => {
-      const heroThreshold = window.innerHeight * 0.9;
-      setShowFloatingButton(window.scrollY > heroThreshold);
-    };
-    window.addEventListener("scroll", handleScroll, { passive: true });
-    handleScroll();
-    return () => window.removeEventListener("scroll", handleScroll);
-  }, []);
-
   // Mobile Scroll Reveal State for Text Content
   const [textInView, setTextInView] = useState(false);
   const textRef = useRef<HTMLDivElement>(null);
-
-  // Top 3 Leaderboard Teams State from Supabase
-  const [topTeams, setTopTeams] = useState<
-    Array<{
-      id: string;
-      name: string;
-      code: string;
-      total_points: number;
-      gold_count: number;
-      silver_count: number;
-      color_hex: string;
-      rank?: number;
-    }>
-  >([]);
-
-  // Dynamic Data Connection: Fetch latest standings from Supabase
-  useEffect(() => {
-    async function loadLiveStandingsData() {
-      try {
-        const [teams, regs, evts] = await Promise.all([
-          fetchTeams(),
-          fetchRegistrations(),
-          fetchEvents(),
-        ]);
-
-        if (teams && teams.length > 0) {
-          setTeamCount(teams.length);
-        }
-        if (evts && evts.length > 0) {
-          setEventCount(evts.length);
-        }
-
-        if (teams && teams.length > 0) {
-          const publishedRegs = (regs || []).filter(
-            (r) =>
-              (r.status === "PUBLISHED" || r.publication_status === "published") &&
-              (Number(r.points_awarded) || 0) > 0
-          );
-          const publishedEvts = (evts || []).filter(
-            (e) => e.status === "PUBLISHED" || e.publication_status === "published"
-          );
-
-          const processedTeams = teams.map((team) => {
-            const teamRegs = publishedRegs.filter(
-              (r) =>
-                (r.team_name && r.team_name.trim().toLowerCase() === team.name.trim().toLowerCase()) ||
-                (r.team_name && r.team_name.trim().toLowerCase() === team.code.trim().toLowerCase())
-            );
-            const uniqueGoldEvents = new Set(teamRegs.filter((r) => r.rank === 1).map((r) => r.event_id));
-            const uniqueSilverEvents = new Set(teamRegs.filter((r) => r.rank === 2).map((r) => r.event_id));
-            const goldCount = uniqueGoldEvents.size;
-            const silverCount = uniqueSilverEvents.size;
-
-            const finalScore =
-              typeof team.published_score === "number"
-                ? team.published_score
-                : (team.total_points || 0);
-
-            return {
-              id: team.id,
-              name: team.name,
-              code: team.code || team.name.substring(0, 3).toUpperCase(),
-              total_points: finalScore,
-              gold_count: Math.max(team.gold_count || 0, goldCount),
-              silver_count: Math.max(team.silver_count || 0, silverCount),
-              color_hex: team.color_hex || "#86f5f6",
-            };
-          });
-
-          const sorted = [...processedTeams].sort((a, b) => b.total_points - a.total_points);
-          let curRank = 0;
-          let prevPts: number | null = null;
-          const ranked = sorted.map((t) => {
-            if (prevPts === null || Math.abs(t.total_points - prevPts) >= 0.001) {
-              curRank += 1;
-              prevPts = t.total_points;
-            }
-            return { ...t, rank: curRank };
-          });
-          const podium = ranked.filter((t) => (t.rank || 0) <= 3 && t.total_points > 0);
-          setTopTeams(podium.length > 0 ? podium : ranked.slice(0, 3));
-        }
-      } catch (e) {
-        console.error("Failed to fetch dynamic data from Supabase:", e);
-      }
-    }
-    loadLiveStandingsData();
-  }, []);
 
   useEffect(() => {
     const observer = new IntersectionObserver(
@@ -200,13 +158,13 @@ export default function Home() {
   }, []);
 
   return (
-    <div className="relative min-h-screen bg-black text-white selection:bg-[#86f5f6] selection:text-black">
-      {/* Navbar Staggered Slide-Down */}
+    <div className="relative min-h-screen bg-black text-white selection:bg-[#B4D3D9] selection:text-black">
+      {/* Navbar Staggered Slide-Down & Persistent Sticky Viewport Anchor */}
       <div
         className={cn(
-          "relative z-40 transform-gpu will-change-[transform,opacity] transition-[transform,opacity] duration-700 ease-out",
+          "sticky top-0 z-50 w-full transition-[opacity,transform] duration-700 ease-out",
           showChrome
-            ? "opacity-100 translate-y-0"
+            ? "opacity-100 translate-y-0 pointer-events-auto"
             : "opacity-0 -translate-y-6 pointer-events-none"
         )}
       >
@@ -216,42 +174,120 @@ export default function Home() {
       {/* ========================================================================= */}
       {/* 1. HERO SECTION (Interactive 3D Particle Galaxy Hero - Astra Inspired) */}
       {/* ========================================================================= */}
-      <ParticleGalaxyHero
-        showHeroText={showHeroText}
-        showChrome={showChrome}
-      />
+      <div id="hero" className="scroll-mt-24 sm:scroll-mt-28">
+        <ParticleGalaxyHero
+          showHeroText={showHeroText}
+          showChrome={showChrome}
+        />
+      </div>
 
       <div className="transition-opacity duration-700 ease-out">
-          {/* ========================================================================= */}
-          {/* 2. THEME SECTION */}
-          {/* ========================================================================= */}
-          <motion.section
-        initial={{ opacity: 0, y: 50 }}
+        {/* ========================================================================= */}
+        {/* 2. ABOUT COGNIZIUM SECTION */}
+        {/* ========================================================================= */}
+        <motion.section
+          id="about"
+          initial={{ opacity: 0, y: 30 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.6, ease: "easeOut" }}
+          viewport={{ once: true, margin: "0px" }}
+          className="relative z-10 py-20 sm:py-24 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto border-b border-white/[0.08] bg-black/60 scroll-mt-24 sm:scroll-mt-28"
+          aria-labelledby="about-heading"
+        >
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
+            {/* Header Block: Main Heading */}
+            {/* On mobile: row 1 (at the very top!). On desktop: row 1, col-span-6, col-start-1 (top of left column!) */}
+            <div className="lg:col-span-6 lg:col-start-1 lg:row-start-1 space-y-3 sm:space-y-4">
+              <LineMaskSplit
+                id="about-heading"
+                as="h2"
+                splitMode="lines"
+                className="text-3xl sm:text-4xl lg:text-5xl font-black uppercase tracking-tight text-white leading-tight font-sans"
+                segments={[
+                  { text: "WHAT IS ", className: "text-white" },
+                  { text: "COGNIZIUM?", gradient: "morph" },
+                ]}
+                transition={{ duration: 0.75, ease: [0.16, 1, 0.3, 1] }}
+                staggerAmount={0.08}
+              />
+            </div>
+
+            {/* Card Fan Block */}
+            {/* On mobile: row 2 (middle position, between heading and paragraph!). On desktop: col-span-6, col-start-7, row-start-1, row-span-2 (right column!) */}
+            <div className="lg:col-span-6 lg:col-start-7 lg:row-start-1 lg:row-span-2 flex items-center justify-center w-full py-2 sm:py-4 lg:py-0 overflow-visible">
+              <CardFan />
+            </div>
+
+            {/* Paragraph Block */}
+            {/* On mobile: row 3 (bottom position, below the card fan!). On desktop: row 2, col-span-6, col-start-1 (bottom of left column, under heading!) */}
+            <div className="lg:col-span-6 lg:col-start-1 lg:row-start-2 space-y-6">
+              <LineMaskSplit
+                as="p"
+                splitMode="lines"
+                className="text-sm sm:text-base text-zinc-300 font-normal leading-relaxed max-w-xl"
+                segments={[
+                  {
+                    text: "Cognizium is an annual inter-campus cultural and intellectual festival held at Jamia Sirajul Huda in Kuttiady, Kerala, where the vibrant rhythm of artistry meets the quiet brilliance of the written word. Organized by HIDA, this three-day celebration brings together more than 700 student candidates from participating campuses to compete in a rich tapestry of stage, off-stage, and academic events, ranging from fine arts, painting, and design to eloquent public speaking and literary pursuits. The 2026 edition of ",
+                    className: "text-zinc-300 font-normal",
+                  },
+                  {
+                    text: "Cognizium",
+                    className: "text-white font-medium underline underline-offset-4 decoration-[var(--cognizium-gradient-start)] hover:text-[var(--cognizium-gradient-start)] transition-colors",
+                    href: "https://www.cognizium.in/",
+                    target: "_blank",
+                    rel: "noopener noreferrer",
+                  },
+                  {
+                    text: ', poetically themed "Zarrah Horizon — The Next Decimal," unfolds from November 20 to 22, 2026, illuminating the campus with youthful imagination, scholarly depth, and creative camaraderie.',
+                    className: "text-zinc-300 font-normal",
+                  },
+                ]}
+                transition={{ duration: 0.7, delay: 0.12, ease: [0.16, 1, 0.3, 1] }}
+                staggerAmount={0.06}
+              />
+            </div>
+          </div>
+        </motion.section>
+
+        {/* ========================================================================= */}
+        {/* 3. THEME SECTION */}
+        {/* ========================================================================= */}
+        <motion.section
+          id="theme"
+          initial={{ opacity: 0, y: 50 }}
         whileInView={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.7, ease: "easeOut" }}
         viewport={{ once: true, margin: "0px" }}
-        className="relative z-10 py-24 px-4 sm:px-6 max-w-7xl mx-auto border-b border-[#86f5f6]/20 transform-gpu will-change-transform bg-black/60"
+        className="relative z-10 py-24 px-4 sm:px-6 max-w-7xl mx-auto border-b border-[var(--cognizium-gradient-start)]/20 transform-gpu will-change-transform bg-black/60 scroll-mt-24 sm:scroll-mt-28"
       >
         <div className="flex flex-col lg:grid lg:grid-cols-12 gap-8 lg:gap-12 items-center">
           <div className="lg:col-span-7 space-y-6 w-full">
+            <LineMaskSplit
+              as="h2"
+              splitMode="lines"
+              className="text-4xl sm:text-5xl font-black uppercase tracking-tight text-white leading-tight font-sans"
+              segments={[
+                { text: "Decimal Voices | \n", className: "text-white" },
+                { text: "The Next Decimal", gradient: "morph" },
+              ]}
+              transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
+              staggerAmount={0.08}
+            />
 
-            <h2 className="text-4xl sm:text-5xl font-black uppercase tracking-tight text-white leading-tight">
-              Decimal Voices | <br />
-              <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9]">
-                The Next Decimal
-              </span>
-            </h2>
-
-            <p className="text-zinc-300 text-base sm:text-lg leading-relaxed font-light">
-              The universe operates on absolute cosmic precision, not approximations. From galactic orbits to cellular differentiation, everything is controlled by microscopic measurements. Discover why the truth resides not in &apos;rounding off&apos; realities, but in the epistemic curiosity to search for the next decimal.
-            </p>
+            <LineMaskSplit
+              as="p"
+              splitMode="lines"
+              text="The universe operates on absolute cosmic precision, not approximations. From galactic orbits to cellular differentiation, everything is controlled by microscopic measurements. Discover why the truth resides not in 'rounding off' realities, but in the epistemic curiosity to search for the next decimal."
+              className="text-zinc-300 text-base sm:text-lg leading-relaxed font-light"
+              transition={{ duration: 0.65, delay: 0.15, ease: [0.16, 1, 0.3, 1] }}
+            />
 
             <div className="hidden lg:block pt-2">
               <Link
                 href="/concept"
-                className="group relative overflow-hidden inline-flex items-center gap-2 px-7 py-3.5 rounded-xl font-extrabold text-sm bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black hover:opacity-95 transition-all hover:scale-105"
+                className="group relative overflow-hidden inline-flex items-center gap-2 px-7 py-3.5 rounded-xl font-extrabold text-sm bg-[image:var(--cognizium-gradient-linear)] text-black hover:opacity-95 transition-all hover:scale-105"
               >
-                <span className="absolute top-1 right-2 text-[8px] font-mono font-bold opacity-0 group-hover:opacity-100 transition-opacity text-black/80 select-none pointer-events-none">
+                <span className="absolute top-1 right-2 text-[0.5rem] font-mono font-bold opacity-0 group-hover:opacity-100 transition-opacity text-black/80 select-none pointer-events-none">
                   [0.004]
                 </span>
                 <span>Read Full Concept</span>
@@ -261,12 +297,12 @@ export default function Home() {
           </div>
 
           <div className="lg:col-span-5 relative w-full">
-            <div className="p-8 rounded-3xl bg-zinc-950/80 backdrop-blur-md border border-[#86f5f6]/20 space-y-6 relative overflow-hidden">
+            <div className="p-8 rounded-3xl bg-zinc-950/80 backdrop-blur-md border border-[var(--cognizium-gradient-start)]/25 space-y-6 relative overflow-hidden">
               <div className="border-b border-zinc-800 pb-4 flex items-center justify-between">
-                <span className="text-xs font-mono font-bold text-[#86f5f6] uppercase tracking-widest">
+                <span className="text-xs font-mono font-bold text-[var(--cognizium-gradient-start)] uppercase tracking-widest">
                   COSMIC PRECISION
                 </span>
-                <span className="text-xs font-mono text-[#f5f8a9] font-semibold">
+                <span className="text-xs font-mono text-[var(--cognizium-gradient-end)] font-semibold">
                   0.000000001…
                 </span>
               </div>
@@ -280,7 +316,7 @@ export default function Home() {
                   <span className="font-extrabold text-white text-sm block">DECIMAL VOICES 2026</span>
                   <span className="text-xs text-zinc-400">Epistemic & Academic Vision</span>
                 </div>
-                <div className="w-10 h-10 rounded-xl bg-[#86f5f6]/10 border border-[#86f5f6]/30 flex items-center justify-center text-[#86f5f6]">
+                <div className="w-10 h-10 rounded-xl bg-[var(--cognizium-gradient-start)]/10 border border-[var(--cognizium-gradient-start)]/30 flex items-center justify-center text-[var(--cognizium-gradient-start)]">
                   <Sparkles className="w-5 h-5" />
                 </div>
               </div>
@@ -291,9 +327,9 @@ export default function Home() {
           <div className="lg:hidden w-full pt-2">
             <Link
               href="/concept"
-              className="group relative overflow-hidden inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-xl font-extrabold text-sm bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black hover:opacity-95 transition-all w-full sm:w-auto"
+              className="group relative overflow-hidden inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-xl font-extrabold text-sm bg-[image:var(--cognizium-gradient-linear)] text-black hover:opacity-95 transition-all w-full sm:w-auto"
             >
-              <span className="absolute top-1 right-2 text-[8px] font-mono font-bold opacity-0 group-hover:opacity-100 transition-opacity text-black/80 select-none pointer-events-none">
+              <span className="absolute top-1 right-2 text-[0.5rem] font-mono font-bold opacity-0 group-hover:opacity-100 transition-opacity text-black/80 select-none pointer-events-none">
                 [0.004]
               </span>
               <span>Read Full Concept</span>
@@ -306,7 +342,7 @@ export default function Home() {
       {/* ========================================================================= */}
       {/* 3. BROCHURE CTA SECTION */}
       {/* ========================================================================= */}
-      <section className="relative z-10 w-full bg-black/60">
+      <section id="brochure-cta" className="relative z-10 w-full bg-black/60 scroll-mt-24 sm:scroll-mt-28">
         {/* Full-bleed gradient banner — mirrors the reference layout */}
         <div className="w-full bg-gradient-to-r from-[#86f5f6] via-[#a8f5d0] to-[#f5f8a9] px-6 sm:px-12 lg:px-24 py-24 sm:py-28 lg:py-32 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-8 sm:gap-10">
 
@@ -326,7 +362,7 @@ export default function Home() {
               href="/brochure"
               className="group relative overflow-hidden inline-flex items-center justify-center gap-3 px-8 sm:px-10 py-4 sm:py-5 rounded-full bg-black text-white font-black text-base sm:text-lg uppercase tracking-wider hover:bg-zinc-900 transition-all hover:scale-105 shadow-2xl hover:shadow-black/40 whitespace-nowrap"
             >
-              <span className="absolute top-2 right-4 text-[9px] font-mono font-bold opacity-0 group-hover:opacity-100 transition-opacity text-[#86f5f6] select-none pointer-events-none">
+              <span className="absolute top-2 right-4 text-[0.5625rem] font-mono font-bold opacity-0 group-hover:opacity-100 transition-opacity text-[#86f5f6] select-none pointer-events-none">
                 [0.005]
               </span>
               <span>Read full brochure</span>
@@ -337,153 +373,119 @@ export default function Home() {
       </section>
 
       {/* ========================================================================= */}
-      {/* 4. ZONES / STAGES GRID */}
+      {/* 4. FESTIVAL STAGES SHOWCASE */}
       {/* ========================================================================= */}
       <motion.section
-        id="zones"
-        initial={{ opacity: 0, y: 30 }}
+        id="stages"
+        initial={prefersReducedMotion ? false : { opacity: 0, y: 30 }}
         whileInView={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.6, ease: "easeOut" }}
         viewport={{ once: true, margin: "0px" }}
-        className="relative z-10 py-20 sm:py-24 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto border-b border-white/[0.08] bg-black/60"
+        className="relative z-10 py-20 sm:py-24 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto border-b border-white/[0.08] bg-black/60 scroll-mt-24 sm:scroll-mt-28"
+        aria-labelledby="stages-heading"
       >
+        {/* Invisible anchor preserving backward compatibility with /#zones navigation */}
+        <div id="zones" className="absolute -top-28 pointer-events-none" aria-hidden="true" />
+
         <div className="text-left space-y-3 max-w-3xl mb-12 sm:mb-14">
-          <h2 className="text-3xl sm:text-5xl font-black uppercase text-white tracking-tight">
-            Festival <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9]">Zones & Stages</span>
-          </h2>
-          <p className="text-zinc-400 text-sm sm:text-base font-light max-w-2xl leading-relaxed">
-            Events are conducted concurrently across 3 specialized zones with digital scoring desks and real-time adjudication.
-          </p>
+          <LineMaskSplit
+            id="stages-heading"
+            as="h2"
+            splitMode="lines"
+            className="text-3xl sm:text-5xl font-black uppercase text-white tracking-tight font-sans"
+            segments={[
+              { text: "Festival ", className: "text-white" },
+              { text: "Stages", gradient: "morph" },
+            ]}
+            transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
+          />
+          <LineMaskSplit
+            as="p"
+            splitMode="lines"
+            text="Four distinctive stages, one shared celebration of creativity, knowledge, and expression."
+            className="text-zinc-400 text-sm sm:text-base font-light max-w-2xl leading-relaxed"
+            transition={{ duration: 0.65, delay: 0.1, ease: [0.16, 1, 0.3, 1] }}
+          />
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 lg:gap-8">
-          {/* Zone 1: Hi Zone */}
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5, delay: 0.1, ease: "easeOut" }}
-            viewport={{ once: true, margin: "0px" }}
-            className="p-6 sm:p-8 rounded-2xl bg-zinc-950/80 border border-white/[0.08] hover:border-[#86f5f6]/40 transition-all space-y-6 group flex flex-col justify-between"
-          >
-            <div className="space-y-4">
-              <div className="flex justify-between items-center">
-                <span className="text-xs font-mono font-bold px-2.5 py-1 rounded-lg bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/25">
-                  HI ZONE
-                </span>
-                <span className="text-[11px] font-mono text-zinc-500 uppercase">
-                  MAIN STAGE
-                </span>
-              </div>
-              <h3 className="text-2xl font-bold text-white group-hover:text-[#86f5f6] transition-colors">
-                Hi Zone Arena
-              </h3>
-              <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed font-light">
-                Main stage featuring premier fine arts, oil painting, water color impressionism, and flagship solo competitions.
-              </p>
-            </div>
-            <div className="pt-4 border-t border-white/[0.06] space-y-2 text-xs font-mono text-zinc-300">
-              <div className="flex items-center justify-between">
-                <span className="text-zinc-500">Venue:</span>
-                <span className="font-semibold text-white flex items-center gap-1.5 truncate max-w-[200px]">
-                  <MapPin className="w-3.5 h-3.5 text-[#86f5f6] shrink-0" />
-                  <span className="truncate">Main Auditorium & Studio A</span>
-                </span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-zinc-500">Teams:</span>
-                <span className="font-semibold text-[#86f5f6] truncate max-w-[200px]">
-                  NABLAX, MATRIX, SCALARX + Inter
-                </span>
-              </div>
-            </div>
-          </motion.div>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 lg:gap-8">
+          {FESTIVAL_STAGES.map((stage, idx) => {
+            const IconComponent = stage.icon;
+            return (
+              <motion.div
+                key={stage.num}
+                initial={prefersReducedMotion ? false : { opacity: 0, y: 20 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                transition={
+                  prefersReducedMotion
+                    ? { duration: 0 }
+                    : { duration: 0.5, delay: 0.08 * (idx + 1), ease: "easeOut" }
+                }
+                viewport={{ once: true, margin: "0px" }}
+                className={cn(
+                  "p-6 sm:p-8 rounded-2xl sm:rounded-3xl bg-zinc-950/80 border border-white/[0.08] transition-all duration-300 space-y-6 group flex flex-col justify-between relative overflow-hidden shadow-xl hover:-translate-y-1",
+                  stage.accentBorder
+                )}
+              >
+                {/* Subtle Ambient Radial Glow */}
+                <div
+                  className={cn(
+                    "absolute top-0 right-0 w-36 h-36 bg-gradient-to-bl to-transparent rounded-bl-full pointer-events-none transition-colors",
+                    stage.glowColor
+                  )}
+                  aria-hidden="true"
+                />
 
-          {/* Zone 2: P Zone */}
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5, delay: 0.2, ease: "easeOut" }}
-            viewport={{ once: true, margin: "0px" }}
-            className="p-6 sm:p-8 rounded-2xl bg-zinc-950/80 border border-white/[0.08] hover:border-[#f5f8a9]/40 transition-all space-y-6 group flex flex-col justify-between"
-          >
-            <div className="space-y-4">
-              <div className="flex justify-between items-center">
-                <span className="text-xs font-mono font-bold px-2.5 py-1 rounded-lg bg-[#f5f8a9]/10 text-[#f5f8a9] border border-[#f5f8a9]/25">
-                  P ZONE
-                </span>
-                <span className="text-[11px] font-mono text-zinc-500 uppercase">
-                  EXHIBITION HALL
-                </span>
-              </div>
-              <h3 className="text-2xl font-bold text-white group-hover:text-[#f5f8a9] transition-colors">
-                P Zone Arena
-              </h3>
-              <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed font-light">
-                Dedicated arena for charcoal portraiture, clay modeling, graphic design, and expressive sketching events.
-              </p>
-            </div>
-            <div className="pt-4 border-t border-white/[0.06] space-y-2 text-xs font-mono text-zinc-300">
-              <div className="flex items-center justify-between">
-                <span className="text-zinc-500">Venue:</span>
-                <span className="font-semibold text-white flex items-center gap-1.5 truncate max-w-[200px]">
-                  <MapPin className="w-3.5 h-3.5 text-[#f5f8a9] shrink-0" />
-                  <span className="truncate">Exhibition Hall 2 & Studio B</span>
-                </span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-zinc-500">Teams:</span>
-                <span className="font-semibold text-[#f5f8a9] truncate max-w-[200px]">
-                  NABLAX, MATRIX, SCALARX
-                </span>
-              </div>
-            </div>
-          </motion.div>
+                <div className="space-y-4 relative z-10">
+                  <div className="flex justify-between items-center">
+                    <span
+                      className={cn(
+                        "text-xs font-mono font-bold px-2.5 py-1 rounded-lg border",
+                        stage.badgeStyle
+                      )}
+                    >
+                      {stage.badge}
+                    </span>
+                    <div
+                      className={cn(
+                        "w-10 h-10 rounded-xl bg-white/[0.04] border border-white/[0.08] flex items-center justify-center group-hover:scale-105 transition-transform",
+                        stage.iconColor
+                      )}
+                    >
+                      <IconComponent className="w-5 h-5" />
+                    </div>
+                  </div>
 
-          {/* Zone 3: D Zone */}
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5, delay: 0.3, ease: "easeOut" }}
-            viewport={{ once: true, margin: "0px" }}
-            className="p-6 sm:p-8 rounded-2xl bg-zinc-950/80 border border-white/[0.08] hover:border-[#86f5f6]/40 transition-all space-y-6 group flex flex-col justify-between"
-          >
-            <div className="space-y-4">
-              <div className="flex justify-between items-center">
-                <span className="text-xs font-mono font-bold px-2.5 py-1 rounded-lg bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/25">
-                  D ZONE
-                </span>
-                <span className="text-[11px] font-mono text-zinc-500 uppercase">
-                  AMPHITHEATRE
-                </span>
-              </div>
-              <h3 className="text-2xl font-bold text-white group-hover:text-[#86f5f6] transition-colors">
-                D Zone Arena
-              </h3>
-              <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed font-light">
-                Specialized stage featuring regional teams including NOMOPHY, LOGIPHY, and METRIPHY in high-energy contests.
-              </p>
-            </div>
-            <div className="pt-4 border-t border-white/[0.06] space-y-2 text-xs font-mono text-zinc-300">
-              <div className="flex items-center justify-between">
-                <span className="text-zinc-500">Venue:</span>
-                <span className="font-semibold text-white flex items-center gap-1.5 truncate max-w-[200px]">
-                  <MapPin className="w-3.5 h-3.5 text-[#86f5f6] shrink-0" />
-                  <span className="truncate">Open Air Amphitheatre</span>
-                </span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-zinc-500">Teams:</span>
-                <span className="font-semibold text-[#86f5f6] truncate max-w-[200px]">
-                  NOMOPHY, LOGIPHY, METRIPHY, etc.
-                </span>
-              </div>
-            </div>
-          </motion.div>
+                  <h3
+                    className={cn(
+                      "text-2xl sm:text-3xl font-black uppercase text-white tracking-tight transition-colors",
+                      stage.textColor
+                    )}
+                  >
+                    {stage.name}
+                  </h3>
+                </div>
+
+                <div className="pt-4 border-t border-white/[0.06] flex items-center justify-between text-xs font-mono text-zinc-400 relative z-10">
+                  <span className="text-zinc-500 uppercase tracking-wider">Cognizium 2026</span>
+                  <span className="flex items-center gap-1.5 font-bold uppercase tracking-widest text-[var(--cognizium-gradient-start)]">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[var(--cognizium-gradient-start)] animate-pulse" />
+                    Stage // {stage.num}
+                  </span>
+                </div>
+              </motion.div>
+            );
+          })}
         </div>
       </motion.section>
 
       {/* ========================================================================= */}
-      {/* 4. LIVE LEADERBOARD PREVIEW */}
+      {/* 5. LATEST RESULTS SECTION */}
+      {/* ========================================================================= */}
+      <LatestResultsSection prefersReducedMotion={Boolean(prefersReducedMotion)} />
+
+      {/* ========================================================================= */}
+      {/* 6. CHAMPIONSHIP STANDINGS SHOWCASE */}
       {/* ========================================================================= */}
       <motion.section
         id="leaderboard"
@@ -491,141 +493,80 @@ export default function Home() {
         whileInView={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.6, ease: "easeOut" }}
         viewport={{ once: true, margin: "0px" }}
-        className="relative z-10 py-20 sm:py-24 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto border-b border-white/[0.08] bg-black/60"
+        className="relative z-10 py-20 sm:py-24 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto border-b border-white/[0.08] bg-black/60 scroll-mt-24 sm:scroll-mt-28"
       >
         <div className="mb-10 text-left flex flex-col items-start space-y-2">
           <h2 className="text-3xl sm:text-5xl font-black uppercase text-white tracking-tight">
-            Championship <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9]">Leaderboard</span>
+            Championship <span className="text-transparent bg-clip-text bg-[image:var(--cognizium-gradient-linear)]">Standings</span>
           </h2>
+          <p className="text-zinc-400 text-sm sm:text-base font-light max-w-2xl leading-relaxed">
+            Inter-campus championship standings and category rankings across all festival competition zones.
+          </p>
         </div>
 
-        {/* Top 3 Teams Leaderboard Cards */}
-        {(() => {
-          const hasPublishedScores = topTeams.length > 0 && topTeams.some((t: any) => getTeamScoreForTab(t, "OVERALL") > 0 || (t.total_points || 0) > 0);
+        {/* Branded Status Card */}
+        <div className="w-[92%] sm:w-full max-w-[540px] mx-auto p-6 sm:p-8 rounded-2xl bg-zinc-950/90 border border-white/[0.08] text-center space-y-4 relative overflow-hidden shadow-2xl font-sans">
+          <div className="w-12 h-12 rounded-2xl bg-zinc-900 border border-white/[0.08] flex items-center justify-center mx-auto text-[var(--cognizium-gradient-start)] shadow-inner">
+            <Trophy className="w-6 h-6 text-[var(--cognizium-gradient-start)]" />
+          </div>
 
-          if (!hasPublishedScores) {
-            return (
-              <div className="p-10 sm:p-14 rounded-2xl bg-zinc-950/80 border border-white/[0.08] text-center space-y-5">
-                <div className="w-16 h-16 rounded-2xl bg-zinc-900 border border-white/[0.08] flex items-center justify-center mx-auto text-[#86f5f6] shadow-inner">
-                  <Clock className="w-8 h-8 animate-pulse text-[#86f5f6]" />
-                </div>
-                <div className="space-y-2 max-w-lg mx-auto">
-                  <span className="text-xs font-mono font-bold uppercase tracking-widest text-[#86f5f6] block">
-                    Inter-Campus Fest Active
-                  </span>
-                  <h3 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
-                    Results will be published soon
-                  </h3>
-                  <p className="text-xs sm:text-sm text-zinc-400 font-light leading-relaxed">
-                    Official championship leaderboard and team standings are awaiting final evaluation from event judges. Live scores will appear here in real-time as competition scorecards are approved.
-                  </p>
-                </div>
-                <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
-                  <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-zinc-900 border border-white/[0.08] text-xs text-zinc-300 font-mono">
-                    <span className="w-2 h-2 rounded-full bg-[#86f5f6] animate-pulse" />
-                    <span>Live Event Scoring Underway</span>
-                  </span>
-                  <Link
-                    href="/results"
-                    className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.1] text-xs text-zinc-300 hover:text-white font-mono transition-colors min-h-[36px]"
-                  >
-                    <span>View Event Scorecard Directory</span>
-                    <ChevronRight className="w-3.5 h-3.5" />
-                  </Link>
-                </div>
-              </div>
-            );
-          }
-
-          return (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-              {topTeams.map((team, idx) => {
-                const rankNum = team.rank || (idx + 1);
-                const rankLabel = rankNum === 1 ? "1ST PLACE" : rankNum === 2 ? "2ND PLACE" : rankNum === 3 ? "3RD PLACE" : `#${rankNum} PLACE`;
-                const isFirst = rankNum === 1;
-                const isSecond = rankNum === 2;
-
-                const accentColor = isFirst ? "#86f5f6" : isSecond ? "#f5f8a9" : "#ffffff";
-                const borderClass = isFirst
-                  ? "border-[#86f5f6]/50 bg-gradient-to-b from-[#86f5f6]/5 to-zinc-950/90"
-                  : isSecond
-                  ? "border-[#f5f8a9]/40 bg-gradient-to-b from-[#f5f8a9]/5 to-zinc-950/90"
-                  : "border-white/[0.08] bg-zinc-950/90";
-
-                return (
-                  <motion.div
-                    key={team.id || team.name}
-                    initial={{ opacity: 0, y: 20 }}
-                    whileInView={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.5, delay: 0.1 * rankNum, ease: "easeOut" }}
-                    viewport={{ once: true, margin: "0px" }}
-                    className={cn(
-                      "p-6 sm:p-8 rounded-2xl border relative overflow-hidden space-y-6 transition-all hover:scale-[1.01]",
-                      borderClass
-                    )}
-                  >
-                    <div className="flex justify-between items-center font-mono">
-                      <span className="text-xs font-bold uppercase tracking-widest" style={{ color: accentColor }}>
-                        CODE: {team.code || team.name.slice(0, 3).toUpperCase()}
-                      </span>
-                      <span
-                        className={cn(
-                          "px-2.5 py-0.5 rounded-lg text-xs font-bold font-mono",
-                          isFirst
-                            ? "bg-[#86f5f6]/15 text-[#86f5f6] border border-[#86f5f6]/30"
-                            : isSecond
-                            ? "bg-[#f5f8a9]/15 text-[#f5f8a9] border border-[#f5f8a9]/30"
-                            : "bg-zinc-800/80 text-zinc-300 border border-zinc-700"
-                        )}
-                      >
-                        {rankLabel}
-                      </span>
-                    </div>
-
-                    <div>
-                      <h3 className="text-3xl font-black text-white tracking-tight">{team.name}</h3>
-                    </div>
-
-                    <div className="py-4 border-y border-white/[0.06] flex justify-between items-center font-mono">
-                      <div>
-                        <span className="text-xs text-zinc-400 block uppercase font-sans font-medium">Total Points</span>
-                        <span className="text-4xl font-extrabold" style={{ color: accentColor }}>
-                          {team.total_points} <span className="text-xs font-sans text-zinc-400">pts</span>
-                        </span>
-                      </div>
-                    </div>
-
-                    <p className="text-xs text-zinc-400 font-light leading-relaxed">
-                      {rankNum === 1
-                        ? "Leading overall championship leaderboard across all competition zones."
-                        : rankNum === 2
-                        ? "Chasing 1st place in fine arts, off-stage, and stage categories."
-                        : "Strong performance on the overall Cognizium 26 leaderboard."}
-                    </p>
-                  </motion.div>
-                );
-              })}
-            </div>
-          );
-        })()}
-
-        {/* Relocated CTA Button Wrapper */}
-        <div className="pt-10 sm:pt-14 mt-4 flex justify-start w-full">
-          <Link
-            href="/standings"
-            className="group relative overflow-hidden inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-extrabold text-xs transition-all hover:scale-[1.02] shadow-sm min-h-[44px]"
-          >
-            <span className="absolute top-1 right-2 text-[8px] font-mono font-bold opacity-0 group-hover:opacity-100 transition-opacity text-black/80 select-none pointer-events-none">
-              [0.006]
+          <div className="space-y-2 max-w-lg mx-auto">
+            <span className="text-[0.6875rem] font-mono font-bold uppercase tracking-widest text-[var(--cognizium-gradient-start)] block">
+              Inter-Campus Championship • Zarrah Horizon
             </span>
-            <span>Open Full Leaderboard</span>
-            <ChevronRight className="w-4 h-4 text-black group-hover:translate-x-0.5 transition-transform" />
-          </Link>
+            <h3 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
+              Official Team Standings
+            </h3>
+            <p className="text-sm sm:text-base text-zinc-200 font-medium leading-relaxed font-sans">
+              Official team standings are currently unavailable.
+            </p>
+            <p className="text-xs sm:text-sm text-zinc-400 font-mono leading-relaxed">
+              Please contact your festival coordinator for assistance.
+            </p>
+          </div>
+
+          {/* Competing Teams Chips */}
+          <div className="pt-2 border-t border-zinc-900/80">
+            <span className="text-[0.625rem] uppercase font-bold text-zinc-500 block mb-2 font-mono">
+              Participating Teams
+            </span>
+            <div className="flex flex-wrap items-center justify-center gap-1.5">
+              {[
+                { name: "NABLAX", color: "#86f5f6" },
+                { name: "MATRIX", color: "#f5f8a9" },
+                { name: "SCALARX", color: "#a8f5d0" },
+                { name: "NOMOPHY", color: "#38bdf8" },
+                { name: "LOGIPHY", color: "#fb7185" },
+                { name: "METRIPHY", color: "#c084fc" },
+              ].map((team) => (
+                <span
+                  key={team.name}
+                  className="px-2.5 py-1 rounded-lg bg-black border border-white/[0.08] text-[0.6875rem] font-mono text-zinc-300 flex items-center gap-1.5"
+                >
+                  <span
+                    className="w-2 h-2 rounded-full shrink-0"
+                    style={{ backgroundColor: team.color }}
+                  />
+                  <span className="font-semibold text-white">{team.name}</span>
+                </span>
+              ))}
+            </div>
+          </div>
         </div>
       </motion.section>
 
       {/* ========================================================================= */}
-      {/* 5. GALLERY & HIGHLIGHTS */}
+      {/* 5. BEYOND THE FRAME: 16:9 CINEMATIC SHOWCASE */}
+      {/* ========================================================================= */}
+      <BeyondTheFrame />
+
+      {/* ========================================================================= */}
+      {/* 6. MOMENTS IN MOTION: 9:16 VERTICAL REELS & SHORTS */}
+      {/* ========================================================================= */}
+      <MomentsInMotion />
+
+      {/* ========================================================================= */}
+      {/* 7. GALLERY & HIGHLIGHTS */}
       {/* ========================================================================= */}
       <motion.section
         id="gallery"
@@ -633,15 +574,26 @@ export default function Home() {
         whileInView={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.7, ease: "easeOut" }}
         viewport={{ once: true, margin: "0px" }}
-        className="relative z-10 py-24 px-4 sm:px-6 max-w-7xl mx-auto transform-gpu will-change-transform bg-black/60 overflow-hidden sm:overflow-visible"
+        className="relative z-10 py-24 px-4 sm:px-6 max-w-7xl mx-auto transform-gpu will-change-transform bg-black/60 overflow-hidden sm:overflow-visible scroll-mt-24 sm:scroll-mt-28"
       >
         <div className="text-left space-y-4 max-w-3xl mb-16">
-          <h2 className="text-4xl sm:text-5xl font-black uppercase text-white tracking-tight">
-            Gallery & <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9]">Highlights</span>
-          </h2>
-          <p className="text-zinc-400 text-sm">
-            Capturing unforgettable moments of artistic brilliance and stage performances.
-          </p>
+          <LineMaskSplit
+            as="h2"
+            splitMode="lines"
+            className="text-4xl sm:text-5xl font-black uppercase text-white tracking-tight font-sans"
+            segments={[
+              { text: "Gallery & ", className: "text-white" },
+              { text: "Highlights", gradient: "morph" },
+            ]}
+            transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
+          />
+          <LineMaskSplit
+            as="p"
+            splitMode="lines"
+            text="Capturing unforgettable moments of artistic brilliance and stage performances."
+            className="text-zinc-400 text-sm max-w-2xl"
+            transition={{ duration: 0.65, delay: 0.1, ease: [0.16, 1, 0.3, 1] }}
+          />
         </div>
 
         {/* Interactive Photo Showcase Lightbox Gallery */}
@@ -649,30 +601,8 @@ export default function Home() {
       </motion.section>
     </div>
 
-      {/* Floating Action Button (FAB) for Public Results Checking (Hidden in Hero, Shows after 100vh, slides behind footer z-50) */}
-      <button
-        onClick={() => setIsResultsModalOpen(true)}
-        className={cn(
-          "group overflow-hidden fixed bottom-6 right-6 z-30 bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black font-mono font-extrabold px-5 py-3.5 rounded-full flex items-center gap-2.5 shadow-2xl hover:scale-105 active:scale-95 transition-all duration-300 text-xs sm:text-sm border border-black/20 min-h-[44px]",
-          showFloatingButton
-            ? "opacity-100 translate-y-0 pointer-events-auto"
-            : "opacity-0 translate-y-8 pointer-events-none"
-        )}
-        title="Check published competition results"
-        aria-label="Check published competition results"
-      >
-        <span className="absolute top-1 right-3 text-[8px] font-mono font-bold opacity-0 group-hover:opacity-100 transition-opacity text-black/80 select-none pointer-events-none">
-          [0.007]
-        </span>
-        <Trophy className="w-4 h-4 sm:w-5 sm:h-5 text-black shrink-0" />
-        <span>Check your results</span>
-      </button>
-
-      {/* Results Checking Modal */}
-      <CheckResultsModal
-        isOpen={isResultsModalOpen}
-        onClose={() => setIsResultsModalOpen(false)}
-      />
-    </div>
+    {/* Non-intrusive Dev Diagnostic HUD */}
+    <ScrollGradientHUD />
+  </div>
   );
 }

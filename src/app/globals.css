@@ -8,6 +8,13 @@
   --brand-cyan: #86f5f6;
   --brand-yellow: #f5f8a9;
 
+  /* Cognizium Dynamic Scroll Gradient (Defaults to G1: Cyan Lime) */
+  --cognizium-gradient-start: #8CF5F0;
+  --cognizium-gradient-end: #EEF7AC;
+  --cognizium-gradient-linear: linear-gradient(135deg, var(--cognizium-gradient-start), var(--cognizium-gradient-end));
+  --cognizium-gradient-start-rgb: 140, 245, 240;
+  --cognizium-gradient-end-rgb: 238, 247, 172;
+
   /* Portal semantic colors */
   --portal-admin: #f59e0b;
   --portal-judge: #6366f1;
@@ -48,6 +55,10 @@
   font-display: swap;
 }
 
+html {
+  overflow-x: clip;
+}
+
 body {
   color: var(--foreground);
   background: var(--background);
@@ -56,12 +67,12 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   -webkit-tap-highlight-color: transparent;
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 /* Accessible focus ring for keyboard navigation */
 :focus-visible {
-  outline: 2px solid #86f5f6;
+  outline: 2px solid #B4D3D9;
   outline-offset: 2px;
 }
 
@@ -143,7 +154,7 @@ body {
 }
 
 .border-hairline-accent {
-  border: 1px solid rgba(134, 245, 246, 0.25);
+  border: 1px solid rgba(180, 211, 217, 0.25);
 }
 
 /* Floating animations for hero */
@@ -294,4 +305,25 @@ body {
     color: #000000 !important;
     text-shadow: none !important;
   }
+}
+
+/* Cognizium Dynamic Scroll Gradient Utilities */
+.text-cognizium-morph {
+  color: var(--cognizium-gradient-start, #8CF5F0);
+  background-image: var(--cognizium-gradient-linear, linear-gradient(135deg, #8CF5F0, #EEF7AC));
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.bg-cognizium-morph {
+  background-image: var(--cognizium-gradient-linear);
+}
+
+.border-cognizium-start {
+  border-color: var(--cognizium-gradient-start);
+}
+
+.border-cognizium-end {
+  border-color: var(--cognizium-gradient-end);
 }

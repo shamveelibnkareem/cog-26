@@ -526,7 +526,7 @@ export function ExportsPanel({
             font-weight: 800 !important;
             text-transform: uppercase !important;
             padding: 6px 10px !important;
-            font-size: 11px !important;
+            font-size: 0.6875rem !important;
           }
 
           .call-list-table td {
@@ -534,7 +534,7 @@ export function ExportsPanel({
             color: #000000 !important;
             border: 1px solid #333333 !important;
             padding: 5px 10px !important;
-            font-size: 11px !important;
+            font-size: 0.6875rem !important;
           }
 
           .print-header {
@@ -545,7 +545,7 @@ export function ExportsPanel({
           }
 
           .print-team-title {
-            font-size: 20px !important;
+            font-size: 1.25rem !important;
             font-weight: 900 !important;
             color: #000000 !important;
             text-transform: uppercase !important;
@@ -557,7 +557,7 @@ export function ExportsPanel({
             border: 1px solid #000000 !important;
             font-weight: 800 !important;
             padding: 4px 8px !important;
-            font-size: 12px !important;
+            font-size: 0.75rem !important;
             margin-top: 12px !important;
             margin-bottom: 4px !important;
           }
@@ -631,7 +631,7 @@ export function ExportsPanel({
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
             {/* Filter 1: Select Team */}
             <div className="space-y-1.5">
-              <label className="text-[11px] font-bold text-zinc-400 uppercase block">
+              <label className="text-[0.6875rem] font-bold text-zinc-400 uppercase block">
                 Select Team
               </label>
               <div className="relative">
@@ -653,7 +653,7 @@ export function ExportsPanel({
 
             {/* Filter 2: Select Zone */}
             <div className="space-y-1.5">
-              <label className="text-[11px] font-bold text-zinc-400 uppercase block">
+              <label className="text-[0.6875rem] font-bold text-zinc-400 uppercase block">
                 Select Zone
               </label>
               <div className="relative">
@@ -675,7 +675,7 @@ export function ExportsPanel({
 
             {/* Filter 3: Select Category */}
             <div className="space-y-1.5">
-              <label className="text-[11px] font-bold text-zinc-400 uppercase block">
+              <label className="text-[0.6875rem] font-bold text-zinc-400 uppercase block">
                 Select Category
               </label>
               <div className="relative">
@@ -697,7 +697,7 @@ export function ExportsPanel({
 
             {/* Filter 4: Quick Search Filter */}
             <div className="space-y-1.5">
-              <label className="text-[11px] font-bold text-zinc-400 uppercase block">
+              <label className="text-[0.6875rem] font-bold text-zinc-400 uppercase block">
                 Search Within Report
               </label>
               <div className="relative">
@@ -754,7 +754,7 @@ export function ExportsPanel({
               </span>
             </div>
 
-            <div className="text-[11px] text-zinc-500">
+            <div className="text-[0.6875rem] text-zinc-500">
               Tip: Click <kbd className="px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-zinc-300">Print</kbd> or press <kbd className="px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-zinc-300">Ctrl+P</kbd>. Each team prints on a clean A4 page.
             </div>
           </div>
@@ -826,7 +826,7 @@ export function ExportsPanel({
                           {teamGroup.teamCode ? ` [${teamGroup.teamCode}]` : ""}
                         </h1>
                       </div>
-                      <div className="text-right text-[10px] font-mono text-zinc-700">
+                      <div className="text-right text-[0.625rem] font-mono text-zinc-700">
                         <div>Official Desk Export</div>
                         <div>
                           Total Candidates: <strong>{teamGroup.totalParticipants}</strong>
@@ -846,7 +846,7 @@ export function ExportsPanel({
                             <span className="text-sm font-bold text-zinc-200 uppercase tracking-wider print:text-black print:text-xs">
                               {cat.categoryName} ({cat.totalParticipants})
                             </span>
-                            <span className="text-xs text-zinc-400 print:text-black print:text-[10px]">
+                            <span className="text-xs text-zinc-400 print:text-black print:text-[0.625rem]">
                               {cat.rows.length} {cat.rows.length === 1 ? "entry" : "entries"}
                             </span>
                           </div>
@@ -872,7 +872,7 @@ export function ExportsPanel({
                                         <div className="flex items-center gap-1.5">
                                           <span>{row.eventName}</span>
                                           {row.isGroupEvent && (
-                                            <span className="text-[9px] px-1.5 py-0.2 rounded bg-zinc-900 text-zinc-400 border border-zinc-800 print:border-black print:text-black print:bg-transparent font-semibold uppercase">
+                                            <span className="text-[0.5625rem] px-1.5 py-0.2 rounded bg-zinc-900 text-zinc-400 border border-zinc-800 print:border-black print:text-black print:bg-transparent font-semibold uppercase">
                                               Group
                                             </span>
                                           )}
@@ -884,7 +884,7 @@ export function ExportsPanel({
                                       <td className="py-2.5 px-4 text-left font-medium text-zinc-200 print:text-black">
                                         <span>{row.participantName}</span>
                                         {row.isLeader && (
-                                          <span className="ml-1.5 text-[10px] font-extrabold text-[#f5f8a9] print:text-black print-leader-badge uppercase">
+                                          <span className="ml-1.5 text-[0.625rem] font-extrabold text-[#f5f8a9] print:text-black print-leader-badge uppercase">
                                             (Leader)
                                           </span>
                                         )}

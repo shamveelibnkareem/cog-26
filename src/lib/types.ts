@@ -188,6 +188,47 @@ export interface MediaAsset {
   created_at: string;
 }
 
+export type VideoPlatform = "youtube" | "instagram" | "other";
+export type VideoMediaType = "video" | "reel" | "short";
+export type VideoDestination = "beyond_the_frame" | "moments_in_motion";
+export type VideoPublicationStatus = "draft" | "published" | "archived";
+
+export interface VideoShowcaseItem {
+  id: string;
+  platform: VideoPlatform;
+  media_type: VideoMediaType;
+  original_url: string;
+  platform_id: string; // YouTube video ID or Instagram shortcode
+  destination: VideoDestination;
+  title: string;
+  description?: string | null;
+  thumbnail_url: string;
+  channel_name?: string | null;
+  is_featured: boolean;
+  display_order: number;
+  status: VideoPublicationStatus;
+  created_at: string;
+  updated_at?: string;
+}
+
+export interface VideoSectionSettings {
+  beyond_the_frame_enabled: boolean;
+  beyond_the_frame_subtitle: string;
+  hida_youtube_channel_url: string;
+  moments_in_motion_enabled: boolean;
+  moments_in_motion_subtitle: string;
+  featured_video_id?: string | null;
+}
+
+export const DEFAULT_VIDEO_SECTION_SETTINGS: VideoSectionSettings = {
+  beyond_the_frame_enabled: true,
+  beyond_the_frame_subtitle: "Stories, visions, and moments from Cognizium.",
+  hida_youtube_channel_url: "https://www.youtube.com/@hidaofficialkty",
+  moments_in_motion_enabled: true,
+  moments_in_motion_subtitle: "Fast pulses, short clips, and festival energy on the fly.",
+  featured_video_id: null,
+};
+
 export interface AdminLogItem {
   id: string;
   action_type: string;

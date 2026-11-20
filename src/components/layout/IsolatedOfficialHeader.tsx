@@ -96,7 +96,7 @@ export function IsolatedOfficialHeader({
               {portalTitle}
             </span>
             {roleBadge && (
-              <span className={cn("mt-0.5 text-[10px] font-mono font-bold uppercase tracking-wider", config.badge)}>
+              <span className={cn("mt-0.5 text-[0.625rem] font-mono font-bold uppercase tracking-wider", config.badge)}>
                 {roleBadge}
               </span>
             )}
@@ -106,7 +106,7 @@ export function IsolatedOfficialHeader({
         {/* Session Controls */}
         <div className="flex items-center gap-3">
           {actions}
-          <span className={cn("text-[11px] font-mono text-zinc-300 hidden sm:flex items-center gap-1.5", config.text)}>
+          <span className={cn("text-[0.6875rem] font-mono text-zinc-300 hidden sm:flex items-center gap-1.5", config.text)}>
             <span className="w-2 h-2 rounded-full bg-[#86f5f6] animate-pulse" />
             Session: Active
           </span>

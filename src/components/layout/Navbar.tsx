@@ -5,18 +5,15 @@ import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
 import {
-  Trophy,
-  User,
   Home,
+  Sparkles,
+  Layers,
+  Award,
+  Trophy,
+  Image as ImageIcon,
+  User,
   Menu,
   X,
-  BookOpen,
-  Layers,
-  Activity,
-  FileText,
-  ShieldCheck,
-  Award,
-  Settings,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -27,17 +24,18 @@ interface NavItem {
 }
 
 const navItems: NavItem[] = [
-  { href: "/", label: "Home", icon: Home },
-  { href: "/standings", label: "Leaderboard", icon: Trophy },
-  { href: "/results", label: "Results", icon: Activity },
-  { href: "/#zones", label: "Zones", icon: Layers },
-  { href: "/concept", label: "Concept", icon: BookOpen },
-  { href: "/brochure", label: "Brochure", icon: FileText },
+  { href: "/#hero", label: "Home", icon: Home },
+  { href: "/#theme", label: "Theme", icon: Sparkles },
+  { href: "/#stages", label: "Stages", icon: Layers },
+  { href: "/#results", label: "Results", icon: Award },
+  { href: "/#standings", label: "Standings", icon: Trophy },
+  { href: "/#gallery", label: "Gallery", icon: ImageIcon },
 ];
 
 export function Navbar() {
   const pathname = usePathname();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [activeSection, setActiveSection] = useState<string>("hero");
 
   // Prevent body scroll when mobile menu open
   useEffect(() => {
@@ -62,32 +60,131 @@ export function Navbar() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isMobileMenuOpen]);
 
+  // Track active section on homepage via IntersectionObserver, scroll and hash
+  useEffect(() => {
+    if (pathname !== "/") {
+      setActiveSection("");
+      return;
+    }
+
+    const sectionIds = ["hero", "theme", "stages", "results", "standings", "gallery"];
+
+    // Initial check from scroll position or window.location.hash
+    if (typeof window !== "undefined") {
+      if (window.scrollY < 200) {
+        setActiveSection("hero");
+      } else if (window.location.hash) {
+        const initialHash = window.location.hash.replace("#", "");
+        if (sectionIds.includes(initialHash)) {
+          setActiveSection(initialHash);
+        }
+      }
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            const id = entry.target.id;
+            if (sectionIds.includes(id)) {
+              setActiveSection(id);
+            } else if (id === "latest-results") {
+              setActiveSection("results");
+            } else if (id === "leaderboard") {
+              setActiveSection("standings");
+            }
+          }
+        });
+      },
+      {
+        rootMargin: "-20% 0px -60% 0px",
+        threshold: 0,
+      }
+    );
+
+    const observedElements: Element[] = [];
+    sectionIds.forEach((id) => {
+      const el =
+        id === "results"
+          ? document.getElementById("latest-results") || document.getElementById("results")
+          : id === "standings"
+          ? document.getElementById("leaderboard") || document.getElementById("standings")
+          : document.getElementById(id);
+
+      if (el) {
+        observer.observe(el);
+        observedElements.push(el);
+      }
+    });
+
+    const handleScroll = () => {
+      if (window.scrollY < 200) {
+        setActiveSection("hero");
+      }
+    };
+    window.addEventListener("scroll", handleScroll, { passive: true });
+
+    const handleHashChange = () => {
+      const hash = window.location.hash.replace("#", "");
+      if (sectionIds.includes(hash)) {
+        setActiveSection(hash);
+      }
+    };
+    window.addEventListener("hashchange", handleHashChange);
+
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("scroll", handleScroll);
+      window.removeEventListener("hashchange", handleHashChange);
+    };
+  }, [pathname]);
+
   const isActive = (item: NavItem) => {
-    if (item.href === "/") return pathname === "/";
+    if (pathname === "/") {
+      const sectionId = item.href.replace("/#", "");
+      if (sectionId === "hero") {
+        return activeSection === "hero" || activeSection === "";
+      }
+      return activeSection === sectionId;
+    }
     return pathname.startsWith(item.href) && !item.href.includes("#");
   };
 
+  const handleNavClick = (e: React.MouseEvent<HTMLAnchorElement>, href: string) => {
+    if (href === "/#hero" && pathname === "/") {
+      e.preventDefault();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      window.history.pushState(null, "", "/#hero");
+      setActiveSection("hero");
+    }
+  };
+
   return (
-    <header className="sticky top-0 z-50 border-b border-white/[0.06] bg-black/80 backdrop-blur-lg transition-all duration-300">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
-        {/* Brand */}
-        <div className="flex items-center gap-3 shrink-0">
-          <Link href="/" className="flex items-center group">
+    <header className="sticky top-0 z-50 w-full border-b border-white/[0.06] bg-black/80 backdrop-blur-lg transition-all duration-300">
+      <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex lg:grid lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center justify-between gap-4">
+        {/* Left Zone: Original title.webp Logo */}
+        <div className="flex items-center justify-start justify-self-start shrink-0">
+          <Link
+            href="/"
+            className="flex items-center group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#86f5f6] rounded-lg"
+          >
             <Image
               src="/title.webp"
               alt="Cognizium 2026"
-              width={160}
-              height={38}
+              width={364}
+              height={68}
               priority
-              sizes="(max-width: 640px) 140px, 160px"
-              quality={85}
-              className="h-8 sm:h-10 w-auto object-contain transition-transform group-hover:scale-105"
+              unoptimized
+              className="h-8 sm:h-9 w-auto object-contain transition-transform group-hover:scale-[1.02]"
             />
           </Link>
         </div>
 
-        {/* Desktop Navigation */}
-        <nav className="hidden lg:flex items-center gap-2">
+        {/* Center Zone: Desktop Navigation with Icon + Section Name */}
+        <nav
+          className="hidden lg:flex items-center justify-center justify-self-center gap-1 xl:gap-2 px-2 py-1 rounded-2xl bg-white/[0.03] border border-white/[0.06] backdrop-blur-md shadow-inner"
+          aria-label="Primary Navigation"
+        >
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = isActive(item);
@@ -95,39 +192,46 @@ export function Navbar() {
               <Link
                 key={item.href}
                 href={item.href}
+                onClick={(e) => handleNavClick(e, item.href)}
                 className={cn(
-                  "relative flex h-9 w-9 items-center justify-center rounded-xl transition-all duration-200 ease-smooth",
+                  "group relative inline-flex items-center gap-2 px-2.5 xl:px-3 py-1.5 rounded-xl text-[0.6875rem] xl:text-xs font-mono font-medium transition-all duration-200 ease-out whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#86f5f6]",
                   active
-                    ? "bg-white/[0.06] text-[#86f5f6] shadow-glow-cyan"
-                    : "text-zinc-400 hover:text-white hover:bg-white/[0.03]"
+                    ? "bg-white/[0.08] text-[#86f5f6] shadow-[0_0_20px_rgba(134,245,246,0.15)] font-semibold"
+                    : "text-zinc-400 hover:text-white hover:bg-white/[0.04]"
                 )}
                 aria-current={active ? "page" : undefined}
               >
-                <Icon className="w-4 h-4" />
-                {active && (
-                  <span className="absolute -bottom-2 left-1/2 -translate-x-1/2 w-2 h-2 rounded-full bg-[#86f5f6]" />
-                )}
+                <Icon
+                  className={cn(
+                    "w-3.5 h-3.5 shrink-0 transition-colors",
+                    active ? "text-[#86f5f6]" : "text-zinc-400 group-hover:text-white"
+                  )}
+                />
+                <span className="tracking-wide">{item.label}</span>
               </Link>
             );
           })}
         </nav>
 
-        {/* Actions */}
-        <div className="flex items-center gap-3 shrink-0">
+        {/* Right Zone: Actions / Profile Button */}
+        <div className="flex items-center justify-end justify-self-end gap-3 shrink-0">
           <Link
             href="/student"
-            className="hidden lg:flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black text-sm font-bold shadow-glow-cyan hover:opacity-90 transition-all duration-200"
+            className="hidden lg:flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black text-sm font-bold shadow-[0_0_20px_rgba(134,245,246,0.18)] hover:scale-105 active:scale-95 transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#86f5f6]"
+            title="Student Portal"
+            aria-label="Student Portal"
           >
-            <User className="w-4 h-4" />
+            <User className="w-4 h-4 text-black" />
           </Link>
 
           <button
+            type="button"
             onClick={() => setIsMobileMenuOpen(true)}
-            className="lg:hidden h-9 w-9 items-center justify-center rounded-xl bg-zinc-950 border border-white/[0.08] text-zinc-300 hover:text-[#86f5f6] hover:border-[#86f5f6]/40 transition-all duration-200"
+            className="flex lg:hidden h-9 w-9 p-0 items-center justify-center rounded-full bg-zinc-950 border border-white/[0.08] text-zinc-300 hover:text-[#86f5f6] hover:border-[#86f5f6]/40 active:scale-95 transition-all duration-200"
             aria-label="Open navigation menu"
             aria-expanded={isMobileMenuOpen}
           >
-            <Menu className="w-5 h-5" />
+            <Menu className="w-5 h-5 shrink-0" />
           </button>
         </div>
       </div>
@@ -145,19 +249,20 @@ export function Navbar() {
               <Image
                 src="/title.webp"
                 alt="Cognizium 2026"
-                width={140}
-                height={34}
+                width={364}
+                height={68}
                 sizes="140px"
-                quality={85}
+                unoptimized
                 className="h-7 w-auto object-contain"
               />
             </Link>
             <button
+              type="button"
               onClick={() => setIsMobileMenuOpen(false)}
-              className="p-2 text-zinc-400 hover:text-white rounded-lg transition-colors"
+              className="flex h-9 w-9 p-0 items-center justify-center text-zinc-400 hover:text-white rounded-full bg-zinc-950 border border-white/[0.08] transition-colors"
               aria-label="Close menu"
             >
-              <X className="w-6 h-6" />
+              <X className="w-5 h-5 shrink-0" />
             </button>
           </div>
 
@@ -170,11 +275,14 @@ export function Navbar() {
                   <Link
                     key={item.href}
                     href={item.href}
-                    onClick={() => setIsMobileMenuOpen(false)}
+                    onClick={(e) => {
+                      setIsMobileMenuOpen(false);
+                      handleNavClick(e, item.href);
+                    }}
                     className={cn(
                       "flex items-center gap-3 px-4 py-3 text-lg font-medium rounded-xl transition-colors",
                       active
-                        ? "bg-white/[0.05] text-[#86f5f6] shadow-glow-cyan"
+                        ? "bg-white/[0.05] text-[#86f5f6] shadow-[0_0_20px_rgba(134,245,246,0.15)]"
                         : "text-zinc-200 hover:text-white hover:bg-white/[0.03]"
                     )}
                   >
@@ -187,14 +295,14 @@ export function Navbar() {
               <Link
                 href="/student"
                 onClick={() => setIsMobileMenuOpen(false)}
-                className="flex items-center gap-3 px-4 py-3 mt-2 text-lg font-medium rounded-xl bg-gradient-to-r from-[#86f5f6]/10 to-[#f5f8a9]/10 border border-[#86f5f6]/20 text-[#86f5f6] shadow-glow-cyan"
+                className="flex items-center gap-3 px-4 py-3 mt-2 text-lg font-medium rounded-xl bg-gradient-to-r from-[#86f5f6]/10 to-[#f5f8a9]/10 border border-[#86f5f6]/20 text-[#86f5f6] shadow-[0_0_20px_rgba(134,245,246,0.15)]"
               >
                 <User className="w-5 h-5 shrink-0 text-[#86f5f6]" />
                 Student Portal
               </Link>
             </nav>
 
-            <div className="mt-auto pt-8 text-center font-mono text-[11px] text-zinc-500 uppercase tracking-widest">
+            <div className="mt-auto pt-8 text-center font-mono text-[0.6875rem] text-zinc-500 uppercase tracking-widest">
               COGNIZIUM 2026
             </div>
           </div>

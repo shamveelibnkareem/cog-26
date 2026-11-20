@@ -19,6 +19,9 @@ import {
   FileText,
   Tag,
   Maximize2,
+  Youtube,
+  Film,
+  Sliders,
 } from "lucide-react";
 import { IsolatedOfficialHeader } from "@/components/layout/IsolatedOfficialHeader";
 import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
@@ -30,6 +33,8 @@ import {
   uploadMediaFileServerAction,
 } from "@/app/actions/mediaActions";
 import { MediaAsset } from "@/lib/types";
+import { VideoShowcaseManager } from "./VideoShowcaseManager";
+import { VideoSectionSettingsPanel } from "./VideoSectionSettingsPanel";
 
 interface QueuedFile {
   id: string;
@@ -37,7 +42,14 @@ interface QueuedFile {
   previewUrl: string;
 }
 
+export type MediaConsoleTab =
+  | "photos"
+  | "beyond_the_frame"
+  | "moments_in_motion"
+  | "settings";
+
 export function MediaConsole() {
+  const [activeTab, setActiveTab] = useState<MediaConsoleTab>("photos");
   const [mediaList, setMediaList] = useState<MediaAsset[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
@@ -454,7 +466,7 @@ export function MediaConsole() {
             {/* Quick Stats Pill */}
             <div className="flex items-center gap-3 shrink-0">
               <div className="bg-black/60 border border-zinc-800 rounded-2xl p-4 text-center min-w-[120px]">
-                <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500 block">
+                <span className="text-[0.625rem] font-mono uppercase tracking-wider text-zinc-500 block">
                   Total Photos
                 </span>
                 <span className="text-2xl font-black text-white font-mono">
@@ -491,8 +503,65 @@ export function MediaConsole() {
           </div>
         )}
 
-        {/* UPLOAD SECTION */}
-        <section className="bg-zinc-950 p-6 sm:p-8 rounded-3xl border border-zinc-800/90 shadow-2xl space-y-6">
+        {/* MEDIA CONSOLE NAVIGATION TABS */}
+        <div className="flex items-center gap-2 overflow-x-auto pb-2 border-b border-zinc-800 scrollbar-none font-sans">
+          <button
+            type="button"
+            onClick={() => setActiveTab("photos")}
+            className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold uppercase tracking-wider transition-all cursor-pointer shrink-0 ${
+              activeTab === "photos"
+                ? "bg-[#86f5f6] text-black shadow-lg shadow-[#86f5f6]/10"
+                : "bg-zinc-900/80 hover:bg-zinc-800 text-zinc-400 hover:text-white border border-zinc-800"
+            }`}
+          >
+            <Camera className="w-4 h-4" />
+            <span>Photos & Gallery ({mediaList.length})</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("beyond_the_frame")}
+            className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold uppercase tracking-wider transition-all cursor-pointer shrink-0 ${
+              activeTab === "beyond_the_frame"
+                ? "bg-red-500 text-white shadow-lg shadow-red-500/20"
+                : "bg-zinc-900/80 hover:bg-zinc-800 text-zinc-400 hover:text-white border border-zinc-800"
+            }`}
+          >
+            <Youtube className="w-4 h-4" />
+            <span>Beyond the Frame (16:9)</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("moments_in_motion")}
+            className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold uppercase tracking-wider transition-all cursor-pointer shrink-0 ${
+              activeTab === "moments_in_motion"
+                ? "bg-gradient-to-r from-purple-500 to-pink-500 text-white shadow-lg"
+                : "bg-zinc-900/80 hover:bg-zinc-800 text-zinc-400 hover:text-white border border-zinc-800"
+            }`}
+          >
+            <Film className="w-4 h-4" />
+            <span>Moments in Motion (9:16)</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("settings")}
+            className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold uppercase tracking-wider transition-all cursor-pointer shrink-0 ${
+              activeTab === "settings"
+                ? "bg-zinc-200 text-black shadow-lg"
+                : "bg-zinc-900/80 hover:bg-zinc-800 text-zinc-400 hover:text-white border border-zinc-800"
+            }`}
+          >
+            <Sliders className="w-4 h-4" />
+            <span>Section Settings</span>
+          </button>
+        </div>
+
+        {activeTab === "photos" && (
+          <>
+            {/* UPLOAD SECTION */}
+            <section className="bg-zinc-950 p-6 sm:p-8 rounded-3xl border border-zinc-800/90 shadow-2xl space-y-6">
           <div className="flex items-center justify-between border-b border-zinc-900 pb-4">
             <div className="flex items-center gap-2.5">
               <div className="p-2 rounded-xl bg-[#86f5f6]/10 text-[#86f5f6]">
@@ -591,7 +660,7 @@ export function MediaConsole() {
                         <X className="w-4 h-4" />
                       </button>
                     </div>
-                    <span className="absolute bottom-1 left-1 right-1 text-[9px] font-mono text-zinc-300 truncate bg-black/80 px-1 py-0.5 rounded">
+                    <span className="absolute bottom-1 left-1 right-1 text-[0.5625rem] font-mono text-zinc-300 truncate bg-black/80 px-1 py-0.5 rounded">
                       {qf.file.name}
                     </span>
                   </div>
@@ -728,7 +797,7 @@ export function MediaConsole() {
                     />
 
                     <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-end justify-between p-3">
-                      <span className="text-[10px] font-mono font-bold text-white bg-black/60 px-2 py-1 rounded-lg backdrop-blur-sm flex items-center gap-1">
+                      <span className="text-[0.625rem] font-mono font-bold text-white bg-black/60 px-2 py-1 rounded-lg backdrop-blur-sm flex items-center gap-1">
                         <Maximize2 className="w-3 h-3 text-[#86f5f6]" /> Click to view
                       </span>
                     </div>
@@ -748,7 +817,7 @@ export function MediaConsole() {
                       )}
                     </div>
 
-                    <div className="pt-2 border-t border-zinc-900/80 flex items-center justify-between text-[11px] font-mono text-zinc-400">
+                    <div className="pt-2 border-t border-zinc-900/80 flex items-center justify-between text-[0.6875rem] font-mono text-zinc-400">
                       <span className="truncate max-w-[120px] text-zinc-500">
                         {asset.uploaded_by || "Media Team"}
                       </span>
@@ -766,7 +835,7 @@ export function MediaConsole() {
                     <button
                       type="button"
                       onClick={() => copyPublicUrl(asset.id, asset.file_url)}
-                      className="text-[11px] font-mono font-bold text-zinc-400 hover:text-[#86f5f6] flex items-center gap-1 transition-colors cursor-pointer"
+                      className="text-[0.6875rem] font-mono font-bold text-zinc-400 hover:text-[#86f5f6] flex items-center gap-1 transition-colors cursor-pointer"
                       title="Copy Public URL"
                     >
                       {copiedId === asset.id ? (
@@ -797,6 +866,28 @@ export function MediaConsole() {
             </div>
           )}
         </section>
+      </>
+    )}
+
+    {activeTab === "beyond_the_frame" && (
+      <VideoShowcaseManager
+        destination="beyond_the_frame"
+        title="Beyond the Frame — 16:9 Landscape Showcase"
+        description="Manage YouTube cinematic videos, featured spotlight selection, and official channel links."
+      />
+    )}
+
+    {activeTab === "moments_in_motion" && (
+      <VideoShowcaseManager
+        destination="moments_in_motion"
+        title="Moments in Motion — 9:16 Vertical Clips"
+        description="Manage Instagram Reels and YouTube Shorts for the homepage vertical carousel."
+      />
+    )}
+
+    {activeTab === "settings" && (
+      <VideoSectionSettingsPanel />
+    )}
       </main>
     </div>
   );

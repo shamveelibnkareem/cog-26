@@ -12,7 +12,7 @@ const BrochureViewer = dynamic(() => import("./BrochureViewer"), {
         <h3 className="text-xs font-bold font-mono tracking-widest uppercase text-white">
           COGNIZIUM 26 • INTER-CAMPUS FEST
         </h3>
-        <p className="text-[11px] text-zinc-500 font-mono">
+        <p className="text-[0.6875rem] text-zinc-500 font-mono">
           Loading Official Festival Brochure...
         </p>
       </div>

@@ -458,11 +458,11 @@ export default function QrCheckinPage() {
 
           <div className="flex items-center gap-3 bg-slate-950/80 p-3.5 sm:p-4 rounded-xl border border-slate-800 w-full md:w-auto justify-between md:justify-start">
             <div className="text-left pr-4 border-r border-slate-800">
-              <span className="text-[10px] text-slate-400 uppercase font-bold block tracking-wider">Hall Enrolled</span>
+              <span className="text-[0.625rem] text-slate-400 uppercase font-bold block tracking-wider">Hall Enrolled</span>
               <span className="text-xl font-black text-white">{enrolledForEvent.length}</span>
             </div>
             <div className="text-left pl-2">
-              <span className="text-[10px] text-slate-400 uppercase font-bold block tracking-wider">Checked In</span>
+              <span className="text-[0.625rem] text-slate-400 uppercase font-bold block tracking-wider">Checked In</span>
               <span className="text-xl font-black text-emerald-400">
                 {checkedInCount} <span className="text-xs text-slate-500 font-normal">/ {enrolledForEvent.length}</span>
               </span>
@@ -503,7 +503,7 @@ export default function QrCheckinPage() {
 
           <div className="flex items-center gap-4 w-full md:w-auto justify-between md:justify-end border-t md:border-t-0 border-slate-800 pt-3 md:pt-0">
             <div className="text-left">
-              <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider block">
+              <span className="text-[0.625rem] text-slate-400 font-bold uppercase tracking-wider block">
                 Event Status
               </span>
               <span className="text-xs font-bold text-white flex items-center gap-1.5">
@@ -678,7 +678,7 @@ export default function QrCheckinPage() {
 
             {/* Quick Demo Scan Buttons */}
             <div className="pt-4 border-t border-slate-800 space-y-2">
-              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
+              <span className="text-[0.625rem] font-bold text-slate-400 uppercase tracking-wider block">
                 Simulate Quick Demo Scans:
               </span>
               <div className="grid grid-cols-2 gap-2">
@@ -691,8 +691,8 @@ export default function QrCheckinPage() {
                   disabled={isVerifying}
                   className="p-2.5 bg-slate-950 hover:bg-slate-800 border border-slate-800 hover:border-emerald-500/40 rounded-xl text-left text-xs transition-all"
                 >
-                  <span className="font-bold text-emerald-400 block text-[11px]">Valid Student Pass</span>
-                  <span className="text-[10px] text-slate-400 font-mono">
+                  <span className="font-bold text-emerald-400 block text-[0.6875rem]">Valid Student Pass</span>
+                  <span className="text-[0.625rem] text-slate-400 font-mono">
                     {enrolledForEvent[0]?.chest_number || "COG4011"}
                   </span>
                 </button>
@@ -701,8 +701,8 @@ export default function QrCheckinPage() {
                   disabled={isVerifying}
                   className="p-2.5 bg-slate-950 hover:bg-slate-800 border border-slate-800 hover:border-rose-500/40 rounded-xl text-left text-xs transition-all"
                 >
-                  <span className="font-bold text-rose-400 block text-[11px]">Invalid QR Hash</span>
-                  <span className="text-[10px] text-slate-400 font-mono">INVALID-PASS-999</span>
+                  <span className="font-bold text-rose-400 block text-[0.6875rem]">Invalid QR Hash</span>
+                  <span className="text-[0.625rem] text-slate-400 font-mono">INVALID-PASS-999</span>
                 </button>
               </div>
             </div>
@@ -761,7 +761,7 @@ export default function QrCheckinPage() {
                             {cand?.name || ec.candidate_name}
                           </h4>
                           <span
-                            className="px-2 py-0.5 rounded text-[10px] font-bold text-white shadow-sm"
+                            className="px-2 py-0.5 rounded text-[0.625rem] font-bold text-white shadow-sm"
                             style={{ backgroundColor: cand?.team_color || ec.team_color || getTeamThemeColor(cand?.team_name || ec.team_name) }}
                           >
                             {cand?.team_name || ec.team_name}
@@ -772,7 +772,7 @@ export default function QrCheckinPage() {
                             Chest No: <strong className="text-slate-200 font-mono">{cand?.chest_number || ec.chest_number}</strong>
                           </span>
                           {isCheckedIn && (
-                            <span className="text-emerald-400 font-semibold text-[11px] flex items-center gap-1">
+                            <span className="text-emerald-400 font-semibold text-[0.6875rem] flex items-center gap-1">
                               • Checked in {ec.checked_in_at ? new Date(ec.checked_in_at).toLocaleTimeString() : ""}
                             </span>
                           )}

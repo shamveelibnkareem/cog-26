@@ -136,7 +136,7 @@ const PageWrapper = React.forwardRef<HTMLDivElement, PageProps>(
             style={{ width, height }}
           >
             <div className="w-6 h-6 border-2 border-[#86f5f6]/30 border-t-[#86f5f6] rounded-full animate-spin" />
-            <span className="text-[11px] text-zinc-400 font-mono tracking-wider">
+            <span className="text-[0.6875rem] text-zinc-400 font-mono tracking-wider">
               {isCover ? "Cover Page" : `Page ${pageNum}`}
             </span>
           </div>
@@ -329,7 +329,7 @@ export default function BrochureViewer() {
               <h3 className="text-xs font-bold font-mono tracking-widest uppercase text-white">
                 COGNIZIUM 26 • INTER-CAMPUS FEST
               </h3>
-              <p className="text-[11px] text-zinc-500 font-mono">
+              <p className="text-[0.6875rem] text-zinc-500 font-mono">
                 Opening Interactive 3D Brochure...
               </p>
             </div>

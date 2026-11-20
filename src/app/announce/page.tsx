@@ -1,6 +1,5 @@
 export const dynamic = "force-dynamic";
 
-import { fetchEvents, fetchRegistrations } from "@/lib/supabaseData";
 import { AnnounceAuthScreen } from "@/components/announce/AnnounceAuthScreen";
 import { checkAnnounceSessionAction } from "@/app/actions/announceActions";
 import { AnnounceClient } from "./AnnounceClient";
@@ -8,7 +7,7 @@ import { Metadata } from "next";
 
 export const metadata: Metadata = {
   title: "Stage Announcer Console | Cognizium '26",
-  description: "Official stage announcer portal for reading out published competition results and winners.",
+  description: "Official stage announcer portal for Cognizium 2026 Zarrah Horizon.",
 };
 
 export default async function AnnouncePage() {
@@ -19,23 +18,5 @@ export default async function AnnouncePage() {
     return <AnnounceAuthScreen />;
   }
 
-  // Fetch all events and candidate registrations
-  const [allEvents, allCandidates] = await Promise.all([
-    fetchEvents(),
-    fetchRegistrations(),
-  ]);
-
-  // Filter strictly to events where status = 'PUBLISHED'
-  const publishedEvents = allEvents.filter(
-    (e) =>
-      e.status?.toUpperCase() === "PUBLISHED" ||
-      e.publication_status?.toLowerCase() === "published"
-  );
-
-  return (
-    <AnnounceClient
-      initialEvents={publishedEvents}
-      initialCandidates={allCandidates}
-    />
-  );
+  return <AnnounceClient />;
 }

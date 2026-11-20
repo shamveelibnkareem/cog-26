@@ -580,43 +580,43 @@ export function ZoneDeskClient({
       {/* Metrics Summary Grid */}
       <div className="grid grid-cols-2 md:grid-cols-5 gap-3 font-mono">
         <div className="p-4 bg-zinc-950 rounded-2xl border border-zinc-800">
-          <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block mb-1">
+          <span className="text-[0.625rem] font-bold text-zinc-400 uppercase tracking-wider block mb-1">
             Total Candidates
           </span>
           <span className="text-2xl font-extrabold text-white">{uniqueCandidatesCount}</span>
-          <span className="text-[10px] text-zinc-500 block mt-0.5">{totalRegistrations} Registrations</span>
+          <span className="text-[0.625rem] text-zinc-500 block mt-0.5">{totalRegistrations} Registrations</span>
         </div>
 
         <div className="p-4 bg-zinc-950 rounded-2xl border border-zinc-800">
-          <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block mb-1">
+          <span className="text-[0.625rem] font-bold text-zinc-400 uppercase tracking-wider block mb-1">
             Hizone Candidates
           </span>
           <span className="text-2xl font-extrabold text-white">{hizoneCount}</span>
-          <span className="text-[10px] text-zinc-500 block mt-0.5">Campus Entries</span>
+          <span className="text-[0.625rem] text-zinc-500 block mt-0.5">Campus Entries</span>
         </div>
 
         <div className="p-4 bg-zinc-950 rounded-2xl border border-zinc-800">
-          <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block mb-1">
+          <span className="text-[0.625rem] font-bold text-zinc-400 uppercase tracking-wider block mb-1">
             Pzone Candidates
           </span>
           <span className="text-2xl font-extrabold text-white">{pzoneCount}</span>
-          <span className="text-[10px] text-zinc-500 block mt-0.5">Primary Entries</span>
+          <span className="text-[0.625rem] text-zinc-500 block mt-0.5">Primary Entries</span>
         </div>
 
         <div className="p-4 bg-zinc-950 rounded-2xl border border-zinc-800">
-          <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block mb-1">
+          <span className="text-[0.625rem] font-bold text-zinc-400 uppercase tracking-wider block mb-1">
             Dzone Candidates
           </span>
           <span className="text-2xl font-extrabold text-white">{dzoneCount}</span>
-          <span className="text-[10px] text-zinc-500 block mt-0.5">Degree Entries</span>
+          <span className="text-[0.625rem] text-zinc-500 block mt-0.5">Degree Entries</span>
         </div>
 
         <div className="p-4 bg-zinc-950 rounded-2xl border border-zinc-800 col-span-2 md:col-span-1">
-          <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block mb-1">
+          <span className="text-[0.625rem] font-bold text-zinc-400 uppercase tracking-wider block mb-1">
             Active Teams
           </span>
           <span className="text-2xl font-extrabold text-white">{activeTeamsCount}</span>
-          <span className="text-[10px] text-zinc-500 block mt-0.5">Teams</span>
+          <span className="text-[0.625rem] text-zinc-500 block mt-0.5">Teams</span>
         </div>
       </div>
 
@@ -647,7 +647,7 @@ export function ZoneDeskClient({
         {/* Filter Controls Bar */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-zinc-950 p-4 rounded-xl border border-zinc-800 font-mono text-xs">
           <div>
-            <label className="text-[10px] font-bold text-zinc-400 block mb-1 uppercase">Filter by Section</label>
+            <label className="text-[0.625rem] font-bold text-zinc-400 block mb-1 uppercase">Filter by Section</label>
             <select
               value={selectedSectionFilter}
               onChange={(e) => setSelectedSectionFilter(e.target.value as any)}
@@ -661,7 +661,7 @@ export function ZoneDeskClient({
           </div>
 
           <div>
-            <label className="text-[10px] font-bold text-zinc-400 block mb-1 uppercase">Filter by Event</label>
+            <label className="text-[0.625rem] font-bold text-zinc-400 block mb-1 uppercase">Filter by Event</label>
             <select
               value={selectedEventFilter}
               onChange={(e) => setSelectedEventFilter(e.target.value)}
@@ -677,7 +677,7 @@ export function ZoneDeskClient({
           </div>
 
           <div>
-            <label className="text-[10px] font-bold text-zinc-400 block mb-1 uppercase">Filter by Team</label>
+            <label className="text-[0.625rem] font-bold text-zinc-400 block mb-1 uppercase">Filter by Team</label>
             <select
               value={selectedTeamFilter}
               onChange={(e) => setSelectedTeamFilter(e.target.value)}
@@ -794,7 +794,7 @@ export function ZoneDeskClient({
                                 <span className="font-bold text-zinc-300 uppercase tracking-wider">
                                   Enrolled Competition Events for {group.candidateName} ({group.registrations.length})
                                 </span>
-                                <span className="text-[10px] text-zinc-500">
+                                <span className="text-[0.625rem] text-zinc-500">
                                   Chest No: {group.chestNumber}
                                 </span>
                               </div>
@@ -832,7 +832,7 @@ export function ZoneDeskClient({
                                           <h5 className="font-medium text-zinc-100 text-xs">
                                             {evt?.name || item.event_id}
                                           </h5>
-                                          <span className="text-[10px] text-zinc-400">
+                                          <span className="text-[0.625rem] text-zinc-400">
                                             Venue: <strong>{evt?.venue || "Main Stage"}</strong>
                                           </span>
                                         </div>
@@ -880,7 +880,7 @@ export function ZoneDeskClient({
             </button>
 
             <div className="space-y-1">
-              <span className="text-[10px] uppercase font-bold text-[#86f5f6]">
+              <span className="text-[0.625rem] uppercase font-bold text-[#86f5f6]">
                 Zone Desk Gate Pass
               </span>
               <h2 className="text-lg font-bold text-white pt-1">
@@ -901,7 +901,7 @@ export function ZoneDeskClient({
             </div>
 
             <div className="bg-black p-3 rounded-xl border border-zinc-800 text-center">
-              <span className="text-[10px] text-zinc-500 uppercase block">Chest Number Payload</span>
+              <span className="text-[0.625rem] text-zinc-500 uppercase block">Chest Number Payload</span>
               <span className="text-lg font-extrabold text-[#86f5f6] tracking-wider">
                 {selectedQrCandidate.chest_number || "COG4011"}
               </span>
@@ -922,7 +922,7 @@ export function ZoneDeskClient({
             </button>
 
             <div className="border-b border-zinc-900 pb-3">
-              <span className="text-[10px] uppercase font-bold text-[#86f5f6]">
+              <span className="text-[0.625rem] uppercase font-bold text-[#86f5f6]">
                 Participant Onboarding
               </span>
               <h2 className="text-lg font-bold text-white pt-0.5">
@@ -935,7 +935,7 @@ export function ZoneDeskClient({
 
             <form onSubmit={handleSaveNewParticipant} className="space-y-3.5 text-xs">
               <div>
-                <label className="text-[10px] font-bold text-zinc-400 uppercase block mb-1">
+                <label className="text-[0.625rem] font-bold text-zinc-400 uppercase block mb-1">
                   Full Name *
                 </label>
                 <input
@@ -950,7 +950,7 @@ export function ZoneDeskClient({
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-[10px] font-bold text-zinc-400 uppercase block mb-1">
+                  <label className="text-[0.625rem] font-bold text-zinc-400 uppercase block mb-1">
                     Place / Town
                   </label>
                   <input
@@ -963,7 +963,7 @@ export function ZoneDeskClient({
                 </div>
 
                 <div>
-                  <label className="text-[10px] font-bold text-zinc-400 uppercase block mb-1">
+                  <label className="text-[0.625rem] font-bold text-zinc-400 uppercase block mb-1">
                     Chest Number
                   </label>
                   <input
@@ -978,7 +978,7 @@ export function ZoneDeskClient({
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-[10px] font-bold text-zinc-400 uppercase block mb-1">
+                  <label className="text-[0.625rem] font-bold text-zinc-400 uppercase block mb-1">
                     Team / House *
                   </label>
                   <select
@@ -995,7 +995,7 @@ export function ZoneDeskClient({
                 </div>
 
                 <div>
-                  <label className="text-[10px] font-bold text-zinc-400 uppercase block mb-1">
+                  <label className="text-[0.625rem] font-bold text-zinc-400 uppercase block mb-1">
                     Zone / Section *
                   </label>
                   <select
@@ -1050,7 +1050,7 @@ export function ZoneDeskClient({
             </button>
 
             <div className="border-b border-zinc-900 pb-3">
-              <span className="text-[10px] uppercase font-bold text-amber-400">
+              <span className="text-[0.625rem] uppercase font-bold text-amber-400">
                 Candidate Management
               </span>
               <h2 className="text-lg font-bold text-white pt-0.5">
@@ -1063,7 +1063,7 @@ export function ZoneDeskClient({
 
             <form onSubmit={handleSaveEditCandidate} className="space-y-3.5 text-xs">
               <div>
-                <label className="text-[10px] font-bold text-zinc-400 uppercase block mb-1">
+                <label className="text-[0.625rem] font-bold text-zinc-400 uppercase block mb-1">
                   Full Name *
                 </label>
                 <input
@@ -1077,7 +1077,7 @@ export function ZoneDeskClient({
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-[10px] font-bold text-zinc-400 uppercase block mb-1">
+                  <label className="text-[0.625rem] font-bold text-zinc-400 uppercase block mb-1">
                     Place / Town
                   </label>
                   <input
@@ -1090,7 +1090,7 @@ export function ZoneDeskClient({
                 </div>
 
                 <div>
-                  <label className="text-[10px] font-bold text-zinc-400 uppercase block mb-1">
+                  <label className="text-[0.625rem] font-bold text-zinc-400 uppercase block mb-1">
                     Chest Number *
                   </label>
                   <input
@@ -1105,7 +1105,7 @@ export function ZoneDeskClient({
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-[10px] font-bold text-zinc-400 uppercase block mb-1">
+                  <label className="text-[0.625rem] font-bold text-zinc-400 uppercase block mb-1">
                     Team / House *
                   </label>
                   <select
@@ -1122,7 +1122,7 @@ export function ZoneDeskClient({
                 </div>
 
                 <div>
-                  <label className="text-[10px] font-bold text-zinc-400 uppercase block mb-1">
+                  <label className="text-[0.625rem] font-bold text-zinc-400 uppercase block mb-1">
                     Zone / Section *
                   </label>
                   <select
@@ -1177,7 +1177,7 @@ export function ZoneDeskClient({
             </button>
 
             <div className="border-b border-zinc-900 pb-3">
-              <span className="text-[10px] uppercase font-bold text-[#86f5f6]">
+              <span className="text-[0.625rem] uppercase font-bold text-[#86f5f6]">
                 Group Competitions
               </span>
               <h2 className="text-lg font-bold text-white pt-0.5">
@@ -1209,7 +1209,7 @@ export function ZoneDeskClient({
                           <h4 className="font-bold text-white text-sm">
                             {grpEvt.name}
                           </h4>
-                          <span className="text-[10px] px-2 py-0.5 rounded bg-zinc-800 text-[#86f5f6] font-bold">
+                          <span className="text-[0.625rem] px-2 py-0.5 rounded bg-zinc-800 text-[#86f5f6] font-bold">
                             Venue: {grpEvt.venue || "Stage"}
                           </span>
                         </div>
@@ -1224,9 +1224,9 @@ export function ZoneDeskClient({
                               <div key={team.id} className="p-2.5 bg-black/50 border border-zinc-850 rounded-lg">
                                 <div className="flex items-center justify-between text-xs font-bold text-zinc-200 mb-1">
                                   <span style={{ color: team.color_hex || "#86f5f6" }}>{team.name}</span>
-                                  <span className="text-[10px] text-zinc-400">{members.length} members</span>
+                                  <span className="text-[0.625rem] text-zinc-400">{members.length} members</span>
                                 </div>
-                                <div className="text-[10px] text-zinc-400 truncate">
+                                <div className="text-[0.625rem] text-zinc-400 truncate">
                                   {members.map((m) => m.candidate_name).join(", ")}
                                 </div>
                               </div>

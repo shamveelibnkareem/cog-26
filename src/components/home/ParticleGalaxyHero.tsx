@@ -340,7 +340,7 @@ export default function ParticleGalaxyHero({
           <div
             style={{ opacity: Math.max(0, 1 - heroScrollProgress * 2.5) }}
             className={cn(
-              "w-full flex items-center justify-center gap-1.5 text-[10px] font-mono text-zinc-500 uppercase tracking-widest pb-4 transform-gpu will-change-[transform,opacity] transition-[transform,opacity] duration-700 ease-out",
+              "w-full flex items-center justify-center gap-1.5 text-[0.625rem] font-mono text-zinc-500 uppercase tracking-widest pb-4 transform-gpu will-change-[transform,opacity] transition-[transform,opacity] duration-700 ease-out",
               showChrome
                 ? "opacity-100 -translate-y-[40px]"
                 : "opacity-0 -translate-y-[24px] pointer-events-none"
@@ -394,17 +394,17 @@ export default function ParticleGalaxyHero({
             <div className="flex items-center justify-center gap-5 sm:gap-8 pt-2 sm:pt-2.5 border-t border-white/[0.06] w-full font-mono text-xs text-zinc-400">
               <div className="flex items-center gap-1.5 cursor-default">
                 <span className="text-sm sm:text-base font-black text-[#86f5f6]">15+</span>
-                <span className="text-[10px] tracking-wider uppercase text-zinc-400 font-medium">TEAMS</span>
+                <span className="text-[0.625rem] tracking-wider uppercase text-zinc-400 font-medium">TEAMS</span>
               </div>
               <span className="text-zinc-700">•</span>
               <div className="flex items-center gap-1.5 cursor-default">
                 <span className="text-sm sm:text-base font-black text-[#f5f8a9]">3</span>
-                <span className="text-[10px] tracking-wider uppercase text-zinc-400 font-medium">ZONES</span>
+                <span className="text-[0.625rem] tracking-wider uppercase text-zinc-400 font-medium">ZONES</span>
               </div>
               <span className="text-zinc-700">•</span>
               <div className="flex items-center gap-1.5 cursor-default">
                 <span className="text-sm sm:text-base font-black text-white">700+</span>
-                <span className="text-[10px] tracking-wider uppercase text-zinc-400 font-medium">CANDIDATES</span>
+                <span className="text-[0.625rem] tracking-wider uppercase text-zinc-400 font-medium">CANDIDATES</span>
               </div>
             </div>
           </div>

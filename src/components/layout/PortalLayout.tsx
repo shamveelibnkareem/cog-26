@@ -137,18 +137,20 @@ export function PortalLayout({
           {/* Mobile menu toggle + sidebar collapse */}
           <div className="flex items-center gap-2">
             <button
+              type="button"
               onClick={() => setIsSidebarOpen((prev) => !prev)}
-              className="lg:hidden h-10 w-10 items-center justify-center rounded-xl bg-zinc-950 border border-white/[0.08] text-zinc-300 hover:text-white transition-colors"
+              className="flex lg:hidden h-10 w-10 items-center justify-center rounded-xl bg-zinc-950 border border-white/[0.08] text-zinc-300 hover:text-white transition-colors"
               aria-label={isSidebarOpen ? "Collapse sidebar" : "Expand sidebar"}
             >
-              {isSidebarOpen ? <ChevronLeft className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+              {isSidebarOpen ? <ChevronLeft className="w-5 h-5 shrink-0" /> : <Menu className="w-5 h-5 shrink-0" />}
             </button>
             <button
+              type="button"
               onClick={() => setIsMobileMenuOpen(true)}
-              className="hidden lg:hidden h-10 w-10 items-center justify-center rounded-xl bg-zinc-950 border border-white/[0.08] text-zinc-300 hover:text-white transition-colors"
+              className="hidden flex h-10 w-10 items-center justify-center rounded-xl bg-zinc-950 border border-white/[0.08] text-zinc-300 hover:text-white transition-colors"
               aria-label="Open navigation"
             >
-              <X className="w-5 h-5" />
+              <X className="w-5 h-5 shrink-0" />
             </button>
           </div>
 
@@ -166,7 +168,7 @@ export function PortalLayout({
                 {portalTitle}
               </span>
               {roleBadge && (
-                <span className={cn("mt-0.5 text-[10px] font-mono font-bold uppercase tracking-wider", config.badge)}>
+                <span className={cn("mt-0.5 text-[0.625rem] font-mono font-bold uppercase tracking-wider", config.badge)}>
                   {roleBadge}
                 </span>
               )}
@@ -183,7 +185,7 @@ export function PortalLayout({
                 window.location.href = "/login";
               }}
               className={cn(
-                "h-10 w-10 items-center justify-center rounded-xl border border-white/[0.08] text-zinc-400 hover:text-rose-400 hover:bg-rose-500/10 transition-all duration-200",
+                "flex h-10 w-10 items-center justify-center rounded-xl border border-white/[0.08] text-zinc-400 hover:text-rose-400 hover:bg-rose-500/10 transition-all duration-200",
               )}
               title="Sign out"
             >
@@ -239,7 +241,7 @@ export function PortalLayout({
                       <span>{item.label}</span>
                       {item.badge && (
                         <span className={cn(
-                          "ml-auto h-6 px-2 py-0.5 rounded-full text-[10px] font-bold font-mono",
+                          "ml-auto h-6 px-2 py-0.5 rounded-full text-[0.625rem] font-bold font-mono",
                           active ? "bg-white text-black" : "bg-zinc-800 text-zinc-400 border border-white/[0.06]"
                         )}>
                           {item.badge}

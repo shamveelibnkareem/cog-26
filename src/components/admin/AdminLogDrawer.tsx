@@ -231,7 +231,7 @@ export function AdminLogDrawer({ isOpen, onClose }: AdminLogDrawerProps) {
                 </h3>
                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" title="Realtime Sync Active" />
               </div>
-              <p className="text-[10px] text-zinc-400 font-mono">
+              <p className="text-[0.625rem] text-zinc-400 font-mono">
                 {logs.length} logged event{logs.length === 1 ? "" : "s"}
               </p>
             </div>
@@ -278,7 +278,7 @@ export function AdminLogDrawer({ isOpen, onClose }: AdminLogDrawerProps) {
           </div>
 
           {/* Filter Pills */}
-          <div className="flex items-center gap-1 overflow-x-auto pb-1 custom-scrollbar text-[10px] font-mono">
+          <div className="flex items-center gap-1 overflow-x-auto pb-1 custom-scrollbar text-[0.625rem] font-mono">
             {(
               [
                 { id: "ALL", label: "All" },
@@ -316,7 +316,7 @@ export function AdminLogDrawer({ isOpen, onClose }: AdminLogDrawerProps) {
             <div className="py-12 text-center text-zinc-500 text-xs font-mono space-y-2">
               <History className="w-8 h-8 mx-auto text-zinc-600 opacity-50" />
               <p className="font-bold text-zinc-400">No activity logged yet</p>
-              <p className="text-[11px] text-zinc-600 max-w-xs mx-auto">
+              <p className="text-[0.6875rem] text-zinc-600 max-w-xs mx-auto">
                 Administrative actions like approvals, status changes, and slot resets will appear here in real-time.
               </p>
             </div>
@@ -335,7 +335,7 @@ export function AdminLogDrawer({ isOpen, onClose }: AdminLogDrawerProps) {
                   <div className="flex items-center justify-between gap-2">
                     <span
                       className={cn(
-                        "inline-flex items-center gap-1 text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-md border",
+                        "inline-flex items-center gap-1 text-[0.625rem] font-extrabold uppercase px-2 py-0.5 rounded-md border",
                         badge.bg,
                         badge.text,
                         badge.border
@@ -343,7 +343,7 @@ export function AdminLogDrawer({ isOpen, onClose }: AdminLogDrawerProps) {
                     >
                       {badge.label}
                     </span>
-                    <span className="text-[10px] text-zinc-500 font-normal shrink-0">
+                    <span className="text-[0.625rem] text-zinc-500 font-normal shrink-0">
                       {relativeTime}
                     </span>
                   </div>
@@ -352,7 +352,7 @@ export function AdminLogDrawer({ isOpen, onClose }: AdminLogDrawerProps) {
                     {log.description}
                   </p>
 
-                  <div className="flex items-center justify-between text-[10px] text-zinc-500 pt-0.5 border-t border-zinc-800/40">
+                  <div className="flex items-center justify-between text-[0.625rem] text-zinc-500 pt-0.5 border-t border-zinc-800/40">
                     <span className="truncate max-w-[150px]">
                       By: <span className="text-zinc-400">{log.admin_user_id || "admin"}</span>
                     </span>
@@ -376,7 +376,7 @@ export function AdminLogDrawer({ isOpen, onClose }: AdminLogDrawerProps) {
                   type="button"
                   disabled={isClearing}
                   onClick={handleClearHistory}
-                  className="px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold text-[11px] transition-all cursor-pointer"
+                  className="px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold text-[0.6875rem] transition-all cursor-pointer"
                 >
                   {isClearing ? "Clearing..." : "Yes, Clear All"}
                 </button>
@@ -384,7 +384,7 @@ export function AdminLogDrawer({ isOpen, onClose }: AdminLogDrawerProps) {
                   type="button"
                   disabled={isClearing}
                   onClick={() => setShowClearConfirm(false)}
-                  className="px-3 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-[11px] transition-all cursor-pointer"
+                  className="px-3 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-[0.6875rem] transition-all cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -392,14 +392,14 @@ export function AdminLogDrawer({ isOpen, onClose }: AdminLogDrawerProps) {
             </div>
           ) : (
             <div className="flex items-center justify-between text-xs font-mono">
-              <span className="text-[11px] text-zinc-500">
+              <span className="text-[0.6875rem] text-zinc-500">
                 Auto-saved audit trail
               </span>
               {logs.length > 0 && (
                 <button
                   type="button"
                   onClick={() => setShowClearConfirm(true)}
-                  className="text-zinc-500 hover:text-rose-400 text-[11px] inline-flex items-center gap-1 transition-colors cursor-pointer"
+                  className="text-zinc-500 hover:text-rose-400 text-[0.6875rem] inline-flex items-center gap-1 transition-colors cursor-pointer"
                   title="Clear history"
                 >
                   <Trash2 className="w-3 h-3" /> Clear History
