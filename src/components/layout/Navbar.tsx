@@ -11,6 +11,7 @@ import {
   Award,
   Trophy,
   Image as ImageIcon,
+  BookOpen,
   User,
   Menu,
   X,
@@ -24,12 +25,11 @@ interface NavItem {
 }
 
 const navItems: NavItem[] = [
-  { href: "/#hero", label: "Home", icon: Home },
   { href: "/#theme", label: "Theme", icon: Sparkles },
-  { href: "/#stages", label: "Stages", icon: Layers },
   { href: "/#results", label: "Results", icon: Award },
   { href: "/#standings", label: "Standings", icon: Trophy },
   { href: "/#gallery", label: "Gallery", icon: ImageIcon },
+  { href: "/#brochure", label: "Brochure", icon: BookOpen },
 ];
 
 export function Navbar() {
@@ -67,7 +67,7 @@ export function Navbar() {
       return;
     }
 
-    const sectionIds = ["hero", "theme", "stages", "results", "standings", "gallery"];
+    const sectionIds = ["hero", "theme", "stages", "results", "standings", "gallery", "brochure", "schedule"];
 
     // Initial check from scroll position or window.location.hash
     if (typeof window !== "undefined") {
@@ -92,6 +92,8 @@ export function Navbar() {
               setActiveSection("results");
             } else if (id === "leaderboard") {
               setActiveSection("standings");
+            } else if (id === "brochure-cta") {
+              setActiveSection("brochure");
             }
           }
         });
@@ -109,6 +111,8 @@ export function Navbar() {
           ? document.getElementById("latest-results") || document.getElementById("results")
           : id === "standings"
           ? document.getElementById("leaderboard") || document.getElementById("standings")
+          : id === "brochure"
+          ? document.getElementById("brochure") || document.getElementById("brochure-cta")
           : document.getElementById(id);
 
       if (el) {

@@ -50,6 +50,8 @@ import ParticleGalaxyHero from "@/components/home/ParticleGalaxyHero";
 import CardFan from "../../cardfan";
 import LineMaskSplit from "@/components/ui/LineMaskSplit";
 import { LatestResultsSection } from "@/components/home/LatestResultsSection";
+import { StandingsPreviewSection } from "@/components/home/StandingsPreviewSection";
+import { ScheduleSection } from "@/components/home/ScheduleSection";
 import { useScrollGradient } from "@/hooks/useScrollGradient";
 import { ScrollGradientHUD } from "@/components/ui/ScrollGradientHUD";
 
@@ -342,7 +344,8 @@ export default function Home() {
       {/* ========================================================================= */}
       {/* 3. BROCHURE CTA SECTION */}
       {/* ========================================================================= */}
-      <section id="brochure-cta" className="relative z-10 w-full bg-black/60 scroll-mt-24 sm:scroll-mt-28">
+      <section id="brochure" className="relative z-10 w-full bg-black/60 scroll-mt-24 sm:scroll-mt-28">
+        <span id="brochure-cta" className="absolute -top-28" />
         {/* Full-bleed gradient banner — mirrors the reference layout */}
         <div className="w-full bg-gradient-to-r from-[#86f5f6] via-[#a8f5d0] to-[#f5f8a9] px-6 sm:px-12 lg:px-24 py-24 sm:py-28 lg:py-32 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-8 sm:gap-10">
 
@@ -487,73 +490,12 @@ export default function Home() {
       {/* ========================================================================= */}
       {/* 6. CHAMPIONSHIP STANDINGS SHOWCASE */}
       {/* ========================================================================= */}
-      <motion.section
-        id="leaderboard"
-        initial={{ opacity: 0, y: 30 }}
-        whileInView={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.6, ease: "easeOut" }}
-        viewport={{ once: true, margin: "0px" }}
-        className="relative z-10 py-20 sm:py-24 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto border-b border-white/[0.08] bg-black/60 scroll-mt-24 sm:scroll-mt-28"
-      >
-        <div className="mb-10 text-left flex flex-col items-start space-y-2">
-          <h2 className="text-3xl sm:text-5xl font-black uppercase text-white tracking-tight">
-            Championship <span className="text-transparent bg-clip-text bg-[image:var(--cognizium-gradient-linear)]">Standings</span>
-          </h2>
-          <p className="text-zinc-400 text-sm sm:text-base font-light max-w-2xl leading-relaxed">
-            Inter-campus championship standings and category rankings across all festival competition zones.
-          </p>
-        </div>
+      <StandingsPreviewSection prefersReducedMotion={Boolean(prefersReducedMotion)} />
 
-        {/* Branded Status Card */}
-        <div className="w-[92%] sm:w-full max-w-[540px] mx-auto p-6 sm:p-8 rounded-2xl bg-zinc-950/90 border border-white/[0.08] text-center space-y-4 relative overflow-hidden shadow-2xl font-sans">
-          <div className="w-12 h-12 rounded-2xl bg-zinc-900 border border-white/[0.08] flex items-center justify-center mx-auto text-[var(--cognizium-gradient-start)] shadow-inner">
-            <Trophy className="w-6 h-6 text-[var(--cognizium-gradient-start)]" />
-          </div>
-
-          <div className="space-y-2 max-w-lg mx-auto">
-            <span className="text-[0.6875rem] font-mono font-bold uppercase tracking-widest text-[var(--cognizium-gradient-start)] block">
-              Inter-Campus Championship • Zarrah Horizon
-            </span>
-            <h3 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
-              Official Team Standings
-            </h3>
-            <p className="text-sm sm:text-base text-zinc-200 font-medium leading-relaxed font-sans">
-              Official team standings are currently unavailable.
-            </p>
-            <p className="text-xs sm:text-sm text-zinc-400 font-mono leading-relaxed">
-              Please contact your festival coordinator for assistance.
-            </p>
-          </div>
-
-          {/* Competing Teams Chips */}
-          <div className="pt-2 border-t border-zinc-900/80">
-            <span className="text-[0.625rem] uppercase font-bold text-zinc-500 block mb-2 font-mono">
-              Participating Teams
-            </span>
-            <div className="flex flex-wrap items-center justify-center gap-1.5">
-              {[
-                { name: "NABLAX", color: "#86f5f6" },
-                { name: "MATRIX", color: "#f5f8a9" },
-                { name: "SCALARX", color: "#a8f5d0" },
-                { name: "NOMOPHY", color: "#38bdf8" },
-                { name: "LOGIPHY", color: "#fb7185" },
-                { name: "METRIPHY", color: "#c084fc" },
-              ].map((team) => (
-                <span
-                  key={team.name}
-                  className="px-2.5 py-1 rounded-lg bg-black border border-white/[0.08] text-[0.6875rem] font-mono text-zinc-300 flex items-center gap-1.5"
-                >
-                  <span
-                    className="w-2 h-2 rounded-full shrink-0"
-                    style={{ backgroundColor: team.color }}
-                  />
-                  <span className="font-semibold text-white">{team.name}</span>
-                </span>
-              ))}
-            </div>
-          </div>
-        </div>
-      </motion.section>
+      {/* ========================================================================= */}
+      {/* 7. LIVE FESTIVAL SCHEDULE PREVIEW */}
+      {/* ========================================================================= */}
+      <ScheduleSection prefersReducedMotion={Boolean(prefersReducedMotion)} />
 
       {/* ========================================================================= */}
       {/* 5. BEYOND THE FRAME: 16:9 CINEMATIC SHOWCASE */}

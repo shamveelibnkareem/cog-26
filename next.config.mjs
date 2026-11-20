@@ -16,6 +16,10 @@ const nextConfig = {
         destination: "/standings",
       },
       {
+        source: "/result",
+        destination: "/results",
+      },
+      {
         source: "/prize",
         destination: "/prize-team",
       },

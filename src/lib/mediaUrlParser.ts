@@ -179,3 +179,46 @@ export function parseMediaUrl(inputUrl: string): { success: true; data: ParsedMe
     error: "Unsupported platform. Supported URLs: YouTube (Videos and Shorts) and Instagram (Reels and Posts).",
   };
 }
+
+const ALLOWED_GOOGLE_DRIVE_HOSTS = new Set([
+  "drive.google.com",
+  "docs.google.com",
+]);
+
+/**
+ * Validates whether a given URL is a legitimate, secure HTTPS Google Drive link.
+ * Rejects non-HTTPS protocols, localhost/private IPs, credentials, and non-Google Drive domains.
+ */
+export function isValidGoogleDriveUrl(inputUrl?: string | null): boolean {
+  if (!inputUrl || typeof inputUrl !== "string") return false;
+  const trimmed = inputUrl.trim();
+  if (!trimmed) return false;
+
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "https:") return false;
+    if (parsed.username || parsed.password) return false;
+
+    const host = parsed.hostname.toLowerCase();
+    if (isDisallowedOrPrivateHost(host)) return false;
+
+    if (!ALLOWED_GOOGLE_DRIVE_HOSTS.has(host) && !host.endsWith(".drive.google.com")) {
+      return false;
+    }
+
+    const pathname = parsed.pathname;
+    const hasDrivePath =
+      pathname.startsWith("/file/d/") ||
+      pathname.startsWith("/drive/") ||
+      pathname.startsWith("/open") ||
+      pathname.startsWith("/uc") ||
+      pathname.includes("/d/");
+
+    const hasIdParam = parsed.searchParams.has("id");
+
+    return hasDrivePath || hasIdParam;
+  } catch {
+    return false;
+  }
+}
+

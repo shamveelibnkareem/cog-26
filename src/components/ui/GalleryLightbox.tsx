@@ -12,6 +12,7 @@ import {
   Maximize2,
   Check,
   Camera,
+  ExternalLink,
 } from "lucide-react";
 import Link from "next/link";
 import { DarkToast } from "@/components/ui/DarkToast";
@@ -25,7 +26,9 @@ export interface GalleryItem {
   caption?: string | null;
   uploaded_by?: string | null;
   created_at?: string | null;
+  source?: "supabase" | "festize";
   isFallback?: boolean;
+  hd_drive_url?: string | null;
 }
 
 /**
@@ -66,27 +69,72 @@ export function GalleryLightbox({ initialImages, limit = 8, maxDisplayCount }: G
   const loadMedia = useCallback(async () => {
     try {
       setError(null);
-      const assets = await fetchLatestMediaAssets(limit);
+
+      // Concurrently query both Source A (Supabase) and Source B (Festize Gallery)
+      const [sbResult, fzResult] = await Promise.allSettled([
+        fetchLatestMediaAssets(limit),
+        fetch("/api/festize/gallery").then((r) => r.json()),
+      ]);
+
       if (!isMountedRef.current) return;
-      if (assets && assets.length > 0) {
-        const formatted: GalleryItem[] = assets.map((a) => {
-          const cleanCaption = a.caption?.trim() || null;
-          return {
-            id: a.id,
-            src: a.file_url,
-            alt: cleanCaption || "Cognizium 2026 Festival photograph",
-            title: cleanCaption || "",
-            caption: cleanCaption,
-            uploaded_by: a.uploaded_by,
-            created_at: a.created_at,
-            isFallback: false,
-          };
+
+      const combined: GalleryItem[] = [];
+      const seenUrls = new Set<string>();
+
+      // 1. Process Supabase Media Assets
+      if (sbResult.status === "fulfilled" && Array.isArray(sbResult.value)) {
+        sbResult.value.forEach((a) => {
+          if (a.file_url && !seenUrls.has(a.file_url)) {
+            seenUrls.add(a.file_url);
+            const cleanCaption = a.caption?.trim() || null;
+            combined.push({
+              id: `sb-${a.id}`,
+              src: a.file_url,
+              alt: cleanCaption || "Cognizium 2026 Festival photograph",
+              title: cleanCaption || "",
+              caption: cleanCaption,
+              uploaded_by: a.uploaded_by,
+              created_at: a.created_at,
+              source: "supabase",
+              isFallback: false,
+              hd_drive_url: a.hd_drive_url?.trim() || null,
+            });
+          }
         });
-        setImages(formatted);
+      }
+
+      // 2. Process Festize Gallery Assets
+      if (
+        fzResult.status === "fulfilled" &&
+        fzResult.value?.success &&
+        Array.isArray(fzResult.value.data?.items)
+      ) {
+        fzResult.value.data.items.forEach((item: { url: string; alt?: string }, idx: number) => {
+          if (item.url && !seenUrls.has(item.url)) {
+            seenUrls.add(item.url);
+            combined.push({
+              id: `fz-${idx}-${item.url.slice(-16)}`,
+              src: item.url,
+              alt: item.alt || "Festival Photograph",
+              title: item.alt || "",
+              caption: item.alt?.trim() || null,
+              source: "festize",
+              isFallback: false,
+            });
+          }
+        });
+      }
+
+      // If at least one source succeeded
+      if (combined.length > 0) {
+        setImages(combined);
       } else {
+        if (sbResult.status === "rejected" && fzResult.status === "rejected") {
+          setError("Unable to load festival photographs.");
+        }
         setImages([]);
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       if (!isMountedRef.current) return;
       console.warn("[GalleryLightbox] Failed to load media assets:", err);
       setError("Unable to load festival photographs.");
@@ -491,6 +539,21 @@ export function GalleryLightbox({ initialImages, limit = 8, maxDisplayCount }: G
                       <Download className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                       <span>DOWNLOAD</span>
                     </button>
+
+                    {/* Download HD Button (Direct Google Drive High-Resolution Original) */}
+                    {activeImage.hd_drive_url && (
+                      <a
+                        href={activeImage.hd_drive_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-3 py-1.5 sm:px-4 sm:py-2 bg-gradient-to-r from-[#86f5f6]/10 to-[#f5f8a9]/10 hover:from-[#86f5f6]/20 hover:to-[#f5f8a9]/20 text-[#86f5f6] hover:text-[#f5f8a9] rounded-lg border border-[#86f5f6]/40 font-mono text-[0.6875rem] sm:text-xs tracking-wider uppercase flex items-center gap-1.5 sm:gap-2 transition-all cursor-pointer shadow-sm group/hd"
+                        title="Download Original High-Resolution Photo from Google Drive"
+                      >
+                        <Download className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#86f5f6] group-hover/hd:scale-110 transition-transform" />
+                        <span className="font-bold">DOWNLOAD HD</span>
+                        <ExternalLink className="w-3 h-3 text-[#86f5f6]/70 group-hover/hd:text-[#f5f8a9]" />
+                      </a>
+                    )}
 
                     <button
                       onClick={() => handleShare(activeImage)}

@@ -1,0 +1,202 @@
+{
+  "database": {
+    "count": 5,
+    "rows": [
+      {
+        "id": "856c5ed1-0d26-4baa-84f9-fc8df4b77a6d",
+        "file_url": "https://vsoeijxwqqiilhiwsgdf.supabase.co/storage/v1/object/public/festival_media/uploads/1789553008997_yrofuk_______________________________.jpg",
+        "caption": null,
+        "uploaded_by": "Media Team",
+        "created_at": "2026-09-16T10:03:29.969164+00:00"
+      },
+      {
+        "id": "63160dba-4095-4a81-8d7b-fbac1dbb4596",
+        "file_url": "https://vsoeijxwqqiilhiwsgdf.supabase.co/storage/v1/object/public/festival_media/uploads/1789553008607_msnjt1_______________________________.jpg",
+        "caption": null,
+        "uploaded_by": "Media Team",
+        "created_at": "2026-09-16T10:03:29.584188+00:00"
+      },
+      {
+        "id": "24f0e06f-9075-4b5e-be40-40b3d68deadb",
+        "file_url": "https://vsoeijxwqqiilhiwsgdf.supabase.co/storage/v1/object/public/festival_media/uploads/1789553007737_qtrt9w_______________________________.jpg",
+        "caption": null,
+        "uploaded_by": "Media Team",
+        "created_at": "2026-09-16T10:03:29.204088+00:00"
+      },
+      {
+        "id": "9d1caa35-8822-48a3-bd60-3ba8fc7eb0ea",
+        "file_url": "https://vsoeijxwqqiilhiwsgdf.supabase.co/storage/v1/object/public/festival_media/uploads/1789553007414_9a7azi_______________________________.jpg",
+        "caption": null,
+        "uploaded_by": "Media Team",
+        "created_at": "2026-09-16T10:03:28.32354+00:00"
+      },
+      {
+        "id": "0f82c104-e341-45b8-b6e9-86f99f9785fe",
+        "file_url": "https://vsoeijxwqqiilhiwsgdf.supabase.co/storage/v1/object/public/festival_media/uploads/1789553001331_qvvd0n_______________________________.jpg",
+        "caption": null,
+        "uploaded_by": "Media Team",
+        "created_at": "2026-09-16T10:03:27.987422+00:00"
+      }
+    ],
+    "columns": [
+      "id",
+      "file_url",
+      "caption",
+      "uploaded_by",
+      "created_at"
+    ]
+  },
+  "fallbackStore": {
+    "exists": false,
+    "count": 0,
+    "items": []
+  },
+  "storage": {
+    "rootItems": [
+      {
+        "name": "uploads",
+        "version": null,
+        "id": null,
+        "updated_at": null,
+        "created_at": null,
+        "last_accessed_at": null,
+        "metadata": null,
+        "archived_at": null,
+        "is_delete_marker": null,
+        "is_versioned": null
+      }
+    ],
+    "uploadFiles": [
+      {
+        "name": "1789553001331_qvvd0n_______________________________.jpg",
+        "version": "caa36381-55e7-4e15-bcad-c3603f292fe0",
+        "id": "0125aa5f-672f-4ea0-abe1-a74448c5f2a3",
+        "updated_at": "2026-09-16T10:03:22.417Z",
+        "created_at": "2026-09-16T10:03:22.417Z",
+        "last_accessed_at": "2026-09-16T10:03:22.417Z",
+        "metadata": {
+          "eTag": "\"85760def27e2149ff474ed08981de9e5\"",
+          "size": 115941,
+          "mimetype": "image/jpeg",
+          "cacheControl": "max-age=3600",
+          "lastModified": "2026-09-16T10:03:23.000Z",
+          "contentLength": 115941,
+          "httpStatusCode": 200
+        },
+        "archived_at": null,
+        "is_delete_marker": false,
+        "is_versioned": false
+      },
+      {
+        "name": "1789553007414_9a7azi_______________________________.jpg",
+        "version": "bfd39e18-b057-4a2a-8d08-e0f798eea8d9",
+        "id": "2721adfc-091e-4117-a031-ecb73fd08ba9",
+        "updated_at": "2026-09-16T10:03:28.201Z",
+        "created_at": "2026-09-16T10:03:28.201Z",
+        "last_accessed_at": "2026-09-16T10:03:28.201Z",
+        "metadata": {
+          "eTag": "\"cd0b3fa433d7c49cc2942561171595b8\"",
+          "size": 93802,
+          "mimetype": "image/jpeg",
+          "cacheControl": "max-age=3600",
+          "lastModified": "2026-09-16T10:03:29.000Z",
+          "contentLength": 93802,
+          "httpStatusCode": 200
+        },
+        "archived_at": null,
+        "is_delete_marker": false,
+        "is_versioned": false
+      },
+      {
+        "name": "1789553007737_qtrt9w_______________________________.jpg",
+        "version": "09726c7b-2f21-4566-ad3d-18b540fb8508",
+        "id": "691357fd-917f-4bb6-a5fa-a558b8603fed",
+        "updated_at": "2026-09-16T10:03:28.551Z",
+        "created_at": "2026-09-16T10:03:28.551Z",
+        "last_accessed_at": "2026-09-16T10:03:28.551Z",
+        "metadata": {
+          "eTag": "\"507e87c78d38f65b14725dc5336647d4\"",
+          "size": 93170,
+          "mimetype": "image/jpeg",
+          "cacheControl": "max-age=3600",
+          "lastModified": "2026-09-16T10:03:29.000Z",
+          "contentLength": 93170,
+          "httpStatusCode": 200
+        },
+        "archived_at": null,
+        "is_delete_marker": false,
+        "is_versioned": false
+      },
+      {
+        "name": "1789553008607_msnjt1_______________________________.jpg",
+        "version": "5f68ce08-ce49-48ad-b8c4-383588c3bf40",
+        "id": "804cc80f-56ae-410c-b8db-29ff190fae44",
+        "updated_at": "2026-09-16T10:03:29.416Z",
+        "created_at": "2026-09-16T10:03:29.416Z",
+        "last_accessed_at": "2026-09-16T10:03:29.416Z",
+        "metadata": {
+          "eTag": "\"7222098d9cf90eedbb481924e40db6ab\"",
+          "size": 95194,
+          "mimetype": "image/jpeg",
+          "cacheControl": "max-age=3600",
+          "lastModified": "2026-09-16T10:03:30.000Z",
+          "contentLength": 95194,
+          "httpStatusCode": 200
+        },
+        "archived_at": null,
+        "is_delete_marker": false,
+        "is_versioned": false
+      },
+      {
+        "name": "1789553008997_yrofuk_______________________________.jpg",
+        "version": "3823fe2d-6a0b-430c-82e5-8629f0e202d6",
+        "id": "ddfc9a00-ec40-4295-afbb-bda5a5743d28",
+        "updated_at": "2026-09-16T10:03:29.827Z",
+        "created_at": "2026-09-16T10:03:29.827Z",
+        "last_accessed_at": "2026-09-16T10:03:29.827Z",
+        "metadata": {
+          "eTag": "\"d158635a8106b72304a8d359bb8df269\"",
+          "size": 131939,
+          "mimetype": "image/jpeg",
+          "cacheControl": "max-age=3600",
+          "lastModified": "2026-09-16T10:03:30.000Z",
+          "contentLength": 131939,
+          "httpStatusCode": 200
+        },
+        "archived_at": null,
+        "is_delete_marker": false,
+        "is_versioned": false
+      },
+      {
+        "name": "1795177436813_gvxwh5_856c5ed1_0d26_4baa_84f9_fc8df4.jpg",
+        "version": "76afd182-8896-4299-8103-4fcc04471b00",
+        "id": "db0a94d4-e9f1-4e42-8969-8edbb5debd8d",
+        "updated_at": "2026-11-20T12:24:12.751Z",
+        "created_at": "2026-11-20T12:24:12.751Z",
+        "last_accessed_at": "2026-11-20T12:24:12.751Z",
+        "metadata": {
+          "eTag": "\"d158635a8106b72304a8d359bb8df269\"",
+          "size": 131939,
+          "mimetype": "image/jpeg",
+          "cacheControl": "max-age=3600",
+          "lastModified": "2026-11-20T12:24:13.000Z",
+          "contentLength": 131939,
+          "httpStatusCode": 200
+        },
+        "archived_at": null,
+        "is_delete_marker": false,
+        "is_versioned": false
+      }
+    ]
+  },
+  "schemaCheck": {
+    "hdDriveUrlColumnExists": false,
+    "error": "column media_assets.hd_drive_url does not exist",
+    "errorCode": "42703"
+  },
+  "reconciliation": {},
+  "security": {
+    "anonSelectAllowed": true,
+    "anonCount": 5
+  }
+}

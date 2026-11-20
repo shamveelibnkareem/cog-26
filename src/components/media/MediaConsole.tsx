@@ -22,6 +22,8 @@ import {
   Youtube,
   Film,
   Sliders,
+  Edit3,
+  HardDrive,
 } from "lucide-react";
 import { IsolatedOfficialHeader } from "@/components/layout/IsolatedOfficialHeader";
 import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
@@ -31,7 +33,9 @@ import {
   insertMediaAssetServerAction,
   deleteMediaAssetServerAction,
   uploadMediaFileServerAction,
+  updateMediaAssetServerAction,
 } from "@/app/actions/mediaActions";
+import { isValidGoogleDriveUrl } from "@/lib/mediaUrlParser";
 import { MediaAsset } from "@/lib/types";
 import { VideoShowcaseManager } from "./VideoShowcaseManager";
 import { VideoSectionSettingsPanel } from "./VideoSectionSettingsPanel";
@@ -58,6 +62,7 @@ export function MediaConsole() {
   // Upload state
   const [queuedFiles, setQueuedFiles] = useState<QueuedFile[]>([]);
   const [captionInput, setCaptionInput] = useState<string>("");
+  const [driveUrlInput, setDriveUrlInput] = useState<string>("");
   const [isDragging, setIsDragging] = useState<boolean>(false);
   const [isUploading, setIsUploading] = useState<boolean>(false);
   const [uploadProgressText, setUploadProgressText] = useState<string>("");
@@ -71,6 +76,13 @@ export function MediaConsole() {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
+  // Edit photo modal state
+  const [editingAsset, setEditingAsset] = useState<MediaAsset | null>(null);
+  const [editCaption, setEditCaption] = useState<string>("");
+  const [editDriveUrl, setEditDriveUrl] = useState<string>("");
+  const [isSavingEdit, setIsSavingEdit] = useState<boolean>(false);
+  const [editError, setEditError] = useState<string | null>(null);
+
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Load existing media assets
@@ -79,7 +91,7 @@ export function MediaConsole() {
       const supabase = createClient();
       const { data, error } = await supabase
         .from("media_assets")
-        .select("id, file_url, caption, uploaded_by, created_at")
+        .select("id, file_url, caption, uploaded_by, created_at, hd_drive_url")
         .order("created_at", { ascending: false });
 
       if (!error && Array.isArray(data)) {
@@ -153,8 +165,58 @@ export function MediaConsole() {
     queuedFiles.forEach((f) => URL.revokeObjectURL(f.previewUrl));
     setQueuedFiles([]);
     setCaptionInput("");
+    setDriveUrlInput("");
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
+    }
+  };
+
+  // Open Edit Modal for a selected photo
+  const openEditModal = (asset: MediaAsset) => {
+    setEditingAsset(asset);
+    setEditCaption(asset.caption || "");
+    setEditDriveUrl(asset.hd_drive_url || "");
+    setEditError(null);
+  };
+
+  // Save changes to caption and/or Google Drive HD link
+  const handleSaveEdit = async () => {
+    if (!editingAsset) return;
+    const trimmedDriveUrl = editDriveUrl.trim();
+    if (trimmedDriveUrl && !isValidGoogleDriveUrl(trimmedDriveUrl)) {
+      setEditError("Invalid Google Drive URL. Please enter a valid drive.google.com link.");
+      return;
+    }
+
+    setIsSavingEdit(true);
+    setEditError(null);
+    try {
+      const res = await updateMediaAssetServerAction({
+        id: editingAsset.id,
+        caption: editCaption.trim() || null,
+        hd_drive_url: trimmedDriveUrl || null,
+      });
+
+      if (res.success && res.data) {
+        const updated = res.data;
+        setMediaList((prev) =>
+          prev.map((item) => (item.id === updated.id ? updated : item))
+        );
+        if (activeLightboxAsset?.id === updated.id) {
+          setActiveLightboxAsset(updated);
+        }
+        setStatusMessage({
+          type: "success",
+          text: "Photo details and Google Drive HD link updated successfully!",
+        });
+        setEditingAsset(null);
+      } else {
+        setEditError(res.error || "Failed to save photo changes.");
+      }
+    } catch (err: any) {
+      setEditError(err?.message || "Failed to update photo details.");
+    } finally {
+      setIsSavingEdit(false);
     }
   };
 
@@ -184,6 +246,15 @@ export function MediaConsole() {
   // Upload all queued images directly to Supabase festival_media bucket
   const handleUploadAll = async () => {
     if (queuedFiles.length === 0) return;
+
+    const trimmedDriveUrl = driveUrlInput.trim();
+    if (trimmedDriveUrl && !isValidGoogleDriveUrl(trimmedDriveUrl)) {
+      setStatusMessage({
+        type: "error",
+        text: "Invalid Google Drive link. Please enter a valid drive.google.com URL or leave the field blank.",
+      });
+      return;
+    }
 
     setIsUploading(true);
     setStatusMessage(null);
@@ -241,6 +312,7 @@ export function MediaConsole() {
             file_url: publicUrl,
             caption: captionInput.trim() || null,
             uploaded_by: "Media Team",
+            hd_drive_url: trimmedDriveUrl || null,
           });
           if (!insertErr) {
             inserted = true;
@@ -252,6 +324,7 @@ export function MediaConsole() {
             file_url: publicUrl,
             caption: captionInput.trim() || null,
             uploaded_by: "Media Team",
+            hd_drive_url: trimmedDriveUrl || null,
           });
         }
 
@@ -409,6 +482,51 @@ export function MediaConsole() {
                 </div>
               </div>
 
+              {/* Google Drive HD original link status */}
+              {activeLightboxAsset.hd_drive_url ? (
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-2xl bg-black/60 border border-zinc-800/80">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <HardDrive className="w-4 h-4 text-[#86f5f6] shrink-0" />
+                    <div className="min-w-0">
+                      <span className="text-[0.625rem] font-mono uppercase text-zinc-400 block font-bold">Google Drive HD Original</span>
+                      <a
+                        href={activeLightboxAsset.hd_drive_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-xs font-mono text-[#86f5f6] hover:underline truncate block"
+                      >
+                        {activeLightboxAsset.hd_drive_url}
+                      </a>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <a
+                      href={activeLightboxAsset.hd_drive_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-3 py-1.5 rounded-xl text-xs font-mono font-bold bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/30 hover:bg-[#86f5f6]/20 flex items-center gap-1.5 transition-colors"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      <span>Test Open Drive</span>
+                    </a>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex items-center justify-between p-3 rounded-2xl bg-zinc-900/30 border border-zinc-800/60">
+                  <div className="flex items-center gap-2 text-xs font-mono text-zinc-500">
+                    <HardDrive className="w-4 h-4 text-zinc-600" />
+                    <span>No Google Drive HD link attached</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => openEditModal(activeLightboxAsset)}
+                    className="px-3 py-1 rounded-xl text-xs font-mono font-bold bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/30 hover:bg-[#86f5f6]/20 transition-colors cursor-pointer"
+                  >
+                    + Attach Drive Link
+                  </button>
+                </div>
+              )}
+
               <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-zinc-900">
                 <div className="flex items-center gap-2">
                   <button
@@ -435,8 +553,16 @@ export function MediaConsole() {
                     className="px-3 py-1.5 rounded-xl text-xs font-mono font-bold bg-zinc-900 border border-zinc-800 hover:border-zinc-700 text-zinc-300 hover:text-white flex items-center gap-1.5 transition-all"
                   >
                     <ExternalLink className="w-3.5 h-3.5" />
-                    <span>Open Original</span>
+                    <span>Open Preview</span>
                   </a>
+
+                  <button
+                    onClick={() => openEditModal(activeLightboxAsset)}
+                    className="px-3 py-1.5 rounded-xl text-xs font-mono font-bold bg-zinc-900 border border-zinc-800 hover:border-amber-400/50 text-zinc-300 hover:text-amber-300 flex items-center gap-1.5 transition-all cursor-pointer"
+                  >
+                    <Edit3 className="w-3.5 h-3.5 text-amber-400" />
+                    <span>Edit Details</span>
+                  </button>
                 </div>
 
                 <button
@@ -448,6 +574,160 @@ export function MediaConsole() {
                   <span>{deletingId === activeLightboxAsset.id ? "Deleting..." : "Delete Photo"}</span>
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Photo Details Modal */}
+      {editingAsset && (
+        <div className="fixed inset-0 z-50 bg-black/95 backdrop-blur-md flex items-center justify-center p-4 sm:p-6 animate-in fade-in duration-200">
+          <div className="max-w-xl w-full bg-zinc-950 border border-zinc-800 rounded-3xl overflow-hidden shadow-2xl flex flex-col">
+            {/* Modal Header */}
+            <div className="p-4 border-b border-zinc-800 flex items-center justify-between bg-black/50">
+              <div className="flex items-center gap-2 text-xs font-mono text-zinc-300">
+                <Edit3 className="w-4 h-4 text-amber-400" />
+                <span className="font-bold">Edit Photo Details & HD Link</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingAsset(null)}
+                disabled={isSavingEdit}
+                className="p-1.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-white transition-colors cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <div className="p-5 sm:p-6 space-y-5">
+              {/* Thumbnail and metadata summary */}
+              <div className="flex items-center gap-4 p-3 rounded-2xl bg-black/50 border border-zinc-900">
+                <img
+                  src={editingAsset.file_url}
+                  alt={editingAsset.caption || "Thumbnail"}
+                  className="w-16 h-16 object-cover rounded-xl border border-zinc-800 shrink-0"
+                />
+                <div className="min-w-0 flex-1 text-xs font-mono text-zinc-400 space-y-1">
+                  <p className="text-white font-sans font-semibold truncate">
+                    {editingAsset.caption || "No caption set"}
+                  </p>
+                  <p className="text-[0.6875rem] text-zinc-500">
+                    Uploaded: {new Date(editingAsset.created_at).toLocaleDateString()}
+                  </p>
+                </div>
+              </div>
+
+              {editError && (
+                <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs font-mono flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{editError}</span>
+                </div>
+              )}
+
+              {/* Caption field */}
+              <div className="space-y-1.5">
+                <label className="text-xs font-mono font-bold text-zinc-300 flex items-center gap-1.5">
+                  <Tag className="w-3.5 h-3.5 text-[#86f5f6]" /> Caption / Event Tags
+                </label>
+                <input
+                  type="text"
+                  value={editCaption}
+                  onChange={(e) => setEditCaption(e.target.value)}
+                  disabled={isSavingEdit}
+                  placeholder="e.g. Stage 1 - Western Vocal Finals • #Stage1"
+                  className="w-full bg-black border border-zinc-800 text-white rounded-xl px-4 py-2.5 text-xs sm:text-sm focus:outline-none focus:border-[#86f5f6]/50 font-mono placeholder:text-zinc-600"
+                />
+              </div>
+
+              {/* Google Drive HD URL field */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-mono font-bold text-zinc-300 flex items-center gap-1.5">
+                    <HardDrive className="w-3.5 h-3.5 text-[#86f5f6]" /> Google Drive HD Link
+                  </label>
+                  {editDriveUrl.trim() && (
+                    isValidGoogleDriveUrl(editDriveUrl) ? (
+                      <span className="text-[0.625rem] font-mono text-emerald-400 flex items-center gap-1">
+                        <Check className="w-3 h-3" /> Valid Drive link
+                      </span>
+                    ) : (
+                      <span className="text-[0.625rem] font-mono text-rose-400 flex items-center gap-1">
+                        <AlertCircle className="w-3 h-3" /> Must be drive.google.com
+                      </span>
+                    )
+                  )}
+                </div>
+                <input
+                  type="url"
+                  value={editDriveUrl}
+                  onChange={(e) => setEditDriveUrl(e.target.value)}
+                  disabled={isSavingEdit}
+                  placeholder="https://drive.google.com/file/d/.../view?usp=sharing"
+                  className={`w-full bg-black border text-white rounded-xl px-4 py-2.5 text-xs sm:text-sm focus:outline-none font-mono placeholder:text-zinc-600 ${
+                    editDriveUrl.trim() && !isValidGoogleDriveUrl(editDriveUrl)
+                      ? "border-rose-500/60 focus:border-rose-500"
+                      : "border-zinc-800 focus:border-[#86f5f6]/50"
+                  }`}
+                />
+                <div className="flex items-center justify-between text-[0.6875rem] font-mono text-zinc-500 pt-1">
+                  <span>Enter the shareable Google Drive link to the original high-resolution photo.</span>
+                  {editDriveUrl.trim() && (
+                    <button
+                      type="button"
+                      onClick={() => setEditDriveUrl("")}
+                      className="text-zinc-400 hover:text-rose-400 transition-colors underline cursor-pointer shrink-0 ml-2"
+                    >
+                      Clear Link
+                    </button>
+                  )}
+                </div>
+
+                {/* Test button if valid link is entered */}
+                {editDriveUrl.trim() && isValidGoogleDriveUrl(editDriveUrl) && (
+                  <div className="pt-1">
+                    <a
+                      href={editDriveUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-mono font-bold bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/30 hover:bg-[#86f5f6]/20 transition-colors"
+                    >
+                      <ExternalLink className="w-3 h-3" />
+                      <span>Test Open Drive Link in New Tab</span>
+                    </a>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Modal Actions */}
+            <div className="p-4 border-t border-zinc-800 bg-black/60 flex items-center justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={() => setEditingAsset(null)}
+                disabled={isSavingEdit}
+                className="px-4 py-2 rounded-xl text-xs font-mono font-bold bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-white transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveEdit}
+                disabled={isSavingEdit || (editDriveUrl.trim() !== "" && !isValidGoogleDriveUrl(editDriveUrl))}
+                className="px-5 py-2 rounded-xl text-xs font-mono font-bold bg-gradient-to-r from-[#86f5f6] to-[#f5f8a9] text-black hover:scale-[1.02] transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                {isSavingEdit ? (
+                  <>
+                    <LoadingSpinner size="sm" color="black" />
+                    <span>Saving...</span>
+                  </>
+                ) : (
+                  <>
+                    <Check className="w-3.5 h-3.5 text-black" />
+                    <span>Save Changes</span>
+                  </>
+                )}
+              </button>
             </div>
           </div>
         </div>
@@ -682,6 +962,41 @@ export function MediaConsole() {
                 />
               </div>
 
+              {/* Google Drive HD Link (Optional) */}
+              <div className="space-y-2 pt-1">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-bold text-zinc-300 flex items-center gap-1.5 font-mono">
+                    <HardDrive className="w-3.5 h-3.5 text-[#86f5f6]" /> Google Drive HD Link (Optional)
+                  </label>
+                  {driveUrlInput.trim() && (
+                    isValidGoogleDriveUrl(driveUrlInput) ? (
+                      <span className="text-[0.625rem] font-mono text-emerald-400 flex items-center gap-1">
+                        <Check className="w-3 h-3" /> Valid Drive link
+                      </span>
+                    ) : (
+                      <span className="text-[0.625rem] font-mono text-rose-400 flex items-center gap-1">
+                        <AlertCircle className="w-3 h-3" /> Must be drive.google.com link
+                      </span>
+                    )
+                  )}
+                </div>
+                <input
+                  type="url"
+                  placeholder="e.g. https://drive.google.com/file/d/1a2b3c.../view?usp=sharing"
+                  value={driveUrlInput}
+                  onChange={(e) => setDriveUrlInput(e.target.value)}
+                  disabled={isUploading}
+                  className={`w-full bg-black border text-white rounded-xl px-4 py-2.5 text-xs sm:text-sm focus:outline-none font-mono placeholder:text-zinc-600 ${
+                    driveUrlInput.trim() && !isValidGoogleDriveUrl(driveUrlInput)
+                      ? "border-rose-500/60 focus:border-rose-500"
+                      : "border-zinc-800 focus:border-[#86f5f6]/50"
+                  }`}
+                />
+                <p className="text-[0.6875rem] text-zinc-500 font-mono">
+                  Link to the original high-resolution photo on Google Drive. Visitors who click &quot;Download HD&quot; in the gallery will open this original.
+                </p>
+              </div>
+
               {/* Submit Upload Button */}
               <div className="flex justify-end pt-2">
                 <button
@@ -796,6 +1111,13 @@ export function MediaConsole() {
                       loading="lazy"
                     />
 
+                    {/* HD Drive Indicator Chip */}
+                    {asset.hd_drive_url && (
+                      <span className="absolute top-2 left-2 z-10 text-[0.5625rem] font-mono font-bold text-[#86f5f6] bg-black/80 px-2 py-0.5 rounded-md border border-[#86f5f6]/40 flex items-center gap-1 shadow backdrop-blur-md">
+                        <HardDrive className="w-2.5 h-2.5" /> HD DRIVE
+                      </span>
+                    )}
+
                     <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-end justify-between p-3">
                       <span className="text-[0.625rem] font-mono font-bold text-white bg-black/60 px-2 py-1 rounded-lg backdrop-blur-sm flex items-center gap-1">
                         <Maximize2 className="w-3 h-3 text-[#86f5f6]" /> Click to view
@@ -851,15 +1173,26 @@ export function MediaConsole() {
                       )}
                     </button>
 
-                    <button
-                      type="button"
-                      onClick={() => handleDelete(asset)}
-                      disabled={deletingId === asset.id}
-                      className="p-1.5 rounded-lg text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer disabled:opacity-50"
-                      title="Delete photo from storage & DB"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(asset)}
+                        className="p-1.5 rounded-lg text-zinc-400 hover:text-amber-300 hover:bg-amber-500/10 transition-colors cursor-pointer"
+                        title="Edit caption and Google Drive HD link"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(asset)}
+                        disabled={deletingId === asset.id}
+                        className="p-1.5 rounded-lg text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer disabled:opacity-50"
+                        title="Delete photo from storage & DB"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
                 </div>
               ))}

@@ -5266,7 +5266,7 @@ export async function fetchLatestMediaAssets(limit: number = 8): Promise<MediaAs
     const supabase = createClient();
     const { data, error } = await supabase
       .from("media_assets")
-      .select("id, file_url, caption, uploaded_by, created_at")
+      .select("id, file_url, caption, uploaded_by, created_at, hd_drive_url")
       .order("created_at", { ascending: false })
       .limit(limit);
 

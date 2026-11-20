@@ -3,12 +3,10 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
-import { Award, ArrowRight, Clock, Trophy } from "lucide-react";
+import { Trophy, ArrowRight, Clock } from "lucide-react";
 import LineMaskSplit from "@/components/ui/LineMaskSplit";
-import {
-  type PublishedResultItem,
-  getLatestPublishedResults,
-} from "@/lib/publishedResults";
+import { FestizeResultItem, FestizeApiResponse, FestizeResultsResponse } from "@/lib/festize";
+import { getFestizeTeamColor, getRankBadgeClass } from "@/lib/festize/colors";
 import { cn } from "@/lib/utils";
 
 interface LatestResultsSectionProps {
@@ -16,16 +14,26 @@ interface LatestResultsSectionProps {
 }
 
 export function LatestResultsSection({ prefersReducedMotion = false }: LatestResultsSectionProps) {
-  const [results, setResults] = useState<PublishedResultItem[]>([]);
+  const [results, setResults] = useState<FestizeResultItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
     let mounted = true;
     async function loadResults() {
       try {
-        const latest = await getLatestPublishedResults(3);
+        const res = await fetch("/api/festize/results");
+        if (res.ok) {
+          const json: FestizeApiResponse<FestizeResultsResponse> = await res.json();
+          if (mounted && json.success && Array.isArray(json.data?.items)) {
+            // Sort newest official result first
+            const sorted = [...json.data.items].sort((a, b) => b.resultNumber - a.resultNumber);
+            setResults(sorted.slice(0, 3));
+            setIsLoading(false);
+            return;
+          }
+        }
         if (mounted) {
-          setResults(latest);
+          setResults([]);
           setIsLoading(false);
         }
       } catch {
@@ -41,24 +49,9 @@ export function LatestResultsSection({ prefersReducedMotion = false }: LatestRes
     };
   }, []);
 
-  const formatTimestamp = (isoString?: string) => {
-    if (!isoString) return "";
-    try {
-      const date = new Date(isoString);
-      return date.toLocaleDateString("en-US", {
-        month: "short",
-        day: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-      });
-    } catch {
-      return isoString;
-    }
-  };
-
   return (
     <motion.section
-      id="latest-results"
+      id="results"
       initial={prefersReducedMotion ? false : { opacity: 0, y: 30 }}
       whileInView={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.6, ease: "easeOut" }}
@@ -66,6 +59,9 @@ export function LatestResultsSection({ prefersReducedMotion = false }: LatestRes
       className="relative z-10 py-20 sm:py-24 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto border-b border-white/[0.08] bg-black/60 scroll-mt-24 sm:scroll-mt-28"
       aria-labelledby="latest-results-heading"
     >
+      {/* Anchor helper for #latest-results compatibility */}
+      <span id="latest-results" className="absolute -top-28" />
+
       {/* Section Header */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-12 sm:mb-14">
         <div className="text-left space-y-2 max-w-3xl">
@@ -91,21 +87,21 @@ export function LatestResultsSection({ prefersReducedMotion = false }: LatestRes
         {/* Desktop Header CTA */}
         <div className="hidden md:block shrink-0">
           <Link
-            href="/result"
+            href="/results"
             className="group relative overflow-hidden inline-flex items-center gap-2 px-6 py-3.5 rounded-xl font-extrabold text-sm bg-[image:var(--cognizium-gradient-linear)] text-black hover:opacity-95 transition-all hover:scale-105 shadow-md"
           >
-            <span>Explore Full Results</span>
+            <span>Explore All Results</span>
             <ArrowRight className="w-4 h-4 text-black group-hover:translate-x-0.5 transition-transform" />
           </Link>
         </div>
       </div>
 
-      {/* Main Content: Results Grid OR Branded Graceful Empty State */}
+      {/* Main Content: Results Grid OR Branded Official Empty State */}
       {!isLoading && results.length > 0 ? (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 lg:gap-8">
           {results.slice(0, 3).map((item, idx) => (
             <motion.div
-              key={item.id || idx}
+              key={item.programId || idx}
               initial={prefersReducedMotion ? false : { opacity: 0, y: 20 }}
               whileInView={{ opacity: 1, y: 0 }}
               transition={
@@ -125,52 +121,53 @@ export function LatestResultsSection({ prefersReducedMotion = false }: LatestRes
               <div className="space-y-4 relative z-10">
                 <div className="flex justify-between items-center gap-2">
                   <span className="text-[0.6875rem] font-mono font-bold px-2.5 py-1 rounded-lg bg-[var(--cognizium-gradient-start)]/10 text-[var(--cognizium-gradient-start)] border border-[var(--cognizium-gradient-start)]/25">
-                    {item.category || item.stage || "Competition"}
+                    Result #{item.resultNumber}
                   </span>
-                  {item.publishedAt && (
-                    <span className="text-xs font-mono text-zinc-500 flex items-center gap-1.5">
-                      <Clock className="w-3.5 h-3.5 text-zinc-500" />
-                      {formatTimestamp(item.publishedAt)}
-                    </span>
-                  )}
+                  <span className="text-xs font-mono text-zinc-500 uppercase">
+                    {item.categoryName}
+                  </span>
                 </div>
 
                 <h3 className="text-xl sm:text-2xl font-black text-white group-hover:text-[var(--cognizium-gradient-start)] transition-colors uppercase tracking-tight line-clamp-2">
-                  {item.eventName}
+                  {item.programName}
                 </h3>
 
-                {/* Verified Winners / Positions (if supplied by authoritative feed) */}
+                {/* Verified Winners / Positions */}
                 {item.winners && item.winners.length > 0 && (
                   <div className="space-y-2 pt-2 border-t border-white/[0.06]">
-                    {item.winners.slice(0, 3).map((w, wIdx) => (
-                      <div
-                        key={wIdx}
-                        className="flex items-center justify-between text-xs font-mono py-1 border-b border-white/[0.04] last:border-none"
-                      >
-                        <span className="flex items-center gap-2 text-zinc-300">
-                          <span
-                            className={cn(
-                              "w-5 h-5 rounded-md flex items-center justify-center font-bold text-[0.625rem]",
-                              w.position === 1
-                                ? "bg-amber-400/20 text-amber-300 border border-amber-400/30"
-                                : w.position === 2
-                                  ? "bg-slate-300/20 text-slate-200 border border-slate-300/30"
-                                  : "bg-amber-700/20 text-amber-500 border border-amber-700/30"
-                            )}
-                          >
-                            {w.position}
+                    {item.winners.slice(0, 3).map((w, wIdx) => {
+                      const badge = getRankBadgeClass(w.place);
+                      const houseColor = getFestizeTeamColor(w.teamName);
+
+                      return (
+                        <div
+                          key={wIdx}
+                          className="flex items-center justify-between text-xs font-mono py-1 border-b border-white/[0.04] last:border-none"
+                        >
+                          <span className="flex items-center gap-2 text-zinc-300">
+                            <span
+                              className={cn(
+                                "w-5 h-5 rounded-md flex items-center justify-center font-bold text-[0.625rem]",
+                                badge.bg,
+                                badge.text
+                              )}
+                            >
+                              {w.place}
+                            </span>
+                            <span className="truncate max-w-[140px] sm:max-w-[180px] font-medium text-white">
+                              {w.memberName}
+                            </span>
                           </span>
-                          <span className="truncate max-w-[140px] sm:max-w-[180px] font-medium text-white">
-                            {w.name || w.team || `Rank ${w.position}`}
+                          <span className="flex items-center gap-1.5 text-zinc-400">
+                            <span
+                              className="w-1.5 h-1.5 rounded-full shrink-0"
+                              style={{ backgroundColor: houseColor }}
+                            />
+                            <span className="text-[0.6875rem] font-semibold">{w.teamName}</span>
                           </span>
-                        </span>
-                        {w.grade && (
-                          <span className="px-1.5 py-0.5 rounded bg-zinc-900 border border-white/10 text-zinc-400 font-bold text-[0.625rem]">
-                            Grade {w.grade}
-                          </span>
-                        )}
-                      </div>
-                    ))}
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
               </div>
@@ -179,7 +176,7 @@ export function LatestResultsSection({ prefersReducedMotion = false }: LatestRes
               <div className="pt-4 border-t border-white/[0.06] flex items-center justify-between text-xs font-mono text-zinc-400 relative z-10">
                 <span className="text-zinc-500 uppercase tracking-wider">Official Result</span>
                 <Link
-                  href={item.detailsUrl || "/result"}
+                  href="/results"
                   className="flex items-center gap-1.5 font-bold uppercase tracking-widest text-[var(--cognizium-gradient-start)] group-hover:underline underline-offset-4"
                 >
                   Scorecard
@@ -192,7 +189,6 @@ export function LatestResultsSection({ prefersReducedMotion = false }: LatestRes
       ) : (
         /* Graceful Official Empty State matching Cognizium Design Language */
         <div className="w-[92%] sm:w-full max-w-[580px] mx-auto p-6 sm:p-8 rounded-2xl bg-zinc-950/90 border border-white/[0.08] text-center space-y-5 relative overflow-hidden shadow-2xl font-sans">
-          {/* Subtle Corner Glow */}
           <div
             className="absolute top-0 right-0 w-36 h-36 bg-gradient-to-bl from-[var(--cognizium-gradient-start)]/10 to-transparent rounded-bl-full pointer-events-none"
             aria-hidden="true"
@@ -221,10 +217,10 @@ export function LatestResultsSection({ prefersReducedMotion = false }: LatestRes
 
           <div className="pt-2">
             <Link
-              href="/result"
+              href="/results"
               className="group relative overflow-hidden inline-flex items-center gap-2 px-7 py-3.5 rounded-xl font-extrabold text-sm bg-[image:var(--cognizium-gradient-linear)] text-black hover:opacity-95 transition-all hover:scale-105 shadow-lg"
             >
-              <span>Explore Full Results</span>
+              <span>Explore All Results</span>
               <ArrowRight className="w-4 h-4 text-black group-hover:translate-x-0.5 transition-transform" />
             </Link>
           </div>
@@ -234,10 +230,10 @@ export function LatestResultsSection({ prefersReducedMotion = false }: LatestRes
       {/* Mobile-Only CTA at bottom of section */}
       <div className="md:hidden w-full pt-8 flex justify-center">
         <Link
-          href="/result"
+          href="/results"
           className="group relative overflow-hidden inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-xl font-extrabold text-sm bg-[image:var(--cognizium-gradient-linear)] text-black hover:opacity-95 transition-all w-full sm:w-auto shadow-md"
         >
-          <span>Explore Full Results</span>
+          <span>Explore All Results</span>
           <ArrowRight className="w-4 h-4 text-black group-hover:translate-x-0.5 transition-transform" />
         </Link>
       </div>

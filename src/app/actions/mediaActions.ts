@@ -4,6 +4,7 @@ import { createClient } from "@supabase/supabase-js";
 import { revalidatePath } from "next/cache";
 import { MediaAsset } from "@/lib/types";
 import { assertRole } from "@/app/actions/authActions";
+import { isValidGoogleDriveUrl } from "@/lib/mediaUrlParser";
 
 const FALLBACK_STORE_KEY = "festival_media_assets_store";
 
@@ -28,7 +29,7 @@ export async function fetchMediaAssetsServerAction(): Promise<{
   try {
     const { data, error } = await supabase
       .from("media_assets")
-      .select("id, file_url, caption, uploaded_by, created_at")
+      .select("id, file_url, caption, uploaded_by, created_at, hd_drive_url")
       .order("created_at", { ascending: false });
 
     if (!error && Array.isArray(data)) {
@@ -110,6 +111,7 @@ export async function insertMediaAssetServerAction(asset: {
   file_url: string;
   caption?: string | null;
   uploaded_by?: string | null;
+  hd_drive_url?: string | null;
 }): Promise<{
   success: boolean;
   data?: MediaAsset;
@@ -119,22 +121,36 @@ export async function insertMediaAssetServerAction(asset: {
     await assertRole(["media", "admin"]);
     const supabase = getAdminClient();
 
+    let cleanHdUrl: string | null = null;
+    if (asset.hd_drive_url && asset.hd_drive_url.trim()) {
+      const trimmed = asset.hd_drive_url.trim();
+      if (!isValidGoogleDriveUrl(trimmed)) {
+        return {
+          success: false,
+          error: "Invalid Google Drive URL. Must be an official Google Drive link (e.g. drive.google.com).",
+        };
+      }
+      cleanHdUrl = trimmed;
+    }
+
     const newRecord = {
       file_url: asset.file_url,
       caption: asset.caption?.trim() || null,
       uploaded_by: asset.uploaded_by?.trim() || "Media Team",
       created_at: new Date().toISOString(),
+      hd_drive_url: cleanHdUrl,
     };
 
     const { data, error } = await supabase
       .from("media_assets")
       .insert(newRecord)
-      .select("id, file_url, caption, uploaded_by, created_at")
+      .select("id, file_url, caption, uploaded_by, created_at, hd_drive_url")
       .single();
 
     if (!error && data) {
       revalidatePath("/media");
       revalidatePath("/media-console");
+      revalidatePath("/gallery");
       return { success: true, data: data as MediaAsset };
     }
 
@@ -167,12 +183,113 @@ export async function insertMediaAssetServerAction(asset: {
 
       revalidatePath("/media");
       revalidatePath("/media-console");
+      revalidatePath("/gallery");
       return { success: true, data: recordWithId };
     }
 
     return { success: false, error: error?.message };
   } catch (err: any) {
     return { success: false, error: err?.message || "Failed to save media asset" };
+  }
+}
+
+/**
+ * Update an existing media asset's caption or Google Drive HD link without re-uploading
+ */
+export async function updateMediaAssetServerAction(asset: {
+  id: string;
+  caption?: string | null;
+  hd_drive_url?: string | null;
+}): Promise<{
+  success: boolean;
+  data?: MediaAsset;
+  error?: string;
+}> {
+  try {
+    await assertRole(["media", "admin"]);
+    const supabase = getAdminClient();
+
+    let cleanHdUrl: string | null = null;
+    if (asset.hd_drive_url && asset.hd_drive_url.trim()) {
+      const trimmed = asset.hd_drive_url.trim();
+      if (!isValidGoogleDriveUrl(trimmed)) {
+        return {
+          success: false,
+          error: "Invalid Google Drive URL. Must be an official Google Drive link (e.g. drive.google.com).",
+        };
+      }
+      cleanHdUrl = trimmed;
+    }
+
+    const updateFields: {
+      caption?: string | null;
+      hd_drive_url?: string | null;
+    } = {};
+
+    if (asset.caption !== undefined) {
+      updateFields.caption = asset.caption ? asset.caption.trim() : null;
+    }
+    if (asset.hd_drive_url !== undefined) {
+      updateFields.hd_drive_url = cleanHdUrl;
+    }
+
+    const { data, error } = await supabase
+      .from("media_assets")
+      .update(updateFields)
+      .eq("id", asset.id)
+      .select("id, file_url, caption, uploaded_by, created_at, hd_drive_url")
+      .single();
+
+    if (!error && data) {
+      revalidatePath("/media");
+      revalidatePath("/media-console");
+      revalidatePath("/gallery");
+      return { success: true, data: data as MediaAsset };
+    }
+
+    // Fallback store update if table is in fallback mode
+    if (error && error.code === "PGRST205") {
+      const { data: currentSetting } = await supabase
+        .from("system_settings")
+        .select("setting_value")
+        .eq("setting_key", FALLBACK_STORE_KEY)
+        .maybeSingle();
+
+      if (currentSetting?.setting_value) {
+        try {
+          const parsed: MediaAsset[] = JSON.parse(currentSetting.setting_value);
+          if (Array.isArray(parsed)) {
+            let updatedAsset: MediaAsset | undefined;
+            const updatedList = parsed.map((item) => {
+              if (item.id === asset.id) {
+                updatedAsset = {
+                  ...item,
+                  ...(updateFields.caption !== undefined ? { caption: updateFields.caption } : {}),
+                  ...(updateFields.hd_drive_url !== undefined ? { hd_drive_url: updateFields.hd_drive_url } : {}),
+                };
+                return updatedAsset;
+              }
+              return item;
+            });
+
+            await supabase.from("system_settings").upsert({
+              setting_key: FALLBACK_STORE_KEY,
+              setting_value: JSON.stringify(updatedList),
+              updated_at: new Date().toISOString(),
+            });
+
+            revalidatePath("/media");
+            revalidatePath("/media-console");
+            revalidatePath("/gallery");
+            return { success: true, data: updatedAsset };
+          }
+        } catch {}
+      }
+    }
+
+    return { success: false, error: error?.message || "Failed to update media asset" };
+  } catch (err: any) {
+    return { success: false, error: err?.message || "Failed to update media asset" };
   }
 }
 
@@ -238,6 +355,7 @@ export async function deleteMediaAssetServerAction(
 
     revalidatePath("/media");
     revalidatePath("/media-console");
+    revalidatePath("/gallery");
     return { success: true };
   } catch (err: any) {
     return { success: false, error: err?.message || "Failed to delete media asset" };
