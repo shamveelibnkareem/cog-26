@@ -13,8 +13,17 @@ import {
   Download,
   AlertCircle,
   RefreshCw,
+  Loader2,
 } from "lucide-react";
-import { FestizeResultItem, FestizeCategoryItem, FestizeApiResponse, FestizeResultsResponse, FestizeCategoriesResponse } from "@/lib/festize";
+import {
+  FestizeResultItem,
+  FestizeCategoryItem,
+  FestizeApiResponse,
+  FestizeResultsResponse,
+  FestizeCategoriesResponse,
+  FestizePosterTemplate,
+  FestizePosterTemplatesResponse,
+} from "@/lib/festize";
 import { getFestizeTeamColor, getRankBadgeClass } from "@/lib/festize/colors";
 import { cn } from "@/lib/utils";
 
@@ -29,8 +38,36 @@ export function ResultsClient() {
   const [lastSyncTime, setLastSyncTime] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  // Poster Modal State
+  // Poster Modal & Multi-Template State
   const [posterProgram, setPosterProgram] = useState<FestizeResultItem | null>(null);
+  const [posterTemplates, setPosterTemplates] = useState<FestizePosterTemplate[]>([]);
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null);
+  const [isPosterLoading, setIsPosterLoading] = useState<boolean>(true);
+  const [posterError, setPosterError] = useState<string | null>(null);
+
+  const openPosterModal = useCallback((item: FestizeResultItem) => {
+    setPosterProgram(item);
+    setIsPosterLoading(true);
+    setPosterError(null);
+    setSelectedTemplateId((prev) => {
+      if (prev && posterTemplates.some((t) => t.id === prev)) {
+        return prev;
+      }
+      return posterTemplates[0]?.id || null;
+    });
+
+    if (posterTemplates.length === 0) {
+      fetch("/api/festize/poster-templates")
+        .then((res) => (res.ok ? res.json() : null))
+        .then((json: FestizeApiResponse<FestizePosterTemplatesResponse> | null) => {
+          if (json?.success && json.data?.items && json.data.items.length > 0) {
+            setPosterTemplates(json.data.items);
+            setSelectedTemplateId((curr) => curr || json.data!.items[0].id);
+          }
+        })
+        .catch(() => {});
+    }
+  }, [posterTemplates]);
 
   const loadData = useCallback(async (silent = false) => {
     if (!silent) setIsLoading(true);
@@ -60,6 +97,20 @@ export function ResultsClient() {
         if (!json.isStale) {
           setResults([]);
         }
+      }
+
+      // 3. Fetch poster templates
+      try {
+        const tmplRes = await fetch("/api/festize/poster-templates");
+        if (tmplRes.ok) {
+          const tmplJson: FestizeApiResponse<FestizePosterTemplatesResponse> = await tmplRes.json();
+          if (tmplJson.success && tmplJson.data?.items && tmplJson.data.items.length > 0) {
+            setPosterTemplates(tmplJson.data.items);
+            setSelectedTemplateId((prev) => prev || tmplJson.data!.items[0].id);
+          }
+        }
+      } catch {
+        // Subtle failure handling: default poster remains available
       }
     } catch {
       setErrorMsg("Unable to synchronize results. Please check your connection.");
@@ -101,24 +152,43 @@ export function ResultsClient() {
     };
   }, [posterProgram]);
 
-  // Category list including "ALL"
+  // Category list including "ALL" (sanitized and deduplicated)
   const categoryFilters = useMemo(() => {
-    return ["ALL", ...categories.map((c) => c.name)];
+    const names = Array.from(
+      new Set(categories.map((c) => (c.name || "").trim()).filter(Boolean))
+    );
+    return ["ALL", ...names];
   }, [categories]);
 
   // Filter and sort: newest official results first (resultNumber descending)
   const filteredResults = useMemo(() => {
+    const selected = (selectedCategory || "").trim().toLowerCase();
+
+    // Match selectedCategory against known category items by ID or trimmed name
+    const activeCategoryObj = categories.find(
+      (c) => c.id === selectedCategory || (c.name || "").trim().toLowerCase() === selected
+    );
+
     return [...results]
       .filter((item) => {
-        const matchesCategory =
-          selectedCategory === "ALL" ||
-          item.categoryName.toLowerCase() === selectedCategory.toLowerCase();
+        const itemCatName = (item.categoryName || "").trim().toLowerCase();
+
+        let matchesCategory = selected === "all";
+        if (!matchesCategory) {
+          if (activeCategoryObj) {
+            matchesCategory =
+              itemCatName === activeCategoryObj.name.trim().toLowerCase() ||
+              (Boolean(item.categoryId) && item.categoryId === activeCategoryObj.id);
+          } else {
+            matchesCategory = itemCatName === selected;
+          }
+        }
 
         const q = searchQuery.toLowerCase().trim();
         const matchesSearch =
           !q ||
           item.programName.toLowerCase().includes(q) ||
-          item.categoryName.toLowerCase().includes(q) ||
+          itemCatName.includes(q) ||
           `result ${item.resultNumber}`.includes(q) ||
           item.winners?.some(
             (w) =>
@@ -129,7 +199,7 @@ export function ResultsClient() {
         return matchesCategory && matchesSearch;
       })
       .sort((a, b) => b.resultNumber - a.resultNumber);
-  }, [results, selectedCategory, searchQuery]);
+  }, [results, categories, selectedCategory, searchQuery]);
 
   return (
     <div className="min-h-screen bg-black text-white flex flex-col selection:bg-[#86f5f6] selection:text-black">
@@ -174,31 +244,135 @@ export function ResultsClient() {
             </div>
 
             {/* Poster Image Frame */}
-            <div className="relative w-full rounded-2xl overflow-hidden border border-zinc-800 bg-zinc-900 flex items-center justify-center min-h-[300px]">
-              <Image
-                src={`/api/festize/posters/${posterProgram.programId}`}
-                alt={`Official Result Poster for ${posterProgram.programName}`}
-                width={1080}
-                height={1350}
-                unoptimized
-                className="w-full h-auto object-contain max-h-[60vh] rounded-xl"
-              />
-            </div>
+            {(() => {
+              const activeTemplateId = selectedTemplateId || posterTemplates[0]?.id;
+              const posterUrl = activeTemplateId
+                ? `/api/festize/posters/${posterProgram.programId}?template=${encodeURIComponent(activeTemplateId)}`
+                : `/api/festize/posters/${posterProgram.programId}`;
+              const safeProgram = posterProgram.programId.replace(/[^a-zA-Z0-9_-]/g, "");
+              const safeTemplate = activeTemplateId ? `-${activeTemplateId.replace(/[^a-zA-Z0-9_-]/g, "")}` : "";
+              const downloadFilename = `cognizium-result-${posterProgram.resultNumber}-${safeProgram}${safeTemplate}.png`;
 
-            {/* Modal Footer */}
-            <div className="flex items-center justify-between pt-2">
-              <span className="text-xs font-mono text-zinc-500">
-                Cognizium 2026 Official Result Poster
-              </span>
-              <a
-                href={`/api/festize/posters/${posterProgram.programId}`}
-                download={`Result-${posterProgram.resultNumber}-${posterProgram.programName}.png`}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#86f5f6] text-black text-xs font-mono font-bold hover:bg-[#86f5f6]/90 transition-colors"
-              >
-                <Download className="w-3.5 h-3.5 text-black" />
-                Download Poster
-              </a>
-            </div>
+              return (
+                <>
+                  {/* Template Selector (Pills) */}
+                  {posterTemplates.length > 0 && (
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[0.6875rem] font-mono uppercase tracking-wider text-zinc-400">
+                          Poster Template
+                        </span>
+                        <span className="text-[0.625rem] font-mono text-zinc-500">
+                          {posterTemplates.length} styles available
+                        </span>
+                      </div>
+                      <div
+                        role="tablist"
+                        aria-label="Poster templates"
+                        className="flex items-center gap-2 overflow-x-auto pb-1 max-w-full"
+                      >
+                        {posterTemplates.map((template) => {
+                          const isSelected = activeTemplateId === template.id;
+                          return (
+                            <button
+                              key={template.id}
+                              role="tab"
+                              aria-selected={isSelected}
+                              type="button"
+                              onClick={() => {
+                                if (selectedTemplateId !== template.id) {
+                                  setSelectedTemplateId(template.id);
+                                  setIsPosterLoading(true);
+                                  setPosterError(null);
+                                }
+                              }}
+                              className={cn(
+                                "px-3.5 py-1.5 rounded-xl text-xs font-mono font-medium whitespace-nowrap transition-all duration-200 shrink-0 border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#86f5f6]",
+                                isSelected
+                                  ? "bg-[#86f5f6] text-black border-[#86f5f6] font-bold shadow-[0_0_15px_rgba(134,245,246,0.25)]"
+                                  : "bg-zinc-900/90 text-zinc-400 hover:text-white hover:bg-zinc-800 border-zinc-800"
+                              )}
+                            >
+                              {template.name}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Poster Image Frame */}
+                  <div className="relative w-full rounded-2xl overflow-hidden border border-zinc-800 bg-zinc-900/90 flex items-center justify-center min-h-[320px] max-h-[60vh]">
+                    {/* Subtle Loading Spinner / Overlay */}
+                    {isPosterLoading && (
+                      <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-zinc-950/70 backdrop-blur-sm gap-2">
+                        <Loader2 className="w-6 h-6 text-[#86f5f6] animate-spin" />
+                        <span className="text-xs font-mono text-zinc-400">Rendering template preview...</span>
+                      </div>
+                    )}
+
+                    {/* Error state */}
+                    {posterError ? (
+                      <div className="flex flex-col items-center justify-center p-6 text-center space-y-3 z-10">
+                        <AlertCircle className="w-8 h-8 text-rose-400" />
+                        <div className="space-y-1">
+                          <p className="text-sm font-medium text-white">{posterError}</p>
+                          <p className="text-xs font-mono text-zinc-500">The selected template could not be loaded.</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsPosterLoading(true);
+                            setPosterError(null);
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-800 text-xs font-mono text-white hover:bg-zinc-700 transition-colors"
+                        >
+                          <RefreshCw className="w-3.5 h-3.5" /> Retry
+                        </button>
+                      </div>
+                    ) : (
+                      <Image
+                        key={`${posterProgram.programId}-${activeTemplateId || "default"}`}
+                        src={posterUrl}
+                        alt={`Official Result Poster for ${posterProgram.programName}`}
+                        width={1080}
+                        height={1350}
+                        unoptimized
+                        onLoad={() => setIsPosterLoading(false)}
+                        onError={() => {
+                          setIsPosterLoading(false);
+                          setPosterError("Selected poster template failed to render.");
+                        }}
+                        className={cn(
+                          "w-auto h-auto object-contain max-h-[58vh] max-w-full rounded-xl transition-opacity duration-300",
+                          isPosterLoading ? "opacity-30" : "opacity-100"
+                        )}
+                      />
+                    )}
+                  </div>
+
+                  {/* Modal Footer */}
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2">
+                    <span className="text-xs font-mono text-zinc-500">
+                      Cognizium 2026 Official Result Poster
+                    </span>
+                    <a
+                      href={posterUrl}
+                      download={downloadFilename}
+                      className={cn(
+                        "inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-mono font-bold transition-all duration-200",
+                        posterError
+                          ? "bg-zinc-800 text-zinc-500 pointer-events-none"
+                          : "bg-[#86f5f6] text-black hover:bg-[#86f5f6]/90 shadow-[0_0_20px_rgba(134,245,246,0.2)]"
+                      )}
+                    >
+                      <Download className="w-3.5 h-3.5 text-black" />
+                      Download Poster
+                    </a>
+                  </div>
+                </>
+              );
+            })()}
           </div>
         </div>
       )}
@@ -342,10 +516,17 @@ export function ResultsClient() {
             </div>
           </div>
         ) : filteredResults.length === 0 ? (
-          /* Search Empty State */
+          /* Empty Filter / Search State */
           <div className="p-12 text-center space-y-3 bg-zinc-950 border border-dashed border-zinc-800 rounded-2xl font-mono">
             <p className="text-zinc-400 text-sm">
-              No results found matching &ldquo;{searchQuery}&rdquo;.
+              {searchQuery ? (
+                <>
+                  No results found matching &ldquo;{searchQuery}&rdquo;
+                  {selectedCategory !== "ALL" ? ` in ${selectedCategory}` : ""}.
+                </>
+              ) : (
+                <>No official results found for {selectedCategory}.</>
+              )}
             </p>
             <button
               onClick={() => {
@@ -381,7 +562,7 @@ export function ResultsClient() {
                       </div>
 
                       <button
-                        onClick={() => setPosterProgram(item)}
+                        onClick={() => openPosterModal(item)}
                         className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-zinc-900 border border-zinc-800 text-[0.625rem] font-mono text-zinc-400 hover:text-[#86f5f6] hover:border-[#86f5f6]/40 transition-colors"
                         title="View official poster"
                       >
@@ -459,7 +640,7 @@ export function ResultsClient() {
                   <div className="pt-3 border-t border-zinc-900 flex items-center justify-between text-[0.6875rem] font-mono text-zinc-500">
                     <span>Verified Official</span>
                     <button
-                      onClick={() => setPosterProgram(item)}
+                      onClick={() => openPosterModal(item)}
                       className="text-[#86f5f6] font-bold hover:underline"
                     >
                       View Poster →

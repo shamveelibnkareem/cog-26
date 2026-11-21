@@ -359,11 +359,11 @@ export function MomentsInMotion({
   return (
     <section
       id="moments-in-motion"
-      className="relative z-10 w-full py-20 sm:py-24 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto border-b border-white/[0.08] bg-black/60 font-sans"
+      className="relative z-10 w-full py-10 sm:py-16 lg:py-24 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto border-b border-white/[0.08] bg-black/60 font-sans"
       aria-label="Moments in Motion Video Showcase"
     >
       {/* Section Header & Carousel Navigation */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10 sm:mb-14">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6 sm:mb-10 lg:mb-14">
         <div className="text-left space-y-2 max-w-2xl">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-gradient-to-r from-purple-500/10 to-pink-500/10 border border-purple-500/20 text-purple-300 text-xs font-mono uppercase tracking-widest">
             <span className="w-2 h-2 rounded-full bg-pink-500 animate-pulse" />
@@ -421,7 +421,7 @@ export function MomentsInMotion({
 
       {/* Empty State */}
       {!isLoading && videos.length === 0 && (
-        <div className="p-12 sm:p-16 rounded-2xl bg-zinc-950/60 border border-white/[0.08] text-center space-y-4 max-w-2xl mx-auto">
+        <div className="p-6 sm:p-12 lg:p-16 rounded-2xl bg-zinc-950/60 border border-white/[0.08] text-center space-y-4 max-w-2xl mx-auto">
           <div className="w-12 h-12 rounded-2xl bg-zinc-900 border border-white/[0.08] flex items-center justify-center mx-auto text-pink-400">
             <Sparkles className="w-6 h-6" />
           </div>

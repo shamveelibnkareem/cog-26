@@ -350,9 +350,9 @@ export function GalleryLightbox({
 
       {/* 2. Error State */}
       {!isLoading && error && images.length === 0 && (
-        <div className="w-full py-16 px-4 flex flex-col items-center justify-center text-center rounded-2xl border border-zinc-800/60 bg-zinc-950/40 max-w-xl mx-auto space-y-4">
-          <div className="w-12 h-12 rounded-full bg-zinc-900 border border-zinc-800 flex items-center justify-center text-zinc-500">
-            <Camera className="w-6 h-6" />
+        <div className="w-full py-8 sm:py-16 px-4 flex flex-col items-center justify-center text-center rounded-2xl border border-zinc-800/60 bg-zinc-950/40 max-w-xl mx-auto space-y-4">
+          <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-zinc-900 border border-zinc-800 flex items-center justify-center text-zinc-500">
+            <Camera className="w-5 h-5 sm:w-6 sm:h-6" />
           </div>
           <div className="space-y-1">
             <p className="text-sm font-medium text-zinc-300">Unable to load festival photographs</p>
@@ -375,9 +375,9 @@ export function GalleryLightbox({
 
       {/* 3. Empty State (Clean fresh gallery empty state) */}
       {!isLoading && !error && images.length === 0 && (
-        <div className="w-full py-16 sm:py-20 px-4 flex flex-col items-center justify-center text-center rounded-2xl border border-zinc-800/60 bg-zinc-950/40 max-w-xl mx-auto space-y-3">
-          <div className="w-12 h-12 rounded-full bg-zinc-900 border border-zinc-800 flex items-center justify-center text-[#86f5f6]">
-            <Camera className="w-6 h-6" />
+        <div className="w-full py-8 sm:py-16 px-4 flex flex-col items-center justify-center text-center rounded-2xl border border-zinc-800/60 bg-zinc-950/40 max-w-xl mx-auto space-y-3">
+          <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-zinc-900 border border-zinc-800 flex items-center justify-center text-[#86f5f6]">
+            <Camera className="w-5 h-5 sm:w-6 sm:h-6" />
           </div>
           <p className="text-sm sm:text-base font-bold text-white">Official Festival Gallery</p>
           <p className="text-xs sm:text-sm text-zinc-400 max-w-md leading-relaxed font-light">

@@ -231,11 +231,13 @@ export function Navbar() {
           <button
             type="button"
             onClick={() => setIsMobileMenuOpen(true)}
-            className="flex lg:hidden h-9 w-9 p-0 items-center justify-center rounded-full bg-zinc-950 border border-white/[0.08] text-zinc-300 hover:text-[#86f5f6] hover:border-[#86f5f6]/40 active:scale-95 transition-all duration-200"
+            className="group flex lg:hidden w-11 h-11 min-w-[44px] min-h-[44px] p-0 -mr-1 items-center justify-center rounded-full bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#86f5f6] transition-all duration-200"
             aria-label="Open navigation menu"
             aria-expanded={isMobileMenuOpen}
           >
-            <Menu className="w-5 h-5 shrink-0" />
+            <span className="flex h-9 w-9 p-0 items-center justify-center rounded-full bg-zinc-950 border border-white/[0.08] text-zinc-300 group-hover:text-[#86f5f6] group-hover:border-[#86f5f6]/40 group-active:scale-95 transition-all duration-200">
+              <Menu className="w-5 h-5 shrink-0" />
+            </span>
           </button>
         </div>
       </div>
@@ -263,10 +265,12 @@ export function Navbar() {
             <button
               type="button"
               onClick={() => setIsMobileMenuOpen(false)}
-              className="flex h-9 w-9 p-0 items-center justify-center text-zinc-300 hover:text-[#86f5f6] hover:border-[#86f5f6]/40 active:scale-95 rounded-full bg-zinc-950 border border-white/[0.08] transition-all duration-200"
+              className="group flex h-11 w-11 min-w-[44px] min-h-[44px] p-0 -mr-1 items-center justify-center rounded-full bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#86f5f6] transition-all duration-200"
               aria-label="Close menu"
             >
-              <X className="w-5 h-5 shrink-0" />
+              <span className="flex h-9 w-9 p-0 items-center justify-center text-zinc-300 group-hover:text-[#86f5f6] group-hover:border-[#86f5f6]/40 group-active:scale-95 rounded-full bg-zinc-950 border border-white/[0.08] transition-all duration-200">
+                <X className="w-5 h-5 shrink-0" />
+              </span>
             </button>
           </div>
 

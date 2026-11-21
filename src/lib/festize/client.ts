@@ -18,8 +18,11 @@ import {
   FestizeGalleryResponse,
   FestizeParticipant,
   FestizePosterUrlResponse,
+  FestizePosterTemplate,
+  FestizePosterTemplatesResponse,
   FestizeApiResponse,
   FestizeResultItem,
+  OFFICIAL_FESTIZE_CATEGORY_IDS,
 } from "./types";
 import { getCacheSnapshot, saveCacheSnapshot } from "./cache";
 
@@ -117,6 +120,25 @@ async function festizeFetch<T>(
 // =============================================================================
 
 /**
+ * Normalizes a result item by trimming whitespace from category names (e.g. "D Zone " -> "D Zone")
+ * and ensuring official category IDs are linked.
+ */
+export function normalizeResultItem(item: FestizeResultItem): FestizeResultItem {
+  const trimmedCategory = (item.categoryName || "").trim();
+  const categoryId =
+    item.categoryId ||
+    Object.entries(OFFICIAL_FESTIZE_CATEGORY_IDS).find(
+      ([name]) => name.toLowerCase() === trimmedCategory.toLowerCase()
+    )?.[1];
+
+  return {
+    ...item,
+    categoryName: trimmedCategory,
+    ...(categoryId ? { categoryId } : {}),
+  };
+}
+
+/**
  * Fetches all official published results with pagination handling.
  * Automatically saves persistent snapshot on success and provides stale fallback on failure.
  */
@@ -146,7 +168,7 @@ export async function fetchOfficialResults(): Promise<FestizeApiResponse<Festize
       }
 
       if (Array.isArray(res.data.items)) {
-        allItems.push(...res.data.items);
+        allItems.push(...res.data.items.map(normalizeResultItem));
       }
       upstreamGeneratedAt = res.data.generatedAt;
       cursor = res.data.nextCursor || null;
@@ -174,9 +196,13 @@ export async function fetchOfficialResults(): Promise<FestizeApiResponse<Festize
 
   // If upstream failed, use valid persistent cached snapshot
   if (cached && cached.payload) {
+    const normalizedPayload: FestizeResultsResponse = {
+      ...cached.payload,
+      items: (cached.payload.items || []).map(normalizeResultItem),
+    };
     return {
       success: true,
-      data: cached.payload,
+      data: normalizedPayload,
       isStale: true,
       lastSyncTime: cached.lastSyncTime,
     };
@@ -201,7 +227,12 @@ export async function fetchOfficialCategories(): Promise<FestizeApiResponse<Fest
 
   const res = await festizeFetch<FestizeCategoriesResponse>("/categories");
   if (res.ok && res.data && Array.isArray(res.data.items)) {
-    const saved = await saveCacheSnapshot(datasetId, res.data);
+    const normalizedItems = res.data.items.map((cat) => ({
+      ...cat,
+      name: (cat.name || "").trim(),
+    }));
+    const freshPayload: FestizeCategoriesResponse = { ...res.data, items: normalizedItems };
+    const saved = await saveCacheSnapshot(datasetId, freshPayload);
     return {
       success: true,
       data: saved.payload,
@@ -211,9 +242,16 @@ export async function fetchOfficialCategories(): Promise<FestizeApiResponse<Fest
   }
 
   if (cached && cached.payload) {
+    const normalizedPayload: FestizeCategoriesResponse = {
+      ...cached.payload,
+      items: (cached.payload.items || []).map((cat) => ({
+        ...cat,
+        name: (cat.name || "").trim(),
+      })),
+    };
     return {
       success: true,
-      data: cached.payload,
+      data: normalizedPayload,
       isStale: true,
       lastSyncTime: cached.lastSyncTime,
     };
@@ -394,25 +432,90 @@ export async function fetchOfficialParticipant(
 }
 
 // =============================================================================
-// 7. RESULT POSTER ACCESS & PROXY
+// 7. RESULT POSTER TEMPLATES DISCOVERY & PROXY
 // =============================================================================
 
 /**
- * Resolves the official poster URL for a published program.
+ * Discovers and caches available official Festize poster templates.
+ * Preserves the exact template order returned by Festize.
+ * Falls back to last-known-good cache snapshot if upstream temporarily fails.
+ */
+export async function fetchOfficialPosterTemplates(): Promise<FestizeApiResponse<FestizePosterTemplatesResponse>> {
+  const datasetId = "poster-templates";
+  const cached = await getCacheSnapshot<FestizePosterTemplatesResponse>(datasetId);
+
+  const res = await festizeFetch<FestizePosterTemplatesResponse>("/poster-templates");
+
+  if (res.ok && res.data && Array.isArray(res.data.items)) {
+    // Validate and sanitize template items
+    const validatedItems: FestizePosterTemplate[] = res.data.items
+      .filter((item): item is FestizePosterTemplate =>
+        Boolean(item && typeof item.id === "string" && typeof item.name === "string" && item.id.trim().length > 0)
+      )
+      .map((item) => ({
+        id: item.id.trim(),
+        name: item.name.trim(),
+      }));
+
+    if (validatedItems.length > 0) {
+      const freshPayload: FestizePosterTemplatesResponse = { items: validatedItems };
+      const saved = await saveCacheSnapshot(datasetId, freshPayload);
+      return {
+        success: true,
+        data: saved.payload,
+        isStale: false,
+        lastSyncTime: saved.lastSyncTime,
+      };
+    }
+  }
+
+  // If upstream fetch failed or returned invalid data, fall back to cached snapshot
+  if (cached && cached.payload && Array.isArray(cached.payload.items) && cached.payload.items.length > 0) {
+    return {
+      success: true,
+      data: cached.payload,
+      isStale: true,
+      lastSyncTime: cached.lastSyncTime,
+    };
+  }
+
+  return {
+    success: false,
+    data: null,
+    isStale: false,
+    error: "Poster templates are temporarily unavailable.",
+  };
+}
+
+/**
+ * Resolves the official poster URL for a published program and optional template.
+ * Backward compatible: if templateId is omitted, returns Festize's default template.
  */
 export async function fetchPosterUrl(
-  programId: string
+  programId: string,
+  templateId?: string
 ): Promise<{ ok: boolean; data?: FestizePosterUrlResponse; error?: string }> {
   const cleanId = programId.trim();
   if (!cleanId || !/^[a-zA-Z0-9_-]+$/.test(cleanId)) {
     return { ok: false, error: "Invalid program identifier." };
   }
 
-  const res = await festizeFetch<FestizePosterUrlResponse>(
-    `/posters/${encodeURIComponent(cleanId)}/url`
-  );
+  const cleanTemplate = templateId?.trim();
+  if (cleanTemplate && !/^[a-zA-Z0-9_-]+$/.test(cleanTemplate)) {
+    return { ok: false, error: "Invalid template identifier." };
+  }
+
+  const queryPath = cleanTemplate
+    ? `/posters/${encodeURIComponent(cleanId)}/url?template=${encodeURIComponent(cleanTemplate)}`
+    : `/posters/${encodeURIComponent(cleanId)}/url`;
+
+  const res = await festizeFetch<FestizePosterUrlResponse>(queryPath);
 
   if (res.ok && res.data?.url) {
+    // If a specific template was requested, verify Festize returned that template
+    if (cleanTemplate && res.data.templateId && res.data.templateId !== cleanTemplate) {
+      return { ok: false, error: "Requested poster template not available upstream." };
+    }
     return { ok: true, data: res.data };
   }
 
@@ -422,13 +525,15 @@ export async function fetchPosterUrl(
 /**
  * Fetches the binary PNG poster image from Festize securely with server-side auth.
  * Strictly prevents open proxy / SSRF vulnerabilities by validating target URL origin.
+ * Accepts optional templateId to download specific template layout.
  */
 export async function fetchPosterBinary(
-  programId: string
+  programId: string,
+  templateId?: string
 ): Promise<{ ok: boolean; status: number; buffer?: Buffer; contentType?: string; error?: string }> {
-  const posterMeta = await fetchPosterUrl(programId);
+  const posterMeta = await fetchPosterUrl(programId, templateId);
   if (!posterMeta.ok || !posterMeta.data?.url) {
-    return { ok: false, status: 404, error: "Poster URL resolution failed." };
+    return { ok: false, status: 404, error: posterMeta.error || "Poster URL resolution failed." };
   }
 
   const relativeUrl = posterMeta.data.url;

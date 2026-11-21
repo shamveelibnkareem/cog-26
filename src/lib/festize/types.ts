@@ -13,9 +13,21 @@ export interface FestizeResultItem {
   programId: string;
   programName: string;
   categoryName: string;
+  categoryId?: string;
   resultNumber: number;
   winners: FestizeWinner[];
 }
+
+/**
+ * Authoritative Festize category ID mappings verified against the live Festize API.
+ */
+export const OFFICIAL_FESTIZE_CATEGORY_IDS: Record<string, string> = {
+  "D Zone": "77dssmx67w6x5wp",
+  "General": "j6otewg91x9d2vi",
+  "Hi Zone": "vbge95pzouffbmz",
+  "Hi Zone Campus": "oj8nxy6ylmnlitd",
+  "P Zone": "7fw4n8hbyxk340m",
+};
 
 export interface FestizeResultsResponse {
   items: FestizeResultItem[];
@@ -129,6 +141,15 @@ export interface FestizePosterUrlResponse {
   url: string;
   version?: string;
   templateId?: string;
+}
+
+export interface FestizePosterTemplate {
+  id: string;
+  name: string;
+}
+
+export interface FestizePosterTemplatesResponse {
+  items: FestizePosterTemplate[];
 }
 
 /**

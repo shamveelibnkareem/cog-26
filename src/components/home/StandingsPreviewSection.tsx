@@ -54,14 +54,14 @@ export function StandingsPreviewSection({ prefersReducedMotion = false }: Standi
       whileInView={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.6, ease: "easeOut" }}
       viewport={{ once: true, margin: "0px" }}
-      className="relative z-10 py-20 sm:py-24 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto border-b border-white/[0.08] bg-black/60 scroll-mt-24 sm:scroll-mt-28"
+      className="relative z-10 py-10 sm:py-16 lg:py-24 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto border-b border-white/[0.08] bg-black/60 scroll-mt-24 sm:scroll-mt-28"
       aria-labelledby="standings-heading"
     >
       {/* Anchor helper for #leaderboard compatibility */}
       <span id="leaderboard" className="absolute -top-28" />
 
       {/* Section Header */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-12 sm:mb-14">
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 sm:gap-6 mb-6 sm:mb-10 lg:mb-14">
         <div className="text-left space-y-2 max-w-3xl">
           <span className="text-xs font-mono font-bold tracking-widest text-[var(--cognizium-gradient-start)] uppercase block">
             CHAMPIONSHIP STANDINGS
@@ -114,7 +114,7 @@ export function StandingsPreviewSection({ prefersReducedMotion = false }: Standi
                 }
                 viewport={{ once: true, margin: "0px" }}
                 className={cn(
-                  "p-6 sm:p-8 rounded-2xl sm:rounded-3xl border bg-zinc-950/80 flex flex-col justify-between space-y-6 relative overflow-hidden shadow-xl hover:-translate-y-1 transition-all",
+                  "p-4 sm:p-6 lg:p-8 rounded-xl sm:rounded-2xl lg:rounded-3xl border bg-zinc-950/80 flex flex-col justify-between space-y-3 sm:space-y-6 relative overflow-hidden shadow-xl hover:-translate-y-1 transition-all",
                   rank === 1
                     ? "border-[#7CF4F1]/50 shadow-[0_0_30px_rgba(124,244,241,0.15)]"
                     : rank === 2
@@ -122,7 +122,7 @@ export function StandingsPreviewSection({ prefersReducedMotion = false }: Standi
                     : "border-[#D99B72]/40"
                 )}
               >
-                <div className="space-y-4 relative z-10">
+                <div className="space-y-2 sm:space-y-4 relative z-10">
                   <div className="flex items-center justify-between">
                     <span
                       className={cn(
@@ -150,7 +150,7 @@ export function StandingsPreviewSection({ prefersReducedMotion = false }: Standi
                   </div>
                 </div>
 
-                <div className="pt-4 border-t border-zinc-900 flex items-baseline justify-between relative z-10 font-mono">
+                <div className="pt-2.5 sm:pt-4 border-t border-zinc-900 flex items-baseline justify-between relative z-10 font-mono">
                   <span className="text-xs text-zinc-500 uppercase tracking-wider">Total Score</span>
                   <span className="text-2xl font-black text-[#7CF4F1]">
                     {team.score.toLocaleString()} <span className="text-xs font-normal text-zinc-400">Pts</span>
@@ -162,27 +162,27 @@ export function StandingsPreviewSection({ prefersReducedMotion = false }: Standi
         </div>
       ) : (
         /* Graceful Empty / Awaiting State */
-        <div className="w-[92%] sm:w-full max-w-[580px] mx-auto p-6 sm:p-8 rounded-2xl bg-zinc-950/90 border border-white/[0.08] text-center space-y-5 relative overflow-hidden shadow-2xl font-sans">
-          <div className="w-12 h-12 rounded-2xl bg-zinc-900 border border-white/[0.08] flex items-center justify-center mx-auto text-[var(--cognizium-gradient-start)] shadow-inner">
-            <Trophy className="w-6 h-6 text-[var(--cognizium-gradient-start)]" />
+        <div className="w-[92%] sm:w-full max-w-[580px] mx-auto p-4 sm:p-8 rounded-2xl bg-zinc-950/90 border border-white/[0.08] text-center space-y-3.5 sm:space-y-5 relative overflow-hidden shadow-2xl font-sans">
+          <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-zinc-900 border border-white/[0.08] flex items-center justify-center mx-auto text-[var(--cognizium-gradient-start)] shadow-inner">
+            <Trophy className="w-5 h-5 sm:w-6 sm:h-6 text-[var(--cognizium-gradient-start)]" />
           </div>
 
-          <div className="space-y-2 max-w-lg mx-auto">
+          <div className="space-y-1.5 sm:space-y-2 max-w-lg mx-auto">
             <span className="text-[0.6875rem] font-mono font-bold uppercase tracking-widest text-[var(--cognizium-gradient-start)] block">
               Inter-Campus Championship • Zarrah Horizon
             </span>
-            <h3 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
+            <h3 className="text-xl sm:text-3xl font-black text-white tracking-tight">
               Official Team Standings
             </h3>
-            <p className="text-sm sm:text-base text-zinc-300 font-medium leading-relaxed font-sans">
+            <p className="text-xs sm:text-base text-zinc-300 font-medium leading-relaxed font-sans">
               Championship points are aggregated continuously from officially published results. The full zone-by-zone leaderboards will reflect live scores once events conclude.
             </p>
           </div>
 
-          <div className="pt-2">
+          <div className="pt-1.5 sm:pt-2">
             <Link
               href="/standings"
-              className="group relative overflow-hidden inline-flex items-center gap-2 px-7 py-3.5 rounded-xl font-extrabold text-sm bg-[image:var(--cognizium-gradient-linear)] text-black hover:opacity-95 transition-all hover:scale-105 shadow-lg"
+              className="group relative overflow-hidden inline-flex items-center gap-2 px-6 sm:px-7 py-3 sm:py-3.5 rounded-xl font-extrabold text-xs sm:text-sm bg-[image:var(--cognizium-gradient-linear)] text-black hover:opacity-95 transition-all hover:scale-105 shadow-lg"
             >
               <span>Explore Full Standings</span>
               <ArrowRight className="w-4 h-4 text-black group-hover:translate-x-0.5 transition-transform" />
@@ -191,16 +191,18 @@ export function StandingsPreviewSection({ prefersReducedMotion = false }: Standi
         </div>
       )}
 
-      {/* Mobile-Only CTA at bottom of section */}
-      <div className="md:hidden w-full pt-8 flex justify-center">
-        <Link
-          href="/standings"
-          className="group relative overflow-hidden inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-xl font-extrabold text-sm bg-[image:var(--cognizium-gradient-linear)] text-black hover:opacity-95 transition-all w-full sm:w-auto shadow-md"
-        >
-          <span>Explore Full Standings</span>
-          <ArrowRight className="w-4 h-4 text-black group-hover:translate-x-0.5 transition-transform" />
-        </Link>
-      </div>
+      {/* Mobile-Only CTA at bottom of section (Only rendered when items are populated to avoid duplicate in empty state) */}
+      {!isLoading && scores.length > 0 && (
+        <div className="md:hidden w-full pt-6 flex justify-center">
+          <Link
+            href="/standings"
+            className="group relative overflow-hidden inline-flex items-center justify-center gap-2 px-7 py-3 rounded-xl font-extrabold text-sm bg-[image:var(--cognizium-gradient-linear)] text-black hover:opacity-95 transition-all w-full sm:w-auto shadow-md"
+          >
+            <span>Explore Full Standings</span>
+            <ArrowRight className="w-4 h-4 text-black group-hover:translate-x-0.5 transition-transform" />
+          </Link>
+        </div>
+      )}
     </motion.section>
   );
 }

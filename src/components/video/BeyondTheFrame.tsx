@@ -86,10 +86,10 @@ export function BeyondTheFrame({ initialVideos, initialSettings }: BeyondTheFram
   return (
     <section
       id="beyond-the-frame"
-      className="relative z-10 w-full py-20 sm:py-24 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto border-b border-white/[0.08] bg-black/60 font-sans"
+      className="relative z-10 w-full py-10 sm:py-16 lg:py-24 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto border-b border-white/[0.08] bg-black/60 font-sans"
     >
       {/* Section Header */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-12 sm:mb-16">
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6 sm:mb-10 lg:mb-16">
         <div className="text-left space-y-2 max-w-2xl">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-red-500/10 border border-red-500/20 text-red-400 text-xs font-mono uppercase tracking-widest">
             <Youtube className="w-3.5 h-3.5" />
@@ -158,7 +158,7 @@ export function BeyondTheFrame({ initialVideos, initialSettings }: BeyondTheFram
 
       {/* Empty State */}
       {!isLoading && !error && displayVideos.length === 0 && (
-        <div className="p-12 sm:p-16 rounded-2xl bg-zinc-950/60 border border-white/[0.08] text-center space-y-4 max-w-2xl mx-auto">
+        <div className="p-6 sm:p-12 lg:p-16 rounded-2xl bg-zinc-950/60 border border-white/[0.08] text-center space-y-4 max-w-2xl mx-auto">
           <div className="w-12 h-12 rounded-2xl bg-zinc-900 border border-white/[0.08] flex items-center justify-center mx-auto text-zinc-400">
             <Sparkles className="w-6 h-6 text-[var(--cognizium-gradient-start)]" />
           </div>
@@ -186,7 +186,7 @@ export function BeyondTheFrame({ initialVideos, initialSettings }: BeyondTheFram
 
       {/* Compact Responsive Six-Card Video Grid */}
       {!isLoading && !error && displayVideos.length > 0 && (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-8">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6 lg:gap-8">
           {displayVideos.map((video, idx) => {
             const highResThumb = video.thumbnail_url || `https://i.ytimg.com/vi/${video.platform_id}/hqdefault.jpg`;
             const slotLabel = `0${idx + 1}`.slice(-2);
@@ -233,7 +233,7 @@ export function BeyondTheFrame({ initialVideos, initialSettings }: BeyondTheFram
                 </div>
 
                 {/* Card Content & Metadata */}
-                <div className="flex-1 p-4 sm:p-5 flex flex-col justify-between space-y-4">
+                <div className="flex-1 p-3.5 sm:p-5 flex flex-col justify-between space-y-3 sm:space-y-4">
                   <div className="space-y-1.5">
                     <div className="flex items-center gap-2 text-xs font-mono text-zinc-400">
                       <span className="text-red-400 font-semibold">{video.channel_name || "HIDA Media"}</span>

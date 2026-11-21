@@ -193,10 +193,10 @@ export default function Home() {
           whileInView={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.6, ease: "easeOut" }}
           viewport={{ once: true, margin: "0px" }}
-          className="relative z-10 py-20 sm:py-24 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto border-b border-white/[0.08] bg-black/60 scroll-mt-24 sm:scroll-mt-28"
+          className="relative z-10 py-10 sm:py-16 lg:py-24 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto border-b border-white/[0.08] bg-black/60 scroll-mt-24 sm:scroll-mt-28"
           aria-labelledby="about-heading"
         >
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 lg:gap-12 items-center">
             {/* Header Block: Main Heading */}
             {/* On mobile: row 1 (at the very top!). On desktop: row 1, col-span-6, col-start-1 (top of left column!) */}
             <div className="lg:col-span-6 lg:col-start-1 lg:row-start-1 space-y-3 sm:space-y-4">
@@ -216,13 +216,13 @@ export default function Home() {
 
             {/* Card Fan Block */}
             {/* On mobile: row 2 (middle position, between heading and paragraph!). On desktop: col-span-6, col-start-7, row-start-1, row-span-2 (right column!) */}
-            <div className="lg:col-span-6 lg:col-start-7 lg:row-start-1 lg:row-span-2 flex items-center justify-center w-full py-2 sm:py-4 lg:py-0 overflow-visible">
+            <div className="lg:col-span-6 lg:col-start-7 lg:row-start-1 lg:row-span-2 flex items-center justify-center w-full py-1 sm:py-2 lg:py-0 overflow-visible">
               <CardFan />
             </div>
 
             {/* Paragraph Block */}
             {/* On mobile: row 3 (bottom position, below the card fan!). On desktop: row 2, col-span-6, col-start-1 (bottom of left column, under heading!) */}
-            <div className="lg:col-span-6 lg:col-start-1 lg:row-start-2 space-y-6">
+            <div className="lg:col-span-6 lg:col-start-1 lg:row-start-2 space-y-3 sm:space-y-6">
               <LineMaskSplit
                 as="p"
                 splitMode="lines"
@@ -257,37 +257,79 @@ export default function Home() {
         <motion.section
           id="theme"
           initial={{ opacity: 0, y: 50 }}
-        whileInView={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.7, ease: "easeOut" }}
-        viewport={{ once: true, margin: "0px" }}
-        className="relative z-10 py-24 px-4 sm:px-6 max-w-7xl mx-auto border-b border-[var(--cognizium-gradient-start)]/20 transform-gpu will-change-transform bg-black/60 scroll-mt-24 sm:scroll-mt-28"
-      >
-        <div className="flex flex-col lg:grid lg:grid-cols-12 gap-8 lg:gap-12 items-center">
-          <div className="lg:col-span-7 space-y-6 w-full">
-            <LineMaskSplit
-              as="h2"
-              splitMode="lines"
-              className="text-4xl sm:text-5xl font-black uppercase tracking-tight text-white leading-tight font-sans"
-              segments={[
-                { text: "Decimal Voices | \n", className: "text-white" },
-                { text: "The Next Decimal", gradient: "morph" },
-              ]}
-              transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
-              staggerAmount={0.08}
-            />
+          whileInView={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.7, ease: "easeOut" }}
+          viewport={{ once: true, margin: "0px" }}
+          className="relative z-10 py-10 sm:py-16 lg:py-24 px-4 sm:px-6 max-w-7xl mx-auto border-b border-[var(--cognizium-gradient-start)]/20 transform-gpu will-change-transform bg-black/60 scroll-mt-24 sm:scroll-mt-28"
+        >
+          <div className="flex flex-col lg:grid lg:grid-cols-12 gap-4 sm:gap-6 lg:gap-12 items-center">
+            <div className="lg:col-span-7 space-y-3 sm:space-y-6 w-full">
+              <LineMaskSplit
+                as="h2"
+                splitMode="lines"
+                className="text-4xl sm:text-5xl font-black uppercase tracking-tight text-white leading-tight font-sans"
+                segments={[
+                  { text: "Decimal Voices | \n", className: "text-white" },
+                  { text: "The Next Decimal", gradient: "morph" },
+                ]}
+                transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
+                staggerAmount={0.08}
+              />
 
-            <LineMaskSplit
-              as="p"
-              splitMode="lines"
-              text="The universe operates on absolute cosmic precision, not approximations. From galactic orbits to cellular differentiation, everything is controlled by microscopic measurements. Discover why the truth resides not in 'rounding off' realities, but in the epistemic curiosity to search for the next decimal."
-              className="text-zinc-300 text-base sm:text-lg leading-relaxed font-light"
-              transition={{ duration: 0.65, delay: 0.15, ease: [0.16, 1, 0.3, 1] }}
-            />
+              <LineMaskSplit
+                as="p"
+                splitMode="lines"
+                text="The universe operates on absolute cosmic precision, not approximations. From galactic orbits to cellular differentiation, everything is controlled by microscopic measurements. Discover why the truth resides not in 'rounding off' realities, but in the epistemic curiosity to search for the next decimal."
+                className="text-zinc-300 text-base sm:text-lg leading-relaxed font-light"
+                transition={{ duration: 0.65, delay: 0.15, ease: [0.16, 1, 0.3, 1] }}
+              />
 
-            <div className="hidden lg:block pt-2">
+              <div className="hidden lg:block pt-2">
+                <Link
+                  href="/concept"
+                  className="group relative overflow-hidden inline-flex items-center gap-2 px-7 py-3.5 rounded-xl font-extrabold text-sm bg-[image:var(--cognizium-gradient-linear)] text-black hover:opacity-95 transition-all hover:scale-105"
+                >
+                  <span className="absolute top-1 right-2 text-[0.5rem] font-mono font-bold opacity-0 group-hover:opacity-100 transition-opacity text-black/80 select-none pointer-events-none">
+                    [0.004]
+                  </span>
+                  <span>Read Full Concept</span>
+                  <ArrowRight className="w-4 h-4 text-black group-hover:translate-x-0.5 transition-transform" />
+                </Link>
+              </div>
+            </div>
+
+            <div className="lg:col-span-5 relative w-full">
+              <div className="p-4 sm:p-6 lg:p-8 rounded-2xl sm:rounded-3xl bg-zinc-950/80 backdrop-blur-md border border-[var(--cognizium-gradient-start)]/25 space-y-3 sm:space-y-6 relative overflow-hidden">
+                <div className="border-b border-zinc-800 pb-2.5 sm:pb-4 flex items-center justify-between">
+                  <span className="text-xs font-mono font-bold text-[var(--cognizium-gradient-start)] uppercase tracking-widest">
+                    COSMIC PRECISION
+                  </span>
+                  <span className="text-xs font-mono text-[var(--cognizium-gradient-end)] font-semibold">
+                    0.000000001…
+                  </span>
+                </div>
+
+                <blockquote className="text-base text-zinc-200 font-sans leading-relaxed">
+                  &ldquo;Truth resides not in approximations, but in precision. Scroll less. Measure more. The next decimal is where the noise ends and the signal begins.&rdquo;
+                </blockquote>
+
+                <div className="pt-2.5 sm:pt-4 border-t border-zinc-900 flex items-center justify-between">
+                  <div>
+                    <span className="font-extrabold text-white text-sm block">DECIMAL VOICES 2026</span>
+                    <span className="text-xs text-zinc-400">Epistemic & Academic Vision</span>
+                  </div>
+                  <div className="w-10 h-10 rounded-xl bg-[var(--cognizium-gradient-start)]/10 border border-[var(--cognizium-gradient-start)]/30 flex items-center justify-center text-[var(--cognizium-gradient-start)]">
+                    <Sparkles className="w-5 h-5" />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Mobile-Only Concept Button at the Very Bottom of Section */}
+            <div className="lg:hidden w-full pt-2">
               <Link
                 href="/concept"
-                className="group relative overflow-hidden inline-flex items-center gap-2 px-7 py-3.5 rounded-xl font-extrabold text-sm bg-[image:var(--cognizium-gradient-linear)] text-black hover:opacity-95 transition-all hover:scale-105"
+                className="group relative overflow-hidden inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-xl font-extrabold text-sm bg-[image:var(--cognizium-gradient-linear)] text-black hover:opacity-95 transition-all w-full sm:w-auto"
               >
                 <span className="absolute top-1 right-2 text-[0.5rem] font-mono font-bold opacity-0 group-hover:opacity-100 transition-opacity text-black/80 select-none pointer-events-none">
                   [0.004]
@@ -297,74 +339,32 @@ export default function Home() {
               </Link>
             </div>
           </div>
+        </motion.section>
 
-          <div className="lg:col-span-5 relative w-full">
-            <div className="p-8 rounded-3xl bg-zinc-950/80 backdrop-blur-md border border-[var(--cognizium-gradient-start)]/25 space-y-6 relative overflow-hidden">
-              <div className="border-b border-zinc-800 pb-4 flex items-center justify-between">
-                <span className="text-xs font-mono font-bold text-[var(--cognizium-gradient-start)] uppercase tracking-widest">
-                  COSMIC PRECISION
-                </span>
-                <span className="text-xs font-mono text-[var(--cognizium-gradient-end)] font-semibold">
-                  0.000000001…
-                </span>
-              </div>
+        {/* ========================================================================= */}
+        {/* 3. BROCHURE CTA SECTION */}
+        {/* ========================================================================= */}
+        <section id="brochure" className="relative z-10 w-full bg-black/60 scroll-mt-24 sm:scroll-mt-28">
+          <span id="brochure-cta" className="absolute -top-28" />
+          {/* Full-bleed gradient banner — mirrors the reference layout */}
+          <div className="w-full bg-gradient-to-r from-[#86f5f6] via-[#a8f5d0] to-[#f5f8a9] px-5 sm:px-10 lg:px-24 py-10 sm:py-16 lg:py-24 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6 sm:gap-10">
 
-              <blockquote className="text-base text-zinc-200 font-sans leading-relaxed">
-                &ldquo;Truth resides not in approximations, but in precision. Scroll less. Measure more. The next decimal is where the noise ends and the signal begins.&rdquo;
-              </blockquote>
-
-              <div className="pt-4 border-t border-zinc-900 flex items-center justify-between">
-                <div>
-                  <span className="font-extrabold text-white text-sm block">DECIMAL VOICES 2026</span>
-                  <span className="text-xs text-zinc-400">Epistemic & Academic Vision</span>
-                </div>
-                <div className="w-10 h-10 rounded-xl bg-[var(--cognizium-gradient-start)]/10 border border-[var(--cognizium-gradient-start)]/30 flex items-center justify-center text-[var(--cognizium-gradient-start)]">
-                  <Sparkles className="w-5 h-5" />
-                </div>
-              </div>
+            {/* Left: large bold title + subtitle */}
+            <div className="space-y-3 sm:space-y-4 max-w-3xl">
+              <h2 className="text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-black text-black leading-tight tracking-tight uppercase">
+                Discover the Official Festival Brochure
+              </h2>
+              <p className="text-black/75 text-base sm:text-lg md:text-xl font-medium leading-relaxed max-w-2xl">
+                Explore the official Cognizium 2026 digital brochure to discover the full Decimal Voices theme.
+              </p>
             </div>
-          </div>
 
-          {/* Mobile-Only Concept Button at the Very Bottom of Section */}
-          <div className="lg:hidden w-full pt-2">
-            <Link
-              href="/concept"
-              className="group relative overflow-hidden inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-xl font-extrabold text-sm bg-[image:var(--cognizium-gradient-linear)] text-black hover:opacity-95 transition-all w-full sm:w-auto"
-            >
-              <span className="absolute top-1 right-2 text-[0.5rem] font-mono font-bold opacity-0 group-hover:opacity-100 transition-opacity text-black/80 select-none pointer-events-none">
-                [0.004]
-              </span>
-              <span>Read Full Concept</span>
-              <ArrowRight className="w-4 h-4 text-black group-hover:translate-x-0.5 transition-transform" />
-            </Link>
-          </div>
-        </div>
-      </motion.section>
-
-      {/* ========================================================================= */}
-      {/* 3. BROCHURE CTA SECTION */}
-      {/* ========================================================================= */}
-      <section id="brochure" className="relative z-10 w-full bg-black/60 scroll-mt-24 sm:scroll-mt-28">
-        <span id="brochure-cta" className="absolute -top-28" />
-        {/* Full-bleed gradient banner — mirrors the reference layout */}
-        <div className="w-full bg-gradient-to-r from-[#86f5f6] via-[#a8f5d0] to-[#f5f8a9] px-6 sm:px-12 lg:px-24 py-24 sm:py-28 lg:py-32 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-8 sm:gap-10">
-
-          {/* Left: large bold title + subtitle */}
-          <div className="space-y-3 sm:space-y-4 max-w-3xl">
-            <h2 className="text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-black text-black leading-tight tracking-tight uppercase">
-              Discover the Official Festival Brochure
-            </h2>
-            <p className="text-black/75 text-base sm:text-lg md:text-xl font-medium leading-relaxed max-w-2xl">
-              Explore the official Cognizium 2026 digital brochure to discover the full Decimal Voices theme.
-            </p>
-          </div>
-
-          {/* Right: prominent large pill button */}
-          <div className="shrink-0 pt-2 lg:pt-0">
-            <Link
-              href="/brochure"
-              className="group relative overflow-hidden inline-flex items-center justify-center gap-3 px-8 sm:px-10 py-4 sm:py-5 rounded-full bg-black text-white font-black text-base sm:text-lg uppercase tracking-wider hover:bg-zinc-900 transition-all hover:scale-105 shadow-2xl hover:shadow-black/40 whitespace-nowrap"
-            >
+            {/* Right: prominent large pill button */}
+            <div className="shrink-0 pt-2 lg:pt-0">
+              <Link
+                href="/brochure"
+                className="group relative overflow-hidden inline-flex items-center justify-center gap-3 px-6 sm:px-10 py-3 sm:py-4 rounded-full bg-black text-white font-black text-base sm:text-lg uppercase tracking-wider hover:bg-zinc-900 transition-all hover:scale-105 shadow-2xl hover:shadow-black/40 whitespace-nowrap"
+              >
               <span className="absolute top-2 right-4 text-[0.5625rem] font-mono font-bold opacity-0 group-hover:opacity-100 transition-opacity text-[#86f5f6] select-none pointer-events-none">
                 [0.005]
               </span>
@@ -384,13 +384,13 @@ export default function Home() {
         whileInView={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.6, ease: "easeOut" }}
         viewport={{ once: true, margin: "0px" }}
-        className="relative z-10 py-20 sm:py-24 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto border-b border-white/[0.08] bg-black/60 scroll-mt-24 sm:scroll-mt-28"
+        className="relative z-10 py-10 sm:py-16 lg:py-24 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto border-b border-white/[0.08] bg-black/60 scroll-mt-24 sm:scroll-mt-28"
         aria-labelledby="stages-heading"
       >
         {/* Invisible anchor preserving backward compatibility with /#zones navigation */}
         <div id="zones" className="absolute -top-28 pointer-events-none" aria-hidden="true" />
 
-        <div className="text-left space-y-3 max-w-3xl mb-12 sm:mb-14">
+        <div className="text-left space-y-3 max-w-3xl mb-6 sm:mb-10 lg:mb-14">
           <LineMaskSplit
             id="stages-heading"
             as="h2"
@@ -411,7 +411,7 @@ export default function Home() {
           />
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 lg:gap-8">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-6 lg:gap-8">
           {FESTIVAL_STAGES.map((stage, idx) => {
             const IconComponent = stage.icon;
             return (
@@ -426,7 +426,7 @@ export default function Home() {
                 }
                 viewport={{ once: true, margin: "0px" }}
                 className={cn(
-                  "p-6 sm:p-8 rounded-2xl sm:rounded-3xl bg-zinc-950/80 border border-white/[0.08] transition-all duration-300 space-y-6 group flex flex-col justify-between relative overflow-hidden shadow-xl hover:-translate-y-1",
+                  "p-4 sm:p-6 lg:p-8 rounded-xl sm:rounded-2xl lg:rounded-3xl bg-zinc-950/80 border border-white/[0.08] transition-all duration-300 space-y-3 sm:space-y-6 group flex flex-col justify-between relative overflow-hidden shadow-xl hover:-translate-y-1",
                   stage.accentBorder
                 )}
               >
@@ -439,7 +439,7 @@ export default function Home() {
                   aria-hidden="true"
                 />
 
-                <div className="space-y-4 relative z-10">
+                <div className="space-y-2 sm:space-y-4 relative z-10">
                   <div className="flex justify-between items-center">
                     <span
                       className={cn(
@@ -469,7 +469,7 @@ export default function Home() {
                   </h3>
                 </div>
 
-                <div className="pt-4 border-t border-white/[0.06] flex items-center justify-between text-xs font-mono text-zinc-400 relative z-10">
+                <div className="pt-2.5 sm:pt-4 border-t border-white/[0.06] flex items-center justify-between text-xs font-mono text-zinc-400 relative z-10">
                   <span className="text-zinc-500 uppercase tracking-wider">Cognizium 2026</span>
                   <span className="flex items-center gap-1.5 font-bold uppercase tracking-widest text-[var(--cognizium-gradient-start)]">
                     <span className="w-1.5 h-1.5 rounded-full bg-[var(--cognizium-gradient-start)] animate-pulse" />
@@ -516,9 +516,9 @@ export default function Home() {
         whileInView={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.7, ease: "easeOut" }}
         viewport={{ once: true, margin: "0px" }}
-        className="relative z-10 py-24 px-4 sm:px-6 max-w-7xl mx-auto transform-gpu will-change-transform bg-black/60 overflow-hidden sm:overflow-visible scroll-mt-24 sm:scroll-mt-28"
+        className="relative z-10 py-10 sm:py-16 lg:py-24 px-4 sm:px-6 max-w-7xl mx-auto transform-gpu will-change-transform bg-black/60 overflow-hidden sm:overflow-visible scroll-mt-24 sm:scroll-mt-28"
       >
-        <div className="text-left space-y-4 max-w-3xl mb-16">
+        <div className="text-left space-y-4 max-w-3xl mb-6 sm:mb-10 lg:mb-16">
           <LineMaskSplit
             as="h2"
             splitMode="lines"

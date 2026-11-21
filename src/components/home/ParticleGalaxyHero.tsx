@@ -353,10 +353,10 @@ export default function ParticleGalaxyHero({
 
         {/* 2. PUSHED COMPLETELY BELOW THE FOLD: Action Buttons & Metrics Strip */}
         {/* USER: Adjust the mt-[30vh] value below to move this section up or down */}
-        <div className="relative z-20 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 pb-16 pointer-events-none mt-[5vh]">
+        <div className="relative z-20 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 pb-8 sm:pb-16 pointer-events-none mt-2 sm:mt-[5vh]">
           <div
             className={cn(
-              "w-full max-w-2xl mx-auto flex flex-col items-center gap-5 p-6 rounded-xl bg-white/[0.02] border border-white/10 transform-gpu will-change-[transform,opacity] transition-[transform,opacity] duration-700 ease-out pointer-events-auto",
+              "w-full max-w-2xl mx-auto flex flex-col items-center gap-3.5 sm:gap-5 p-4 sm:p-6 rounded-xl bg-white/[0.02] border border-white/10 transform-gpu will-change-[transform,opacity] transition-[transform,opacity] duration-700 ease-out pointer-events-auto",
               showChrome
                 ? "opacity-100 translate-y-0"
                 : "opacity-0 translate-y-4 pointer-events-none"
@@ -391,7 +391,7 @@ export default function ParticleGalaxyHero({
             </div>
 
             {/* Minimalist Metrics Strip */}
-            <div className="flex items-center justify-center gap-5 sm:gap-8 pt-2 sm:pt-2.5 border-t border-white/[0.06] w-full font-mono text-xs text-zinc-400">
+            <div className="flex items-center justify-center gap-3.5 sm:gap-8 pt-1.5 sm:pt-2.5 border-t border-white/[0.06] w-full font-mono text-xs text-zinc-400">
               <div className="flex items-center gap-1.5 cursor-default">
                 <span className="text-sm sm:text-base font-black text-[#86f5f6]">15+</span>
                 <span className="text-[0.625rem] tracking-wider uppercase text-zinc-400 font-medium">TEAMS</span>
