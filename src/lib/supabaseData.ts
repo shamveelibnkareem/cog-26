@@ -5298,6 +5298,39 @@ export async function fetchLatestMediaAssets(limit: number = 8): Promise<MediaAs
 }
 
 /**
+ * Fetch the centrally configured Google Drive HD Folder URL for Supabase Gallery.
+ * Used across the public gallery to resolve high-resolution original photo downloads.
+ */
+export async function fetchGalleryHdDriveFolderUrl(): Promise<string | null> {
+  try {
+    const supabase = createClient();
+    const { data, error } = await supabase
+      .from("system_settings")
+      .select("setting_value")
+      .eq("setting_key", "gallery_hd_drive_folder_url")
+      .maybeSingle();
+
+    if (!error && data?.setting_value) {
+      const val = String(data.setting_value).trim();
+      return val || null;
+    }
+  } catch (err) {
+    console.warn("[fetchGalleryHdDriveFolderUrl] Client query notice:", err);
+  }
+
+  // Fallback to server action
+  try {
+    const { fetchGalleryHdDriveFolderUrlAction } = await import("@/app/actions/mediaActions");
+    const res = await fetchGalleryHdDriveFolderUrlAction();
+    if (res.success) {
+      return res.url || null;
+    }
+  } catch {}
+
+  return null;
+}
+
+/**
  * Subscribe to real-time additions, updates, or deletions of media assets.
  */
 export function subscribeToMediaAssetsUpdates(onUpdate: () => void): () => void {
@@ -5318,6 +5351,13 @@ export function subscribeToMediaAssetsUpdates(onUpdate: () => void): () => void 
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "system_settings", filter: "setting_key=eq.festival_media_assets_store" },
+        () => {
+          onUpdate();
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "system_settings", filter: "setting_key=eq.gallery_hd_drive_folder_url" },
         () => {
           onUpdate();
         }

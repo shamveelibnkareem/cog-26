@@ -4,9 +4,10 @@ import { createClient } from "@supabase/supabase-js";
 import { revalidatePath } from "next/cache";
 import { MediaAsset } from "@/lib/types";
 import { assertRole } from "@/app/actions/authActions";
-import { isValidGoogleDriveUrl } from "@/lib/mediaUrlParser";
+import { isValidGoogleDriveUrl, isValidGoogleDriveFolderUrl } from "@/lib/mediaUrlParser";
 
 const FALLBACK_STORE_KEY = "festival_media_assets_store";
+const GALLERY_HD_DRIVE_FOLDER_SETTING_KEY = "gallery_hd_drive_folder_url";
 
 function getAdminClient() {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://vsoeijxwqqiilhiwsgdf.supabase.co";
@@ -600,3 +601,94 @@ export async function deleteMediaAssetServerAction(
     return { success: false, error: err?.message || "Failed to delete media asset" };
   }
 }
+
+/**
+ * Server Action: Fetch the globally configured Google Drive HD Folder URL for Supabase Gallery.
+ * Publicly accessible (no authentication required) so public gallery visitors can resolve HD downloads.
+ */
+export async function fetchGalleryHdDriveFolderUrlAction(): Promise<{
+  success: boolean;
+  url: string | null;
+  error?: string;
+}> {
+  try {
+    const supabase = getAdminClient();
+    const { data, error } = await supabase
+      .from("system_settings")
+      .select("setting_value")
+      .eq("setting_key", GALLERY_HD_DRIVE_FOLDER_SETTING_KEY)
+      .maybeSingle();
+
+    if (!error && data && data.setting_value !== undefined && data.setting_value !== null) {
+      const raw = String(data.setting_value).trim();
+      if (raw && isValidGoogleDriveFolderUrl(raw)) {
+        return { success: true, url: raw };
+      }
+      return { success: true, url: null };
+    }
+
+    return { success: true, url: null };
+  } catch (err: any) {
+    console.warn("[fetchGalleryHdDriveFolderUrlAction] Notice:", err?.message);
+    return { success: false, url: null, error: err?.message || "Failed to fetch gallery HD folder URL" };
+  }
+}
+
+/**
+ * Server Action: Save / update the globally configured Google Drive HD Folder URL.
+ * Strictly restricted to authorized administrators and media team members (assertRole).
+ * Passing an empty string or null cleanly clears / disables the setting.
+ */
+export async function saveGalleryHdDriveFolderUrlAction(folderUrl?: string | null): Promise<{
+  success: boolean;
+  url?: string | null;
+  error?: string;
+}> {
+  try {
+    // 1. Authorize role: only media and admin can modify the global gallery folder URL
+    await assertRole(["media", "admin"]);
+
+    const cleanUrl = folderUrl ? folderUrl.trim() : "";
+
+    // 2. If non-empty, strictly validate that it's a genuine Google Drive folder URL
+    if (cleanUrl) {
+      if (!isValidGoogleDriveFolderUrl(cleanUrl)) {
+        return {
+          success: false,
+          error:
+            "Invalid Google Drive folder link. Please enter a valid drive.google.com folder URL (e.g., https://drive.google.com/drive/folders/...). Direct file links are not allowed.",
+        };
+      }
+    }
+
+    // 3. Persist to system_settings table via admin client
+    const supabase = getAdminClient();
+    const { error } = await supabase
+      .from("system_settings")
+      .upsert(
+        {
+          setting_key: GALLERY_HD_DRIVE_FOLDER_SETTING_KEY,
+          setting_value: cleanUrl,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "setting_key" }
+      );
+
+    if (error) {
+      console.error("[saveGalleryHdDriveFolderUrlAction] Supabase error:", error);
+      return { success: false, error: error.message || "Failed to save gallery HD folder URL to database" };
+    }
+
+    // 4. Revalidate all public and administrative media routes
+    revalidatePath("/");
+    revalidatePath("/gallery");
+    revalidatePath("/media");
+    revalidatePath("/media-console");
+
+    return { success: true, url: cleanUrl || null };
+  } catch (err: any) {
+    console.error("[saveGalleryHdDriveFolderUrlAction] Exception:", err);
+    return { success: false, error: err?.message || "Failed to save gallery HD folder URL" };
+  }
+}
+

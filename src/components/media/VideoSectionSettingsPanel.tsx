@@ -7,6 +7,7 @@ import {
   fetchVideoSectionSettingsAction,
   updateVideoSectionSettingsAction,
 } from "@/app/actions/mediaVideoActions";
+import { GalleryHdFolderConfigCard } from "./GalleryHdFolderConfigCard";
 
 export function VideoSectionSettingsPanel() {
   const [settings, setSettings] = useState<VideoSectionSettings>(DEFAULT_VIDEO_SECTION_SETTINGS);
@@ -219,6 +220,11 @@ export function VideoSectionSettingsPanel() {
           </button>
         </div>
       </form>
+
+      {/* Supabase Gallery HD Drive Central Configuration */}
+      <div className="pt-6 border-t border-zinc-800">
+        <GalleryHdFolderConfigCard />
+      </div>
     </div>
   );
 }

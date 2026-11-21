@@ -222,3 +222,92 @@ export function isValidGoogleDriveUrl(inputUrl?: string | null): boolean {
   }
 }
 
+/**
+ * Validates whether a given URL is a legitimate, secure HTTPS Google Drive folder link.
+ * Used for the centralized Supabase Gallery HD folder configuration.
+ *
+ * Accepts:
+ *  - https://drive.google.com/drive/folders/{folderId}
+ *  - https://drive.google.com/drive/u/{n}/folders/{folderId}
+ *  - https://drive.google.com/drive/mobile/folders/{folderId}
+ *  - https://drive.google.com/open?id={folderId}
+ *  - With optional share parameters (?usp=sharing, ?usp=drive_link)
+ *
+ * Strictly rejects:
+ *  - Single file links (e.g., /file/d/..., /uc?id=...)
+ *  - Non-HTTPS protocols (http, javascript, data)
+ *  - Non-Google Drive domains
+ *  - Credentials in URL
+ *  - Private / loopback IP addresses
+ *  - Empty or missing folder identifiers
+ */
+export function isValidGoogleDriveFolderUrl(inputUrl?: string | null): boolean {
+  if (!inputUrl || typeof inputUrl !== "string") return false;
+  const trimmed = inputUrl.trim();
+  if (!trimmed) return false;
+
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "https:") return false;
+    if (parsed.username || parsed.password) return false;
+
+    const host = parsed.hostname.toLowerCase();
+    if (isDisallowedOrPrivateHost(host)) return false;
+
+    if (!ALLOWED_GOOGLE_DRIVE_HOSTS.has(host) && !host.endsWith(".drive.google.com")) {
+      return false;
+    }
+
+    const pathname = parsed.pathname;
+
+    // Explicitly reject single file paths
+    if (
+      pathname.startsWith("/file/d/") ||
+      pathname.includes("/file/") ||
+      pathname.startsWith("/uc")
+    ) {
+      return false;
+    }
+
+    // Match /drive/folders/{folderId} or /drive/u/{n}/folders/{folderId} or /drive/mobile/folders/{folderId}
+    const folderMatch = pathname.match(/\/folders\/([a-zA-Z0-9_-]+)/);
+    if (folderMatch && folderMatch[1] && folderMatch[1].length >= 5) {
+      return true;
+    }
+
+    // Match /open?id={folderId} or ?id={folderId} when on /open or /drive
+    if (pathname.startsWith("/open") || pathname.startsWith("/drive")) {
+      const idParam = parsed.searchParams.get("id");
+      if (idParam && idParam.trim().length >= 5 && /^[a-zA-Z0-9_-]+$/.test(idParam.trim())) {
+        return true;
+      }
+    }
+
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Extracts the folder ID from a valid Google Drive folder link.
+ */
+export function extractGoogleDriveFolderId(inputUrl?: string | null): string | null {
+  if (!isValidGoogleDriveFolderUrl(inputUrl)) return null;
+
+  try {
+    const parsed = new URL(inputUrl!.trim());
+    const folderMatch = parsed.pathname.match(/\/folders\/([a-zA-Z0-9_-]+)/);
+    if (folderMatch && folderMatch[1]) {
+      return folderMatch[1];
+    }
+    const idParam = parsed.searchParams.get("id");
+    if (idParam && idParam.trim()) {
+      return idParam.trim();
+    }
+  } catch {}
+
+  return null;
+}
+
+

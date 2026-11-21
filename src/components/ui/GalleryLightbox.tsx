@@ -16,7 +16,11 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { DarkToast } from "@/components/ui/DarkToast";
-import { fetchLatestMediaAssets, subscribeToMediaAssetsUpdates } from "@/lib/supabaseData";
+import {
+  fetchLatestMediaAssets,
+  fetchGalleryHdDriveFolderUrl,
+  subscribeToMediaAssetsUpdates,
+} from "@/lib/supabaseData";
 
 export interface GalleryItem {
   id: string;
@@ -41,10 +45,17 @@ interface GalleryLightboxProps {
   initialImages?: GalleryItem[];
   limit?: number;
   maxDisplayCount?: number;
+  initialHdFolderUrl?: string | null;
 }
 
-export function GalleryLightbox({ initialImages, limit = 8, maxDisplayCount }: GalleryLightboxProps) {
+export function GalleryLightbox({
+  initialImages,
+  limit = 8,
+  maxDisplayCount,
+  initialHdFolderUrl,
+}: GalleryLightboxProps) {
   const [images, setImages] = useState<GalleryItem[]>(initialImages || []);
+  const [globalHdFolderUrl, setGlobalHdFolderUrl] = useState<string | null>(initialHdFolderUrl || null);
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const [toastMsg, setToastMsg] = useState("");
   const [isCopied, setIsCopied] = useState(false);
@@ -70,13 +81,18 @@ export function GalleryLightbox({ initialImages, limit = 8, maxDisplayCount }: G
     try {
       setError(null);
 
-      // Concurrently query both Source A (Supabase) and Source B (Festize Gallery)
-      const [sbResult, fzResult] = await Promise.allSettled([
+      // Concurrently query Source A (Supabase), Source B (Festize Gallery), and Global Drive Folder URL
+      const [sbResult, fzResult, folderUrlResult] = await Promise.allSettled([
         fetchLatestMediaAssets(limit),
         fetch("/api/festize/gallery").then((r) => r.json()),
+        fetchGalleryHdDriveFolderUrl(),
       ]);
 
       if (!isMountedRef.current) return;
+
+      if (folderUrlResult.status === "fulfilled") {
+        setGlobalHdFolderUrl(folderUrlResult.value);
+      }
 
       const combined: GalleryItem[] = [];
       const seenUrls = new Set<string>();
@@ -540,19 +556,32 @@ export function GalleryLightbox({ initialImages, limit = 8, maxDisplayCount }: G
                       <span>DOWNLOAD</span>
                     </button>
 
-                    {/* Download HD Button (Direct Google Drive High-Resolution Original) */}
-                    {activeImage.hd_drive_url && (
-                      <a
-                        href={activeImage.hd_drive_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="px-3 py-1.5 sm:px-4 sm:py-2 bg-gradient-to-r from-[#86f5f6]/10 to-[#f5f8a9]/10 hover:from-[#86f5f6]/20 hover:to-[#f5f8a9]/20 text-[#86f5f6] hover:text-[#f5f8a9] rounded-lg border border-[#86f5f6]/40 font-mono text-[0.6875rem] sm:text-xs tracking-wider uppercase flex items-center gap-1.5 sm:gap-2 transition-all cursor-pointer shadow-sm group/hd"
-                        title="Download Original High-Resolution Photo from Google Drive"
-                      >
-                        <Download className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#86f5f6] group-hover/hd:scale-110 transition-transform" />
-                        <span className="font-bold">DOWNLOAD HD</span>
-                        <ExternalLink className="w-3 h-3 text-[#86f5f6]/70 group-hover/hd:text-[#f5f8a9]" />
-                      </a>
+                    {/* Download HD Button: Exclusively for Source A (Supabase Gallery) */}
+                    {/* Festize Gallery (Source B) is strictly isolated and remains completely untouched */}
+                    {activeImage.source === "supabase" && (
+                      globalHdFolderUrl ? (
+                        <a
+                          href={globalHdFolderUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-3 py-1.5 sm:px-4 sm:py-2 bg-gradient-to-r from-[#86f5f6]/10 to-[#f5f8a9]/10 hover:from-[#86f5f6]/20 hover:to-[#f5f8a9]/20 text-[#86f5f6] hover:text-[#f5f8a9] rounded-lg border border-[#86f5f6]/40 font-mono text-[0.6875rem] sm:text-xs tracking-wider uppercase flex items-center gap-1.5 sm:gap-2 transition-all cursor-pointer shadow-sm group/hd"
+                          title="Open official Google Drive folder for original high-resolution downloads"
+                        >
+                          <Download className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#86f5f6] group-hover/hd:scale-110 transition-transform" />
+                          <span className="font-bold">DOWNLOAD HD</span>
+                          <ExternalLink className="w-3 h-3 text-[#86f5f6]/70 group-hover/hd:text-[#f5f8a9]" />
+                        </a>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled
+                          className="px-3 py-1.5 sm:px-4 sm:py-2 bg-white/[0.03] text-zinc-600 rounded-lg border border-white/5 font-mono text-[0.6875rem] sm:text-xs tracking-wider uppercase flex items-center gap-1.5 sm:gap-2 cursor-not-allowed select-none opacity-50"
+                          title="High-resolution Google Drive folder link has not been published yet"
+                        >
+                          <Download className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-zinc-600" />
+                          <span>HD UNAVAILABLE</span>
+                        </button>
+                      )
                     )}
 
                     <button

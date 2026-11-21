@@ -11,6 +11,8 @@ export interface ZonePoints {
   GENERAL?: number;
 }
 
+export const GALLERY_HD_DRIVE_FOLDER_SETTING_KEY = "gallery_hd_drive_folder_url";
+
 export const TEAM_THEME_COLORS: Record<string, string> = {
   SCALARX: "#330055",
   NABLAX: "#004900",

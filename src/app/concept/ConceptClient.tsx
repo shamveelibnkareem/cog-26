@@ -144,8 +144,8 @@ export function ConceptClient() {
         {/* ========================================================================= */}
         {/* TOP BREADCRUMB & CONTEXT MARKER */}
         {/* ========================================================================= */}
-        <div className="w-[92%] sm:w-full max-w-[1200px] mx-auto px-4 sm:px-6 pt-6 sm:pt-8">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-4">
+        <div className="w-full max-w-[1200px] mx-auto px-4 sm:px-6 pt-6 sm:pt-8">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 sm:gap-4 border-b border-white/[0.08] pb-4">
             <Link
               href="/"
               className="inline-flex items-center gap-2 text-xs font-mono text-zinc-400 hover:text-[#86f5f6] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#86f5f6] rounded-lg py-1"
@@ -164,7 +164,7 @@ export function ConceptClient() {
         {/* ========================================================================= */}
         {/* 1. CONCEPT HERO */}
         {/* ========================================================================= */}
-        <section className="w-[92%] sm:w-full max-w-[1200px] mx-auto px-4 sm:px-6 py-12 sm:py-16 md:py-24 relative">
+        <section className="w-full max-w-[1200px] mx-auto px-4 sm:px-6 py-8 sm:py-16 md:py-24 relative">
           <motion.div
             initial={prefersReducedMotion ? false : { opacity: 0, y: 24 }}
             animate={{ opacity: 1, y: 0 }}
@@ -182,7 +182,7 @@ export function ConceptClient() {
               <LineMaskSplit
                 as="h1"
                 splitMode="lines"
-                className="text-4xl sm:text-6xl md:text-7xl lg:text-8xl font-black uppercase tracking-tight text-white leading-[1.05] font-sans"
+                className="text-3xl sm:text-5xl md:text-7xl lg:text-8xl font-black uppercase tracking-tight text-white leading-tight sm:leading-[1.05] font-sans break-words"
                 segments={[
                   { text: "BEYOND THE ", className: "text-white" },
                   { text: "VISIBLE.", gradient: "from-[#86f5f6] via-white to-[#f5f8a9]" },
