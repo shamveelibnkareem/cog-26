@@ -516,7 +516,16 @@ export async function fetchPosterUrl(
     if (cleanTemplate && res.data.templateId && res.data.templateId !== cleanTemplate) {
       return { ok: false, error: "Requested poster template not available upstream." };
     }
-    return { ok: true, data: res.data };
+
+    // Normalize url to include template parameter so subsequent requests route correctly
+    let normalizedUrl = res.data.url;
+    const effectiveTemplate = cleanTemplate || res.data.templateId;
+    if (effectiveTemplate && !normalizedUrl.includes("template=")) {
+      const sep = normalizedUrl.includes("?") ? "&" : "?";
+      normalizedUrl = `${normalizedUrl}${sep}template=${encodeURIComponent(effectiveTemplate)}`;
+    }
+
+    return { ok: true, data: { ...res.data, url: normalizedUrl } };
   }
 
   return { ok: false, error: res.error || "Poster not found for this program." };
@@ -545,6 +554,14 @@ export async function fetchPosterBinary(
     fullUrl = relativeUrl;
   } else {
     return { ok: false, status: 400, error: "Unauthorized upstream poster target origin." };
+  }
+
+  // Ensure template query parameter is included on the poster binary endpoint
+  // so Festize matches the template version and renders the requested template layout
+  const effectiveTemplate = templateId?.trim() || posterMeta.data.templateId;
+  if (effectiveTemplate && !fullUrl.includes("template=")) {
+    const separator = fullUrl.includes("?") ? "&" : "?";
+    fullUrl = `${fullUrl}${separator}template=${encodeURIComponent(effectiveTemplate)}`;
   }
 
   const apiKey = process.env.FESTIZE_API_KEY?.trim();
