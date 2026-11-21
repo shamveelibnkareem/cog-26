@@ -3041,11 +3041,11 @@ export function AdminConsoleClient({
                                 className={cn(
                                   "p-2.5 rounded-xl border bg-black flex items-center justify-between gap-3 transition-all",
                                   rank === 1
-                                    ? "border-[#f5f8a9]/50 bg-[#f5f8a9]/10 shadow-[0_0_12px_rgba(245,248,169,0.15)]"
+                                    ? "border-[#7CF4F1]/50 bg-[#7CF4F1]/10 shadow-[0_0_12px_rgba(124,244,241,0.15)]"
                                     : rank === 2
-                                    ? "border-slate-400/40 bg-slate-400/5"
+                                    ? "border-[#F5F7A4]/40 bg-[#F5F7A4]/5"
                                     : rank === 3
-                                    ? "border-amber-700/40 bg-amber-700/5"
+                                    ? "border-[#D99B72]/40 bg-[#D99B72]/5"
                                     : "border-zinc-900 hover:border-zinc-800"
                                 )}
                               >
@@ -3054,11 +3054,11 @@ export function AdminConsoleClient({
                                     className={cn(
                                       "w-6 h-6 rounded-lg flex items-center justify-center text-[0.625rem] font-mono font-black shrink-0 border",
                                       rank === 1
-                                        ? "bg-[#f5f8a9] text-black border-[#f5f8a9]"
+                                        ? "bg-[#7CF4F1] text-[#092124] border-[#7CF4F1]"
                                         : rank === 2
-                                        ? "bg-slate-300 text-black border-slate-200"
+                                        ? "bg-[#F5F7A4] text-[#25270A] border-[#F5F7A4]"
                                         : rank === 3
-                                        ? "bg-amber-700 text-white border-amber-600"
+                                        ? "bg-[#D99B72] text-[#21130D] border-[#D99B72]"
                                         : "bg-zinc-900 text-zinc-400 border-zinc-800"
                                     )}
                                   >
@@ -3082,7 +3082,7 @@ export function AdminConsoleClient({
                                 <div className="text-right shrink-0">
                                   <span className={cn(
                                     "text-xs font-mono font-bold block",
-                                    rank === 1 ? "text-[#f5f8a9] font-extrabold" : rank === 2 ? "text-slate-200" : rank === 3 ? "text-amber-400" : "text-[#86f5f6]"
+                                    rank === 1 ? "text-[#7CF4F1] font-extrabold" : rank === 2 ? "text-[#F5F7A4]" : rank === 3 ? "text-[#D99B72]" : "text-[#7CF4F1]"
                                   )}>
                                     {t.total_points || 0} pts
                                   </span>
@@ -4079,7 +4079,7 @@ export function AdminConsoleClient({
                                     <div className="flex items-center gap-2 text-[0.625rem] text-zinc-400 flex-wrap">
                                       {topRankers.map((tr) => (
                                         <span key={tr.candidate_id || tr.team_name} className="flex items-center gap-1 font-mono">
-                                          <span className="text-[#f5f8a9] font-bold">
+                                          <span className={cn("font-bold", tr.rank === 1 ? "text-[#7CF4F1]" : tr.rank === 2 ? "text-[#F5F7A4]" : "text-[#D99B72]")}>
                                             {tr.rank === 1 ? "1st" : tr.rank === 2 ? "2nd" : "3rd"}:
                                           </span>
                                           <span className="text-zinc-300">
@@ -4985,11 +4985,11 @@ export function AdminConsoleClient({
                                 className={cn(
                                   "w-6 h-6 rounded-lg inline-flex items-center justify-center text-xs font-black border font-mono",
                                   rank === 1
-                                    ? "bg-[#f5f8a9] text-black border-[#f5f8a9]"
+                                    ? "bg-[#7CF4F1] text-[#092124] border-[#7CF4F1]"
                                     : rank === 2
-                                    ? "bg-slate-300 text-black border-slate-200"
+                                    ? "bg-[#F5F7A4] text-[#25270A] border-[#F5F7A4]"
                                     : rank === 3
-                                    ? "bg-amber-700 text-white border-amber-600"
+                                    ? "bg-[#D99B72] text-[#21130D] border-[#D99B72]"
                                     : "bg-zinc-900 text-zinc-500 border-zinc-800"
                                 )}
                               >
@@ -5035,11 +5035,11 @@ export function AdminConsoleClient({
                                   className={cn(
                                     "text-sm font-black font-mono",
                                     rank === 1
-                                      ? "text-[#f5f8a9]"
+                                      ? "text-[#7CF4F1]"
                                       : rank === 2
-                                      ? "text-slate-200"
+                                      ? "text-[#F5F7A4]"
                                       : rank === 3
-                                      ? "text-amber-400"
+                                      ? "text-[#D99B72]"
                                       : "text-zinc-300"
                                   )}
                                 >

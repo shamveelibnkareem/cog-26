@@ -5266,30 +5266,21 @@ export async function fetchLatestMediaAssets(limit: number = 8): Promise<MediaAs
     const supabase = createClient();
     const { data, error } = await supabase
       .from("media_assets")
-      .select("id, file_url, caption, uploaded_by, created_at, hd_drive_url")
+      .select("id, file_url, caption, uploaded_by, created_at, hd_drive_url, is_published, is_archived, display_order")
+      .eq("is_published", true)
+      .eq("is_archived", false)
+      .order("display_order", { ascending: true })
       .order("created_at", { ascending: false })
       .limit(limit);
 
-    if (!error && Array.isArray(data) && data.length > 0) {
+    if (!error && Array.isArray(data)) {
       return data as MediaAsset[];
     }
 
-    // P0 Fix: If column hd_drive_url does not exist in schema (PostgreSQL error 42703), fetch legacy columns
-    if (error && (error.code === "42703" || error.message?.includes("hd_drive_url"))) {
-      const { data: legacyData, error: legacyErr } = await supabase
-        .from("media_assets")
-        .select("id, file_url, caption, uploaded_by, created_at")
-        .order("created_at", { ascending: false })
-        .limit(limit);
-      if (!legacyErr && Array.isArray(legacyData) && legacyData.length > 0) {
-        return legacyData.map((row: any) => ({ ...row, hd_drive_url: null })) as MediaAsset[];
-      }
-    }
-
-    // Fallback via server action
+    // Fallback via server action with publishedOnly constraint
     const { fetchMediaAssetsServerAction } = await import("@/app/actions/mediaActions");
-    const res = await fetchMediaAssetsServerAction();
-    if (res.success && Array.isArray(res.data) && res.data.length > 0) {
+    const res = await fetchMediaAssetsServerAction({ publishedOnly: true });
+    if (res.success && Array.isArray(res.data)) {
       return res.data.slice(0, limit);
     }
     return [];
@@ -5297,7 +5288,7 @@ export async function fetchLatestMediaAssets(limit: number = 8): Promise<MediaAs
     console.warn("[fetchLatestMediaAssets] query exception, falling back to server action:", err);
     try {
       const { fetchMediaAssetsServerAction } = await import("@/app/actions/mediaActions");
-      const res = await fetchMediaAssetsServerAction();
+      const res = await fetchMediaAssetsServerAction({ publishedOnly: true });
       if (res.success && Array.isArray(res.data)) {
         return res.data.slice(0, limit);
       }

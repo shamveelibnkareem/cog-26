@@ -18,6 +18,7 @@ import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
 import { fetchPublishedEvents, fetchPublishedRegistrations, fetchTeams } from "@/lib/supabaseData";
 import { CompetitionEvent, EventCandidate, Team } from "@/lib/types";
 import { formatDisplayGrade } from "@/lib/pointCalculator";
+import { getRankBadgeClass } from "@/lib/rankStyles";
 
 interface CheckResultsModalProps {
   isOpen: boolean;
@@ -165,7 +166,7 @@ export function CheckResultsModal({ isOpen, onClose }: CheckResultsModalProps) {
         <div className="p-5 sm:p-6 border-b border-zinc-900 flex items-center justify-between gap-4 bg-zinc-950/80 shrink-0">
           <div>
             <div className="flex items-center gap-2">
-              <Trophy className="w-5 h-5 text-[#B4D3D9]" />
+              <Trophy className="w-5 h-5 text-[#7CF4F1]" />
               <h2 id="check-results-title" className="text-xl sm:text-2xl font-extrabold text-white tracking-tight font-serif">
                 Official Event Results & Leaderboard
               </h2>
@@ -178,7 +179,7 @@ export function CheckResultsModal({ isOpen, onClose }: CheckResultsModalProps) {
           <button
             onClick={onClose}
             aria-label="Close results modal"
-            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-zinc-900 text-zinc-400 hover:text-white hover:bg-zinc-800 border border-zinc-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B4D3D9]"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-zinc-900 text-zinc-400 hover:text-white hover:bg-zinc-800 border border-zinc-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7CF4F1]"
           >
             <X className="w-5 h-5" />
           </button>
@@ -194,9 +195,9 @@ export function CheckResultsModal({ isOpen, onClose }: CheckResultsModalProps) {
                 aria-selected={activeTab === "winners"}
                 onClick={() => setActiveTab("winners")}
                 className={cn(
-                  "min-h-[44px] px-4 py-2 rounded-lg text-xs font-bold font-mono transition-all flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B4D3D9]",
+                  "min-h-[44px] px-4 py-2 rounded-lg text-xs font-bold font-mono transition-all flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7CF4F1]",
                   activeTab === "winners"
-                    ? "bg-[#B4D3D9] text-black font-extrabold shadow-sm"
+                    ? "bg-[#7CF4F1] text-black font-extrabold shadow-sm"
                     : "text-zinc-400 hover:text-white"
                 )}
               >
@@ -214,9 +215,9 @@ export function CheckResultsModal({ isOpen, onClose }: CheckResultsModalProps) {
                 aria-selected={activeTab === "standings"}
                 onClick={() => setActiveTab("standings")}
                 className={cn(
-                  "min-h-[44px] px-4 py-2 rounded-lg text-xs font-bold font-mono transition-all flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9B8EC7]",
+                  "min-h-[44px] px-4 py-2 rounded-lg text-xs font-bold font-mono transition-all flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5F7A4]",
                   activeTab === "standings"
-                    ? "bg-[#9B8EC7] text-black font-extrabold shadow-sm"
+                    ? "bg-[#F5F7A4] text-[#25270A] font-extrabold shadow-sm"
                     : "text-zinc-400 hover:text-white"
                 )}
               >
@@ -234,7 +235,7 @@ export function CheckResultsModal({ isOpen, onClose }: CheckResultsModalProps) {
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search candidate, chest no, event..."
-                  className="w-full min-h-[44px] bg-zinc-950 border border-zinc-800 rounded-xl pl-10 pr-10 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-[#B4D3D9]/50 font-mono transition-colors"
+                  className="w-full min-h-[44px] bg-zinc-950 border border-zinc-800 rounded-xl pl-10 pr-10 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-[#7CF4F1]/50 font-mono transition-colors"
                 />
                 {searchQuery && (
                   <button
@@ -271,7 +272,7 @@ export function CheckResultsModal({ isOpen, onClose }: CheckResultsModalProps) {
                     <div className="flex items-center justify-between border-b border-zinc-900 pb-3">
                       <div>
                         <div className="flex items-center gap-2">
-                          <span className="text-xs text-[#B4D3D9] font-bold">
+                          <span className="text-xs text-[#7CF4F1] font-bold">
                             {event.category}
                           </span>
                           <span className="text-zinc-600">•</span>
@@ -284,12 +285,12 @@ export function CheckResultsModal({ isOpen, onClose }: CheckResultsModalProps) {
 
                       <div className="flex items-center gap-2">
                         {event.publish_sequence != null && (
-                          <span className="px-2.5 py-0.5 rounded-xl text-[0.6875rem] font-mono font-extrabold bg-[#9B8EC7]/10 text-[#9B8EC7] border border-[#9B8EC7]/30">
+                          <span className="px-2.5 py-0.5 rounded-xl text-[0.6875rem] font-mono font-extrabold bg-[#F5F7A4]/10 text-[#F5F7A4] border border-[#F5F7A4]/30">
                             Result #{event.publish_sequence}
                           </span>
                         )}
-                        <span className="inline-flex items-center gap-1.5 text-xs text-[#B4D3D9] font-bold uppercase">
-                          <span className="w-1.5 h-1.5 rounded-full bg-[#B4D3D9] animate-pulse" />
+                        <span className="inline-flex items-center gap-1.5 text-xs text-[#7CF4F1] font-bold uppercase">
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#7CF4F1] animate-pulse" />
                           Published
                         </span>
                       </div>
@@ -317,16 +318,17 @@ export function CheckResultsModal({ isOpen, onClose }: CheckResultsModalProps) {
                             <div className="flex flex-col gap-2 sm:gap-2.5">
                               {top3.map((w) => {
                                 const rank = w.rank;
+                                const rankBadge = getRankBadgeClass(rank);
                                 return (
                                   <div
                                     key={w.id}
                                     className={cn(
                                       "flex flex-row items-center justify-between p-2 sm:p-3.5 rounded-xl border bg-zinc-950/80 transition-colors gap-2 sm:gap-4",
                                       rank === 1
-                                        ? "border-[#B4D3D9]/30 bg-[#B4D3D9]/[0.03]"
+                                        ? "border-[#7CF4F1]/30 bg-[#7CF4F1]/[0.03]"
                                         : rank === 2
-                                        ? "border-[#9B8EC7]/30 bg-[#9B8EC7]/[0.02]"
-                                        : "border-zinc-800/80 bg-zinc-900/20"
+                                        ? "border-[#F5F7A4]/30 bg-[#F5F7A4]/[0.02]"
+                                        : "border-[#D99B72]/30 bg-[#D99B72]/[0.02]"
                                     )}
                                   >
                                     {/* Left: Rank Badge */}
@@ -334,14 +336,11 @@ export function CheckResultsModal({ isOpen, onClose }: CheckResultsModalProps) {
                                       <span
                                         className={cn(
                                           "inline-flex items-center justify-center px-2 py-1 sm:px-2.5 sm:py-1 rounded-lg text-[0.625rem] sm:text-[0.6875rem] font-bold sm:font-black uppercase tracking-wider font-mono min-w-0 sm:min-w-[84px] text-center shadow-sm",
-                                          rank === 1
-                                            ? "bg-[#B4D3D9] text-black"
-                                            : rank === 2
-                                            ? "bg-[#9B8EC7] text-black"
-                                            : "bg-zinc-800 text-zinc-300 border border-zinc-700/80"
+                                          rankBadge.bg,
+                                          rankBadge.text
                                         )}
                                       >
-                                        {rank === 1 ? "1ST PLACE" : rank === 2 ? "2ND PLACE" : "3RD PLACE"}
+                                        {rankBadge.label}
                                       </span>
                                     </div>
 
@@ -362,7 +361,12 @@ export function CheckResultsModal({ isOpen, onClose }: CheckResultsModalProps) {
                                           Grade: {formatDisplayGrade(w.grade)}
                                         </span>
                                       )}
-                                      <span className="font-bold text-[#B4D3D9] text-[0.6875rem] sm:text-sm whitespace-nowrap">
+                                      <span
+                                        className={cn(
+                                          "font-bold text-[0.6875rem] sm:text-sm whitespace-nowrap",
+                                          rank === 1 ? "text-[#7CF4F1]" : rank === 2 ? "text-[#F5F7A4]" : "text-[#D99B72]"
+                                        )}
+                                      >
                                         +{w.points_awarded || 0} Pts
                                       </span>
                                     </div>
@@ -395,7 +399,7 @@ export function CheckResultsModal({ isOpen, onClose }: CheckResultsModalProps) {
                                           Grade: {formatDisplayGrade(cand.grade)}
                                         </span>
                                       )}
-                                      <span className="text-[#9B8EC7] font-bold text-[0.625rem] sm:text-xs whitespace-nowrap">
+                                      <span className="text-zinc-300 font-bold text-[0.625rem] sm:text-xs whitespace-nowrap">
                                         +{cand.points_awarded || 0} Pts
                                       </span>
                                     </div>
@@ -447,27 +451,60 @@ export function CheckResultsModal({ isOpen, onClose }: CheckResultsModalProps) {
 
               return (
                 <div className="space-y-3 font-mono">
-                  {sortedTeams.map((team, idx) => (
-                    <div
-                      key={team.id}
-                      className="p-4 bg-zinc-950 border border-zinc-800 rounded-xl flex items-center justify-between gap-4"
-                    >
-                      <div className="flex items-center gap-3">
-                        <span className="w-8 h-8 rounded-lg bg-zinc-900 border border-zinc-800 flex items-center justify-center text-xs font-bold text-zinc-300">
-                          #{idx + 1}
-                        </span>
-                        <div>
-                          <h4 className="font-bold text-white text-base">{team.name}</h4>
-                          <span className="text-xs text-zinc-400">Team Code: {team.code}</span>
+                  {sortedTeams.map((team, idx) => {
+                    const rank = idx + 1;
+                    const rankBadge = getRankBadgeClass(rank);
+                    return (
+                      <div
+                        key={team.id}
+                        className={cn(
+                          "p-4 bg-zinc-950 border rounded-xl flex items-center justify-between gap-4 transition-colors",
+                          rank === 1
+                            ? "border-[#7CF4F1]/30 bg-[#7CF4F1]/[0.02]"
+                            : rank === 2
+                            ? "border-[#F5F7A4]/30 bg-[#F5F7A4]/[0.02]"
+                            : rank === 3
+                            ? "border-[#D99B72]/30 bg-[#D99B72]/[0.02]"
+                            : "border-zinc-800"
+                        )}
+                      >
+                        <div className="flex items-center gap-3">
+                          <span
+                            className={cn(
+                              "w-8 h-8 rounded-lg flex items-center justify-center text-xs font-bold font-mono shadow-sm",
+                              rank <= 3
+                                ? cn(rankBadge.bg, rankBadge.text)
+                                : "bg-zinc-900 border border-zinc-800 text-zinc-300"
+                            )}
+                          >
+                            #{rank}
+                          </span>
+                          <div>
+                            <h4 className="font-bold text-white text-base">{team.name}</h4>
+                            <span className="text-xs text-zinc-400">Team Code: {team.code}</span>
+                          </div>
+                        </div>
+
+                        <div className="text-right">
+                          <span className="text-[0.625rem] text-zinc-500 uppercase block font-bold">Total Points</span>
+                          <span
+                            className={cn(
+                              "text-xl font-black",
+                              rank === 1
+                                ? "text-[#7CF4F1]"
+                                : rank === 2
+                                ? "text-[#F5F7A4]"
+                                : rank === 3
+                                ? "text-[#D99B72]"
+                                : "text-[#7CF4F1]"
+                            )}
+                          >
+                            {team.total_points || 0} Pts
+                          </span>
                         </div>
                       </div>
-
-                      <div className="text-right">
-                        <span className="text-[0.625rem] text-zinc-500 uppercase block font-bold">Total Points</span>
-                        <span className="text-xl font-black text-[#B4D3D9]">{team.total_points || 0} Pts</span>
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               );
             })()
@@ -482,7 +519,7 @@ export function CheckResultsModal({ isOpen, onClose }: CheckResultsModalProps) {
           <Link
             href="/results"
             onClick={onClose}
-            className="w-full sm:w-auto min-h-[44px] px-5 py-2.5 rounded-xl text-xs font-extrabold bg-gradient-to-r from-[#B4D3D9] to-[#9B8EC7] text-black transition-all hover:scale-105 flex items-center justify-center gap-1.5 shadow-lg active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B4D3D9]"
+            className="w-full sm:w-auto min-h-[44px] px-5 py-2.5 rounded-xl text-xs font-extrabold bg-gradient-to-r from-[#7CF4F1] to-[#F5F7A4] text-black transition-all hover:scale-105 flex items-center justify-center gap-1.5 shadow-lg active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7CF4F1]"
           >
             <span>View Full Results Page</span>
             <ChevronRight className="w-4 h-4 text-black" />

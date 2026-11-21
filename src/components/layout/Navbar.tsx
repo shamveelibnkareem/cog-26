@@ -248,7 +248,7 @@ export function Navbar() {
           aria-modal="true"
           aria-label="Navigation menu"
         >
-          <div className="flex items-center justify-between px-6 py-4 border-b border-white/[0.06] shrink-0">
+          <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between border-b border-white/[0.06] shrink-0">
             <Link href="/" onClick={() => setIsMobileMenuOpen(false)} className="flex items-center">
               <Image
                 src="/title.webp"
@@ -257,13 +257,13 @@ export function Navbar() {
                 height={68}
                 sizes="140px"
                 unoptimized
-                className="h-7 w-auto object-contain"
+                className="h-8 sm:h-9 w-auto object-contain"
               />
             </Link>
             <button
               type="button"
               onClick={() => setIsMobileMenuOpen(false)}
-              className="flex h-9 w-9 p-0 items-center justify-center text-zinc-400 hover:text-white rounded-full bg-zinc-950 border border-white/[0.08] transition-colors"
+              className="flex h-9 w-9 p-0 items-center justify-center text-zinc-300 hover:text-[#86f5f6] hover:border-[#86f5f6]/40 active:scale-95 rounded-full bg-zinc-950 border border-white/[0.08] transition-all duration-200"
               aria-label="Close menu"
             >
               <X className="w-5 h-5 shrink-0" />

@@ -118,10 +118,10 @@ export function LiveStandings({ showTitleHeader = true }: LiveStandingsProps) {
         <div className="bg-zinc-950 p-6 md:p-8 rounded-2xl border border-zinc-800 flex flex-col md:flex-row justify-between items-start md:items-center gap-6 relative overflow-hidden">
           <div className="absolute top-0 right-0 w-80 h-80 bg-gradient-to-bl from-[#f5f8a9]/5 to-transparent rounded-bl-full pointer-events-none" />
           <div className="space-y-2 relative z-10">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-[#f5f8a9]/10 border border-[#f5f8a9]/30 text-[#f5f8a9] text-xs font-mono uppercase tracking-wider">
-              <Trophy className="w-3.5 h-3.5 text-[#f5f8a9]" /> Official Championship Leaderboard
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-[#F5F7A4]/10 border border-[#F5F7A4]/30 text-[#F5F7A4] text-xs font-mono uppercase tracking-wider">
+              <Trophy className="w-3.5 h-3.5 text-[#F5F7A4]" /> Official Championship Leaderboard
             </div>
-            <h1 className="text-3xl md:text-4xl font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-[#f5f8a9] via-[#86f5f6] to-[#a8f5d0]">
+            <h1 className="text-3xl md:text-4xl font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-[#7CF4F1] via-[#F5F7A4] to-[#D99B72]">
               Team Standings
             </h1>
             <p className="text-sm text-zinc-400 max-w-2xl font-mono leading-relaxed">
@@ -246,10 +246,10 @@ export function LiveStandings({ showTitleHeader = true }: LiveStandingsProps) {
                     className={cn(
                       "p-6 sm:p-8 rounded-2xl sm:rounded-3xl border bg-zinc-950 flex flex-col justify-between space-y-6 relative overflow-hidden transition-all shadow-xl hover:-translate-y-1",
                       isFirst
-                        ? "border-[#86f5f6]/50 shadow-[0_0_30px_rgba(134,245,246,0.1)] md:order-2 md:-mt-3"
+                        ? "border-[#7CF4F1]/50 shadow-[0_0_30px_rgba(124,244,241,0.15)] md:order-2 md:-mt-3"
                         : team.rank === 2
-                        ? "border-[#f5f8a9]/40 md:order-1"
-                        : "border-[#a8f5d0]/30 md:order-3"
+                        ? "border-[#F5F7A4]/40 md:order-1"
+                        : "border-[#D99B72]/40 md:order-3"
                     )}
                   >
                     {/* Ambient Glow */}
@@ -291,7 +291,7 @@ export function LiveStandings({ showTitleHeader = true }: LiveStandingsProps) {
 
                     <div className="pt-4 border-t border-zinc-900 flex items-baseline justify-between relative z-10 font-mono">
                       <span className="text-xs text-zinc-500 uppercase tracking-wider">Total Score</span>
-                      <span className="text-2xl sm:text-3xl font-black text-[#86f5f6]">
+                      <span className="text-2xl sm:text-3xl font-black text-[#7CF4F1]">
                         {team.score.toLocaleString()} <span className="text-xs font-normal text-zinc-400">Pts</span>
                       </span>
                     </div>
@@ -348,7 +348,7 @@ export function LiveStandings({ showTitleHeader = true }: LiveStandingsProps) {
 
                     {/* Score */}
                     <div className="text-right shrink-0">
-                      <span className="text-base sm:text-lg font-black text-[#86f5f6]">
+                      <span className="text-base sm:text-lg font-black text-[#7CF4F1]">
                         {team.score.toLocaleString()}
                       </span>
                       <span className="text-[0.625rem] text-zinc-400 ml-1">Pts</span>

@@ -168,6 +168,9 @@ export async function insertMediaAssetServerAction(asset: {
   caption?: string | null;
   uploaded_by?: string | null;
   hd_drive_url?: string | null;
+  is_published?: boolean;
+  is_archived?: boolean;
+  display_order?: number;
 }): Promise<{
   success: boolean;
   data?: MediaAsset;
@@ -195,12 +198,15 @@ export async function insertMediaAssetServerAction(asset: {
       uploaded_by: asset.uploaded_by?.trim() || "Media Team",
       created_at: new Date().toISOString(),
       hd_drive_url: cleanHdUrl,
+      is_published: asset.is_published !== undefined ? asset.is_published : true,
+      is_archived: asset.is_archived !== undefined ? asset.is_archived : false,
+      display_order: asset.display_order !== undefined ? asset.display_order : 0,
     };
 
     const { data, error } = await supabase
       .from("media_assets")
       .insert(newRecord)
-      .select("id, file_url, caption, uploaded_by, created_at, hd_drive_url")
+      .select("id, file_url, caption, uploaded_by, created_at, hd_drive_url, is_published, is_archived, display_order")
       .single();
 
     if (!error && data) {
@@ -210,18 +216,24 @@ export async function insertMediaAssetServerAction(asset: {
       return { success: true, data: data as MediaAsset };
     }
 
-    // P0/P3 Fix: Handle PostgreSQL error 42703 (undefined_column hd_drive_url)
-    if (error && (error.code === "42703" || error.message?.includes("hd_drive_url"))) {
-      if (cleanHdUrl) {
-        // If an HD URL was specified but column does not exist in schema, reject with actionable error
+    // P0/P3 Fix: Handle PostgreSQL error 42703 (undefined_column)
+    if (
+      error &&
+      (error.code === "42703" ||
+        error.message?.includes("hd_drive_url") ||
+        error.message?.includes("is_published") ||
+        error.message?.includes("is_archived") ||
+        error.message?.includes("display_order"))
+    ) {
+      if (cleanHdUrl || asset.is_published !== undefined || asset.is_archived !== undefined || asset.display_order !== undefined) {
         return {
           success: false,
           error:
-            "Database migration required: The 'hd_drive_url' column has not been added to public.media_assets yet. Please run migration 25 in Supabase SQL editor before saving HD links.",
+            "Database migration required: The 'hd_drive_url' or publication columns have not been added to public.media_assets yet. Please run migrations 25 & 28 in Supabase SQL editor before uploading new photos.",
         };
       }
 
-      // If no HD URL was specified, insert with legacy schema columns
+      // If purely legacy insert without new features
       const legacyRecord = {
         file_url: asset.file_url,
         caption: asset.caption?.trim() || null,
@@ -241,7 +253,13 @@ export async function insertMediaAssetServerAction(asset: {
         revalidatePath("/gallery");
         return {
           success: true,
-          data: { ...legacyData, hd_drive_url: null } as MediaAsset,
+          data: {
+            ...legacyData,
+            hd_drive_url: null,
+            is_published: true,
+            is_archived: false,
+            display_order: 0,
+          } as MediaAsset,
         };
       }
 
@@ -288,12 +306,15 @@ export async function insertMediaAssetServerAction(asset: {
 }
 
 /**
- * Update an existing media asset's caption or Google Drive HD link without re-uploading
+ * Update an existing media asset's caption, Google Drive HD link, publication, or archival status
  */
 export async function updateMediaAssetServerAction(asset: {
   id: string;
   caption?: string | null;
   hd_drive_url?: string | null;
+  is_published?: boolean;
+  is_archived?: boolean;
+  display_order?: number;
 }): Promise<{
   success: boolean;
   data?: MediaAsset;
@@ -315,10 +336,7 @@ export async function updateMediaAssetServerAction(asset: {
       cleanHdUrl = trimmed;
     }
 
-    const updateFields: {
-      caption?: string | null;
-      hd_drive_url?: string | null;
-    } = {};
+    const updateFields: Record<string, any> = {};
 
     if (asset.caption !== undefined) {
       updateFields.caption = asset.caption ? asset.caption.trim() : null;
@@ -326,12 +344,24 @@ export async function updateMediaAssetServerAction(asset: {
     if (asset.hd_drive_url !== undefined) {
       updateFields.hd_drive_url = cleanHdUrl;
     }
+    if (asset.is_published !== undefined) {
+      updateFields.is_published = asset.is_published;
+    }
+    if (asset.is_archived !== undefined) {
+      updateFields.is_archived = asset.is_archived;
+      if (asset.is_archived) {
+        updateFields.is_published = false;
+      }
+    }
+    if (asset.display_order !== undefined) {
+      updateFields.display_order = asset.display_order;
+    }
 
     const { data, error } = await supabase
       .from("media_assets")
       .update(updateFields)
       .eq("id", asset.id)
-      .select("id, file_url, caption, uploaded_by, created_at, hd_drive_url")
+      .select("id, file_url, caption, uploaded_by, created_at, hd_drive_url, is_published, is_archived, display_order")
       .single();
 
     if (!error && data) {
@@ -341,17 +371,29 @@ export async function updateMediaAssetServerAction(asset: {
       return { success: true, data: data as MediaAsset };
     }
 
-    // P0/P3 Fix: Handle PostgreSQL error 42703 (undefined_column hd_drive_url)
-    if (error && (error.code === "42703" || error.message?.includes("hd_drive_url"))) {
-      if (asset.hd_drive_url !== undefined && cleanHdUrl !== null) {
+    // P0/P3 Fix: Handle PostgreSQL error 42703 (undefined_column)
+    if (
+      error &&
+      (error.code === "42703" ||
+        error.message?.includes("hd_drive_url") ||
+        error.message?.includes("is_published") ||
+        error.message?.includes("is_archived") ||
+        error.message?.includes("display_order"))
+    ) {
+      if (
+        (asset.hd_drive_url !== undefined && cleanHdUrl !== null) ||
+        asset.is_published !== undefined ||
+        asset.is_archived !== undefined ||
+        asset.display_order !== undefined
+      ) {
         return {
           success: false,
           error:
-            "Database migration required: The 'hd_drive_url' column has not been added to public.media_assets yet. Please run migration 25 in Supabase SQL editor before saving HD links.",
+            "Database migration required: Migration 25 or 28 has not been executed in the Supabase SQL editor yet. Please run migrations 25 & 28 to support HD links, publication, and archival.",
         };
       }
 
-      // If only caption is being updated (or hd_drive_url is null/cleared)
+      // If only caption is being updated
       if (asset.caption !== undefined) {
         const { data: legacyData, error: legacyErr } = await supabase
           .from("media_assets")
@@ -366,7 +408,13 @@ export async function updateMediaAssetServerAction(asset: {
           revalidatePath("/gallery");
           return {
             success: true,
-            data: { ...legacyData, hd_drive_url: null } as MediaAsset,
+            data: {
+              ...legacyData,
+              hd_drive_url: null,
+              is_published: false,
+              is_archived: true,
+              display_order: 0,
+            } as MediaAsset,
           };
         }
 
@@ -391,8 +439,7 @@ export async function updateMediaAssetServerAction(asset: {
               if (item.id === asset.id) {
                 updatedAsset = {
                   ...item,
-                  ...(updateFields.caption !== undefined ? { caption: updateFields.caption } : {}),
-                  ...(updateFields.hd_drive_url !== undefined ? { hd_drive_url: updateFields.hd_drive_url } : {}),
+                  ...updateFields,
                 };
                 return updatedAsset;
               }
@@ -417,6 +464,71 @@ export async function updateMediaAssetServerAction(asset: {
     return { success: false, error: error?.message || "Failed to update media asset" };
   } catch (err: any) {
     return { success: false, error: err?.message || "Failed to update media asset" };
+  }
+}
+
+/**
+ * Toggle publication status of a media asset
+ */
+export async function toggleMediaAssetPublicationServerAction(
+  id: string,
+  is_published: boolean
+): Promise<{ success: boolean; data?: MediaAsset; error?: string }> {
+  return updateMediaAssetServerAction({
+    id,
+    is_published,
+    ...(is_published ? { is_archived: false } : {}),
+  });
+}
+
+/**
+ * Toggle archive status of a media asset
+ */
+export async function toggleMediaAssetArchivalServerAction(
+  id: string,
+  is_archived: boolean
+): Promise<{ success: boolean; data?: MediaAsset; error?: string }> {
+  return updateMediaAssetServerAction({
+    id,
+    is_archived,
+    ...(is_archived ? { is_published: false } : {}),
+  });
+}
+
+/**
+ * Batch reorder media assets
+ */
+export async function reorderMediaAssetsServerAction(
+  items: { id: string; display_order: number }[]
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    await assertRole(["media", "admin"]);
+    const supabase = getAdminClient();
+
+    for (const item of items) {
+      const { error } = await supabase
+        .from("media_assets")
+        .update({ display_order: item.display_order })
+        .eq("id", item.id);
+
+      if (error) {
+        if (error.code === "42703") {
+          return {
+            success: false,
+            error:
+              "Database migration required: Please run migration 28 in Supabase SQL editor to enable custom ordering.",
+          };
+        }
+        return { success: false, error: error.message };
+      }
+    }
+
+    revalidatePath("/media");
+    revalidatePath("/media-console");
+    revalidatePath("/gallery");
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: err?.message || "Failed to reorder media assets" };
   }
 }
 

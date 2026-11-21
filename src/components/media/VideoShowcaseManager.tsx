@@ -34,6 +34,7 @@ import {
   reorderVideoShowcasesAction,
 } from "@/app/actions/mediaVideoActions";
 import { parseMediaUrl } from "@/lib/mediaUrlParser";
+import { SixSlotYouTubeManager } from "./SixSlotYouTubeManager";
 
 interface VideoShowcaseManagerProps {
   destination: VideoDestination;
@@ -286,6 +287,11 @@ export function VideoShowcaseManager({
     }
   };
 
+  // If managing Beyond the Frame, render the dedicated Six Manual URL Slots manager
+  if (destination === "beyond_the_frame") {
+    return <SixSlotYouTubeManager />;
+  }
+
   return (
     <div className="space-y-8 font-sans">
       {/* Tab Header Banner */}
@@ -533,7 +539,7 @@ export function VideoShowcaseManager({
 
                 {/* Toggles & Destination */}
                 <div className="pt-2 flex flex-wrap items-center gap-4 text-xs font-mono">
-                  {destination === "beyond_the_frame" && (
+                  {(destination as string) === "beyond_the_frame" && (
                     <label className="flex items-center gap-2 cursor-pointer text-zinc-300">
                       <input
                         type="checkbox"
@@ -758,7 +764,7 @@ export function VideoShowcaseManager({
                   {/* Right: Actions */}
                   <div className="flex items-center gap-2 self-end sm:self-auto pt-2 sm:pt-0 border-t sm:border-t-0 border-zinc-800">
                     {/* Featured toggle */}
-                    {destination === "beyond_the_frame" && (
+                    {(destination as string) === "beyond_the_frame" && (
                       <button
                         type="button"
                         onClick={() => handleToggleFeatured(item)}

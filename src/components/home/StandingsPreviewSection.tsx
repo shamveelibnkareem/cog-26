@@ -116,10 +116,10 @@ export function StandingsPreviewSection({ prefersReducedMotion = false }: Standi
                 className={cn(
                   "p-6 sm:p-8 rounded-2xl sm:rounded-3xl border bg-zinc-950/80 flex flex-col justify-between space-y-6 relative overflow-hidden shadow-xl hover:-translate-y-1 transition-all",
                   rank === 1
-                    ? "border-[#86f5f6]/50 shadow-[0_0_30px_rgba(134,245,246,0.1)]"
+                    ? "border-[#7CF4F1]/50 shadow-[0_0_30px_rgba(124,244,241,0.15)]"
                     : rank === 2
-                    ? "border-[#f5f8a9]/40"
-                    : "border-[#a8f5d0]/30"
+                    ? "border-[#F5F7A4]/40"
+                    : "border-[#D99B72]/40"
                 )}
               >
                 <div className="space-y-4 relative z-10">
@@ -152,7 +152,7 @@ export function StandingsPreviewSection({ prefersReducedMotion = false }: Standi
 
                 <div className="pt-4 border-t border-zinc-900 flex items-baseline justify-between relative z-10 font-mono">
                   <span className="text-xs text-zinc-500 uppercase tracking-wider">Total Score</span>
-                  <span className="text-2xl font-black text-[#86f5f6]">
+                  <span className="text-2xl font-black text-[#7CF4F1]">
                     {team.score.toLocaleString()} <span className="text-xs font-normal text-zinc-400">Pts</span>
                   </span>
                 </div>

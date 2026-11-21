@@ -16,6 +16,7 @@ import {
   CheckCircle2,
   RefreshCw,
   Eye,
+  EyeOff,
   FileText,
   Tag,
   Maximize2,
@@ -24,6 +25,11 @@ import {
   Sliders,
   Edit3,
   HardDrive,
+  Archive,
+  ArchiveRestore,
+  ArrowUp,
+  ArrowDown,
+  Sparkles,
 } from "lucide-react";
 import { IsolatedOfficialHeader } from "@/components/layout/IsolatedOfficialHeader";
 import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
@@ -34,6 +40,9 @@ import {
   deleteMediaAssetServerAction,
   uploadMediaFileServerAction,
   updateMediaAssetServerAction,
+  toggleMediaAssetPublicationServerAction,
+  toggleMediaAssetArchivalServerAction,
+  reorderMediaAssetsServerAction,
 } from "@/app/actions/mediaActions";
 import { isValidGoogleDriveUrl } from "@/lib/mediaUrlParser";
 import { MediaAsset } from "@/lib/types";
@@ -56,10 +65,12 @@ export type MediaConsoleTab =
 
 export function MediaConsole() {
   const [activeTab, setActiveTab] = useState<MediaConsoleTab>("photos");
+  const [galleryView, setGalleryView] = useState<"active" | "archived" | "all">("active");
   const [mediaList, setMediaList] = useState<MediaAsset[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>("");
+  const [isUpdatingStatus, setIsUpdatingStatus] = useState<string | null>(null);
 
   // Upload state
   const [queuedFiles, setQueuedFiles] = useState<QueuedFile[]>([]);
@@ -88,10 +99,17 @@ export function MediaConsole() {
   // Load existing media assets
   const loadMedia = useCallback(async () => {
     try {
+      const serverRes = await fetchMediaAssetsServerAction({ view: "all" });
+      if (serverRes.success && Array.isArray(serverRes.data)) {
+        setMediaList(serverRes.data);
+        return;
+      }
+
       const supabase = createClient();
       const { data, error } = await supabase
         .from("media_assets")
-        .select("id, file_url, caption, uploaded_by, created_at, hd_drive_url")
+        .select("id, file_url, caption, uploaded_by, created_at, hd_drive_url, is_published, is_archived, display_order")
+        .order("display_order", { ascending: true })
         .order("created_at", { ascending: false });
 
       if (!error && Array.isArray(data)) {
@@ -99,23 +117,10 @@ export function MediaConsole() {
         return;
       }
 
-      // P0 Fix: If column hd_drive_url doesn't exist yet (PostgreSQL error 42703), fetch legacy columns
-      if (error && (error.code === "42703" || error.message?.includes("hd_drive_url"))) {
-        const { data: legacyData, error: legacyErr } = await supabase
-          .from("media_assets")
-          .select("id, file_url, caption, uploaded_by, created_at")
-          .order("created_at", { ascending: false });
-
-        if (!legacyErr && Array.isArray(legacyData)) {
-          setMediaList(legacyData.map((row: any) => ({ ...row, hd_drive_url: null })));
-          return;
-        }
-      }
-
-      // Fallback via server action
-      const serverRes = await fetchMediaAssetsServerAction();
-      if (serverRes.success) {
-        setMediaList(serverRes.data);
+      // Legacy fallback
+      const fallbackRes = await fetchMediaAssetsServerAction();
+      if (fallbackRes.success) {
+        setMediaList(fallbackRes.data);
       }
     } catch {
       const serverRes = await fetchMediaAssetsServerAction();
@@ -335,33 +340,23 @@ export function MediaConsole() {
 
         const itemCaption = qf.caption.trim() || null;
         const itemHdUrl = qf.hdDriveUrl.trim() || null;
+        const activeMediaCount = mediaList.filter((m) => !m.is_archived).length;
 
-        // 2. Insert row into media_assets table (with server action fallback)
-        let inserted = false;
-        try {
-          const { error: insertErr } = await supabase.from("media_assets").insert({
-            file_url: publicUrl,
-            caption: itemCaption,
-            uploaded_by: "Media Team",
-            hd_drive_url: itemHdUrl,
-          });
-          if (!insertErr) {
-            inserted = true;
-          }
-        } catch {}
+        // 2. Insert row into media_assets table with publication and ordering controls
+        const res = await insertMediaAssetServerAction({
+          file_url: publicUrl,
+          caption: itemCaption,
+          uploaded_by: "Media Team",
+          hd_drive_url: itemHdUrl,
+          is_published: true,
+          is_archived: false,
+          display_order: activeMediaCount + uploadedCount,
+        });
 
-        if (!inserted) {
-          const res = await insertMediaAssetServerAction({
-            file_url: publicUrl,
-            caption: itemCaption,
-            uploaded_by: "Media Team",
-            hd_drive_url: itemHdUrl,
-          });
-          if (!res.success) {
-            console.error(`Insert failed for ${file.name}:`, res.error);
-            failedCount++;
-            continue;
-          }
+        if (!res.success) {
+          console.error(`Insert failed for ${file.name}:`, res.error);
+          failedCount++;
+          continue;
         }
 
         uploadedCount++;
@@ -382,7 +377,7 @@ export function MediaConsole() {
         type: "success",
         text: `Successfully uploaded ${uploadedCount} photo${
           uploadedCount > 1 ? "s" : ""
-        } to festival_media bucket!${
+        } to festival_media bucket and published to the gallery!${
           failedCount > 0 ? ` (${failedCount} failed)` : ""
         }`,
       });
@@ -392,6 +387,101 @@ export function MediaConsole() {
         type: "error",
         text: `Failed to upload files. Please check network and permissions.`,
       });
+    }
+  };
+
+  // Toggle photo publication status (Published vs Draft)
+  const handleTogglePublication = async (asset: MediaAsset) => {
+    const newStatus = !asset.is_published;
+    setIsUpdatingStatus(asset.id);
+    try {
+      const res = await toggleMediaAssetPublicationServerAction(asset.id, newStatus);
+      if (res.success && res.data) {
+        const updated = res.data;
+        setMediaList((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+        setStatusMessage({
+          type: "success",
+          text: `Photo ${newStatus ? "published to public gallery" : "unpublished (moved to draft)"}!`,
+        });
+      } else {
+        setStatusMessage({
+          type: "error",
+          text: res.error || "Failed to toggle publication status.",
+        });
+      }
+    } catch (err: any) {
+      setStatusMessage({
+        type: "error",
+        text: err?.message || "Failed to toggle publication status.",
+      });
+    } finally {
+      setIsUpdatingStatus(null);
+    }
+  };
+
+  // Toggle photo archival status (Active vs Historical Archive)
+  const handleToggleArchival = async (asset: MediaAsset) => {
+    const newArchived = !asset.is_archived;
+    setIsUpdatingStatus(asset.id);
+    try {
+      const res = await toggleMediaAssetArchivalServerAction(asset.id, newArchived);
+      if (res.success && res.data) {
+        const updated = res.data;
+        setMediaList((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+        setStatusMessage({
+          type: "success",
+          text: newArchived
+            ? "Photo moved to Historical Archive. It is safely preserved and excluded from the active public gallery."
+            : "Photo restored to Active Gallery!",
+        });
+      } else {
+        setStatusMessage({
+          type: "error",
+          text: res.error || "Failed to toggle archival status.",
+        });
+      }
+    } catch (err: any) {
+      setStatusMessage({
+        type: "error",
+        text: err?.message || "Failed to toggle archival status.",
+      });
+    } finally {
+      setIsUpdatingStatus(null);
+    }
+  };
+
+  // Reorder photos in active gallery
+  const handleMoveOrder = async (asset: MediaAsset, direction: "up" | "down") => {
+    const list = mediaList.filter((m) => !m.is_archived);
+    const currentIndex = list.findIndex((m) => m.id === asset.id);
+    if (currentIndex === -1) return;
+    const targetIndex = direction === "up" ? currentIndex - 1 : currentIndex + 1;
+    if (targetIndex < 0 || targetIndex >= list.length) return;
+
+    const targetAsset = list[targetIndex];
+    const newOrderCurrent = targetAsset.display_order ?? targetIndex;
+    const newOrderTarget = asset.display_order ?? currentIndex;
+
+    const updatedList = list.map((item) => {
+      if (item.id === asset.id) return { ...item, display_order: newOrderCurrent };
+      if (item.id === targetAsset.id) return { ...item, display_order: newOrderTarget };
+      return item;
+    });
+
+    setMediaList((prev) =>
+      prev.map((item) => {
+        const found = updatedList.find((u) => u.id === item.id);
+        return found ? found : item;
+      })
+    );
+
+    try {
+      await reorderMediaAssetsServerAction([
+        { id: asset.id, display_order: newOrderCurrent },
+        { id: targetAsset.id, display_order: newOrderTarget },
+      ]);
+    } catch (err: any) {
+      console.error("Reorder failed:", err);
     }
   };
 
@@ -459,7 +549,16 @@ export function MediaConsole() {
     }
   };
 
-  const filteredMedia = mediaList.filter((item) => {
+  const activeMedia = mediaList.filter((m) => !m.is_archived);
+  const archivedMedia = mediaList.filter((m) => m.is_archived);
+  const currentCollection =
+    galleryView === "active"
+      ? activeMedia
+      : galleryView === "archived"
+      ? archivedMedia
+      : mediaList;
+
+  const filteredMedia = currentCollection.filter((item) => {
     if (!searchQuery.trim()) return true;
     const q = searchQuery.toLowerCase();
     return (
@@ -1093,7 +1192,7 @@ export function MediaConsole() {
 
         {/* MEDIA LIBRARY VIEW */}
         <section className="bg-zinc-950 p-6 sm:p-8 rounded-3xl border border-zinc-800/90 shadow-2xl space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-zinc-900 pb-5">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-zinc-900 pb-5">
             <div>
               <h2 className="text-xl font-black text-white flex items-center gap-2">
                 <ImageIcon className="w-5 h-5 text-[#86f5f6]" /> Uploaded Media Assets
@@ -1102,13 +1201,13 @@ export function MediaConsole() {
                 </span>
               </h2>
               <p className="text-xs text-zinc-400 font-mono mt-1">
-                Previously uploaded festival imagery stored in Supabase Storage.
+                Manage live gallery curation, historical archives, and Google Drive HD links.
               </p>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {/* Search filter input */}
-              <div className="relative w-full sm:w-64">
+              <div className="relative w-full sm:w-60">
                 <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
@@ -1139,6 +1238,72 @@ export function MediaConsole() {
             </div>
           </div>
 
+          {/* Collection Filter Tabs: Active Gallery vs Historical Archive */}
+          <div className="flex flex-wrap items-center gap-2 border-b border-zinc-900/80 pb-4">
+            <button
+              type="button"
+              onClick={() => setGalleryView("active")}
+              className={`px-4 py-2 rounded-xl font-mono text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
+                galleryView === "active"
+                  ? "bg-[#86f5f6]/10 text-[#86f5f6] border border-[#86f5f6]/40 shadow-sm"
+                  : "bg-zinc-900/60 text-zinc-400 hover:text-white border border-zinc-800/80"
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5 text-[#86f5f6]" />
+              <span>Active Gallery</span>
+              <span className="text-[0.625rem] px-1.5 py-0.5 rounded-full bg-black/60 border border-zinc-800">
+                {activeMedia.length}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setGalleryView("archived")}
+              className={`px-4 py-2 rounded-xl font-mono text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
+                galleryView === "archived"
+                  ? "bg-violet-500/10 text-violet-300 border border-violet-500/40 shadow-sm"
+                  : "bg-zinc-900/60 text-zinc-400 hover:text-white border border-zinc-800/80"
+              }`}
+            >
+              <Archive className="w-3.5 h-3.5 text-violet-400" />
+              <span>Historical Archive</span>
+              <span className="text-[0.625rem] px-1.5 py-0.5 rounded-full bg-black/60 border border-zinc-800">
+                {archivedMedia.length}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setGalleryView("all")}
+              className={`px-4 py-2 rounded-xl font-mono text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
+                galleryView === "all"
+                  ? "bg-white/10 text-white border border-white/30 shadow-sm"
+                  : "bg-zinc-900/60 text-zinc-400 hover:text-white border border-zinc-800/80"
+              }`}
+            >
+              <ImageIcon className="w-3.5 h-3.5 text-zinc-400" />
+              <span>All Photos</span>
+              <span className="text-[0.625rem] px-1.5 py-0.5 rounded-full bg-black/60 border border-zinc-800">
+                {mediaList.length}
+              </span>
+            </button>
+          </div>
+
+          {/* Historical Archive Notice Banner */}
+          {galleryView === "archived" && (
+            <div className="bg-violet-950/30 border border-violet-800/50 rounded-2xl p-4 flex items-start gap-3">
+              <Archive className="w-5 h-5 text-violet-400 shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <p className="text-xs font-bold text-violet-200">
+                  Historical Media Archive — Safe Preservation Active
+                </p>
+                <p className="text-[0.6875rem] font-mono text-violet-300/80 leading-relaxed">
+                  These historical photographs are preserved indefinitely in Supabase Storage and database records. They are safely excluded from the active public gallery to provide a clean showcase for 2026. You can restore or republish any photo at any time.
+                </p>
+              </div>
+            </div>
+          )}
+
           {isLoading ? (
             <div className="py-16 flex flex-col items-center justify-center">
               <LoadingSpinner size="lg" label="Loading Media Assets..." />
@@ -1146,11 +1311,19 @@ export function MediaConsole() {
           ) : filteredMedia.length === 0 ? (
             <div className="p-12 text-center rounded-3xl border border-zinc-900 bg-black/40 space-y-3">
               <Camera className="w-10 h-10 text-zinc-600 mx-auto" />
-              <h3 className="text-base font-bold text-white">No Media Photos Found</h3>
+              <h3 className="text-base font-bold text-white">
+                {galleryView === "active"
+                  ? "No Active Photos in Public Gallery"
+                  : galleryView === "archived"
+                  ? "No Archived Photos"
+                  : "No Media Photos Found"}
+              </h3>
               <p className="text-xs text-zinc-400 font-mono max-w-sm mx-auto">
                 {searchQuery
                   ? `No photos matched your filter query "${searchQuery}".`
-                  : "No images have been uploaded yet. Use the upload zone above to publish the first festival photos!"}
+                  : galleryView === "active"
+                  ? "The public gallery has been cleanly reset. Upload new photographs using the upload zone above to publish your first highlights!"
+                  : "No photographs are currently archived."}
               </p>
               {searchQuery && (
                 <button
@@ -1163,7 +1336,7 @@ export function MediaConsole() {
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-              {filteredMedia.map((asset) => (
+              {filteredMedia.map((asset, index) => (
                 <div
                   key={asset.id}
                   className="group rounded-2xl border border-zinc-800/80 bg-zinc-900/40 hover:border-[#86f5f6]/40 transition-all overflow-hidden flex flex-col justify-between shadow-lg hover:shadow-[#86f5f6]/5"
@@ -1180,9 +1353,26 @@ export function MediaConsole() {
                       loading="lazy"
                     />
 
-                    {/* HD Drive Indicator Chip */}
+                    {/* Status Badges: Top Left */}
+                    <div className="absolute top-2 left-2 z-10 flex flex-col gap-1 items-start">
+                      {asset.is_archived ? (
+                        <span className="text-[0.5625rem] font-mono font-bold text-violet-300 bg-violet-950/90 border border-violet-500/50 px-2 py-0.5 rounded-md shadow flex items-center gap-1 backdrop-blur-md">
+                          <Archive className="w-2.5 h-2.5 text-violet-400" /> HISTORICAL ARCHIVE
+                        </span>
+                      ) : asset.is_published ? (
+                        <span className="text-[0.5625rem] font-mono font-bold text-emerald-300 bg-emerald-950/90 border border-emerald-500/50 px-2 py-0.5 rounded-md shadow flex items-center gap-1 backdrop-blur-md">
+                          <Check className="w-2.5 h-2.5 text-emerald-400" /> PUBLISHED
+                        </span>
+                      ) : (
+                        <span className="text-[0.5625rem] font-mono font-bold text-amber-300 bg-amber-950/90 border border-amber-500/50 px-2 py-0.5 rounded-md shadow flex items-center gap-1 backdrop-blur-md">
+                          <EyeOff className="w-2.5 h-2.5 text-amber-400" /> DRAFT (UNPUBLISHED)
+                        </span>
+                      )}
+                    </div>
+
+                    {/* HD Drive Indicator Chip: Top Right */}
                     {asset.hd_drive_url && (
-                      <span className="absolute top-2 left-2 z-10 text-[0.5625rem] font-mono font-bold text-[#86f5f6] bg-black/80 px-2 py-0.5 rounded-md border border-[#86f5f6]/40 flex items-center gap-1 shadow backdrop-blur-md">
+                      <span className="absolute top-2 right-2 z-10 text-[0.5625rem] font-mono font-bold text-[#86f5f6] bg-black/85 px-2 py-0.5 rounded-md border border-[#86f5f6]/40 flex items-center gap-1 shadow backdrop-blur-md">
                         <HardDrive className="w-2.5 h-2.5" /> HD DRIVE
                       </span>
                     )}
@@ -1222,7 +1412,7 @@ export function MediaConsole() {
                   </div>
 
                   {/* Actions footer */}
-                  <div className="px-3.5 py-2.5 bg-black/40 border-t border-zinc-900 flex items-center justify-between">
+                  <div className="px-3.5 py-2.5 bg-black/40 border-t border-zinc-900 flex items-center justify-between gap-1">
                     <button
                       type="button"
                       onClick={() => copyPublicUrl(asset.id, asset.file_url)}
@@ -1243,6 +1433,91 @@ export function MediaConsole() {
                     </button>
 
                     <div className="flex items-center gap-1">
+                      {/* Active Gallery actions */}
+                      {!asset.is_archived ? (
+                        <>
+                          {/* Reordering Controls (Active view only) */}
+                          {galleryView === "active" && activeMedia.length > 1 && (
+                            <div className="flex items-center border border-zinc-800 rounded-lg overflow-hidden bg-black/40 mr-1">
+                              <button
+                                type="button"
+                                onClick={() => handleMoveOrder(asset, "up")}
+                                disabled={index === 0}
+                                className="p-1 text-zinc-400 hover:text-white disabled:opacity-30 transition-colors cursor-pointer"
+                                title="Move up in display order"
+                              >
+                                <ArrowUp className="w-3 h-3" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleMoveOrder(asset, "down")}
+                                disabled={index === activeMedia.length - 1}
+                                className="p-1 text-zinc-400 hover:text-white disabled:opacity-30 transition-colors cursor-pointer"
+                                title="Move down in display order"
+                              >
+                                <ArrowDown className="w-3 h-3" />
+                              </button>
+                            </div>
+                          )}
+
+                          {/* Toggle Publication Button */}
+                          <button
+                            type="button"
+                            onClick={() => handleTogglePublication(asset)}
+                            disabled={isUpdatingStatus === asset.id}
+                            className={`p-1.5 rounded-lg transition-colors cursor-pointer disabled:opacity-50 ${
+                              asset.is_published
+                                ? "text-emerald-400 hover:bg-emerald-500/10 hover:text-amber-400"
+                                : "text-zinc-500 hover:text-emerald-400 hover:bg-emerald-500/10"
+                            }`}
+                            title={asset.is_published ? "Unpublish from public gallery" : "Publish to public gallery"}
+                          >
+                            {asset.is_published ? (
+                              <Eye className="w-3.5 h-3.5" />
+                            ) : (
+                              <EyeOff className="w-3.5 h-3.5" />
+                            )}
+                          </button>
+
+                          {/* Archive Button */}
+                          <button
+                            type="button"
+                            onClick={() => handleToggleArchival(asset)}
+                            disabled={isUpdatingStatus === asset.id}
+                            className="p-1.5 rounded-lg text-zinc-400 hover:text-violet-300 hover:bg-violet-500/10 transition-colors cursor-pointer disabled:opacity-50"
+                            title="Move to Historical Archive"
+                          >
+                            <Archive className="w-3.5 h-3.5" />
+                          </button>
+                        </>
+                      ) : (
+                        /* Historical Archive actions */
+                        <>
+                          {/* Restore to Active Gallery */}
+                          <button
+                            type="button"
+                            onClick={() => handleToggleArchival(asset)}
+                            disabled={isUpdatingStatus === asset.id}
+                            className="p-1.5 rounded-lg text-violet-400 hover:text-violet-200 hover:bg-violet-500/20 transition-colors cursor-pointer disabled:opacity-50"
+                            title="Restore to Active Gallery"
+                          >
+                            <ArchiveRestore className="w-3.5 h-3.5" />
+                          </button>
+
+                          {/* Publish directly to Live Gallery */}
+                          <button
+                            type="button"
+                            onClick={() => handleTogglePublication(asset)}
+                            disabled={isUpdatingStatus === asset.id}
+                            className="p-1.5 rounded-lg text-emerald-400 hover:text-emerald-200 hover:bg-emerald-500/20 transition-colors cursor-pointer disabled:opacity-50"
+                            title="Publish to Live Gallery"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                          </button>
+                        </>
+                      )}
+
+                      {/* Edit Details */}
                       <button
                         type="button"
                         onClick={() => openEditModal(asset)}
@@ -1252,12 +1527,13 @@ export function MediaConsole() {
                         <Edit3 className="w-3.5 h-3.5" />
                       </button>
 
+                      {/* Delete button */}
                       <button
                         type="button"
                         onClick={() => handleDelete(asset)}
                         disabled={deletingId === asset.id}
                         className="p-1.5 rounded-lg text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer disabled:opacity-50"
-                        title="Delete photo from storage & DB"
+                        title="Delete photo permanently"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>

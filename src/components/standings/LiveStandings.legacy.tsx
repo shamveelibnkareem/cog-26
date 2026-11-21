@@ -299,9 +299,11 @@ export function LiveStandings({
             const teamCode = team.code || team.houseCode || "TM";
 
             const borderClass = isFirst
-              ? "border-[#86f5f6]/50 bg-gradient-to-b from-[#86f5f6]/10 to-zinc-950/90 shadow-lg shadow-[#86f5f6]/5"
+              ? "border-[#7CF4F1]/50 bg-gradient-to-b from-[#7CF4F1]/10 to-zinc-950/90 shadow-lg shadow-[#7CF4F1]/5"
               : isSecond
-              ? "border-[#f5f8a9]/40 bg-gradient-to-b from-[#f5f8a9]/10 to-zinc-950/90 shadow-md"
+              ? "border-[#F5F7A4]/40 bg-gradient-to-b from-[#F5F7A4]/10 to-zinc-950/90 shadow-md"
+              : isThird
+              ? "border-[#D99B72]/40 bg-gradient-to-b from-[#D99B72]/10 to-zinc-950/90 shadow-md"
               : "border-white/[0.1] bg-zinc-950/90";
 
             const rankLabel = isFirst ? "1st Place" : isSecond ? "2nd Place" : isThird ? "3rd Place" : `#${team.denseRank} Place`;

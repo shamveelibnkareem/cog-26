@@ -357,15 +357,15 @@ export function GalleryLightbox({ initialImages, limit = 8, maxDisplayCount }: G
         </div>
       )}
 
-      {/* 3. Empty State (Clean empty state when 0 photos uploaded) */}
+      {/* 3. Empty State (Clean fresh gallery empty state) */}
       {!isLoading && !error && images.length === 0 && (
-        <div className="w-full py-20 px-4 flex flex-col items-center justify-center text-center rounded-2xl border border-zinc-800/60 bg-zinc-950/40 max-w-xl mx-auto space-y-3">
-          <div className="w-12 h-12 rounded-full bg-zinc-900 border border-zinc-800 flex items-center justify-center text-zinc-500">
+        <div className="w-full py-16 sm:py-20 px-4 flex flex-col items-center justify-center text-center rounded-2xl border border-zinc-800/60 bg-zinc-950/40 max-w-xl mx-auto space-y-3">
+          <div className="w-12 h-12 rounded-full bg-zinc-900 border border-zinc-800 flex items-center justify-center text-[#86f5f6]">
             <Camera className="w-6 h-6" />
           </div>
-          <p className="text-sm font-medium text-zinc-300">No festival photographs published yet</p>
-          <p className="text-xs text-zinc-500 max-w-xs leading-relaxed">
-            Festival moments will be published here live by the festival media crew.
+          <p className="text-sm sm:text-base font-bold text-white">Official Festival Gallery</p>
+          <p className="text-xs sm:text-sm text-zinc-400 max-w-md leading-relaxed font-light">
+            The stage is set! Unforgettable highlights and performance photographs will be curated and published here live during Cognizium 2026 Zarrah Horizon.
           </p>
         </div>
       )}

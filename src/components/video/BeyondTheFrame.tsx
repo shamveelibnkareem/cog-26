@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import Image from "next/image";
-import { Play, ExternalLink, Youtube, Sparkles, AlertCircle } from "lucide-react";
+import { Play, ExternalLink, Youtube, Sparkles, AlertCircle, X } from "lucide-react";
 import { VideoSectionSettings, VideoShowcaseItem } from "@/lib/types";
 import { fetchVideoShowcasesAction, fetchVideoSectionSettingsAction } from "@/app/actions/mediaVideoActions";
 
@@ -17,18 +17,33 @@ export function BeyondTheFrame({ initialVideos, initialSettings }: BeyondTheFram
   const [isLoading, setIsLoading] = useState<boolean>(!initialVideos);
   const [error, setError] = useState<string | null>(null);
 
-  // Active playing video ID for the main featured player
-  const [activeFeaturedId, setActiveFeaturedId] = useState<string | null>(null);
-  const [isPlayingFeatured, setIsPlayingFeatured] = useState<boolean>(false);
-
-  // Inline playing state for secondary video cards
-  const [playingCardId, setPlayingCardId] = useState<string | null>(null);
+  // Active playing video modal (loaded strictly on user interaction)
+  const [activeModalVideo, setActiveModalVideo] = useState<VideoShowcaseItem | null>(null);
 
   useEffect(() => {
     if (!initialVideos || !initialSettings) {
       loadData();
     }
   }, [initialVideos, initialSettings]);
+
+  // Handle ESC key to close modal
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && activeModalVideo) {
+        setActiveModalVideo(null);
+      }
+    };
+    if (activeModalVideo) {
+      window.addEventListener("keydown", handleKeyDown);
+      document.body.style.overflow = "hidden";
+    } else {
+      document.body.style.overflow = "";
+    }
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      document.body.style.overflow = "";
+    };
+  }, [activeModalVideo]);
 
   async function loadData() {
     setIsLoading(true);
@@ -40,7 +55,9 @@ export function BeyondTheFrame({ initialVideos, initialSettings }: BeyondTheFram
       ]);
 
       if (vRes.success) {
-        setVideos(vRes.data);
+        // Sort strictly by display_order (1 to 6)
+        const sorted = [...vRes.data].sort((a, b) => (a.display_order ?? 0) - (b.display_order ?? 0));
+        setVideos(sorted);
       } else {
         setError(vRes.error || "Unable to load videos.");
       }
@@ -60,22 +77,10 @@ export function BeyondTheFrame({ initialVideos, initialSettings }: BeyondTheFram
     return null;
   }
 
-  // Determine the featured video:
-  // 1. Explicitly selected by user click (activeFeaturedId)
-  // 2. OR marked as is_featured in database
-  // 3. OR the first video in the list
-  const featuredVideo =
-    (activeFeaturedId && videos.find((v) => v.id === activeFeaturedId)) ||
-    videos.find((v) => v.is_featured) ||
-    videos[0] ||
-    null;
+  // Only take up to 6 published cards
+  const displayVideos = videos.slice(0, 6);
 
-  // Secondary videos: all published videos except the currently featured one
-  const secondaryVideos = featuredVideo
-    ? videos.filter((v) => v.id !== featuredVideo.id)
-    : [];
-
-  const channelUrl = settings?.hida_youtube_channel_url || "https://www.youtube.com/@hidafoundation";
+  const channelUrl = settings?.hida_youtube_channel_url || "https://www.youtube.com/@hidaofficialkty";
   const subtitle = settings?.beyond_the_frame_subtitle || "Stories, visions, and moments from Cognizium.";
 
   return (
@@ -116,26 +121,24 @@ export function BeyondTheFrame({ initialVideos, initialSettings }: BeyondTheFram
 
       {/* Loading Skeleton */}
       {isLoading && (
-        <div className="space-y-8 animate-pulse">
-          {/* Main Featured Skeleton */}
-          <div className="w-full aspect-video rounded-2xl bg-zinc-900/80 border border-white/[0.08] relative overflow-hidden flex items-center justify-center">
-            <div className="w-16 h-16 rounded-full bg-zinc-800/80 flex items-center justify-center">
-              <Play className="w-6 h-6 text-zinc-600 ml-1" />
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-8 animate-pulse">
+          {[1, 2, 3, 4, 5, 6].map((n) => (
+            <div
+              key={n}
+              className="w-full flex flex-col rounded-2xl overflow-hidden bg-zinc-950/70 border border-white/[0.08]"
+            >
+              <div className="w-full aspect-video bg-zinc-900/80 relative flex items-center justify-center">
+                <div className="w-12 h-12 rounded-full bg-zinc-800/80 flex items-center justify-center">
+                  <Play className="w-5 h-5 text-zinc-600 ml-0.5" />
+                </div>
+              </div>
+              <div className="p-4 sm:p-5 space-y-3">
+                <div className="h-5 w-3/4 bg-zinc-800 rounded" />
+                <div className="h-4 w-1/2 bg-zinc-800/60 rounded" />
+                <div className="h-8 w-full bg-zinc-800/40 rounded mt-2" />
+              </div>
             </div>
-            <div className="absolute bottom-6 left-6 space-y-2">
-              <div className="h-6 w-64 bg-zinc-800 rounded" />
-              <div className="h-4 w-40 bg-zinc-800/60 rounded" />
-            </div>
-          </div>
-          {/* Secondary Grid Skeletons */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {[1, 2, 3].map((n) => (
-              <div
-                key={n}
-                className="w-full aspect-video rounded-xl bg-zinc-900/60 border border-white/[0.06]"
-              />
-            ))}
-          </div>
+          ))}
         </div>
       )}
 
@@ -154,7 +157,7 @@ export function BeyondTheFrame({ initialVideos, initialSettings }: BeyondTheFram
       )}
 
       {/* Empty State */}
-      {!isLoading && !error && videos.length === 0 && (
+      {!isLoading && !error && displayVideos.length === 0 && (
         <div className="p-12 sm:p-16 rounded-2xl bg-zinc-950/60 border border-white/[0.08] text-center space-y-4 max-w-2xl mx-auto">
           <div className="w-12 h-12 rounded-2xl bg-zinc-900 border border-white/[0.08] flex items-center justify-center mx-auto text-zinc-400">
             <Sparkles className="w-6 h-6 text-[var(--cognizium-gradient-start)]" />
@@ -181,210 +184,166 @@ export function BeyondTheFrame({ initialVideos, initialSettings }: BeyondTheFram
         </div>
       )}
 
-      {/* Populated State */}
-      {!isLoading && !error && featuredVideo && (
-        <div className="space-y-10 sm:space-y-14">
-          {/* Main Featured Video 16:9 Card */}
-          <div className="relative w-full rounded-2xl overflow-hidden bg-zinc-950 border border-white/[0.12] shadow-2xl transition-all duration-300 hover:border-white/20 group">
-            <div className="relative w-full aspect-video">
-              {isPlayingFeatured ? (
-                <iframe
-                  src={`https://www.youtube-nocookie.com/embed/${featuredVideo.platform_id}?autoplay=1&rel=0&modestbranding=1`}
-                  title={featuredVideo.title}
-                  className="w-full h-full border-0"
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                  allowFullScreen
-                />
-              ) : (
+      {/* Compact Responsive Six-Card Video Grid */}
+      {!isLoading && !error && displayVideos.length > 0 && (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-8">
+          {displayVideos.map((video, idx) => {
+            const highResThumb = video.thumbnail_url || `https://i.ytimg.com/vi/${video.platform_id}/hqdefault.jpg`;
+            const slotLabel = `0${idx + 1}`.slice(-2);
+
+            return (
+              <div
+                key={video.id}
+                className="group flex flex-col rounded-2xl overflow-hidden bg-zinc-950/80 border border-white/[0.08] hover:border-white/20 transition-all duration-300 hover:shadow-[0_0_25px_rgba(255,255,255,0.06)]"
+              >
+                {/* 16:9 Thumbnail Box */}
                 <div
-                  className="relative w-full h-full cursor-pointer"
-                  onClick={() => setIsPlayingFeatured(true)}
+                  onClick={() => setActiveModalVideo(video)}
+                  className="relative w-full aspect-video bg-zinc-900 overflow-hidden cursor-pointer"
                 >
-                  {/* Poster Thumbnail */}
                   <Image
-                    src={
-                      featuredVideo.thumbnail_url ||
-                      `https://i.ytimg.com/vi/${featuredVideo.platform_id}/hqdefault.jpg`
-                    }
-                    alt={featuredVideo.title}
+                    src={highResThumb}
+                    alt={video.title}
                     fill
-                    sizes="(max-width: 1280px) 100vw, 1280px"
-                    className="object-cover group-hover:scale-[1.02] transition-transform duration-700 ease-out"
-                    priority
+                    sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
+                    className="object-cover transition-transform duration-500 group-hover:scale-105"
+                    unoptimized
                   />
 
-                  {/* Cinematic Gradient Vignette */}
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/30 to-black/20 pointer-events-none" />
+                  {/* Gradient Overlay */}
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent pointer-events-none" />
 
-                  {/* Centered Play Button */}
-                  <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                    <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-red-600/90 text-white flex items-center justify-center shadow-2xl backdrop-blur-sm group-hover:scale-110 group-hover:bg-red-500 transition-all duration-300 ring-4 ring-white/10 group-hover:ring-red-400/40">
-                      <Play className="w-7 h-7 sm:w-9 sm:h-9 ml-1 fill-white" />
-                    </div>
+                  {/* Slot & Duration Badge */}
+                  <div className="absolute top-3 left-3 px-2 py-0.5 rounded-md bg-black/70 backdrop-blur-md border border-white/10 text-[0.625rem] font-mono text-zinc-300">
+                    SLOT {slotLabel}
                   </div>
 
-                  {/* Featured Overlay Info */}
-                  <div className="absolute bottom-0 inset-x-0 p-4 sm:p-8 space-y-3 pointer-events-auto">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="px-2.5 py-0.5 rounded-md bg-red-600 text-white text-[0.6875rem] font-bold uppercase tracking-wider">
-                        Featured Video
-                      </span>
-                      {featuredVideo.channel_name && (
-                        <span className="px-2.5 py-0.5 rounded-md bg-zinc-900/80 border border-white/10 text-zinc-300 text-[0.6875rem] font-mono">
-                          {featuredVideo.channel_name}
-                        </span>
-                      )}
-                    </div>
+                  {/* YouTube Tag Badge */}
+                  <div className="absolute top-3 right-3 px-2 py-0.5 rounded-md bg-red-600/80 backdrop-blur-md border border-red-500/30 text-[0.625rem] font-mono font-bold text-white flex items-center gap-1">
+                    <Youtube className="w-3 h-3" />
+                    <span>16:9</span>
+                  </div>
 
-                    <h3 className="text-xl sm:text-3xl font-black text-white tracking-tight line-clamp-2 max-w-4xl drop-shadow-md">
-                      {featuredVideo.title}
-                    </h3>
-
-                    {featuredVideo.description && (
-                      <p className="text-xs sm:text-sm text-zinc-300 line-clamp-2 max-w-3xl font-light">
-                        {featuredVideo.description}
-                      </p>
-                    )}
-
-                    <div className="flex items-center gap-4 pt-1">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setIsPlayingFeatured(true);
-                        }}
-                        className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white text-black hover:bg-zinc-200 text-xs sm:text-sm font-bold uppercase tracking-wider transition-colors shadow-lg"
-                      >
-                        <Play className="w-4 h-4 fill-black" />
-                        <span>Play Video</span>
-                      </button>
-
-                      <a
-                        href={featuredVideo.original_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        onClick={(e) => e.stopPropagation()}
-                        className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-zinc-300 hover:text-white transition-colors py-2"
-                      >
-                        <span>Watch on YouTube</span>
-                        <ExternalLink className="w-3.5 h-3.5" />
-                      </a>
+                  {/* Centered Play Overlay Button */}
+                  <div className="absolute inset-0 flex items-center justify-center">
+                    <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-black/60 group-hover:bg-red-600 border border-white/20 group-hover:border-red-500 flex items-center justify-center text-white backdrop-blur-sm transition-all duration-300 group-hover:scale-110 shadow-lg">
+                      <Play className="w-5 h-5 sm:w-6 sm:h-6 fill-white ml-1" />
                     </div>
                   </div>
                 </div>
-              )}
-            </div>
-          </div>
 
-          {/* Secondary Videos Grid */}
-          {secondaryVideos.length > 0 && (
-            <div className="space-y-6">
-              <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
-                <h4 className="text-sm font-mono uppercase tracking-widest text-zinc-400">
-                  More From This Showcase ({secondaryVideos.length})
+                {/* Card Content & Metadata */}
+                <div className="flex-1 p-4 sm:p-5 flex flex-col justify-between space-y-4">
+                  <div className="space-y-1.5">
+                    <div className="flex items-center gap-2 text-xs font-mono text-zinc-400">
+                      <span className="text-red-400 font-semibold">{video.channel_name || "HIDA Media"}</span>
+                      <span>•</span>
+                      <span>YouTube</span>
+                    </div>
+                    <h3
+                      onClick={() => setActiveModalVideo(video)}
+                      className="text-sm sm:text-base font-bold text-white leading-snug line-clamp-2 cursor-pointer hover:text-[var(--cognizium-gradient-start)] transition-colors"
+                      title={video.title}
+                    >
+                      {video.title}
+                    </h3>
+                  </div>
+
+                  {/* Dual Action Buttons */}
+                  <div className="pt-2 border-t border-white/[0.06] flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setActiveModalVideo(video)}
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-mono font-medium text-white transition-all duration-200 hover:border-white/20 active:scale-95"
+                    >
+                      <Play className="w-3.5 h-3.5 fill-current text-[var(--cognizium-gradient-start)]" />
+                      <span>Play Video</span>
+                    </button>
+                    <a
+                      href={video.original_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-xs font-mono font-medium text-zinc-300 hover:text-white transition-all duration-200 group/link"
+                      title="Open in YouTube"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5 text-zinc-400 group-hover/link:text-white" />
+                      <span className="hidden sm:inline">YouTube</span>
+                    </a>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* In-Site Video Playback Modal */}
+      {activeModalVideo && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={activeModalVideo.title}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 lg:p-8 bg-black/90 backdrop-blur-xl animate-fade-in"
+          onClick={() => setActiveModalVideo(null)}
+        >
+          <div
+            className="relative w-full max-w-4xl rounded-2xl overflow-hidden bg-zinc-950 border border-white/20 shadow-2xl flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Modal Header */}
+            <div className="flex items-center justify-between px-4 sm:px-6 py-3 sm:py-4 border-b border-white/10 bg-zinc-900/60">
+              <div className="flex items-center gap-2.5 max-w-[80%]">
+                <Youtube className="w-5 h-5 text-red-500 shrink-0" />
+                <h4 className="text-sm sm:text-base font-bold text-white truncate">
+                  {activeModalVideo.title}
                 </h4>
               </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-                {secondaryVideos.map((video) => {
-                  const isCardPlaying = playingCardId === video.id;
-
-                  return (
-                    <div
-                      key={video.id}
-                      className="group relative rounded-xl overflow-hidden bg-zinc-950 border border-white/[0.08] hover:border-white/20 transition-all duration-300 flex flex-col shadow-lg"
-                    >
-                      <div className="relative w-full aspect-video bg-zinc-900 overflow-hidden">
-                        {isCardPlaying ? (
-                          <iframe
-                            src={`https://www.youtube-nocookie.com/embed/${video.platform_id}?autoplay=1&rel=0&modestbranding=1`}
-                            title={video.title}
-                            className="w-full h-full border-0"
-                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                            allowFullScreen
-                          />
-                        ) : (
-                          <div
-                            className="relative w-full h-full cursor-pointer"
-                            onClick={() => {
-                              // Either play inline or promote to featured
-                              setPlayingCardId(video.id);
-                            }}
-                          >
-                            <Image
-                              src={
-                                video.thumbnail_url ||
-                                `https://i.ytimg.com/vi/${video.platform_id}/hqdefault.jpg`
-                              }
-                              alt={video.title}
-                              fill
-                              sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
-                              className="object-cover group-hover:scale-105 transition-transform duration-500"
-                            />
-                            <div className="absolute inset-0 bg-black/40 group-hover:bg-black/20 transition-colors" />
-
-                            {/* Mini play button */}
-                            <div className="absolute inset-0 flex items-center justify-center">
-                              <div className="w-12 h-12 rounded-full bg-red-600/90 text-white flex items-center justify-center group-hover:scale-110 group-hover:bg-red-500 transition-all shadow-md">
-                                <Play className="w-5 h-5 ml-0.5 fill-white" />
-                              </div>
-                            </div>
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Video Card Details */}
-                      <div className="p-4 flex-1 flex flex-col justify-between space-y-3">
-                        <div className="space-y-1">
-                          <div className="flex items-center justify-between text-[0.6875rem] font-mono text-zinc-400">
-                            <span>{video.channel_name || "HIDA YouTube"}</span>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setActiveFeaturedId(video.id);
-                                setIsPlayingFeatured(true);
-                                setPlayingCardId(null);
-                                // Smooth scroll up to featured video player
-                                document
-                                  .getElementById("beyond-the-frame")
-                                  ?.scrollIntoView({ behavior: "smooth", block: "start" });
-                              }}
-                              className="text-[var(--cognizium-gradient-start)] hover:underline"
-                            >
-                              Feature ↑
-                            </button>
-                          </div>
-                          <h5 className="text-sm font-bold text-white line-clamp-2 group-hover:text-zinc-200 transition-colors">
-                            {video.title}
-                          </h5>
-                        </div>
-
-                        <div className="pt-2 border-t border-white/[0.06] flex items-center justify-between">
-                          <button
-                            type="button"
-                            onClick={() => setPlayingCardId(video.id)}
-                            className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-300 hover:text-white"
-                          >
-                            <Play className="w-3.5 h-3.5 fill-zinc-300" />
-                            <span>Watch Inline</span>
-                          </button>
-                          <a
-                            href={video.original_url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-zinc-400 hover:text-red-400 transition-colors p-1"
-                            title="Open on YouTube"
-                          >
-                            <ExternalLink className="w-3.5 h-3.5" />
-                          </a>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
+              <div className="flex items-center gap-2">
+                <a
+                  href={activeModalVideo.original_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hidden sm:inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-mono text-zinc-300 hover:text-white border border-white/10"
+                >
+                  <span>Watch on YouTube</span>
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setActiveModalVideo(null)}
+                  className="flex h-8 w-8 items-center justify-center rounded-full bg-zinc-800 hover:bg-zinc-700 text-zinc-400 hover:text-white transition-colors"
+                  aria-label="Close video player"
+                >
+                  <X className="w-4 h-4" />
+                </button>
               </div>
             </div>
-          )}
+
+            {/* Strict 16:9 Player Frame */}
+            <div className="relative w-full aspect-video bg-black">
+              <iframe
+                src={`https://www.youtube-nocookie.com/embed/${activeModalVideo.platform_id}?autoplay=1&rel=0&modestbranding=1`}
+                title={activeModalVideo.title}
+                className="w-full h-full border-0"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                allowFullScreen
+              />
+            </div>
+
+            {/* Modal Footer */}
+            <div className="px-4 sm:px-6 py-3 bg-zinc-950 border-t border-white/[0.06] flex items-center justify-between text-xs font-mono text-zinc-400">
+              <span>Channel: {activeModalVideo.channel_name || "HIDA Media"}</span>
+              <a
+                href={activeModalVideo.original_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-red-400 hover:underline inline-flex items-center gap-1 sm:hidden"
+              >
+                <span>YouTube</span>
+                <ExternalLink className="w-3 h-3" />
+              </a>
+            </div>
+          </div>
         </div>
       )}
     </section>

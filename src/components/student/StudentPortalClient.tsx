@@ -330,13 +330,13 @@ export function StudentPortalClient() {
                 </div>
                 <div className="p-3 rounded-xl bg-zinc-900/60 border border-zinc-900">
                   <span className="text-[0.625rem] text-zinc-500 uppercase block">1st Places</span>
-                  <span className="text-lg font-bold text-[#f5f8a9]">
+                  <span className="text-lg font-bold text-[#7CF4F1]">
                     {participant.stats?.firstPlaces ?? 0}
                   </span>
                 </div>
                 <div className="p-3 rounded-xl bg-zinc-900/60 border border-zinc-900">
                   <span className="text-[0.625rem] text-zinc-500 uppercase block">Podium Finishes</span>
-                  <span className="text-lg font-bold text-[#a8f5d0]">
+                  <span className="text-lg font-bold text-[#D99B72]">
                     {participant.stats?.podiumPlaces ?? 0}
                   </span>
                 </div>

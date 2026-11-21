@@ -409,7 +409,16 @@ export function ResultsClient() {
                           return (
                             <div
                               key={`${winner.place}-${winner.memberName}-${idx}`}
-                              className="flex items-center justify-between p-2.5 rounded-xl border border-zinc-900 bg-zinc-900/40 gap-3"
+                              className={cn(
+                                "flex items-center justify-between p-2.5 rounded-xl border gap-3 transition-colors",
+                                winner.place === 1
+                                  ? "border-[#7CF4F1]/30 bg-[#7CF4F1]/[0.02]"
+                                  : winner.place === 2
+                                  ? "border-[#F5F7A4]/30 bg-[#F5F7A4]/[0.02]"
+                                  : winner.place === 3
+                                  ? "border-[#D99B72]/30 bg-[#D99B72]/[0.02]"
+                                  : "border-zinc-900 bg-zinc-900/40"
+                              )}
                             >
                               {/* Left: Place Badge */}
                               <span
