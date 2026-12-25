@@ -837,8 +837,7 @@ export default function TeamLeaderPortalPage() {
     setIsSubmitting(false);
 
     showToast(
-      `Onboarded ${formatCandidateNameWithPlace(newCandidate.name, newCandidate.place)} Chest No: ${newCandidate.chest_number}${
-        autoEnrolledUpanyasam ? " • Upanyasam Auto-Assigned" : ""
+      `Onboarded ${formatCandidateNameWithPlace(newCandidate.name, newCandidate.place)} Chest No: ${newCandidate.chest_number}${autoEnrolledUpanyasam ? " • Upanyasam Auto-Assigned" : ""
       }. Proceed to Step 2 to assign events.`
     );
   };
@@ -1125,7 +1124,7 @@ export default function TeamLeaderPortalPage() {
 
     return filteredCands.map((cand) => {
       const candRegs = myTeamRegistrations.filter((r) => r.candidate_id === cand.id);
-      
+
       // Deduplicate candidate registrations strictly by event ID
       const seenEventIds = new Set<string>();
       const uniqueCandRegs = candRegs.filter((r) => {
@@ -1771,7 +1770,7 @@ export default function TeamLeaderPortalPage() {
                                     evt.category === "Stage" &&
                                     !isSelectedInBatch &&
                                     (candidateExistingStageRegs.length >= 4 ||
-                                     candidateExistingStageRegs.length + selectedStageCount >= 4);
+                                      candidateExistingStageRegs.length + selectedStageCount >= 4);
 
                                   // Strict Off-Stage limit: Max 4
                                   const isOffStageLimitReached =
@@ -1779,7 +1778,7 @@ export default function TeamLeaderPortalPage() {
                                     !isUpanyasam &&
                                     !isSelectedInBatch &&
                                     (candidateExistingOffStageOtherRegs.length >= 4 ||
-                                     candidateExistingOffStageOtherRegs.length + selectedOffStageCount >= 4);
+                                      candidateExistingOffStageOtherRegs.length + selectedOffStageCount >= 4);
 
                                   // Total Individual Limit: Max 9
                                   const isTotalLimitReached =
@@ -1920,8 +1919,8 @@ export default function TeamLeaderPortalPage() {
                           {isPortalLocked
                             ? "Time Up: Registrations are Closed"
                             : selectedEventIdsForAssign.length > 0
-                            ? `Batch Map Candidate to ${selectedEventIdsForAssign.length} Selected Event(s)`
-                            : "Select Events to Map"}
+                              ? `Batch Map Candidate to ${selectedEventIdsForAssign.length} Selected Event(s)`
+                              : "Select Events to Map"}
                         </span>
                       </button>
                     </div>
@@ -2148,10 +2147,10 @@ export default function TeamLeaderPortalPage() {
                           {isPortalLocked
                             ? "Time Up: Registrations are Closed"
                             : isSelectedGroupEventAlreadyRegistered
-                            ? `Already Registered ("${selectedGroupEventObj?.name}") - ${maxGroupsAllowed} ${maxGroupsAllowed > 1 ? "Groups" : "Group"} Max`
-                            : selectedGroupCandidateIds.length === groupSizeLimit
-                            ? `Submit Group Registration (${selectedGroupCandidateIds.length}/${groupSizeLimit} Members)${maxGroupsAllowed > 1 ? ` - Group ${currentGroupsRegisteredCount + 1} of ${maxGroupsAllowed}` : ""}`
-                            : `Select Exactly ${groupSizeLimit} Members (${selectedGroupCandidateIds.length}/${groupSizeLimit} Selected)`}
+                              ? `Already Registered ("${selectedGroupEventObj?.name}") - ${maxGroupsAllowed} ${maxGroupsAllowed > 1 ? "Groups" : "Group"} Max`
+                              : selectedGroupCandidateIds.length === groupSizeLimit
+                                ? `Submit Group Registration (${selectedGroupCandidateIds.length}/${groupSizeLimit} Members)${maxGroupsAllowed > 1 ? ` - Group ${currentGroupsRegisteredCount + 1} of ${maxGroupsAllowed}` : ""}`
+                                : `Select Exactly ${groupSizeLimit} Members (${selectedGroupCandidateIds.length}/${groupSizeLimit} Selected)`}
                         </span>
                       </button>
                     </div>
@@ -2361,10 +2360,10 @@ export default function TeamLeaderPortalPage() {
                             )}
                           </div>
                         </td>
-                    </tr>
-                  );
-                })
-              )}
+                      </tr>
+                    );
+                  })
+                )}
               </tbody>
             </table>
           </div>
